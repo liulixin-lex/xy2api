@@ -27,6 +27,8 @@ export default {
       action: '动作',
       result: '结果',
       clientIp: '客户端 IP',
+      role: '角色',
+      path: '路径',
     },
     detail: {
       actorRole: '角色',

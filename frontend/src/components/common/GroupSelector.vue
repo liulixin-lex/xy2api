@@ -19,7 +19,7 @@
     </div>
     <div
       :class="[
-        'grid max-h-32 grid-cols-2 gap-1 overflow-y-auto p-2',
+        'gs-list grid max-h-32 gap-1 overflow-y-auto p-2',
         listClass,
         isSearchable
           ? 'rounded-b-lg border border-t-0 border-gray-200 bg-gray-50 dark:border-dark-600 dark:bg-dark-800'
@@ -44,7 +44,7 @@
           :platform="group.platform"
           :subscription-type="group.subscription_type || undefined"
           :rate-multiplier="group.rate_multiplier == null ? undefined : group.rate_multiplier"
-          class="min-w-0 flex-1"
+          class="gs-badge flex-1"
         />
         <!-- 管理端始终标出专属分组；show_exclusive_badge 只控制用户端是否展示 -->
         <span
@@ -59,7 +59,7 @@
       </label>
       <div
         v-if="filteredGroups.length === 0"
-        class="col-span-2 py-2 text-center text-sm text-gray-500 dark:text-gray-400"
+        class="col-span-full py-2 text-center text-sm text-gray-500 dark:text-gray-400"
       >
         {{ t('common.noGroupsAvailable') }}
       </div>
@@ -144,3 +144,16 @@ const handleChange = (groupId: number, checked: boolean) => {
   emit('update:modelValue', newValue)
 }
 </script>
+
+<style scoped>
+/* Round 18 (G4): as many columns as fit at 18rem each — one in a narrow dialog, two in a wide one — so a group's name
+   (up to 15 characters, its icon and rate beside it) keeps its whole words instead of being squeezed beside a second
+   column; the check box, the exclusive tag and the account count keep their places at the row's ends. */
+.gs-list {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+}
+/* The capsule is never squeezed under its longest word: a name too long for the row wraps at its own breaks. */
+.gs-badge {
+  min-width: min-content;
+}
+</style>

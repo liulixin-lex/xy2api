@@ -85,6 +85,8 @@ const band = ref<HTMLElement | null>(null)
 const scale = ref(1)
 const baseSize = ref(44)
 let observer: ResizeObserver | null = null
+/** The band's width at the last fit: a change of its height alone (a cell's line) does not refit (round 18, G7). */
+let fitW = -1
 
 const isTab = (c: KpiCellDef) => c.role === undefined || c.role === 'tab'
 const hasTabs = computed(() => props.cells.some(isTab))
@@ -147,12 +149,21 @@ function fit() {
 
 const fitSoon = () => void nextTick(fit)
 
+/*
+ * Round 18 (owner decision 5, G7): the figures' size is fitted when the figures or the band's width change, never by a
+ * chart's cursor (the pages keep the range's figures while a chart is read) nor by a height change of the band.
+ */
 watch(() => [props.values, props.cells], fitSoon, { deep: true })
 
 onMounted(() => {
   fit()
   if (typeof ResizeObserver !== 'undefined' && band.value) {
-    observer = new ResizeObserver(fitSoon)
+    observer = new ResizeObserver((entries) => {
+      const w = entries[entries.length - 1]?.contentRect.width ?? 0
+      if (Math.abs(w - fitW) < 0.5) return
+      fitW = w
+      fitSoon()
+    })
     observer.observe(band.value)
   }
   window.addEventListener(RELAYOUT_EVENT, fitSoon)

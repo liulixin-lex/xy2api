@@ -43,7 +43,8 @@
           <li v-for="item in probeItems" :key="item.id" class="ld-state" :class="{ 'is-quiet': item.ok }">
             <StatusDot :tone="item.ok ? 'ok' : 'error'" />
             <span class="pa-rt__probe-id">{{ item.id }}</span>
-            <span class="ld-num pa-rt__probe-meta">{{ item.status }}<span class="ld-sep">·</span>{{ item.latency }} ms</span>
+            <span class="pa-rt__probe-meta">{{ item.status }}</span>
+            <span class="ld-num text-right">{{ item.latency != null ? item.latency + ' ms' : '—' }}</span>
           </li>
         </ul>
       </SettingsRow>
@@ -85,7 +86,8 @@ const statusItems = computed(() => {
     { key: 'version', label: t('admin.promptAudit.runtime.version'), value: `${runtime.active_config_version} / ${runtime.expected_config_version}` },
     { key: 'workers', label: t('admin.promptAudit.runtime.workers'), value: `${runtime.worker_active} / ${runtime.worker_total}` },
     { key: 'queue', label: t('admin.promptAudit.runtime.queue'), value: `${runtime.queue.active} / ${runtime.queue_capacity}` },
-    { key: 'deps', label: t('admin.promptAudit.runtime.dependencies'), value: `DB ${runtime.database_status} · Redis ${runtime.redis_status}` },
+    { key: 'database', label: 'DB', value: runtime.database_status },
+    { key: 'redis', label: 'Redis', value: runtime.redis_status },
   ] as Array<{ key: string; label: string; value: string; tone?: StatusDotTone }>
 })
 
@@ -121,7 +123,7 @@ function formatDate(value: string): string {
   font-size: var(--fs-small);
 }
 .pa-rt__band {
-  --dkv-cols: 6;
+  --dkv-cols: 7;
   margin-bottom: 10px;
 }
 .pa-rt__band dd {
@@ -147,12 +149,18 @@ function formatDate(value: string): string {
   overflow-wrap: anywhere;
 }
 .pa-rt__probes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 20px;
+  display: grid;
+  grid-template-columns: auto auto auto auto;
+  justify-content: start;
+  gap: 6px 12px;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+.pa-rt__probes > li {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
 }
 .pa-rt__probe-id {
   font-family: var(--tp-code, var(--font-mono));

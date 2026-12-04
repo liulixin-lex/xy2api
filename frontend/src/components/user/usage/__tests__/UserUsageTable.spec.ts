@@ -11,6 +11,7 @@ vi.mock('vue-i18n', async () => ({
 }))
 
 import UsageTable from '@/components/admin/usage/UsageTable.vue'
+import { userUsageColumns } from '@/components/admin/usage/usageColumns'
 
 const row = {
   id: 7,
@@ -43,7 +44,9 @@ const row = {
   created_at: '2026-11-29T03:43:04Z'
 }
 
-const columns = ['api_key', 'model', 'group', 'stream', 'billing_mode', 'tokens', 'cost', 'latency', 'created_at'].map((key) => ({ key, label: key }))
+// Round 18: the page's own default columns (D4): API 密钥 | 模型 | 入站端点 | 分组 | 类型 | Token | 费用 | 延迟 | 时间, plus 计费模式.
+const columns = userUsageColumns((key) => key, { tokenSpeed: false })
+  .filter((col) => ['api_key', 'model', 'inbound_endpoint', 'group', 'stream', 'billing_mode', 'tokens', 'cost', 'latency', 'created_at'].includes(col.key))
 
 function mountTable() {
   return mount(UsageTable, {
@@ -63,17 +66,20 @@ describe('UsageTable original cells on the user page', () => {
     expect(w.get('[data-testid="request-type-badge"]').attributes('data-cat')).toBe('1')
   })
 
-  it('reads the latency as first token, total and average TPS beside the graded bar', () => {
+  // Round 18: two lines (first token, duration) under the same short labels as the admin list; the output speed is the
+  // optional 输出速度 column.
+  it('reads the latency as first token and duration beside the graded bar', () => {
     const w = mountTable()
     const grid = w.get('[data-testid="usage-latency-cell"] > div')
-    expect(grid.findAll(':scope > span').map((s) => s.text())).toEqual(['usage.latencyFirstToken', '420ms', 'usage.latencyDuration', '3.11s'])
+    expect(grid.findAll(':scope > span').map((s) => s.text())).toEqual(['usage.latencyFirstToken', '420ms', 'usage.duration', '3.11s'])
     expect(w.get('[data-testid="usage-latency-first-token"]').classes()).toContain('text-(--lat-good)')
     expect(w.get('[data-testid="usage-latency-cell"] > span[aria-hidden="true"]').classes()).toEqual(expect.arrayContaining(['from-(--lat-good-bar)', 'to-(--lat-good-bar)']))
   })
 
   it('writes the input and output on one line and the charge in green, with no account cost', () => {
     const w = mountTable()
-    expect(w.get('[data-testid="usage-token-cell"] .space-y-1 > div').text()).toBe('1,470610')
+    expect(w.get('[data-testid="usage-token-cell"] .ut-fig__line').text()).toBe('1,470610')
+    expect(w.findAll('[data-testid="usage-token-cell"] .ut-fig__line').length).toBeLessThanOrEqual(2)
     expect(w.get('[data-testid="usage-cost-cell"]').text()).toContain('$0.005200')
     expect(w.find('[data-testid="usage-account-billed"]').exists()).toBe(false)
   })

@@ -3,7 +3,6 @@ import { flushPromises, mount } from '@vue/test-utils'
 
 import AccountsView from '../AccountsView.vue'
 import AccountActionMenu from '@/components/admin/account/AccountActionMenu.vue'
-import PlatformTypeBadge from '@/components/common/PlatformTypeBadge.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import { PageBarStub } from './accountsViewStubs'
 
@@ -210,6 +209,13 @@ describe('admin AccountsView — 外审 F2:spark 影子创建接线', () => {
   })
 })
 
+/** Each row's plan as the plan column has it (round 18: its own column), undefined without one. */
+const planTypes = (wrapper: ReturnType<typeof mountViewWithRow>) =>
+  wrapper.findAll('.plan-cell').map((cell) => {
+    const plan = cell.find('[data-test="account-plan"]')
+    return plan.exists() ? plan.attributes('data-plan-type') : undefined
+  })
+
 // 账号行展示
 const mountViewWithRow = () =>
   mount(AccountsView, {
@@ -228,7 +234,9 @@ const mountViewWithRow = () =>
           template: `<div>
             <div v-for="(row, idx) in (data || [])" :key="idx">
               <slot name="cell-name" :row="row" :value="row.name" />
-              <slot name="cell-platform_type" :row="row" />
+              <span class="plan-cell"><slot name="cell-plan" :row="row" /></span>
+              <span class="privacy-cell"><slot name="cell-privacy" :row="row" /></span>
+              <span class="plan-expires-cell"><slot name="cell-plan_expires" :row="row" /></span>
             </div>
           </div>`
         },
@@ -279,7 +287,7 @@ describe('admin AccountsView — 账号行展示', () => {
     vi.unstubAllGlobals()
   })
 
-  it('影子行 email 单元格显示 parent_email，PlatformTypeBadge 接收 parent_plan_type/parent_privacy_mode', async () => {
+  it('影子行 email 单元格显示 parent_email，套餐/隐私/到期列取 parent_plan_type/parent_privacy_mode', async () => {
     const shadowAccount = {
       id: 100,
       name: '影子账号',
@@ -304,12 +312,13 @@ describe('admin AccountsView — 账号行展示', () => {
     expect(title).toContain('parent@example.com')
     expect(title).toContain('chatgpt-abc123')
 
-    // 2. PlatformTypeBadge 收到 parent_plan_type 和 parent_privacy_mode
-    const badge = wrapper.findComponent(PlatformTypeBadge)
-    expect(badge.exists()).toBe(true)
-    expect(badge.props('planType')).toBe('plus')
-    expect(badge.props('privacyMode')).toBe('false')
-    expect(badge.props('subscriptionExpiresAt')).toBe('2027-01-01T00:00:00Z')
+    // 2. Round 18 (G1): the plan, the privacy and the plan's end are columns of their own (until round 18 PlatformTypeBadge's
+    //    rows); the shadow row falls back to its parent's plan, privacy and end.
+    expect(wrapper.get('[data-test="account-plan"]').attributes('data-plan-type')).toBe('plus')
+    expect(wrapper.get('[data-test="account-plan"]').text()).toBe('Plus')
+    // "false" is no privacy setting the console knows: the privacy cell is empty.
+    expect(wrapper.find('[data-test="account-privacy"]').exists()).toBe(false)
+    expect(wrapper.get('[data-test="account-plan-expires"]').text()).toMatch(/^(2027-01-01|2026-12-31)$/)
 
     wrapper.unmount()
   })
@@ -340,8 +349,8 @@ describe('admin AccountsView — 账号行展示', () => {
       rel: 'noopener noreferrer',
     })
     expect(link.classes()).toContain('account-name__link')
-    // A tap beside the link (not on it) shows the tip with the site at once.
-    ;(link.element.closest('.account-name')!.querySelector('.account-name__sub') as HTMLElement).click()
+    // A tap beside the link (not on it) shows the tip with the site at once (round 18: the name is the cell's only line).
+    ;(link.element.closest('.account-name') as HTMLElement).click()
     expect(document.querySelector('[role="tooltip"]')!.textContent).toContain('https://relay.example.com')
     expect(wrapper.text()).toContain('oauth-account')
     expect(wrapper.text()).toContain('invalid-url')
@@ -469,8 +478,7 @@ describe('admin AccountsView — 账号行展示', () => {
     const wrapper = mountViewWithRow()
     await flushPromises()
 
-    const badges = wrapper.findAllComponents(PlatformTypeBadge)
-    expect(badges.map((badge) => badge.props('planType'))).toEqual([
+    expect(planTypes(wrapper)).toEqual([
       'FREE',
       'SuperGrok Heavy',
       'FREE',
@@ -538,7 +546,7 @@ describe('admin AccountsView — 账号行展示', () => {
     const wrapper = mountViewWithRow()
     await flushPromises()
 
-    expect(wrapper.findAllComponents(PlatformTypeBadge).map((badge) => badge.props('planType'))).toEqual([
+    expect(planTypes(wrapper)).toEqual([
       'SuperGrok',
       'SuperGrok Heavy',
       undefined,
@@ -565,13 +573,13 @@ describe('admin AccountsView — 账号行展示', () => {
 
     const wrapper = mountViewWithRow()
     await flushPromises()
-    expect(wrapper.findComponent(PlatformTypeBadge).props('planType')).toBe('Free')
+    expect(planTypes(wrapper)).toEqual(['Free'])
 
     await vi.advanceTimersByTimeAsync(3000)
     await flushPromises()
 
     expect(listAccounts).toHaveBeenLastCalledWith(1, 1, expect.objectContaining({ ids: '213', lite: '1' }), expect.anything())
-    expect(wrapper.findComponent(PlatformTypeBadge).props('planType')).toBe('SuperGrok')
+    expect(planTypes(wrapper)).toEqual(['SuperGrok'])
     wrapper.unmount()
   })
 })

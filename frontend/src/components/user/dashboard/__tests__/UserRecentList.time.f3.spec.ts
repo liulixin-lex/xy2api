@@ -83,10 +83,24 @@ describe('the recent list’s time cell keeps the room of "MM-DD HH:MM" (round 1
   })
 
   it('sizes the time column by that cell on the desktop (never under its 92px) and on phones (no fixed 64px)', () => {
-    const desk = firstTrack(decls(css, '.ud-rec__row'))
+    // Round 18 (G1, G2): the tracks live on the list (every row a subgrid of it), so each column is as wide as its widest
+    // value: time | model | key | Token | charge; Token and the charge by their figures (no fixed 76px / 132px)
+    const desk = firstTrack(decls(css, '.ud-rec__rows'))
     expect(desk).toMatch(/^minmax\(92px,max-content\)$/)
+    const tracks = /grid-template-columns:([^;]+)/.exec(decls(css, '.ud-rec__rows'))![1].trim()
+    expect(tracks.replace(/\s+/g, ' ')).toBe('minmax(92px,max-content) minmax(0,1fr) fit-content(180px) max-content max-content'.replace(/,\s*/g, ','))
+    expect(decls(css, '.ud-rec__row')).toMatch(/grid-template-columns:subgrid/)
     // the phone rule (max-width: 820px, which the CSS target writes as a range)
     expect(firstTrack(decls(media('(width<=820px)'), '.ud-rec__row'))).toBe('max-content')
+  })
+
+  it('writes the model and the key it used in two cells of their own (round 18, G1)', () => {
+    const w = mount(UserRecentList, { props: { rows: [{ ...log(1, new Date()), model: 'claude-opus-4-1', api_key: { name: 'CI key' } } as unknown as UsageLog] } })
+    const row = w.get('[data-testid="ud-recent-row"]')
+    expect(row.get('[data-testid="ud-recent-model"]').text().replace(/\u200b/g, '')).toBe('claude-opus-4-1')
+    expect(row.get('[data-testid="ud-recent-key"]').text().replace(/\u200b/g, '')).toBe('CI key')
+    expect(row.find('.ud-rec__nm').exists()).toBe(false)
+    w.unmount()
   })
 
   it('the not-yet-loaded rows hold the same cell, so the list does not move when the records arrive', () => {

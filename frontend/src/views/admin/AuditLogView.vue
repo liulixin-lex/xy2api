@@ -53,8 +53,9 @@
           <template #info>
             <span>{{ t('common.table.count', { n: total.toLocaleString() }) }}</span>
           </template>
-          <template v-if="isSuperAdmin" #actions>
-            <button type="button" class="table-toolbar__icon-btn table-toolbar__icon" :aria-label="t('admin.listDesk.moreActions')" aria-haspopup="menu" :aria-expanded="moreOpen ? 'true' : 'false'" data-test="audit-more" @click="openMore">
+          <template #actions>
+            <ListColumnSettings :columns="toggleColumns" :is-visible="columnVisibility.isVisible" :at-default="columnVisibility.atDefault.value" test-id="audit-columns" @toggle="columnVisibility.toggle" @reset="columnVisibility.reset" />
+            <button v-if="isSuperAdmin" type="button" class="table-toolbar__icon-btn table-toolbar__icon" :aria-label="t('admin.listDesk.moreActions')" aria-haspopup="menu" :aria-expanded="moreOpen ? 'true' : 'false'" data-test="audit-more" @click="openMore">
               <Icon name="more" size="sm" />
             </button>
           </template>
@@ -87,8 +88,9 @@
               <Select size="sm" :model-value="filters.auth_method" :options="authMethodOptions" :aria-label="t('admin.audit.filters.authMethod')" @update:model-value="setFilter('auth_method', $event)" />
             </div>
           </template>
-          <template v-if="isSuperAdmin" #tools>
-            <button type="button" class="ld-tool-icon" :aria-label="t('admin.listDesk.moreActions')" aria-haspopup="menu" :aria-expanded="moreOpen ? 'true' : 'false'" v-tip="t('admin.listDesk.moreActions')" data-test="audit-more" @click="openMore">
+          <template #tools>
+            <ListColumnSettings :columns="toggleColumns" :is-visible="columnVisibility.isVisible" :at-default="columnVisibility.atDefault.value" test-id="audit-columns" @toggle="columnVisibility.toggle" @reset="columnVisibility.reset" />
+            <button v-if="isSuperAdmin" type="button" class="ld-tool-icon" :aria-label="t('admin.listDesk.moreActions')" aria-haspopup="menu" :aria-expanded="moreOpen ? 'true' : 'false'" v-tip="t('admin.listDesk.moreActions')" data-test="audit-more" @click="openMore">
               <Icon name="more" size="sm" />
             </button>
           </template>
@@ -106,30 +108,45 @@
             clickable-rows
             @row-click="openDrawer"
           >
+            <!-- Round 18 (G1): one field a column — the actor's e-mail, role and sign-in method, the action, the method and
+                 the path each in their own (the sign-in method, the method and the path optional); the time over its
+                 day as on the other audit lists; the result on one line. -->
             <template #cell-created_at="{ value }">
-              <span class="ld-num audit-time">{{ formatListDateTime(value) }}</span>
+              <div class="ld-c">
+                <span class="ld-c__p ld-num">{{ timeOf(value) }}</span>
+                <span class="ld-c__s ld-num">{{ dayOf(value) }}</span>
+              </div>
             </template>
 
-            <template #cell-actor="{ row }">
-              <div class="ld-c">
-                <span v-if="row.actor_email" class="ld-c__p">{{ row.actor_email }}</span>
-                <CellEmpty v-else />
-                <span class="ld-c__s">{{ row.actor_role }}<template v-if="row.auth_method"><span class="ld-sep">·</span>{{ authLabel(row.auth_method) }}</template></span>
-              </div>
+            <template #cell-actor_email="{ row }">
+              <BreakText v-if="row.actor_email" :text="row.actor_email" kind="email" data-test="audit-actor" />
+              <CellEmpty v-else />
+            </template>
+
+            <template #cell-actor_role="{ row }">
+              <span v-if="row.actor_role">{{ row.actor_role }}</span>
+              <CellEmpty v-else />
+            </template>
+
+            <template #cell-auth_method="{ row }">
+              <span v-if="row.auth_method">{{ authLabel(row.auth_method) }}</span>
+              <CellEmpty v-else />
             </template>
 
             <template #cell-action="{ row }">
-              <div class="ld-c audit-action">
-                <span class="ld-c__p audit-code"><template v-for="(piece, i) in breakPoints(row.action)" :key="i">{{ piece }}<wbr /></template></span>
-                <span class="ld-c__s audit-code"><CategoryTag ink kind="httpMethod" :value="row.method">{{ row.method }}</CategoryTag> <template v-for="(piece, i) in breakPoints(row.path)" :key="i">{{ piece }}<wbr /></template></span>
-              </div>
+              <BreakText class="audit-code" :text="row.action" kind="slug" data-test="audit-action" />
+            </template>
+
+            <template #cell-method="{ row }">
+              <CategoryTag ink kind="httpMethod" :value="row.method">{{ row.method }}</CategoryTag>
+            </template>
+
+            <template #cell-path="{ row }">
+              <BreakText class="audit-code" :text="row.path" kind="path" data-test="audit-path" />
             </template>
 
             <template #cell-status_code="{ row }">
-              <div class="ld-c">
-                <span class="ld-state" :class="{ 'is-quiet': row.status_code < 400 }"><StatusDot :tone="statusTone(row.status_code)" />{{ resultText(row.status_code) }}</span>
-                <span class="ld-c__s ld-num">{{ row.status_code }}</span>
-              </div>
+              <span class="ld-state" :class="{ 'is-quiet': row.status_code < 400 }" data-test="audit-result"><StatusDot :tone="statusTone(row.status_code)" /><span class="ld-num">{{ row.status_code }}</span>{{ resultText(row.status_code) }}</span>
             </template>
 
             <template #cell-latency_ms="{ value }">
@@ -137,7 +154,7 @@
             </template>
 
             <template #cell-client_ip="{ value }">
-              <span v-if="value" class="audit-code">{{ value }}</span>
+              <BreakText v-if="value" class="audit-code" :text="value" kind="path" />
               <CellEmpty v-else />
             </template>
 
@@ -251,7 +268,10 @@ import '@/components/admin/rowTools.css'
 import AuditLogDrawer from '@/components/admin/audit/AuditLogDrawer.vue'
 import AuditRangePopover from '@/components/admin/audit/AuditRangePopover.vue'
 import { rangeQuery, shortLocal, type AuditRange } from '@/components/admin/audit/auditRange'
-import { auditAuthLabel, auditResultText, auditStatusTone, breakPoints } from '@/components/admin/audit/auditRows'
+import { auditAuthLabel, auditResultText, auditStatusTone } from '@/components/admin/audit/auditRows'
+import ListColumnSettings from '@/components/desk/list/ListColumnSettings.vue'
+import BreakText from '@/components/common/BreakText.vue'
+import { useColumnVisibility } from '@/composables/useColumnVisibility'
 import { useTableViewport } from '@/composables/useTableViewport'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { API_PAGE_CAPS } from '@/api/pageCaps'
@@ -423,15 +443,35 @@ function resetFilters() {
 }
 
 /* ---- the list ---- */
-const columns = computed<Column[]>(() => [
+/*
+ * Round 18 (inventory, the audit log): one field a column, each as wide as its content (DataTable spreads the rest);
+ * the sign-in method, the HTTP method and the path are optional columns (the drawer has them all).
+ */
+const allColumns = computed<Column[]>(() => [
   { key: 'created_at', label: t('admin.audit.columns.time') },
-  { key: 'actor', label: t('admin.audit.columns.actor') },
-  { key: 'action', label: t('admin.audit.columns.action'), flex: true },
+  { key: 'actor_email', label: t('admin.audit.columns.actor'), wrap: 180 },
+  { key: 'actor_role', label: t('admin.audit.columns.role') },
+  { key: 'auth_method', label: t('admin.audit.filters.authMethod') },
+  { key: 'action', label: t('admin.audit.columns.action'), wrap: 244 },
+  { key: 'method', label: t('admin.audit.filters.method') },
+  { key: 'path', label: t('admin.audit.columns.path'), wrap: 280 },
   { key: 'status_code', label: t('admin.audit.columns.result') },
-  { key: 'latency_ms', label: t('admin.audit.detail.latency'), class: 'text-right', headerClass: 'text-right' },
-  { key: 'client_ip', label: t('admin.audit.columns.clientIp') },
+  { key: 'latency_ms', label: t('admin.audit.detail.latency'), align: 'right' },
+  { key: 'client_ip', label: t('admin.audit.columns.clientIp'), wrap: 155 },
   { key: 'actions', label: t('common.actions') }
 ])
+/** The time and the row's open arrow always show; the rest can be hidden in the column settings. */
+const PINNED_COLUMNS = new Set(['created_at', 'actions'])
+const toggleColumns = computed(() => allColumns.value.filter((column) => !PINNED_COLUMNS.has(column.key)))
+const columnVisibility = useColumnVisibility({
+  keys: computed(() => toggleColumns.value.map((column) => column.key)),
+  wide: { storageKey: 'audit-log-hidden-columns', defaultHidden: ['auth_method', 'method', 'path'] },
+  narrow: { storageKey: 'audit-log-hidden-columns-narrow', defaultHidden: ['actor_role', 'auth_method', 'method', 'path', 'client_ip'] }
+})
+const columns = computed(() => allColumns.value.filter((column) => PINNED_COLUMNS.has(column.key) || columnVisibility.isVisible(column.key)))
+/** The list writes this year's time without its year (formatListDateTime): the time on the first line, the day under it. */
+const timeOf = (value: string) => formatListDateTime(value).split(' ').pop() ?? ''
+const dayOf = (value: string) => formatListDateTime(value).split(' ').slice(0, -1).join(' ')
 
 const statusTone = auditStatusTone
 const resultText = (code: number) => auditResultText(code, t)
@@ -582,23 +622,12 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
 </script>
 
 <style scoped>
+/* The action, the path and the address in the code face; the action and the path break only where BreakText allows. */
 .audit-code {
   font-family: var(--tp-code, var(--font-mono));
-  overflow-wrap: anywhere;
-}
-.audit-time {
-  color: var(--ink-2);
-}
-.audit-action {
-  min-width: 240px;
-  max-width: 440px;
-  white-space: normal;
 }
 .audit-method {
   width: 136px;
-}
-.audit-table :deep(td:nth-child(2)) {
-  min-width: 180px;
 }
 .audit-totp {
   display: grid;

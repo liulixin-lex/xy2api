@@ -103,6 +103,8 @@ vi.mock('@/stores/app', () => ({
 vi.mock('@/utils/format', () => ({
   formatReasoningEffort: (value: string | null | undefined) => value ?? '-',
   formatUsdTotal: (value: number | null | undefined) => `$${value ?? 0}`,
+  // The lists' time over its date (round 18): the mock's own "date time" string
+  formatListDateTime: (value: string) => `d ${value}`,
 }))
 
 vi.mock('vue-i18n', async () => {
@@ -400,7 +402,7 @@ describe('admin UsageView columns per width', () => {
     list.mockResolvedValue({ items: [], total: 0, pages: 1 })
     const w = mountView()
     await flushPromises()
-    expect(keys(w)).toEqual(['user', 'account', 'model', 'tokens', 'cost', 'latency', 'created_at'])
+    expect(keys(w)).toEqual(['email', 'account', 'model', 'tokens', 'cost', 'latency', 'created_at'])
     expect(w.get('[data-test="info"]').text()).toBe('common.table.count')
     const phoneTools = w.get('[data-test="phone-tools"]')
     await phoneTools.get('[data-testid="usage-column-settings"]').trigger('click')
@@ -608,14 +610,17 @@ describe('admin UsageView columns per width', () => {
     await flushPromises()
     ;(w.vm as any).switchTab('errors')
     await flushPromises()
-    expect(w.findComponent({ name: 'OpsErrorLogTable' }).props('visibleColumnKeys')).toEqual(['user', 'category', 'status', 'created_at', 'actions'])
+    expect(w.findComponent({ name: 'OpsErrorLogTable' }).props('visibleColumnKeys')).toEqual(['email', 'category', 'status', 'created_at', 'actions'])
     w.unmount()
     setPhone(false)
     const wide = mountView()
     await flushPromises()
     ;(wide.vm as any).switchTab('errors')
     await flushPromises()
-    expect(wide.findComponent({ name: 'OpsErrorLogTable' }).props('visibleColumnKeys')).toHaveLength(14)
+    // Round 18: one field a column; the default row (fits 1536px) — the optional columns are in the settings.
+    expect(wide.findComponent({ name: 'OpsErrorLogTable' }).props('visibleColumnKeys')).toEqual([
+      'email', 'account', 'model', 'type', 'category', 'severity', 'status', 'message', 'created_at', 'actions',
+    ])
     wide.unmount()
   })
 
@@ -656,19 +661,20 @@ describe('admin UsageView columns per width', () => {
     setPhone(false)
     const wide = mountView()
     await flushPromises()
-    // Round 9 (owner, 11-29): the original columns in their original order. A saved set is the whole hidden set: only
-    // endpoint and, from the chain, the upstream ID are hidden.
-    expect(keys(wide)).toEqual(['user', 'api_key', 'account', 'model', 'reasoning_effort', 'group', 'stream', 'billing_mode', 'tokens', 'cost', 'latency', 'created_at', 'request_id', 'user_agent', 'ip_address'])
-    // The chain hid the column added since (upstream ID) and wrote it back once.
-    expect(JSON.parse(localStorage.getItem('usage-hidden-columns')!)).toEqual(['endpoint', 'upstream_request_id'])
+    // Round 9 (owner, 11-29): a saved set is the whole hidden set. Round 18: the old columns map to their new parts — the
+    // user to its e-mail, the endpoint (hidden here) to the inbound endpoint (hidden); the parts split out start hidden.
+    expect(keys(wide)).toEqual(['email', 'api_key', 'account', 'model', 'reasoning_effort', 'group', 'stream', 'billing_mode', 'tokens', 'cost', 'latency', 'created_at', 'ip_address', 'request_id', 'user_agent'])
+    // The chain hid the column added since (upstream ID), then the split; written back once.
+    const migrated = new Set(['upstream_request_id', 'user_id', 'result', 'switches', 'upstream_model', 'upstream_reasoning_effort', 'inbound_endpoint', 'upstream_endpoint', 'served_group', 'native_compaction', 'token_speed', 'ip_geo'])
+    expect(new Set(JSON.parse(localStorage.getItem('usage-hidden-columns')!))).toEqual(migrated)
     wide.unmount()
     vi.mocked(window.matchMedia).mockRestore()
 
     setPhone(true)
     const narrow = mountView()
     await flushPromises()
-    expect(keys(narrow)).toEqual(['user', 'account', 'model', 'tokens', 'cost', 'latency', 'created_at'])
-    expect(JSON.parse(localStorage.getItem('usage-hidden-columns')!)).toEqual(['endpoint', 'upstream_request_id'])
+    expect(keys(narrow)).toEqual(['email', 'account', 'model', 'tokens', 'cost', 'latency', 'created_at'])
+    expect(new Set(JSON.parse(localStorage.getItem('usage-hidden-columns')!))).toEqual(migrated)
     narrow.unmount()
   })
 
@@ -682,9 +688,10 @@ describe('admin UsageView columns per width', () => {
     await flushPromises()
     // Both IDs (and every other column the preview hid by default) were opened: they stay. The endpoint was still at the
     // preview's default (folded away), a column the user never chose for: it takes today's default and shows.
-    expect(keys(w)).toEqual(expect.arrayContaining(['request_id', 'upstream_request_id', 'endpoint']))
-    expect(JSON.parse(localStorage.getItem('usage-hidden-columns')!)).toEqual([])
-    expect(localStorage.getItem('usage-hidden-columns-version')).toBe('upstream-request-id-hidden-by-default')
+    expect(keys(w)).toEqual(expect.arrayContaining(['request_id', 'upstream_request_id', 'inbound_endpoint']))
+    // Round 18: then the split — only the parts split out start hidden.
+    expect(new Set(JSON.parse(localStorage.getItem('usage-hidden-columns')!))).toEqual(new Set(['user_id', 'result', 'switches', 'upstream_model', 'upstream_reasoning_effort', 'upstream_endpoint', 'served_group', 'native_compaction', 'token_speed', 'ip_geo']))
+    expect(localStorage.getItem('usage-hidden-columns-version')).toBe('r18-one-field-columns')
     w.unmount()
   })
 
@@ -699,8 +706,11 @@ describe('admin UsageView columns per width', () => {
     await flushPromises()
     // Opened: request ID and account. Hidden by the user: model. The preview's folded columns the user never touched
     // take today's default (shown); the columns hidden by default then and now stay hidden.
-    expect(keys(w)).toEqual(['user', 'api_key', 'account', 'endpoint', 'group', 'stream', 'billing_mode', 'tokens', 'cost', 'latency', 'created_at', 'request_id', 'ip_address'])
-    expect(new Set(JSON.parse(localStorage.getItem('usage-hidden-columns')!))).toEqual(new Set(['reasoning_effort', 'upstream_request_id', 'user_agent', 'model']))
+    expect(keys(w)).toEqual(['email', 'api_key', 'account', 'inbound_endpoint', 'group', 'stream', 'billing_mode', 'tokens', 'cost', 'latency', 'created_at', 'ip_address', 'request_id'])
+    expect(new Set(JSON.parse(localStorage.getItem('usage-hidden-columns')!))).toEqual(new Set([
+      'reasoning_effort', 'upstream_request_id', 'user_agent', 'model',
+      'user_id', 'result', 'switches', 'upstream_model', 'upstream_reasoning_effort', 'upstream_endpoint', 'served_group', 'native_compaction', 'token_speed', 'ip_geo',
+    ]))
     // Once upgraded, nothing runs again.
     w.unmount()
     const again = mountView()
@@ -708,6 +718,33 @@ describe('admin UsageView columns per width', () => {
     expect(keys(again)).toContain('request_id')
     again.unmount()
   })
+  // Round 18 (decision 8 and the migration rule): the owner's saved columns — 用户, 账号, 模型, 推理强度, 端点, 分组, 类型,
+  // Token, 延迟, 时间 visible — become 邮箱, 账号, 模型, 推理强度, 入站端点, 分组, 类型, Token, 延迟, 时间; a browser with nothing saved
+  // gets the new default 邮箱 | 账号 | 模型 | 分组 | Token | 费用 | 延迟 | 时间.
+
+    it('moves the owner\'s saved choice to the new keys: each old column visible shows its primary part', async () => {
+      const ownerHidden = ['api_key', 'billing_mode', 'cost', 'ip_address', 'request_id', 'upstream_request_id', 'user_agent']
+      localStorage.setItem('usage-hidden-columns', JSON.stringify(ownerHidden))
+      localStorage.setItem('usage-hidden-columns-version', 'upstream-request-id-hidden-by-default')
+      setPhone(false)
+      list.mockResolvedValue({ items: [], total: 0, pages: 1 })
+      const w = mountView()
+      await flushPromises()
+      expect(keys(w)).toEqual(['email', 'account', 'model', 'reasoning_effort', 'inbound_endpoint', 'group', 'stream', 'tokens', 'latency', 'created_at'])
+      expect(localStorage.getItem('usage-hidden-columns-version')).toBe('r18-one-field-columns')
+      w.unmount()
+    })
+
+    it('shows decision 8\'s default row when nothing is saved, every other field optional in the settings', async () => {
+      setPhone(false)
+      list.mockResolvedValue({ items: [], total: 0, pages: 1 })
+      const w = mountView()
+      await flushPromises()
+      expect(keys(w)).toEqual(['email', 'account', 'model', 'group', 'tokens', 'cost', 'latency', 'created_at'])
+      const toggleable = (w.vm as any).currentToggleableColumns.map((c: { key: string }) => c.key)
+      expect(toggleable).toEqual(expect.arrayContaining(['api_key', 'user_id', 'upstream_model', 'reasoning_effort', 'upstream_reasoning_effort', 'inbound_endpoint', 'upstream_endpoint', 'stream', 'native_compaction', 'billing_mode', 'result', 'switches', 'ip_address', 'ip_geo', 'request_id', 'upstream_request_id', 'user_agent', 'served_group']))
+      w.unmount()
+    })
 })
 
 describe('admin UsageView native compaction filter', () => {
@@ -1163,7 +1200,7 @@ describe('admin UsageView request ID column visibility', () => {
     )
     expect(localStorage.setItem).toHaveBeenCalledWith(
       'usage-hidden-columns-version',
-      'upstream-request-id-hidden-by-default',
+      'r18-one-field-columns',
     )
   })
 

@@ -18,11 +18,14 @@
       <ul v-else class="pf-list">
         <li v-for="connection in connections" :key="connection.id" class="pf-item pf-item--block">
           <div class="pf-item__main">
-            <span class="pf-item__p">{{ connection.client_name || connection.client_id }}</span>
-            <span class="pf-item__s pf-code">{{ connection.client_id }}</span>
-            <span class="pf-item__s">
-              {{ t('mcp.createdAt') }} <span class="ld-num">{{ formatTime(connection.created_at) }}</span><span class="ld-sep">·</span>{{ t('mcp.expiresAt') }} <span class="ld-num">{{ formatTime(connection.expires_at) }}</span>
-            </span>
+            <!-- Round 18 (G1): the client's name (its ID when it gave none, written once), then its ID, authorization and
+                 expiry each under its own name in the same place on every client. -->
+            <span class="pf-item__p" data-testid="mcp-client-name">{{ connection.client_name || connection.client_id }}</span>
+            <dl class="pf-fields" data-testid="mcp-client-fields">
+              <div v-if="connection.client_name" class="pf-field-kv pf-field-kv--wide" data-field="client-id"><dt>{{ t('mcp.clientId') }}</dt><dd class="pf-code">{{ connection.client_id }}</dd></div>
+              <div class="pf-field-kv" data-field="created"><dt>{{ t('mcp.createdAt') }}</dt><dd class="ld-num">{{ formatTime(connection.created_at) }}</dd></div>
+              <div class="pf-field-kv" data-field="expires"><dt>{{ t('mcp.expiresAt') }}</dt><dd class="ld-num">{{ formatTime(connection.expires_at) }}</dd></div>
+            </dl>
             <details class="pf-tools">
               <summary>{{ t('mcp.toolCount', { count: connection.tools.length }) }}</summary>
               <ul>

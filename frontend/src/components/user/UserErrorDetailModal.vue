@@ -15,15 +15,18 @@
 
     <!-- Detail content -->
     <div v-else-if="detail" class="space-y-4 text-sm">
-      <div class="grid grid-cols-2 gap-x-6 gap-y-3">
-        <!-- Key: the whole name, wrapped (the table cuts it at 240px; a tap on the row lands here) -->
-        <div class="col-span-2 min-w-0" data-testid="error-detail-key">
+      <!-- Round 18: one column on a narrow dialog (a long path no longer runs out of its half), two from 640px. -->
+      <div class="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+        <!-- Key: the whole name, wrapped (a tap on the row lands here) -->
+        <div class="min-w-0 sm:col-span-2" data-testid="error-detail-key">
           <span class="font-medium text-gray-500 dark:text-dark-400">{{ t('usage.errors.keyName') }}</span>
-          <p class="mt-0.5 text-gray-900 [overflow-wrap:anywhere] dark:text-dark-100">
-            {{ detail.key_name || '-' }}<span
-              v-if="detail.key_deleted"
-              class="ml-1.5 text-xs font-medium" style="color: var(--warn-ink)"
-            >{{ t('usage.errors.keyDeleted') }}</span>
+          <p class="mt-0.5 text-gray-900 dark:text-dark-100"><BreakText :text="detail.key_name || '-'" kind="slug" /></p>
+        </div>
+        <!-- The key's state, an item of its own (round 18, G1: not a word appended to the name) -->
+        <div data-testid="error-detail-key-status">
+          <span class="font-medium text-gray-500 dark:text-dark-400">{{ t('usage.errors.detail.keyStatus') }}</span>
+          <p class="mt-0.5" :style="detail.key_deleted ? 'color: var(--warn-ink)' : undefined" :class="detail.key_deleted ? '' : 'text-gray-900 dark:text-dark-100'">
+            {{ detail.key_deleted ? t('usage.errors.keyDeleted') : t('usage.errors.detail.keyActive') }}
           </p>
         </div>
         <!-- Time -->
@@ -34,12 +37,12 @@
         <!-- Model -->
         <div>
           <span class="font-medium text-gray-500 dark:text-dark-400">{{ t('usage.errors.model') }}</span>
-          <p class="mt-0.5 text-gray-900 dark:text-dark-100">{{ detail.model || '-' }}</p>
+          <p class="mt-0.5 text-gray-900 dark:text-dark-100"><BreakText :text="detail.model || '-'" kind="slug" /></p>
         </div>
-        <!-- Endpoint -->
-        <div>
+        <!-- Endpoint: across the whole row, breaking only after "/" or ":" -->
+        <div class="min-w-0 sm:col-span-2" data-testid="error-detail-endpoint">
           <span class="font-medium text-gray-500 dark:text-dark-400">{{ t('usage.errors.endpoint') }}</span>
-          <p class="mt-0.5 text-gray-900 dark:text-dark-100">{{ detail.inbound_endpoint || '-' }}</p>
+          <p class="mt-0.5 text-gray-900 dark:text-dark-100"><BreakText :text="detail.inbound_endpoint || '-'" kind="path" /></p>
         </div>
         <!-- Status Code -->
         <div>
@@ -82,6 +85,7 @@
 
 <script setup lang="ts">
 import { ref, watch } from 'vue'
+import BreakText from '@/components/common/BreakText.vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import { getMyErrorDetail } from '@/api/usage'

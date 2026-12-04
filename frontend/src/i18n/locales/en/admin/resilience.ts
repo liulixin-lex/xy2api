@@ -189,6 +189,35 @@ export default {
         body_receipt_repeat: 'Repeat request-body receipts',
         anthropic_response_stage_timeout: 'Claude response stage timeouts'
       },
+      // Round 18: the matrix's column heads (the full name in the head's tip).
+      metricShort: {
+        keepalive_committed: 'Heartbeats',
+        first_output_timeout: 'FO timeouts',
+        budget_exhausted: 'Budget out',
+        last_resort: 'Last resort',
+        fallback_group: 'Fallback',
+        fallback_return: 'Returned',
+        session_rebind: 'Avoidance',
+        undelivered: 'Undelivered',
+        cdn_cut: 'CDN cuts',
+        fast_fail: 'Fast fails',
+        turn_cap: 'Turn caps',
+        abuse_guard: 'Abuse guard',
+        stall: 'Stalls',
+        post_output_failure: 'Post-output',
+        pre_created_delta: 'Early content',
+        relay_keepalive: 'Relay keep-alive',
+        collab_plaintext: 'Collab plaintext',
+        collab_call: 'Collab calls',
+        collab_call_action: 'Collab actions',
+        state_rejection: 'State rejects',
+        budget_snapshot: 'Text budgets',
+        budget_cut_fot: 'FO budget',
+        ttfo_lower_bound: 'FO floor',
+        late_attempt_start: 'Late starts',
+        body_receipt_repeat: 'Body repeats',
+        anthropic_response_stage_timeout: 'Claude stage t/o'
+      },
       metricHints: {
         budget_snapshot: 'Counted once when a text request sets its budget, possibly before the body is fully read. The breakdown is the configured budget start mode (body_eof, say); it does not mean the start moved: a body received quickly leaves it in place and still counts there.',
         budget_cut_fot: 'Counted when a first-output timeout fires. would=true: it was recorded that the remaining budget was shorter than the planned window, so the timer ran on the budget; applied=true: the cut was attributed to the budget, which happens only in enforce mode (in the default observe mode a limited window still reads applied=false). With attribution off neither flag is computed and both read false, yet the budget may still shorten the window: a 60 s budget and a 15 s attempt started at 55 s get a 5 s timer.',
@@ -231,7 +260,6 @@ export default {
       mode: 'Request type (optional)',
       modeHint: 'With a protocol, explain a non-streaming request of it the way selection does: accounts that would fail as stream-only show as skipped. Leave empty for overall health.',
       modes: { any: 'Any (overall health)', responses: 'Responses, non-streaming', chat: 'Chat, non-streaming' },
-      learned: 'Stream only: {protocols} ({time} left)',
       run: 'Explain',
       running: 'Loading…',
       failed: 'Failed to load the resilience explanation.',
@@ -260,13 +288,15 @@ export default {
       },
       columns: {
         account: 'Account',
+        id: 'ID',
         priority: 'Priority',
         tier: 'Tier',
         reason: 'Reason',
         recoverAt: 'Recovers at',
         sessionFailures: 'Session failures',
         avoided: 'Avoided',
-        learned: 'Learned'
+        learnedProtocols: 'Learned stream-only',
+        learnedRemaining: 'Time left'
       },
       tiers: { none: 'Healthy', soft: 'Soft', hard: 'Hard' },
       reasons: {

@@ -122,7 +122,11 @@ describe('BulkEditKeysModal', () => {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
-    expect(wrapper.text()).toContain('#2 Second: Group access denied')
+    // Round 18 (G1): the ID, the name and the reason each in its own column, not run together as "#2 Second: …"
+    const failureTable = wrapper.get('[data-test="bulk-failures"]')
+    expect(failureTable.findAll('thead th')).toHaveLength(3)
+    expect(failureTable.findAll('tbody tr')).toHaveLength(1)
+    expect(failureTable.findAll('tbody td').map((cell) => cell.text())).toEqual(['#2', 'Second', 'Group access denied'])
     expect(wrapper.emitted('updated')).toEqual([[[1]]])
     expect(wrapper.emitted('close')).toBeUndefined()
     expect(showSuccess).not.toHaveBeenCalled()

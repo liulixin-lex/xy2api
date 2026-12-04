@@ -7,6 +7,7 @@ export default {
   "download": "Download file",
   "previous": "Previous",
   "next": "Next",
+  "cols": { "format": "Format", "created": "Created", "status": "Status", "rows": "Rows", "snapshot": "Snapshot" },
   "states": {
     "queued": "Queued",
     "reading": "Reading records",

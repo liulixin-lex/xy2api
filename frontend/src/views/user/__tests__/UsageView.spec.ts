@@ -177,8 +177,8 @@ function mountUsageView(extraStubs: Record<string, unknown> = {}) {
         Icon: true,
         UsageTable: {
           ...chartStub,
-          props: { columns: Array, showCacheHitRate: Boolean, showTokenSpeed: Boolean, showFallbackOrigin: { type: Boolean, default: undefined }, viewer: String, rowOpen: Boolean, data: Array },
-          emits: ['open'],
+          props: { columns: Array, showCacheHitRate: Boolean, showTokenSpeed: Boolean, showFallbackOrigin: { type: Boolean, default: undefined }, viewer: String, rowOpen: Boolean, data: Array, headFilters: Object, picks: Object },
+          emits: ['open', 'headPick', 'headClear', 'cellPick'],
         },
         UserErrorRequestsTable: chartStub,
         UserUsageInsight: { ...chartStub, props: ['filters', 'span', 'range', 'gran'], emits: ['filter'] },
@@ -291,25 +291,30 @@ describe('user UsageView', () => {
     wrapper.unmount()
   })
 
-  // Round 9 (owner, 11-29): the original columns and defaults: only the user agent starts hidden, and a saved wide set
-  // is the user's own, never rewritten by the page.
-  it('shows the original columns by default and keeps a saved wide set as saved', async () => {
+  // Round 9 (owner, 11-29): a saved wide set is the user's own. Round 18 (G1, D4): one field a column, the default
+  // API 密钥 | 模型 | 入站端点 | 分组 | 类型 | Token | 费用 | 延迟 | 时间; a set saved before moves to the new keys once (the
+  // endpoint to the inbound endpoint, the parts split out hidden), the user's choices kept.
+  it('shows the round-18 default columns and moves a saved wide set to the new keys', async () => {
     localStorage.removeItem('user-usage-hidden-columns')
     try {
       const fresh = mountUsageView()
       await flushPromises()
       expect(fresh.findComponent(UsageTable).props('columns').map((c: { key: string }) => c.key))
-        .toEqual(['api_key', 'model', 'reasoning_effort', 'endpoint', 'ip_address', 'group', 'stream', 'billing_mode', 'tokens', 'cost', 'latency', 'created_at'])
+        .toEqual(['api_key', 'model', 'inbound_endpoint', 'group', 'stream', 'tokens', 'cost', 'latency', 'created_at'])
       fresh.unmount()
+      // A set saved before round 18 (a browser that never ran this version)
+      localStorage.removeItem('user-usage-hidden-columns-version')
       localStorage.setItem('user-usage-hidden-columns', JSON.stringify(['endpoint']))
       const saved = mountUsageView()
       await flushPromises()
       const keys = saved.findComponent(UsageTable).props('columns').map((c: { key: string }) => c.key)
-      expect(keys).toEqual(['api_key', 'model', 'reasoning_effort', 'ip_address', 'group', 'stream', 'billing_mode', 'tokens', 'cost', 'latency', 'created_at', 'user_agent'])
-      expect(JSON.parse(localStorage.getItem('user-usage-hidden-columns')!)).toEqual(['endpoint'])
+      expect(keys).toEqual(['api_key', 'model', 'reasoning_effort', 'group', 'stream', 'billing_mode', 'tokens', 'cost', 'latency', 'created_at', 'ip_address', 'user_agent'])
+      expect(new Set(JSON.parse(localStorage.getItem('user-usage-hidden-columns')!))).toEqual(new Set(['inbound_endpoint', 'native_compaction', 'token_speed', 'ip_geo']))
+      expect(localStorage.getItem('user-usage-hidden-columns-version')).toBe('r18-one-field-columns')
       saved.unmount()
     } finally {
       localStorage.removeItem('user-usage-hidden-columns')
+      localStorage.removeItem('user-usage-hidden-columns-version')
     }
   })
 
@@ -436,11 +441,14 @@ describe('user UsageView', () => {
 
   // Shared layer's review fix (data-filter): every field carries its filter's key, in the sheet and the row alike, so
   // crossing 1024px moves the focus to the same field (useFilterFocusHandoff, tested with the admin filters).
-  it('marks each row field with its filter key', async () => {
+  // Round 18 (owner decision 1): from 1024px a shown column's filter is in its header (the API key, model, group and type
+  // columns by default), so the popover keeps only the filters without a shown column.
+  it('marks each row field with its filter key, the popover keeping those without a shown column', async () => {
     const wrapper = mountUsageView()
     await flushPromises()
     expect(wrapper.findAll('[data-filter]').map((el) => el.attributes('data-filter')))
-      .toEqual(['api_key_id', 'model', 'group_id', 'request_type', 'native_compaction_v2', 'billing_type', 'billing_mode'])
+      .toEqual(['native_compaction_v2', 'billing_type', 'billing_mode'])
+    expect(Object.keys(wrapper.findComponent(UsageTable).props('headFilters'))).toEqual(['api_key', 'model', 'group', 'stream'])
     ;(wrapper.vm as any).activeTab = 'errors'
     await flushPromises()
     expect(wrapper.findAll('[data-filter]').map((el) => el.attributes('data-filter')))
@@ -515,6 +523,26 @@ describe('user UsageView', () => {
     expect(getAvailable).toHaveBeenCalled()
   })
 
+  // Round 18 (点选下钻): "only this key / model / group" on a cell filters the list; again on the same value clears it.
+  it('filters by a cell\'s "only this" button and clears it the second time', async () => {
+    const wrapper = mountUsageView()
+    await flushPromises()
+    const table = wrapper.findComponent(UsageTable)
+    expect(table.props('picks')).toEqual({ api_key: { value: undefined }, model: { value: undefined }, group: { value: undefined } })
+    query.mockClear()
+    table.vm.$emit('cellPick', 'model', { model: 'gpt-5.1', api_key_id: 3, group_id: 7 })
+    await flushPromises()
+    expect(query).toHaveBeenLastCalledWith(expect.objectContaining({ model: 'gpt-5.1', page: 1 }), expect.anything())
+    expect(table.props('picks').model).toEqual({ value: 'gpt-5.1' })
+    table.vm.$emit('cellPick', 'model', { model: 'gpt-5.1', api_key_id: 3, group_id: 7 })
+    await flushPromises()
+    expect(table.props('picks').model).toEqual({ value: undefined })
+    table.vm.$emit('cellPick', 'group', { model: 'gpt-5.1', api_key_id: 3, group_id: 7 })
+    await flushPromises()
+    expect(query).toHaveBeenLastCalledWith(expect.objectContaining({ group_id: 7 }), expect.anything())
+    wrapper.unmount()
+  })
+
   it('includes API keys after the first page in both record filters and queries by the selected key', async () => {
     const firstPageKeys = Array.from({ length: 100 }, (_, index) => ({
       id: index + 1,
@@ -529,16 +557,16 @@ describe('user UsageView', () => {
     await flushPromises()
 
     expect(list.mock.calls).toEqual([[1, 100], [2, 100]])
-    const usageKeySelect = wrapper.findAllComponents(Select).find((select) =>
-      select.props('options').some((option: SelectOption) => option.label === 'All API Keys')
-    )!
-    expect(usageKeySelect.props('options')).toHaveLength(102)
-    expect(usageKeySelect.props('options')).toContainEqual({ value: laterKey.id, label: laterKey.name })
+    // Round 18: the usage tab's key filter is the API key column's header picker (its options without "all")
+    const table = wrapper.findComponent(UsageTable)
+    const keyOptions = table.props('headFilters').api_key.options
+    expect(keyOptions).toHaveLength(101)
+    expect(keyOptions).toContainEqual({ value: laterKey.id, label: laterKey.name })
 
     query.mockClear()
-    usageKeySelect.vm.$emit('update:modelValue', laterKey.id)
-    usageKeySelect.vm.$emit('change', laterKey.id)
+    table.vm.$emit('headPick', 'api_key', { value: laterKey.id, label: laterKey.name })
     await flushPromises()
+    expect(table.props('headFilters').api_key).toMatchObject({ active: true, value: laterKey.id, activeText: laterKey.name })
 
     expect(query).toHaveBeenCalledWith(
       expect.objectContaining({ api_key_id: laterKey.id, page: 1 }),
@@ -573,10 +601,7 @@ describe('user UsageView', () => {
     await flushPromises()
 
     expect(list.mock.calls).toEqual([[1, 100]])
-    const keySelect = wrapper.findAllComponents(Select).find((select) =>
-      select.props('options').some((option: SelectOption) => option.label === 'All API Keys')
-    )!
-    expect(keySelect.props('options')).toEqual([{ value: null, label: 'All API Keys' }])
+    expect(wrapper.findComponent(UsageTable).props('headFilters').api_key.options).toEqual([])
     expect(getAvailable).toHaveBeenCalled()
     wrapper.unmount()
   })
@@ -594,11 +619,9 @@ describe('user UsageView', () => {
     await flushPromises()
 
     expect(list.mock.calls).toEqual([[1, 100], [2, 100]])
-    const keySelect = wrapper.findAllComponents(Select).find((select) =>
-      select.props('options').some((option: SelectOption) => option.label === 'All API Keys')
-    )!
-    expect(keySelect.props('options')).toHaveLength(101)
-    expect(keySelect.props('options')).toContainEqual({ value: 100, label: 'key-100' })
+    const keyOptions = wrapper.findComponent(UsageTable).props('headFilters').api_key.options
+    expect(keyOptions).toHaveLength(100)
+    expect(keyOptions).toContainEqual({ value: 100, label: 'key-100' })
     wrapper.unmount()
   })
 

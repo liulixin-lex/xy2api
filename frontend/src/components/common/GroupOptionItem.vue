@@ -16,6 +16,16 @@
         />
         <ExclusiveGroupTag v-if="exclusive" />
       </div>
+      <!-- Round 18: the peak window is a whole item on its own line under the name (it sat beside the rate and, never
+           shrinking, squeezed a long group name onto several lines) -->
+      <span
+        v-if="hasPeakRate"
+        class="mt-1 inline-flex max-w-full items-center whitespace-nowrap rounded bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
+        :title="peakRateTitle"
+        data-test="group-option-peak"
+      >
+        {{ peakRateText }}
+      </span>
       <!-- Row 2: description with top spacing -->
       <TruncatedTextPopover
         v-if="description"
@@ -28,7 +38,7 @@
 
     <!-- Right: rate pill + checkmark (vertically centered to first row) -->
     <div class="flex shrink-0 items-center gap-2 pt-0.5">
-      <div class="flex shrink-0 flex-col items-end gap-1">
+      <div class="flex shrink-0 flex-col items-end">
         <!-- Rate pill (platform color) -->
         <span v-if="rateMultiplier !== undefined" :class="['inline-flex items-center whitespace-nowrap rounded px-2 py-0.5 text-xs font-semibold', ratePillClass]">
           <template v-if="hasCustomRate">
@@ -39,18 +49,14 @@
             {{ rateMultiplier }}x {{ t('admin.groups.rateLabel') }}
           </template>
         </span>
-        <span
-          v-if="hasPeakRate"
-          class="inline-flex items-center whitespace-nowrap rounded bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
-          :title="peakRateTitle"
-        >
-          {{ peakRateText }}
-        </span>
       </div>
-      <!-- Checkmark -->
+      <!-- Checkmark: its place kept on every option (round 18, G7: choosing one moves no text) -->
       <svg
-        v-if="showCheckmark && selected"
+        v-if="showCheckmark"
         class="h-4 w-4 shrink-0 text-primary-600 dark:text-primary-400"
+        :class="{ invisible: !selected }"
+        :data-selected="selected ? 'true' : undefined"
+        aria-hidden="true"
         fill="none"
         stroke="currentColor"
         viewBox="0 0 24 24"

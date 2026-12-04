@@ -1,31 +1,23 @@
 /**
- * A group's alias: the short text on its pill (the accounts page's groups column, the quality panel, the group picker,
- * the groups page) and the length rule its input follows (spec 6, 7a).
+ * A group's alias: the text on its pill (the accounts page's groups column, the quality panel, the group picker, the
+ * groups page) and the length rule its input follows (spec 6, 7a).
  */
 
-const HAN = /\p{Script=Han}/u
-const ALNUM = /[A-Za-z0-9]/
-
 /**
- * A group's pill text: its alias; or when it has none, its name whole when the name fits the pill as an alias would
- * ("测5", "Q画", "07"; round 10: a short name keeps its letters and digits beside its Chinese); or else the first two
- * Chinese characters of its name, or its first three letters and digits ("Gemini Ultra" → "Gem"). The tip card has
- * the whole name.
+ * A group's pill text: its alias, or when it has none its whole name (round 18, G4: no cut — until round 18 a name
+ * that did not fit the 50px pill became its first two Chinese characters or three letters, so 「GPT-不降智（微稳定）」 and
+ * 「GPT-不降智（稳定）」 both read 「不降」 and "Gemini Ultra" read "Gem"). The pill is as wide as its text.
  */
 export function groupPillText(group: { name: string; alias?: string | null }): string {
   const alias = group.alias?.trim()
   if (alias) return alias
-  const name = (group.name ?? '').replace(EDGE_SPACE, '')
-  if (name && groupAliasFits(name)) return name
-  const chars = Array.from(group.name ?? '')
-  const han = chars.filter((char) => HAN.test(char))
-  if (han.length) return han.slice(0, 2).join('')
-  const alnum = chars.filter((char) => ALNUM.test(char))
-  if (alnum.length) return alnum.slice(0, 3).join('')
-  return chars.slice(0, 2).join('')
+  return (group.name ?? '').replace(EDGE_SPACE, '') || (group.name ?? '')
 }
 
-/** Text made of ASCII only is set at 11px so three letters fit the pill. */
+/** Whether the group has an alias of its own (a pill beside its name then says something the name does not). */
+export const hasGroupAlias = (group: { alias?: string | null }) => !!group.alias?.trim()
+
+/** Text made of ASCII only (a pill's latin alias): set at the small size. */
 export const isLatinPillText = (text: string) => text.length > 0 && Array.from(text).every((char) => char.charCodeAt(0) < 0x80)
 
 /**

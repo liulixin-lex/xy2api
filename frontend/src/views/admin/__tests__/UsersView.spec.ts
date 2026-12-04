@@ -403,24 +403,71 @@ describe('admin UsersView', () => {
     wrapper.unmount()
   })
 
-  // Batch 3, two-line cells: from 768px the address, then the user name and the id, no avatar; their own columns start
-  // hidden. On a phone the frozen identity is the address with the user name under it; a cut line shows whole in the
-  // tip a tap opens (7o-5).
-  it('shows the address, then the user name and the id from 768px; their own columns start hidden', async () => {
+  // Round 18 (G1): from 768px the address alone, breaking only before its "@" and at its dots (BreakText); the user name
+  // and the id are default columns of their own (batch 3 had put them on the address's second line). On a phone the
+  // frozen identity is the address with the user name under it; a cut line shows whole in the tip a tap opens (7o-5).
+  it('shows the address alone from 768px, the user name and the id in their own default columns', async () => {
     listUsers.mockResolvedValue({ items: [createAdminUser({ id: 42, email: 'acceptance@example.test', username: 'acceptance' })], total: 1, page: 1, page_size: 20, pages: 1 })
     const wrapper = mountBulkDeleteView()
     await flushPromises()
     const cell = wrapper.get('[data-test="user-email"]')
-    expect(cell.get('.ld-c__p').text()).toBe('acceptance@example.test')
-    expect(cell.get('.ld-c__s').text().replace(/\s+/g, '')).toBe('acceptance·#42')
+    expect(cell.text().replace(/\u200b/g, '')).toBe('acceptance@example.test')
+    expect(cell.find('.bt--email').exists()).toBe(true)
+    expect(cell.find('.ld-c__s').exists()).toBe(false)
     expect(wrapper.find('.table-identity').exists()).toBe(false)
     const columns = wrapper.get('[data-test="columns"]').text().split(',')
-    expect(columns).not.toContain('username')
-    expect(columns).not.toContain('id')
+    expect(columns).toEqual(['email', 'username', 'id', 'role', 'balance', 'status', 'last_active_at', 'last_used_at', 'created_at', 'actions'])
     wrapper.unmount()
   })
 
-  it('shows the address and the user name in the identity on a phone, both whole: a long one wraps, nothing folds (7o-5, T1, 3F)', async () => {
+  // Round 18 (version 5): a set saved with version 4 hid the user name and the id because the address's second line had
+  // them; they show as their own columns now. The groups' two counts are a column each: the public count follows the
+  // old groups column.
+  it('migrates a version-4 column set: the user name and the id show, the public groups follow the groups column', async () => {
+    localStorage.setItem('user-hidden-columns', JSON.stringify(['id', 'username', 'notes', 'groups', 'usage']))
+    localStorage.setItem('user-column-settings-version', '4')
+    listUsers.mockResolvedValue({ items: [createAdminUser({ id: 42 })], total: 1, page: 1, page_size: 20, pages: 1 })
+    const wrapper = mountBulkDeleteView()
+    await flushPromises()
+    const columns = wrapper.get('[data-test="columns"]').text().split(',')
+    expect(columns).toEqual(expect.arrayContaining(['id', 'username']))
+    expect(columns).not.toContain('groups')
+    expect(columns).not.toContain('groups_public')
+    expect(columns).not.toContain('notes')
+    expect(localStorage.getItem('user-column-settings-version')).toBe('5')
+    wrapper.unmount()
+  })
+
+  it.each([true, false])('migrates the phone public group count once when groups hidden is %s', async (hideGroups) => {
+    const phone = vi.spyOn(window, 'matchMedia').mockImplementation(query => ({
+      matches: !query.includes('min-width'), media: query, addEventListener() {}, removeEventListener() {}
+    }) as MediaQueryList)
+    const key = 'user-hidden-columns-phone-v1'
+    const before = hideGroups ? ['notes', 'groups'] : ['notes']
+    localStorage.setItem(key, JSON.stringify(before))
+    localStorage.setItem('user-hidden-columns', '["usage"]')
+    try {
+      const first = mountBulkDeleteView()
+      await flushPromises()
+      const keys = first.get('[data-test="columns"]').text().split(',')
+      expect(keys.includes('groups_public')).toBe(!hideGroups)
+      expect(keys).not.toContain('notes')
+      await first.get('[data-test="users-columns"]').trigger('click')
+      await flushPromises()
+      const option = first.findAll('[data-test="column-setting"]').find(el => el.text().includes('admin.users.columns.publicGroups'))!
+      await option.trigger('click')
+      first.unmount()
+      const next = mountBulkDeleteView()
+      await flushPromises()
+      expect(next.get('[data-test="columns"]').text().split(',').includes('groups_public')).toBe(hideGroups)
+      expect(localStorage.getItem('user-hidden-columns')).toBe('["usage"]')
+      next.unmount()
+    } finally {
+      phone.mockRestore()
+    }
+  })
+
+  it('shows only the naturally wrapping address in the phone identity', async () => {
     const matchMedia = window.matchMedia
     window.matchMedia = ((query: string) => ({
       matches: !query.includes('min-width'),
@@ -437,9 +484,8 @@ describe('admin UsersView', () => {
       await flushPromises()
       document.body.appendChild(wrapper.element)
       const cell = wrapper.get('[data-test="user-email"]')
-      const primary = cell.get('.table-identity__primary')
-      expect(primary.text()).toBe(email)
-      expect(cell.get('.table-identity__secondary').text()).toBe('acceptance')
+      expect(cell.get('.bt--email').text()).toBe(email)
+      expect(cell.text()).toBe(email)
       expect(wrapper.get('[data-test="columns"]').text().split(',')).not.toContain('username')
       expect(cell.find('.is-folded').exists()).toBe(false)
       wrapper.unmount()

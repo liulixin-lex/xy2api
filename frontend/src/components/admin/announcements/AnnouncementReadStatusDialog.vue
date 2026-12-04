@@ -22,21 +22,25 @@
       <!-- The same table at every width, framed in the dialog; it scrolls sideways inside, the email frozen. -->
       <div class="ann-reads__frame">
         <DataTable
+          :sticky-first-column="!phone"
           :scroll-label="t('admin.announcements.readStatus')"
           :columns="columns"
           :data="items"
+          row-key="user_id"
           :loading="loading"
           :server-side-sort="true"
           default-sort-key="email"
           default-sort-order="asc"
           @sort="handleSort"
         >
+          <!-- Round 18 (G4): the e-mail whole, breaking before its "@" only when it is wider than its 240px cap (the
+               frozen identity cell's cap, 40% of the view, collapsed it to ~45px in the dialog: 5–11 lines a row). -->
           <template #cell-email="{ value }">
-            <div class="max-lg:max-w-[240px]"><TableIdentityCell :primary="value" /></div>
+            <BreakText :text="value" kind="email" data-test="ann-reads-email" />
           </template>
 
           <template #cell-balance="{ value }">
-            <span class="ann-reads__num">${{ Number(value ?? 0).toFixed(2) }}</span>
+            <span class="ann-reads__num" data-test="ann-reads-balance">${{ Number(value ?? 0).toFixed(2) }}</span>
           </template>
 
           <template #cell-eligible="{ value }">
@@ -73,6 +77,7 @@ import { adminAPI } from '@/api/admin'
 import { formatListDateTime } from '@/utils/format'
 import type { AnnouncementUserReadStatus } from '@/types'
 import type { Column } from '@/components/common/types'
+import { usePhoneViewport } from '@/composables/useTableViewport'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 
 import BaseDialog from '@/components/common/BaseDialog.vue'
@@ -80,10 +85,11 @@ import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
 import UiButton from '@/components/ui/UiButton.vue'
-import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
+import BreakText from '@/components/common/BreakText.vue'
 
 const { t } = useI18n()
 const appStore = useAppStore()
+const phone = usePhoneViewport()
 
 const props = defineProps<{
   show: boolean
@@ -112,9 +118,10 @@ const sortState = reactive({
 const items = ref<AnnouncementUserReadStatus[]>([])
 
 const columns = computed<Column[]>(() => [
-  { key: 'email', label: t('common.email'), sortable: true },
+  { key: 'email', label: t('common.email'), sortable: true, wrap: 240 },
   { key: 'username', label: t('admin.users.columns.username'), sortable: true },
-  { key: 'balance', label: t('common.balance'), sortable: true },
+  // Round 18 (G3): money right-aligned, the header's label ending where the figures do.
+  { key: 'balance', label: t('common.balance'), sortable: true, align: 'right' },
   { key: 'eligible', label: t('admin.announcements.eligible') },
   { key: 'read_at', label: t('admin.announcements.readAt') }
 ])

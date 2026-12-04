@@ -118,22 +118,30 @@ const selectionLabel = computed(() => {
   return t('channelMonitorV2.filters.selectedCount', { count: props.modelValue.length })
 })
 
+/**
+ * Where the list sits (round 18, G6): measured, then placed under the trigger, or over it when the room below is short
+ * and the room above is larger; shifted left to stay 8px inside the window (never only clamped at its left edge, which
+ * squeezed the list against the right edge); as tall as the room on its side allows, scrolling inside past that.
+ */
+const placement = ref<{ left: number; top: number; minWidth: number; maxWidth: number; maxHeight: number | null; placed: boolean }>({
+  left: 0,
+  top: 0,
+  minWidth: 200,
+  maxWidth: 0,
+  maxHeight: null,
+  placed: false,
+})
+
 const dropdownStyle = computed<CSSProperties>(() => {
-  const trigger = triggerRef.value
-  if (!trigger) return {}
-  const rect = trigger.getBoundingClientRect()
-  const padding = 8
-  const viewportRight = Math.max(padding, window.innerWidth - padding)
-  const left = Math.min(Math.max(padding, rect.left), viewportRight)
-  const availableWidth = Math.max(0, viewportRight - left)
-  const preferredMinWidth = Math.max(200, rect.width)
-  const minWidth = Math.min(preferredMinWidth, availableWidth)
+  const p = placement.value
   return {
     position: 'fixed' as const,
-    left: `${left}px`,
-    top: `${rect.bottom + 4}px`,
-    minWidth: `${minWidth}px`,
-    maxWidth: `${availableWidth}px`,
+    left: `${p.left}px`,
+    top: `${p.top}px`,
+    minWidth: `${p.minWidth}px`,
+    maxWidth: p.maxWidth ? `${p.maxWidth}px` : undefined,
+    maxHeight: p.maxHeight != null ? `${p.maxHeight}px` : undefined,
+    visibility: p.placed ? undefined : 'hidden',
     zIndex: String(menuLayer.zIndex.value ?? 100000020),
   }
 })
@@ -157,6 +165,7 @@ function toggleOpen() {
 }
 
 function open() {
+  placement.value = { ...placement.value, placed: false }
   isOpen.value = true
   void nextTick(() => positionDropdown())
 }
@@ -169,21 +178,38 @@ function close() {
 // below, re-renders below keep their hands off its focus, and a dialog opening above closes it.
 const menuLayer = useOverlayLayer(isOpen, { root: dropdownRef, modal: false, floor: 100000020, onEscape: close })
 
+/** The list's natural height (its CSS cap, min(50vh, 360px)), before any room-based cap of ours. */
+const CSS_MAX_HEIGHT = () => Math.min(window.innerHeight * 0.5, 360)
+
 function positionDropdown() {
   const trigger = triggerRef.value
   const dropdown = dropdownRef.value
   if (!trigger || !dropdown) return
   const rect = trigger.getBoundingClientRect()
-  const padding = 8
-  const viewportRight = Math.max(padding, window.innerWidth - padding)
-  const left = Math.min(Math.max(padding, rect.left), viewportRight)
-  const availableWidth = Math.max(0, viewportRight - left)
-  const preferredMinWidth = Math.max(200, rect.width)
-  const minWidth = Math.min(preferredMinWidth, availableWidth)
-  dropdown.style.left = `${left}px`
-  dropdown.style.top = `${rect.bottom + 4}px`
+  const pad = 8
+  const gap = 4
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  const maxWidth = Math.max(0, vw - pad * 2)
+  const minWidth = Math.min(Math.max(200, rect.width), maxWidth)
+  // Measure at the widths it may take; its full height is its scroll height, whatever cap it has now.
   dropdown.style.minWidth = `${minWidth}px`
-  dropdown.style.maxWidth = `${availableWidth}px`
+  dropdown.style.maxWidth = `${maxWidth}px`
+  const width = dropdown.offsetWidth
+  const height = Math.min(dropdown.scrollHeight, CSS_MAX_HEIGHT())
+  const roomBelow = vh - pad - (rect.bottom + gap)
+  const roomAbove = rect.top - gap - pad
+  const below = height <= roomBelow || roomBelow >= roomAbove
+  const maxHeight = Math.max(0, Math.floor(below ? roomBelow : roomAbove))
+  const shown = Math.min(height, maxHeight)
+  placement.value = {
+    left: Math.round(Math.min(Math.max(pad, rect.left), Math.max(pad, vw - pad - width))),
+    top: Math.round(below ? rect.bottom + gap : rect.top - gap - shown),
+    minWidth,
+    maxWidth,
+    maxHeight: height > maxHeight ? maxHeight : null,
+    placed: true,
+  }
 }
 
 function formatCount(value: number) {
@@ -202,9 +228,19 @@ function onDocumentMouseDown(event: MouseEvent) {
 }
 
 
-function onWindowChange() {
+function onWindowChange(event?: Event) {
+  // the list's own scrolling moves nothing
+  if (event?.type === 'scroll' && event.target instanceof Node && dropdownRef.value?.contains(event.target)) return
   if (isOpen.value) positionDropdown()
 }
+
+// The options can change while the list is open (the platform cascade): place it again for its new height.
+watch(
+  () => props.options.length,
+  () => {
+    if (isOpen.value) void nextTick(positionDropdown)
+  },
+)
 
 watch(isOpen, async (open) => {
   if (open) {

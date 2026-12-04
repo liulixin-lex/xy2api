@@ -369,7 +369,20 @@ describe('PaymentView subscription plan grid', () => {
     expect([...(cards[0].element.parentElement?.classList ?? [])]).toEqual(expect.arrayContaining(['pd-plans', 'pd-plans--3']))
   })
 
-  it('lays one or two plans out two across', async () => {
+  it('uses a single content-sized track for a single plan', async () => {
+    const wrapper = await mountSubscriptionPlanList(1)
+    expect(wrapper.get('.pd-plans').classes()).toContain('pd-plans--1')
+  })
+
+  it('reports an invalid checkout response without rendering partial payment data', async () => {
+    getCheckoutInfo.mockReset().mockResolvedValue({ data: { items: [] } })
+    const wrapper = shallowMount(PaymentView, { global: { stubs: { AppLayout: { template: '<div><slot /></div>' } } } })
+    await flushPromises()
+    expect(showError).toHaveBeenCalledWith('payDesk.checkoutUnavailable')
+    expect(wrapper.findComponent(SubscriptionPlanCard).exists()).toBe(false)
+  })
+
+  it('lays two plans out two across', async () => {
     const wrapper = await mountSubscriptionPlanList(2)
     const cards = wrapper.findAllComponents(SubscriptionPlanCard)
     expect([...(cards[0].element.parentElement?.classList ?? [])]).toEqual(expect.arrayContaining(['pd-plans', 'pd-plans--2']))

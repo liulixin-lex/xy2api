@@ -50,6 +50,17 @@ export default {
     from: 'Start date',
     to: 'End date',
     range: 'Dates',
+    // Round 18 (G1): the identity split into columns of their own.
+    email: 'Email',
+    id: 'ID',
+    username: 'User name',
+    inviterUsername: 'Inviter user name',
+    inviterId: 'Inviter ID',
+    inviteeUsername: 'Invitee user name',
+    inviteeId: 'Invitee ID',
+    userId: 'User ID',
+    orderId: 'Order ID',
+    tradeNo: 'Merchant order no.',
   },
   ordersDesk: {
     amountRange: 'Refund between 0.01 and {max}',
@@ -62,9 +73,15 @@ export default {
     refundRequested: 'Refund requested {amount}',
     detailTabs: { overview: 'Overview', logs: 'Audit log' },
     noLogs: 'No audit log entries',
-    user: 'User'
+    user: 'User',
+    // Round 18 (G1): the order's parts as columns of their own.
+    type: 'Type',
+    tradeNo: 'Merchant order no.',
+    notes: 'Notes',
+    refundRequestedAmount: 'Refund requested'
   },
   payDesk: {
+    currencies: '{n} currencies',
     days: '{n} days',
     today: 'Today',
     ordersN: '{n} orders',
@@ -84,6 +101,8 @@ export default {
     features: '{n} features',
     onSale: 'On sale',
     offSale: 'Off sale',
+    id: 'ID',
+    featureCount: 'Features',
   },
   accountForm: {
     sections: {

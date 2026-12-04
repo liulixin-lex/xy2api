@@ -7,6 +7,8 @@ export default {
       result: '结果',
       cost: '费用',
       downloadStatus: '下载状态',
+      createdAt: '创建时间',
+      children: '子任务',
     },
     status: {
       queued: '排队中',

@@ -5,11 +5,11 @@
       <span class="mc-tl__next">{{ t('monitorCommon.nextUpdateIn', { n: countdownSeconds }) }}</span>
     </span>
     <span v-if="maintenance" class="mc-tl__maint">{{ t('monitorCommon.maintenancePaused') }}</span>
-    <!-- The last checks, oldest on the left: one block each in its state's colour, all the same height (round 17, the
-         owner's layout 「A」: the height no longer repeats the state); a slot not yet checked is a very pale block.
-         Every strip shows all the checks (the API's 60), the blocks narrowing to fit. One stop for the keyboard: ←/→
-         (Home, End) walk the checks; a hover, a tap or the walk reads the one under it (time, state, latency) in the
-         shared tip card. -->
+    <!-- The last checks, oldest on the left: one block each in its state's colour and height (round 18, the owner's
+         layout 「B」, brings back round 11's heights: ok full, slow 60%, failed 35%, STRIP_HEIGHT); a slot not yet
+         checked is a full, very pale block. Every strip shows all the checks (the API's 60), the blocks narrowing to
+         fit. One stop for the keyboard: ←/→ (Home, End) walk the checks; a hover, a tap or the walk reads the one under
+         it (time, state, latency) in the shared tip card. -->
     <span
       v-else
       ref="strip"
@@ -42,8 +42,8 @@
         :data-state="bar.band"
       ></span>
     </span>
-    <!-- The strip's two ends, as in the reference: the oldest shown on the left, now on the right (a bare strip's
-         panel writes them once under its last row). -->
+    <!-- The strip's two ends, as in the reference: the oldest shown on the left, now on the right (a bare strip is a
+         status row's: its panel's header names the record). -->
     <span v-if="!maintenance && !bare" class="mc-tl__ends" aria-hidden="true"><span>{{ t('monitorCommon.past') }}</span><span>{{ t('monitorCommon.now') }}</span></span>
   </span>
 </template>
@@ -59,18 +59,20 @@ import { monitorStrip, STRIP_LENGTH, type StripBar } from './monitorStrip'
 
 const props = withDefaults(defineProps<{
   buckets?: MonitorTimelinePoint[]
-  countdownSeconds: number
+  /** The seconds to the next refresh, in the head (a bare strip has no head). */
+  countdownSeconds?: number
   /** The most checks the strip holds (the API's 60). */
   length?: number
   maintenance?: boolean
   /** A short word after the count (the extra models). */
   note?: string
-  /** Only the blocks, no count, countdown or ends (round 17: a status row; its panel's footer names the ends). */
+  /** Only the blocks, no count, countdown or ends (a status row: its panel's header names the record). */
   bare?: boolean
   /** Whose checks these are, before the strip's name for assistive tech (a status row: the channel's name). */
   label?: string
 }>(), {
   buckets: () => [],
+  countdownSeconds: 0,
   length: STRIP_LENGTH,
   maintenance: false,
   note: '',

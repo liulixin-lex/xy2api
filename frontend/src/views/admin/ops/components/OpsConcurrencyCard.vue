@@ -14,6 +14,8 @@
         <div class="ops-conc__sum">
           <span>{{ t('admin.ops.board.conc.concurrency') }} <b class="num">{{ fmtInt(summary.used) }}</b> / <span class="num">{{ fmtInt(summary.cap) }}</span></span>
           <span v-if="summary.total != null">{{ t('admin.ops.board.conc.available') }} <b class="num">{{ fmtInt(summary.avail) }}</b> / <span class="num">{{ fmtInt(summary.total) }}</span></span>
+          <!-- Round 18: the groups listed are the filtered platform's; it is said once here, not after every group name -->
+          <span v-if="displayDimension === 'group' && props.platformFilter" data-od-id="ops-concurrency-platform">{{ t('admin.ops.board.filter.platform') }} <b>{{ platformName(props.platformFilter) }}</b></span>
         </div>
 
         <p v-if="displayRows.length === 0 && !loading" class="ops-empty">{{ t('admin.ops.concurrency.empty') }}</p>
@@ -22,24 +24,25 @@
           <!-- users -->
           <template v-if="displayDimension === 'user'">
             <div v-for="row in (displayRows as UserRow[])" :key="row.key" class="ops-conc__row">
-              <span class="ops-conc__nm">{{ row.username || row.user_email }}<small v-if="row.username">{{ row.user_email }}</small></span>
+              <!-- Round 18 (G1): one name a row, the e-mail; the username in its tip -->
+              <span class="ops-conc__nm" v-tip="row.username || null" :tabindex="row.username ? 0 : undefined"><BreakText :text="row.user_email || row.username" kind="email" /></span>
               <span class="ops-conc__bar"><HBar :value="loadPct(row.current_in_use, row.max_capacity)" :warn-at="80" :err-at="95" /></span>
               <span class="ops-conc__use num"><b>{{ fmtInt(row.current_in_use) }}</b> / {{ fmtInt(row.max_capacity) }}</span>
               <span class="ops-conc__pct num">{{ pctText(row.current_in_use, row.max_capacity) }}</span>
-              <span class="ops-conc__av"><span v-if="row.waiting_in_queue > 0" class="is-warn">{{ t('admin.ops.concurrency.queued', { count: row.waiting_in_queue }) }}</span></span>
+              <span class="ops-conc__fl"><span v-if="row.waiting_in_queue > 0" class="is-warn" data-f="queue">{{ t('admin.ops.concurrency.queued', { count: row.waiting_in_queue }) }}</span></span>
             </div>
           </template>
 
           <!-- accounts of a group -->
           <template v-else-if="displayDimension === 'account'">
             <div v-for="row in shownAccounts" :key="row.key" class="ops-conc__row is-acct">
-              <span class="ops-conc__nm">{{ row.name }}</span>
+              <span class="ops-conc__nm"><BreakText :text="row.name" kind="slug" /></span>
               <span class="ops-conc__bar"><HBar :value="loadPct(row.current_in_use, row.max_capacity)" :warn-at="80" :err-at="95" /></span>
               <span class="ops-conc__use num"><b>{{ fmtInt(row.current_in_use) }}</b> / {{ fmtInt(row.max_capacity) }}</span>
               <span class="ops-conc__pct num">{{ pctText(row.current_in_use, row.max_capacity) }}</span>
+              <span class="ops-conc__fl"><span v-if="row.waiting_in_queue > 0" class="is-warn" data-f="queue">{{ t('admin.ops.concurrency.queued', { count: row.waiting_in_queue }) }}</span></span>
               <span class="ops-conc__av">
-                <span v-if="row.waiting_in_queue > 0" class="is-warn">{{ t('admin.ops.concurrency.queued', { count: row.waiting_in_queue }) }}</span>
-                <span v-tip="accountState(row).tip || null" class="status" :data-tone="accountState(row).tone" :tabindex="accountState(row).tip ? 0 : undefined">
+                <span v-tip="accountState(row).tip || null" class="status" :data-tone="accountState(row).tone" :tabindex="accountState(row).tip ? 0 : undefined" data-f="state">
                   <i class="status__dot"></i><span>{{ accountState(row).text }}</span>
                 </span>
               </span>
@@ -60,16 +63,21 @@
               :data-od-id="`ops-concurrency-${displayDimension}-${row.key}`"
               @click="pickSummary(row)"
             >
-              <span class="ops-conc__nm">{{ displayDimension === 'platform' ? platformName(row.key) : row.name }}<small v-if="displayDimension === 'group' && row.platform">{{ platformName(row.platform) }}</small></span>
+              <span class="ops-conc__nm">
+                <template v-if="displayDimension === 'platform'">{{ platformName(row.key) }}</template>
+                <BreakText v-else :text="row.name" kind="name" />
+              </span>
               <span class="ops-conc__bar"><HBar :value="loadPct(row.used_concurrency, row.total_concurrency)" :warn-at="80" :err-at="95" /></span>
               <span class="ops-conc__use num"><b>{{ fmtInt(row.used_concurrency) }}</b> / {{ fmtInt(row.total_concurrency) }}</span>
               <span class="ops-conc__pct num">{{ pctText(row.used_concurrency, row.total_concurrency) }}</span>
-              <span class="ops-conc__av">
-                <span>{{ t('admin.ops.board.conc.availableShort') }} <b class="num">{{ fmtInt(row.available_accounts) }}</b> / <span class="num">{{ fmtInt(row.total_accounts) }}</span></span>
-                <span v-if="row.waiting_in_queue > 0" class="is-warn">{{ t('admin.ops.concurrency.queued', { count: row.waiting_in_queue }) }}</span>
-                <span v-if="row.rate_limited_accounts > 0" class="status" data-tone="warn"><i class="status__dot"></i><span>{{ t('admin.ops.concurrency.rateLimited', { count: row.rate_limited_accounts }) }}</span></span>
-                <span v-if="row.error_accounts > 0" class="status" data-tone="err"><i class="status__dot"></i><span>{{ t('admin.ops.concurrency.errorAccounts', { count: row.error_accounts }) }}</span></span>
+              <!-- Round 18 (G1): the anomalies (queued, rate-limited, failing) apart from the available accounts, each
+                   under its own name -->
+              <span class="ops-conc__fl">
+                <span v-if="row.waiting_in_queue > 0" class="is-warn" data-f="queue">{{ t('admin.ops.concurrency.queued', { count: row.waiting_in_queue }) }}</span>
+                <span v-if="row.rate_limited_accounts > 0" class="status" data-tone="warn" data-f="limited"><i class="status__dot"></i><span>{{ t('admin.ops.concurrency.rateLimited', { count: row.rate_limited_accounts }) }}</span></span>
+                <span v-if="row.error_accounts > 0" class="status" data-tone="err" data-f="errors"><i class="status__dot"></i><span>{{ t('admin.ops.concurrency.errorAccounts', { count: row.error_accounts }) }}</span></span>
               </span>
+              <span class="ops-conc__av" data-f="available">{{ t('admin.ops.board.conc.availableShort') }} <b class="num">{{ fmtInt(row.available_accounts) }}</b> / <span class="num">{{ fmtInt(row.total_accounts) }}</span></span>
             </button>
           </template>
         </div>
@@ -90,6 +98,7 @@ import { computed, ref, watch } from 'vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import { useI18n } from 'vue-i18n'
 import { HBar } from '@/components/viz'
+import BreakText from '@/components/common/BreakText.vue'
 import { vTip } from '@/utils/tip'
 import { fmtInt, hhmm, loadPct } from '../utils/opsBoard'
 import { platformName } from '../utils/opsNames'

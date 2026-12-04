@@ -7,6 +7,8 @@ export default {
       result: 'Results',
       cost: 'Cost',
       downloadStatus: 'Download status',
+      createdAt: 'Created',
+      children: 'Subtasks',
     },
     status: {
       queued: 'Queued',

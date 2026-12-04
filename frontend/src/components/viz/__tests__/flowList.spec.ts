@@ -2,13 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import FlowList, { type FlowRow } from '../FlowList.vue'
-import { metaAlternatives } from '../core/flowFit'
 
 const rows: FlowRow[] = [
-  { id: 'a', name: 'claude-sonnet-5', value: '132M', meta: '请求 41,090 · 实收 $1.25K', share: 0.6, color: 'var(--rank-1)', act: 'open' },
-  { id: 'b', name: 'gpt-6-astra', value: '111M', meta: '请求 34,669 · 实收 $1.06K', share: 0.3, color: 'var(--rank-2)', act: 'filter' },
+  { id: 'a', name: 'claude-sonnet-5', value: '132M', details: [['请求', '41,090'], ['实收', '$1.25K']], share: 0.6, color: 'var(--rank-1)', act: 'open' },
+  { id: 'b', name: 'gpt-6-astra', value: '111M', details: [['请求', '34,669'], ['实收', '$1.06K']], share: 0.3, color: 'var(--rank-2)', act: 'filter' },
   { id: '__other', name: '其他 3 个', value: '20.6M', meta: 'gpt-6-mini、grok-4、gemini 等', share: 0.1, color: 'var(--rank-other)', act: 'more' },
-  { id: 'c', name: 'unknown', value: '1.2M', meta: '请求 12', share: 0, color: 'var(--rank-other)', act: 'none' }
+  { id: 'c', name: 'unknown', value: '1.2M', details: [['请求', '12']], share: 0, color: 'var(--rank-other)', act: 'none' }
 ]
 
 const wrappers: VueWrapper[] = []
@@ -18,18 +17,6 @@ function mountList(props: Record<string, unknown> = {}) {
   return w
 }
 afterEach(() => wrappers.splice(0).forEach((w) => w.unmount()))
-
-describe('metaAlternatives', () => {
-  it('folds " · " segments whole from the end, down to nothing', () => {
-    expect(metaAlternatives({ meta: '请求 1 · Token 2 · 实收 3' })).toEqual(['请求 1 · Token 2 · 实收 3', '请求 1 · Token 2', '请求 1', ''])
-  })
-  it('folds the names of an "other" row at "、" and keeps "等"', () => {
-    expect(metaAlternatives({ meta: 'a、b、c 等' })).toEqual(['a、b、c 等', 'a、b 等', 'a 等', ''])
-  })
-  it('uses explicit steps when given', () => {
-    expect(metaAlternatives({ meta: 'x', metaAlts: ['long', 'short'] })).toEqual(['long', 'short', ''])
-  })
-})
 
 describe('FlowList', () => {
   it('draws one ribbon and one row per item; rows that act are buttons, the inert row is not', () => {
@@ -96,26 +83,101 @@ describe('FlowList', () => {
     expect(w.findAll('.mrow__go svg')).toHaveLength(3)
   })
 
-  it('folds the small line whole when it does not fit, and puts the full line in the tip', async () => {
-    // jsdom has no layout: give the small line 60px and make text 8px per character.
-    const rect = Range.prototype.getBoundingClientRect
+  // Round 18 (owner: one place, one field; G1): a row reads its name, the list's figure and its share; the row's other
+  // figures are its tip, each with its label — no second line mixing two measures.
+  it('writes one field per place: name, figure, share; the other figures are the row\'s labelled tip', () => {
+    const w = mountList()
+    const first = w.findAll('.mrow')[0]
+    expect(first.find('.mrow__mt').exists()).toBe(false)
+    expect(first.text()).not.toContain('41,090')
+    expect(first.findAll(':scope > span').map((el) => el.classes()[0])).toEqual(['mrow__nm', 'mrow__v', 'mrow__pc'])
+    expect(first.classes()).toContain('has-tip')
+    expect((first.element as HTMLElement & { __tipText?: unknown }).__tipText).toEqual({ title: 'claude-sonnet-5', rows: [['请求', '41,090'], ['实收', '$1.25K']] })
+    // an inert row with a tip can still be reached from the keyboard
+    expect(w.findAll('.mrow')[3].attributes('tabindex')).toBe('0')
+  })
+
+  // G4 (fix pass, R-rules F11): a name breaks only at the natural points of its kind (BreakText): a model or key name
+  // (the default, 'slug') after "-", "_", "." before a letter, "/"; an endpoint ('path') after "/" and ":"; a group
+  // name ('name') never inside a word or brackets.
+  it('breaks a name only at the natural points of its kind', () => {
+    const pieces = (name: string, props: Record<string, unknown> = {}) =>
+      mountList({ rows: [{ ...rows[0], name }], ...props }).findAll('.mrow__name .bt-seg').map((seg) => seg.text())
+    expect(pieces('claude-sonnet-4-5-20250929')).toEqual(['claude-', 'sonnet-', '4-', '5-', '20250929'])
+    expect(pieces('gpt-5.1-codex')).toEqual(['gpt-', '5.1-', 'codex'])
+    expect(pieces('/v1beta/models:streamGenerateContent', { nameKind: 'path' })).toEqual(['/v1beta/', 'models:', 'streamGenerateContent'])
+    expect(pieces('Enterprise（Europe-North-America-East-West）', { nameKind: 'name' })).toEqual(['Enterprise', '（Europe-North-America-East-West）'])
+    expect(pieces('GPT-不降智（微稳定）', { nameKind: 'name' })).toEqual(['GPT-', '不降智', '（微稳定）'])
+    // A row may say its own kind.
+    expect(pieces('a-b（c-d）', { rows: [{ ...rows[0], name: 'a-b（c-d）', kind: 'name' }] })).toEqual(['a-', 'b', '（c-d）'])
+    const w = mountList({ rows: [{ ...rows[0], name: 'gpt-5.1-codex' }] })
+    expect(w.get('.mrow__name').text()).toBe('gpt-5.1-codex')
+    // The full name is read once (the visible pieces are hidden from a screen reader).
+    expect(w.get('.mrow__name').attributes('aria-hidden')).toBe('true')
+    expect(w.get('.mrow__nm .sr-only').text()).toBe('gpt-5.1-codex')
+  })
+
+  // Round 12's rule (text whole or not at all) over G5: a name is never cut back with a "…". A name that needs a third
+  // line at this width is written whole and every row grows by that line (the ribbons follow); a hover changes nothing.
+  it('writes a name that needs a third line whole: no fold mark, every row a line taller, the same on hover', async () => {
     const box = HTMLElement.prototype.getBoundingClientRect
-    Range.prototype.getBoundingClientRect = function (this: Range) {
-      const n = (this.startContainer as Element).textContent?.length ?? 0
-      return { width: n * 8, height: 16, top: 0, left: 0, right: n * 8, bottom: 16, x: 0, y: 0, toJSON: () => ({}) } as DOMRect
-    }
+    const line = 17
     HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
-      const w = this.classList.contains('mrow__name') ? 400 : this.classList.contains('mrow__mt') ? 100 : 300
-      return { width: w, height: 20, top: 0, left: 0, right: w, bottom: 20, x: 0, y: 0, toJSON: () => ({}) } as DOMRect
+      const id = this.closest<HTMLElement>('.mrow')?.dataset.id
+      const h = this.classList.contains('mrow__nm') ? (id === 'g' ? 3 * line : 2 * line) : this.classList.contains('mrow__v') ? 18 : this.classList.contains('mrow__pc') ? 15 : 20
+      return { width: 300, height: h, top: 0, left: 0, right: 300, bottom: h, x: 0, y: 0, toJSON: () => ({}) } as DOMRect
+    }
+    try {
+      const long = { ...rows[2], id: 'g', name: 'alpha-beta-gamma-delta-epsilon', act: 'none' as const, meta: undefined, details: undefined }
+      const w = mountList({ rows: [rows[0], long] })
+      await (w.vm as unknown as { fit: () => Promise<void> }).fit()
+      await nextTick()
+      await nextTick()
+      const name = w.findAll('.mrow__name')[1]
+      expect(name.text()).toBe('alpha-beta-gamma-delta-epsilon')
+      expect(name.find('[data-hide]').exists()).toBe(false)
+      expect(w.html()).not.toContain('mrow__fold')
+      expect(w.html()).not.toContain('…')
+      // Every row (and the ribbons) takes the third line: 3 × 17 + 2 × the row's padding.
+      const rowH = (w.findComponent({ name: 'FlowRibbons' }).props('rowH') as number)
+      expect(rowH).toBeGreaterThan(46)
+      const before = rowH
+      const over = new MouseEvent('pointerover', { bubbles: true })
+      Object.defineProperty(over, 'pointerType', { value: 'mouse' })
+      w.findAll('.mrow')[1].element.dispatchEvent(over)
+      await nextTick()
+      expect(w.findComponent({ name: 'FlowRibbons' }).props('rowH')).toBe(before)
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = box
+    }
+  })
+
+  // A single piece wider than the column is the one case that wraps inside (break-word): the rows grow evenly for it.
+  it('makes every row taller when a single piece wraps past two lines, and the ribbons follow', async () => {
+    const box = HTMLElement.prototype.getBoundingClientRect
+    let nameH = 34
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      const h = this.classList.contains('mrow__nm') ? nameH : this.classList.contains('mrow__v') ? 18 : this.classList.contains('mrow__pc') ? 15 : 20
+      return { width: 300, height: h, top: 0, left: 0, right: 300, bottom: h, x: 0, y: 0, toJSON: () => ({}) } as DOMRect
     }
     try {
       const w = mountList({ rows: rows.slice(0, 2) })
       await (w.vm as unknown as { fit: () => Promise<void> }).fit()
-      await vi.waitFor(() => expect(w.findAll('.mrow')[0].find('.mrow__mt').text()).toBe('请求 41,090'))
-      expect(w.findAll('.mrow')[1].find('.mrow__mt').text()).toBe('请求 34,669')
-      expect(w.findAll('.mrow')[0].classes()).toContain('is-cut')
+      await nextTick()
+      await nextTick()
+      expect((w.element as HTMLElement).style.height).toBe(`${6 * 2 + 2 * 46}px`)
+      nameH = 51
+      await (w.vm as unknown as { fit: () => Promise<void> }).fit()
+      await vi.waitFor(() => expect((w.element as HTMLElement).style.height).toBe(`${6 * 2 + 2 * 59}px`))
+      expect((w.findAll('.mrow')[0].element as HTMLElement).style.height).toBe('59px')
+      expect(w.findComponent({ name: 'FlowRibbons' }).props('rowH')).toBe(59)
+      // a hover (a preview) leaves the height alone
+      const over = new MouseEvent('pointerover', { bubbles: true })
+      Object.defineProperty(over, 'pointerType', { value: 'mouse' })
+      w.findAll('.mrow')[1].element.dispatchEvent(over)
+      await nextTick()
+      expect((w.element as HTMLElement).style.height).toBe(`${6 * 2 + 2 * 59}px`)
     } finally {
-      Range.prototype.getBoundingClientRect = rect
       HTMLElement.prototype.getBoundingClientRect = box
     }
   })
@@ -146,10 +208,14 @@ describe('FlowList', () => {
     await w.setProps({ rows: rows.map((r) => ({ ...r, share: r.share })) })
     await nextTick()
     expect(reads).not.toHaveBeenCalled()
-    await w.setProps({ rows: rows.map((r, i) => (i === 0 ? { ...r, meta: '请求 41,091 · 实收 $1.25K' } : r)) })
+    // a tip's figures set no size: no refit
+    await w.setProps({ rows: rows.map((r, i) => (i === 0 ? { ...r, details: [['请求', '41,091']] as const } : r)) })
+    await nextTick()
+    expect(reads).not.toHaveBeenCalled()
+    await w.setProps({ rows: rows.map((r, i) => (i === 0 ? { ...r, value: '133M' } : r)) })
     await nextTick()
     expect(reads).toHaveBeenCalled()
     // measured with the new text already in the DOM
-    expect(w.text()).toContain('41,091')
+    expect(w.text()).toContain('133M')
   })
 })

@@ -68,6 +68,38 @@ describe('UserTokenRanking', () => {
     expect(wrapper.emitted('select-user')![0]).toEqual([1, 'u1@test.com'])
   })
 
+  // Round 18 (G1/G3/G7): the e-mail and the id a column each (no "User #ID #ID"), the rank right-aligned, and every
+  // sortable header keeps its arrow's slot (only its opacity changes), so a new sort moves no figure's edge.
+  it('writes the e-mail and the id apart, the id once when the e-mail is missing', async () => {
+    getUserBreakdown.mockResolvedValue({ users: [item(1, 100), { ...item(2, 50), email: '' }] })
+    const wrapper = mountRanking()
+    await flushPromises()
+    const heads = wrapper.findAll('thead th').map((th) => th.text())
+    expect(heads.slice(0, 3)).toEqual(['admin.usage.cols.rank', 'admin.usage.cols.email', 'admin.usage.cols.userId'])
+    const [first, second] = wrapper.findAll('tbody tr')
+    expect(first.get('[data-testid="ranking-email"]').text()).toBe('u1@test.com')
+    expect(first.get('[data-testid="ranking-user-id"]').text()).toBe('1')
+    expect(second.get('[data-testid="ranking-email"]').text()).toBe('—')
+    expect(second.text().match(/2/g)?.length).toBeLessThanOrEqual(2) // the id once, the rank "02"
+    expect(second.text()).not.toContain('User #')
+    expect(wrapper.get('thead th').classes()).toContain('is-num')
+    expect(first.get('td').classes()).toContain('is-num')
+  })
+
+  it('keeps the arrow slot in every sortable header and only shows the sorted one', async () => {
+    const wrapper = mountRanking()
+    await flushPromises()
+    const arrows = () => wrapper.findAll('thead th.is-sort').map((th) => [th.find('.utr__arrow').exists(), th.classes().includes('is-on')])
+    expect(arrows().every(([slot]) => slot)).toBe(true)
+    expect(arrows().filter(([, on]) => on)).toHaveLength(1)
+    const before = wrapper.findAll('thead th.is-sort').map((th) => th.text())
+    await wrapper.get('[data-testid="ranking-sort-requests"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('thead th.is-sort').map((th) => th.text())).toEqual(before)
+    expect(wrapper.get('[data-testid="ranking-sort-requests"]').classes()).toContain('is-on')
+    expect(getUserBreakdown).toHaveBeenLastCalledWith(expect.objectContaining({ sort_by: 'requests' }))
+  })
+
   it('opens a row from the keyboard too: rows take focus and Enter selects the user', async () => {
     const wrapper = mountRanking()
     await flushPromises()

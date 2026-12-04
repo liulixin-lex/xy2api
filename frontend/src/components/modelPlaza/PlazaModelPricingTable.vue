@@ -3,21 +3,32 @@
     <table class="pz-table" :class="{ 'pz-table--no-rate': rateInBadge }">
       <!-- 各行倍率都是分组倍率:卡片头的分组胶囊已经写了,这里不画倍率列,只给读屏留一句 -->
       <caption v-if="rateInBadge" class="sr-only">{{ rateCaption }}</caption>
+      <!-- Round 18 (G1, G2): one field per column, each as wide as its content (no 25% model column, no 1000px floor).
+           The model's attributes that used to ride after its name are columns of their own, drawn only when some row of
+           this group has them: its platform (a group mixing platforms), its billing mode (a group with per-request or
+           per-image models), and its time window (time-priced rows). -->
       <colgroup>
-        <col class="w-[25%]" />
-        <col class="w-[11%]" />
-        <col class="w-[9%]" />
-        <col class="w-[14%]" />
-        <col class="w-[11%]" />
-        <col class="w-[8%]" />
-        <col class="w-[14%]" />
-        <col v-if="!rateInBadge" class="w-[8%]" />
+        <col />
+        <col v-if="cols.platform" />
+        <col v-if="cols.billing" />
+        <col v-if="cols.period" />
+        <col />
+        <col />
+        <col />
+        <col />
+        <col />
+        <col />
+        <col v-if="!rateInBadge" />
+        <col />
       </colgroup>
       <thead>
         <tr>
           <th rowspan="2" class="pz-th pz-th--model pz-sep-r">
             {{ t('modelPlaza.table.model') }}
           </th>
+          <th v-if="cols.platform" rowspan="2" class="pz-th pz-th--attr" data-col="platform">{{ t('modelPlaza.table.platform') }}</th>
+          <th v-if="cols.billing" rowspan="2" class="pz-th pz-th--attr" data-col="billing">{{ t('modelPlaza.table.billingMode') }}</th>
+          <th v-if="cols.period" rowspan="2" class="pz-th pz-th--attr" data-col="period">{{ t('modelPlaza.table.timeWindow') }}</th>
           <th colspan="3" class="pz-bg pz-th pz-th--zone">
             <div class="pz-zone pz-zone--paid">
               {{ t('modelPlaza.table.paidPrice') }}
@@ -33,6 +44,8 @@
           <th v-if="!rateInBadge" rowspan="2" class="pz-th pz-th--rate pz-sep-l">
             {{ t('modelPlaza.table.rate') }}
           </th>
+          <!-- Round 18 (G2): the card's spare width is a blank at the end of the row, not spread over the columns -->
+          <th rowspan="2" class="pz-fill" aria-hidden="true"></th>
         </tr>
         <tr class="pz-subhead">
           <th class="pz-bg pz-th">{{ t('modelPlaza.table.input') }}</th>
@@ -45,141 +58,53 @@
       </thead>
       <tbody>
         <tr v-for="{ model: m, period, key } in rows" :key="key" class="pz-row">
-          <!-- 模型名 + 非 token 计费模式徽章;分时时段行额外标注时段 -->
+          <!-- The model's name alone, on one line -->
           <td class="pz-td pz-td--model pz-sep-r">
-            <div class="pz-model">
-              <span class="pz-model__name">{{ m.name }}</span>
-              <!-- 时段徽章紧跟模型名,其余徽章排在后面,空间不足时先换行的是它们 -->
-              <span v-if="period" class="pz-flag pz-flag--period capsule" :data-cat="categoryTone('pricingWindow', 'period')" :title="timePricingRowHint(m)">
-                <span v-if="m.time_pricing?.weekdays_only" class="pz-flag__lead">{{
-                  t('modelPlaza.table.timePricingWeekdays')
-                }}</span>
-                {{ formatTimeWindow(period) }}
-              </span>
-              <span
-                v-if="platform && m.platform !== platform"
-                class="pz-flag capsule"
-                :data-pf="platformToken(m.platform)"
-              >
-                {{ platformLabel(m.platform) }}
-              </span>
-              <span v-if="billingMode(m) !== BILLING_MODE_TOKEN" class="pz-flag capsule" :data-cat="categoryTone('billingMode', billingMode(m)) || undefined">
-                {{ billingModeLabel(m) }}
-              </span>
-              <span
-                v-if="m.long_context_basis === 'marginal'"
-                class="pz-flag capsule"
-                :title="t('modelPlaza.table.tierHintMarginal')"
-              >
-                {{ t('modelPlaza.table.marginalBadge') }}
-              </span>
-              <span
-                v-for="([effort, multiplier]) in reasoningEffortMultipliers(m)"
-                :key="effort"
-                class="pz-flag pz-flag--warn capsule"
-                data-cat="warn"
-                :title="t('modelPlaza.table.reasoningMultiplierHint', { effort, multiplier })"
-                :data-reasoning-effort="effort"
-              >
-                {{ t('modelPlaza.table.reasoningMultiplierBadge', { effort, multiplier }) }}
-              </span>
-            </div>
+            <button v-if="hasDetails(m)" type="button" class="pz-model__name pz-model__button"
+              aria-haspopup="dialog" :aria-label="t('modelPlaza.table.priceDetails', { model: m.name })"
+              @click="detailKey = key">{{ m.name }}<Icon name="chevronRight" size="xs" /></button>
+            <span v-else class="pz-model__name">{{ m.name }}</span>
+          </td>
+          <td v-if="cols.platform" class="pz-td pz-td--attr" data-col="platform">
+            <span class="pz-flag capsule" :data-pf="platformToken(m.platform)">{{ platformLabel(m.platform) }}</span>
+          </td>
+          <td v-if="cols.billing" class="pz-td pz-td--attr" data-col="billing">
+            <span v-if="billingMode(m) !== BILLING_MODE_TOKEN" class="pz-flag capsule" :data-cat="categoryTone('billingMode', billingMode(m)) || undefined">
+              {{ billingModeLabel(m) }}
+            </span>
+            <span v-else class="pz-attr">{{ t('modelPlaza.table.perToken') }}</span>
+          </td>
+          <td v-if="cols.period" class="pz-td pz-td--attr" data-col="period">
+            <span v-if="period" class="pz-flag pz-flag--period capsule" :data-cat="categoryTone('pricingWindow', 'period')" :title="timePricingRowHint(m)">
+              <span v-if="m.time_pricing?.weekdays_only" class="pz-flag__lead">{{
+                t('modelPlaza.table.timePricingWeekdays')
+              }}</span>
+              {{ formatTimeWindow(period) }}
+            </span>
           </td>
 
-          <!-- token 计费:输入 / 输出 / 缓存;有阶梯时每档一段,三列的段等高对齐,档位标签只放输入列 -->
           <template v-if="billingMode(m) === BILLING_MODE_TOKEN">
-            <td class="pz-cell pz-td pz-paid">
-              <div v-if="tokenIntervals(m).length" class="pz-bands">
-                <div
-                  v-for="(iv, idx) in tokenIntervals(m)"
-                  :key="idx"
-                  class="pz-band"
-                  :style="{ '--pz-lines': paidBandLines(m) }"
-                >
-                  <span class="pz-tier" :title="tierHint(m)">{{ tierLabel(iv) }}</span>
-                  {{ paidPerMillion(iv.input_price, period) }}
-                </div>
-              </div>
-              <template v-else>{{ paidPerMillion(m.pricing?.input_price, period) }}</template>
-            </td>
-            <td class="pz-cell pz-td pz-paid">
-              <div v-if="tokenIntervals(m).length" class="pz-bands">
-                <div
-                  v-for="(iv, idx) in tokenIntervals(m)"
-                  :key="idx"
-                  class="pz-band"
-                  :style="{ '--pz-lines': paidBandLines(m) }"
-                  :title="tierHint(m)"
-                >
-                  {{ paidPerMillion(iv.output_price, period) }}
-                </div>
-              </div>
-              <template v-else>{{ paidPerMillion(m.pricing?.output_price, period) }}</template>
-            </td>
+            <td class="pz-cell pz-td pz-paid">{{ paidPerMillion(m.pricing?.input_price, period) }}</td>
+            <td class="pz-cell pz-td pz-paid">{{ paidPerMillion(m.pricing?.output_price, period) }}</td>
             <td class="pz-cell pz-td pz-td--cache pz-paid-cache">
-              <PlazaCacheCell
-                :blocks="paidCacheBlocks(m, period)"
-                :with1h="paidZone.with1h"
-                :num-width="paidZone.numWidth"
-                :title="hasTierCachePricing(tokenIntervals(m)) ? tierHint(m) : undefined"
-              />
+              <PlazaCacheCell :blocks="baseCache(m.pricing, period)" :with1h="false" :num-width="paidZone" />
             </td>
           </template>
-
-          <!-- 按次 / 按图片计费:实付区整体合并,阶梯芯片或单一按次价 -->
-          <template v-else>
-            <td colspan="3" class="pz-cell pz-td">
-              <div v-if="requestIntervals(m).length" class="pz-chips">
-                <span v-for="(iv, idx) in requestIntervals(m)" :key="idx" class="pz-chip">
-                  <span class="pz-chip__label">{{ tierLabel(iv) }}</span>
-                  {{ paidRequestPrice(m, iv.per_request_price)
-                  }}<span class="pz-chip__label">{{ perUnitSuffix(m) }}</span>
-                </span>
-              </div>
-              <template v-else-if="m.pricing?.per_request_price != null">
-                <span class="pz-paid">{{ paidRequestPrice(m, m.pricing.per_request_price) }}</span>
-                <span class="pz-suffix">{{ perUnitSuffix(m) }}</span>
-              </template>
-              <span v-else class="pz-none">{{ DASH }}</span>
-            </td>
-          </template>
-
-          <!-- 官方价格(参考价,不乘倍率;官方有阶梯时每档一段) -->
-          <td class="pz-td pz-official pz-sep-l">
-            <div v-if="officialIntervals(m).length" class="pz-bands">
-              <div
-                v-for="(iv, idx) in officialIntervals(m)"
-                :key="idx"
-                class="pz-band"
-                :style="{ '--pz-lines': officialBandLines(m) }"
-              >
-                <span class="pz-tier" :title="t('modelPlaza.table.tierHint')">{{ tierLabel(iv) }}</span>
-                {{ official(iv.input_price) }}
-              </div>
-            </div>
-            <template v-else>{{ official(m.official_pricing?.input_price) }}</template>
+          <td v-else colspan="3" class="pz-cell pz-td">
+            <template v-if="m.pricing?.per_request_price != null">
+              <span class="pz-paid">{{ paidRequestPrice(m, m.pricing.per_request_price) }}</span>
+              <span class="pz-suffix">{{ perUnitSuffix(m) }}</span>
+            </template>
+            <template v-else-if="requestIntervals(m)[0]">
+              <span class="pz-tier">{{ tierLabel(requestIntervals(m)[0]) }}</span>
+              {{ paidRequestPrice(m, requestIntervals(m)[0].per_request_price) }}<span class="pz-suffix">{{ perUnitSuffix(m) }}</span>
+            </template>
+            <span v-else>{{ DASH }}</span>
           </td>
-          <td class="pz-td pz-official">
-            <div v-if="officialIntervals(m).length" class="pz-bands">
-              <div
-                v-for="(iv, idx) in officialIntervals(m)"
-                :key="idx"
-                class="pz-band"
-                :style="{ '--pz-lines': officialBandLines(m) }"
-                :title="t('modelPlaza.table.tierHint')"
-              >
-                {{ official(iv.output_price) }}
-              </div>
-            </div>
-            <template v-else>{{ official(m.official_pricing?.output_price) }}</template>
-          </td>
+          <td class="pz-td pz-official pz-sep-l">{{ official(m.official_pricing?.input_price) }}</td>
+          <td class="pz-td pz-official">{{ official(m.official_pricing?.output_price) }}</td>
           <td class="pz-td pz-td--cache pz-official">
-            <PlazaCacheCell
-              :blocks="officialCacheBlocks(m)"
-              :with1h="officialZone.with1h"
-              :num-width="officialZone.numWidth"
-              :title="hasTierCachePricing(officialIntervals(m)) ? t('modelPlaza.table.tierHint') : undefined"
-            />
+            <PlazaCacheCell :blocks="baseCache(m.official_pricing)" :with1h="false" :num-width="officialZone" />
           </td>
 
           <!-- 折扣倍率(分时时段行展示 生效倍率×时段倍率;生图独立倍率行展示独立倍率;专属倍率划线展示原倍率)。
@@ -193,14 +118,51 @@
               >{{ rateText(rateCell(m, period).value) }}</span
             >
           </td>
+
+          <td class="pz-fill" aria-hidden="true"></td>
         </tr>
       </tbody>
     </table>
+    <BaseDialog v-if="detail" :show="true" :title="t('modelPlaza.table.priceDetails', { model: detail.model.name })" width="wide" @close="detailKey = null">
+      <p v-if="detail.period" class="pz-detail-note">{{ formatTimeWindow(detail.period) }} · {{ timePricingRowHint(detail.model) }}</p>
+      <section v-for="zone in schedules" :key="zone.label" class="pz-schedule">
+        <h4>{{ t(zone.label) }} <small>{{ zone.unit }}</small></h4>
+        <div class="overflow-x-auto">
+          <table :aria-label="t(zone.label)">
+            <thead><tr>
+              <th scope="col">{{ t('modelPlaza.table.tier') }}</th>
+              <th v-for="col in zone.columns" :key="col.key" scope="col">{{ t(col.label) }}</th>
+            </tr></thead>
+            <tbody>
+              <tr v-for="(row, index) in zone.rows" :key="index">
+                <th scope="row">{{ row.label }}</th>
+                <td v-for="col in zone.columns" :key="col.key">{{ zone.format(row.prices[col.key]) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <p v-if="detail.model.pricing?.intervals?.length || detail.model.official_pricing?.intervals?.length || detail.model.long_context_basis === 'marginal'" class="pz-detail-note">
+        {{ tierHint(detail.model) }}
+      </p>
+      <section v-if="reasoningEffortMultipliers(detail.model).length" class="pz-schedule">
+        <h4>{{ t('modelPlaza.table.reasoningColumn') }}</h4>
+        <div class="pz-flags">
+          <span v-for="([effort, multiplier]) in reasoningEffortMultipliers(detail.model)" :key="effort"
+            class="pz-flag pz-flag--warn capsule" data-cat="warn" :data-reasoning-effort="effort"
+            :title="t('modelPlaza.table.reasoningMultiplierHint', { effort, multiplier })">
+            {{ t('modelPlaza.table.reasoningMultiplierBadge', { effort, multiplier }) }}
+          </span>
+        </div>
+      </section>
+    </BaseDialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import BaseDialog from '@/components/common/BaseDialog.vue'
+import Icon from '@/components/icons/Icon.vue'
 import { useI18n } from 'vue-i18n'
 import { formatScaled, resolveIntervalPrices } from '@/utils/pricing'
 import { platformLabel, platformToken } from '@/utils/platformColors'
@@ -318,6 +280,13 @@ const rows = computed<PlazaRow[]>(() =>
   })
 )
 
+/** The attribute columns this group's table draws (round 18): each only when some row has a value for it. */
+const cols = computed(() => ({
+  platform: !!props.platform && props.models.some((m) => !!m.platform && m.platform !== props.platform),
+  billing: props.models.some((m) => billingMode(m) !== BILLING_MODE_TOKEN),
+  period: rows.value.some((r) => r.period != null)
+}))
+
 /** 时段行的生效倍率 = 生效倍率 × 时段倍率(去掉浮点噪声)。 */
 function periodRate(period: PlazaTimePricingPeriod): number {
   return Math.round(effectiveRate.value * period.multiplier * 1000) / 1000
@@ -415,17 +384,10 @@ function official(value: number | null | undefined): string {
 
 /** 非 token 计费的单位后缀:按图片 → “/ 张”,按次 → “/ 次”。 */
 function perUnitSuffix(m: PlazaModel): string {
+  if (billingMode(m) === BILLING_MODE_VIDEO) return t('availableChannels.pricing.unitPerSecond')
   return billingMode(m) === BILLING_MODE_IMAGE
     ? t('modelPlaza.table.perUnitImage')
     : t('modelPlaza.table.perUnitRequest')
-}
-
-function hasCachePricing(m: PlazaModel): boolean {
-  return m.pricing?.cache_write_price != null || m.pricing?.cache_write_1h_price != null || m.pricing?.cache_read_price != null
-}
-
-function hasOfficialCache(o: NonNullable<PlazaModel['official_pricing']>): boolean {
-  return o.cache_write_price != null || o.cache_read_price != null || o.cache_write_1h_price != null
 }
 
 /** 分时倍率时段(后端只给出倍率 ≠ 1 的时段,已升序)。 */
@@ -472,75 +434,60 @@ function officialIntervals(m: PlazaModel): UserPricingInterval[] {
   return sortByContext(m.official_pricing?.intervals ?? [])
 }
 
-/** 任一档带缓存价才按档渲染缓存列;否则沿用平价的写入/读取两行。 */
-function hasTierCachePricing(intervals: UserPricingInterval[]): boolean {
-  return intervals.some((iv) =>
-    iv.cache_write_price != null || iv.cache_write_1h_price != null || iv.cache_read_price != null ||
-    iv.cache_write_multiplier != null || iv.cache_read_multiplier != null
-  )
+type PriceFields = Partial<Pick<UserPricingInterval, 'input_price' | 'output_price' | 'cache_write_price' | 'cache_write_1h_price' | 'cache_read_price' | 'per_request_price'>>
+
+// The overview always uses the model's base tariff. The 1h write and all interval-specific prices are in the schedule.
+function baseCache(prices: PriceFields | null | undefined, period?: PlazaTimePricingPeriod | null): PlazaCacheBlock[] | null {
+  if (prices?.cache_write_price == null && prices?.cache_read_price == null) return null
+  const format = period === undefined ? official : (v: number | null | undefined) => paidPerMillion(v, period)
+  return [{ write: format(prices.cache_write_price), write1h: DASH, read: format(prices.cache_read_price) }]
 }
 
-/**
- * 实付缓存:有按档缓存价时每档一块,否则一块平价;没有任何缓存价为 null(整格写 —)。
- */
-function paidCacheBlocks(m: PlazaModel, period: PlazaTimePricingPeriod | null): PlazaCacheBlock[] | null {
-  const tiers = tokenIntervals(m)
-  if (hasTierCachePricing(tiers)) {
-    return tiers.map((iv) => ({
-      write: paidPerMillion(iv.cache_write_price, period),
-      write1h: paidPerMillion(iv.cache_write_1h_price, period),
-      read: paidPerMillion(iv.cache_read_price, period)
-    }))
-  }
-  if (!hasCachePricing(m)) return null
-  return [{
-    write: paidPerMillion(m.pricing?.cache_write_price, period),
-    write1h: paidPerMillion(m.pricing?.cache_write_1h_price, period),
-    read: paidPerMillion(m.pricing?.cache_read_price, period)
-  }]
+function cacheNumberWidth(blocks: Array<PlazaCacheBlock[] | null>) {
+  const width = Math.max(0, ...blocks.flatMap(b => b?.map(v => Math.max(v.write.length, v.read.length)) ?? []))
+  return width ? `${width}ch` : undefined
 }
+const paidZone = computed(() => cacheNumberWidth(rows.value.map(r => baseCache(r.model.pricing, r.period))))
+const officialZone = computed(() => cacheNumberWidth(props.models.map(m => baseCache(m.official_pricing))))
 
-/** 官方缓存:规则同实付,不乘倍率。 */
-function officialCacheBlocks(m: PlazaModel): PlazaCacheBlock[] | null {
-  const tiers = officialIntervals(m)
-  if (hasTierCachePricing(tiers)) {
-    return tiers.map((iv) => ({
-      write: official(iv.cache_write_price),
-      write1h: official(iv.cache_write_1h_price),
-      read: official(iv.cache_read_price)
-    }))
-  }
-  const o = m.official_pricing
-  if (!o || !hasOfficialCache(o)) return null
-  return [{ write: official(o.cache_write_price), write1h: official(o.cache_write_1h_price), read: official(o.cache_read_price) }]
+function hasDetails(m: PlazaModel) {
+  return !!(m.pricing?.intervals?.length || m.official_pricing?.intervals?.length ||
+    m.pricing?.cache_write_1h_price != null || m.official_pricing?.cache_write_1h_price != null ||
+    m.long_context_basis === 'marginal' || reasoningEffortMultipliers(m).length)
 }
+const detailKey = ref<string | null>(null)
+const detail = computed(() => rows.value.find(row => row.key === detailKey.value))
+const tokenColumns = [
+  { key: 'input_price', label: 'modelPlaza.table.input' },
+  { key: 'output_price', label: 'modelPlaza.table.output' },
+  { key: 'cache_write_price', label: 'modelPlaza.table.cacheWrite' },
+  { key: 'cache_write_1h_price', label: 'modelPlaza.table.cacheWrite1h' },
+  { key: 'cache_read_price', label: 'modelPlaza.table.cacheRead' }
+] as const
+const requestColumns = [{ key: 'per_request_price', label: 'availableChannels.pricing.perRequestPrice' }] as const
 
-/**
- * 一个价格区(实付 / 官方)的缓存列形态:区内任一模型有 1h 写入价,每行都留 1h 一行;
- * 数字列宽取区内最长的数字,让各行的标签与数字分别对齐。
- */
-function cacheZone(blocks: Array<PlazaCacheBlock[] | null>) {
-  const all = blocks.flatMap((b) => b ?? [])
-  const with1h = all.some((b) => b.write1h !== DASH)
-  const longest = all.reduce(
-    (n, b) => Math.max(n, b.write.length, b.read.length, with1h ? b.write1h.length : 0),
-    0
-  )
-  return { with1h, numWidth: longest ? `${longest}ch` : undefined }
-}
-
-const tokenRows = computed(() => rows.value.filter((r) => billingMode(r.model) === BILLING_MODE_TOKEN))
-const paidZone = computed(() => cacheZone(tokenRows.value.map((r) => paidCacheBlocks(r.model, r.period))))
-const officialZone = computed(() => cacheZone(rows.value.map((r) => officialCacheBlocks(r.model))))
-
-/** 有按档缓存时,每档的高度是缓存块的行数(写入、读取,以及 1h),输入/输出列的档与之等高。 */
-function paidBandLines(m: PlazaModel): number {
-  return hasTierCachePricing(tokenIntervals(m)) ? (paidZone.value.with1h ? 3 : 2) : 1
-}
-
-function officialBandLines(m: PlazaModel): number {
-  return hasTierCachePricing(officialIntervals(m)) ? (officialZone.value.with1h ? 3 : 2) : 1
-}
+const schedules = computed(() => {
+  if (!detail.value) return []
+  const { model, period } = detail.value
+  return (['paidPrice', 'officialPrice'] as const).flatMap(zone => {
+    const paid = zone === 'paidPrice'
+    const base = paid ? model.pricing : model.official_pricing
+    if (!base) return []
+    const request = paid && billingMode(model) !== BILLING_MODE_TOKEN
+    const tiers = request ? requestIntervals(model) : paid ? tokenIntervals(model) : officialIntervals(model)
+    const prices: Array<{ label: string; prices: PriceFields }> = [
+      { label: t('modelPlaza.table.basePrice'), prices: base },
+      ...tiers.map(iv => ({ label: tierLabel(iv), prices: iv }))
+    ]
+    return [{
+      label: `modelPlaza.table.${zone}`,
+      unit: request ? perUnitSuffix(model) : t('modelPlaza.table.unitPerMillion'),
+      rows: prices,
+      columns: request ? requestColumns : tokenColumns.filter(c => c.key !== 'cache_write_1h_price' || prices.some(r => r.prices.cache_write_1h_price != null)),
+      format: (value: number | null | undefined) => request ? paidRequestPrice(model, value) : paid ? paidPerMillion(value, period) : official(value)
+    }]
+  })
+})
 
 /** 档位说明:整单按档计价,或(平台旧规则)仅超出部分按档计价。 */
 function tierHint(m: PlazaModel): string {
@@ -590,7 +537,8 @@ function trimZero(n: number): string {
   --pz-lh: 20px;
   --pz-band-gap: 6px;
 }
-.pz-table { width: 100%; min-width: 1000px; table-layout: auto; border-collapse: collapse; font-size: var(--fs-ui); font-variant-numeric: tabular-nums; }
+/* Round 18 (G2): as wide as the card, no 1000px floor: the wrapper scrolls only when the columns' content does not fit. */
+.pz-table { width: 100%; table-layout: auto; border-collapse: collapse; font-size: var(--fs-ui); font-variant-numeric: tabular-nums; }
 /* Round 11 D2: no column rules between the zones. The paid zone is told by its wash and its heading's underline, the
    official zone by its own underline; a table keeps its horizontal lines only. (.pz-sep-l / -r stay as hooks.) */
 
@@ -614,9 +562,9 @@ function trimZero(n: number): string {
 .pz-td--rate { padding: 10px 20px 10px 12px; font-size: 13px; }
 /* No rate column (every row at the group's rate, which the card's badge writes; round 11 F3): the official zone ends the
    row, its last column on the card's 20px edge like the model column on the other side. */
-.pz-td:last-child,
+.pz-td:nth-last-child(2),
 .pz-table--no-rate .pz-subhead .pz-th:last-child { padding-right: 20px; }
-.pz-th--zone:last-child .pz-zone { margin-right: 20px; }
+.pz-th--zone:nth-last-child(2) .pz-zone { margin-right: 20px; }
 .pz-td--cache { color: var(--ink-1); }
 .pz-paid { font-weight: var(--fw-strong); color: var(--ink-1); }
 .pz-official { font-size: 13px; color: var(--ink-2); }
@@ -632,13 +580,22 @@ function trimZero(n: number): string {
 .pz-cell { transition: background-color var(--motion-fast); }
 .pz-row:hover .pz-cell { background-color: var(--pz-bg-hover); }
 
-/* Tiers: one band per tier, the same height in input, output and cache so a tier reads across */
-.pz-bands { display: grid; row-gap: var(--pz-band-gap); }
-.pz-band { min-height: calc(var(--pz-lines, 1) * var(--pz-lh)); font-size: 13px; line-height: var(--pz-lh); }
 .pz-tier { margin-right: 2px; font-family: var(--font-ui); font-weight: 400; color: var(--ink-3); }
 
-.pz-model { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.pz-model__name { font-weight: var(--fw-strong); color: var(--ink-1); overflow-wrap: anywhere; }
+/* The model's name on one line, its column as wide as the longest (a 26-character id ≈ 190px): the table, laid out by
+   content, squeezed it into fragments ("claude-" / "opus-4-1-" / "20250805", four lines) once the attribute columns
+   joined it; the price card scrolls sideways instead when a group needs every attribute column at once. */
+.pz-model__name { display: block; white-space: nowrap; font-weight: var(--fw-strong); color: var(--ink-1); }
+/* An attribute column (platform, billing mode, time window, reasoning multipliers, tier basis): text, left-aligned, one
+   line; the multipliers wrap whole inside 140px (two to a line). */
+.pz-th--attr { padding: 10px 12px; text-align: left; vertical-align: middle; white-space: nowrap; }
+.pz-td--attr { text-align: left; font-family: var(--font-ui); }
+.pz-th--end:nth-last-child(2) { padding-right: 20px; }
+.pz-attr { font-size: var(--fs-small); color: var(--ink-3); }
+.pz-flags { display: inline-flex; flex-wrap: wrap; gap: 4px; max-width: 100%; white-space: normal; }
+/* Every column as wide as its content; the blank last column takes what the card has left (G2). */
+.pz-table :is(th, td):not(.pz-fill) { width: 1px; }
+.pz-fill { padding: 0; }
 /* A flag after the model's name: a capsule (styles/capsule.css) — another platform's model in that platform's colour
    (data-pf), a kind (the time window, the billing mode) in its category colour (utils/categoryTone.ts; a billing mode the
    same as in the usage records), a reasoning effort's multiplier in the warning's; the rest neutral. */
@@ -649,12 +606,6 @@ function trimZero(n: number): string {
 .pz-flag--period { font-family: var(--font-mono); padding: 2px 4px; }
 .pz-flag__lead { margin-right: 4px; font-family: var(--font-ui); }
 
-.pz-chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-.pz-chip {
-  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--r-ctl);
-  font-size: 13px; color: var(--ink-1); background: color-mix(in oklab, var(--ink-1) 6%, transparent);
-}
-.pz-chip__label,
 .pz-suffix { font-family: var(--font-ui); color: var(--ink-3); }
 .pz-suffix { margin-left: 4px; font-size: 13px; }
 .pz-none { color: var(--ink-3); }
@@ -667,4 +618,16 @@ function trimZero(n: number): string {
 .pz-rate.rate-t3 { color: var(--tier-3-ink); }
 .pz-rate.rate-t4 { color: var(--tier-4-ink); }
 .pz-rate.rate-t5 { color: var(--tier-5-ink); }
+.pz-model__button { display: inline-flex; align-items: center; gap: 4px; text-align: left; }
+.pz-model__button svg { color: var(--ink-3); }
+.pz-model__button:hover { text-decoration: underline; }
+.pz-model__button:focus-visible { outline: 2px solid var(--focus-ring); }
+.pz-schedule + .pz-schedule, .pz-detail-note + .pz-schedule { margin-top: 16px; }
+.pz-schedule h4 { margin-bottom: 6px; font-weight: var(--fw-strong); }
+.pz-schedule small, .pz-detail-note { font-size: var(--fs-small); color: var(--ink-3); }
+.pz-detail-note { margin-block: 10px; }
+.pz-schedule table { border-collapse: collapse; font-size: var(--fs-small); }
+.pz-schedule th, .pz-schedule td { padding: 6px 12px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.pz-schedule th:first-child { padding-left: 0; text-align: left; }
+.pz-schedule td { font-variant-numeric: tabular-nums; }
 </style>

@@ -8,9 +8,10 @@ import type { UserMonitorView } from '@/api/channelMonitor'
 import MonitorRow from '../monitor/MonitorRow.vue'
 import MonitorTimeline from '../monitor/MonitorTimeline.vue'
 
-/* Round 17 (the owner's layout 「A」 and colour decision 「丙」): a channel is a status row in its provider's panel (it
-   replaces round 9/11's card). Colour only where it means something: the state icon in its probe colour, the strip's
-   blocks, the response time in its band's ink; the availability is a plain figure. */
+/* Round 17 (colour decision 「丙」): a channel is a status row in its provider's panel (it replaces round 9/11's card);
+   round 18 (the owner's layout 「B」) makes the row a line of the panel's table. Colour only where it means something:
+   the state icon in its probe colour, the strip's blocks (colour and height), the response time in its band's ink; the
+   availability and the user's rate are plain figures. */
 
 vi.mock('@/utils/featureFlags', () => ({ isChannelMonitorQuotaVisible: () => false }))
 vi.mock('vue-i18n', async () => {
@@ -42,9 +43,9 @@ function item(overrides: Partial<UserMonitorView> = {}): UserMonitorView {
   }
 }
 const mountRow = (overrides: Partial<UserMonitorView> = {}, availabilityValue: number | null = 96.5) =>
-  mount(MonitorRow, { props: { item: item(overrides), availabilityValue, countdownSeconds: 30 } })
+  mount(MonitorRow, { props: { item: item(overrides), availabilityValue } })
 
-describe('MonitorRow (round 17): one row in its provider’s panel, colour where it means something', () => {
+describe('MonitorRow (round 17; round 18 「B」): one row in its provider’s panel, colour where it means something', () => {
   it('is a list row, not a paper or a floating card', () => {
     const wrapper = mountRow()
     expect(wrapper.element.tagName).toBe('LI')
@@ -75,12 +76,15 @@ describe('MonitorRow (round 17): one row in its provider’s panel, colour where
   it('leaves the availability plain, inks the response time by its band and keeps a fast ping plain', () => {
     const wrapper = mountRow()
     // 96.5% was the slow band's ink until round 17 (「丙」): a plain figure now
-    expect(wrapper.get('[data-testid="monitor-availability"]').classes()).toEqual(['mf-v'])
+    expect(wrapper.get('[data-testid="monitor-availability"]').classes()).toEqual(['mr-v'])
     expect(wrapper.get('[data-testid="monitor-latency"]').classes()).toContain('text-(--ok-ink)') // 4.2 s: under 10 s
-    expect(wrapper.get('[data-testid="monitor-ping"]').classes()).toEqual(['mf-v']) // 20 ms: fast, plain ink
+    expect(wrapper.get('[data-testid="monitor-ping"]').classes()).toEqual(['mr-v']) // 20 ms: fast, plain ink
     expect(mountRow({ primary_latency_ms: 10_656 }).get('[data-testid="monitor-latency"]').classes()).toContain('text-(--warn-ink)')
     expect(mountRow({ primary_latency_ms: 30_000 }).get('[data-testid="monitor-latency"]').classes()).toContain('text-(--err-ink)')
-    expect(mountRow({}, 12).get('[data-testid="monitor-availability"]').classes()).toEqual(['mf-v'])
+    expect(mountRow({}, 12).get('[data-testid="monitor-availability"]').classes()).toEqual(['mr-v'])
+    // the plain ink is the cell's (inherited), so a band's ink utility on the figure itself still wins
+    expect(rule('.mr-num')).toMatch(/color: var\(--ink-1\)/)
+    expect(css).not.toMatch(/\n\.mr-v \{/)
   })
 
   it('keeps an availability not loaded yet quiet', () => {
@@ -117,18 +121,20 @@ describe('MonitorTimeline: the last checks as blocks in the probe colours', () =
     expect(wrapper.get('.mc-tl__bars').attributes('style')).toContain('--n: 4')
   })
 
-  // Round 17 (the owner's layout 「A」): every block the same 26px, 3px apart (narrowing on a phone's strip), the probe
-  // radius; round 11's shorter slow (60%) and failed (35%) blocks are gone.
-  it('draws sixty equal blocks 26px high, 3px apart at most, with the probe radius', () => {
+  // Round 18 (the owner's layout 「B」): the blocks 3px apart at most (narrowing on a phone's strip) with the probe radius,
+  // their heights back from round 11 — ok full, slow 60%, failed 35% — standing on one baseline (26px; 22px in a row).
+  it('draws sixty blocks 3px apart at most with the probe radius, slow at 60% and failed at 35% of the full height', () => {
     const bars = rule('.mc-tl__bars')
     const bar = rule('.mc-tl__bar')
     expect(bars).toMatch(/grid-template-columns: repeat\(var\(--n, 60\), minmax\(0, 1fr\)\)/)
     expect(bars).toMatch(/gap: min\(3px, 0\.5cqi\)/)
     expect(bars).toMatch(/height: 26px/)
-    expect(bars).not.toMatch(/align-items: end/)
+    expect(bars).toMatch(/align-items: end/)
     expect(bar).toMatch(/border-radius: min\(var\(--r-probe\), 0\.25cqi\)/)
-    expect(bar).not.toMatch(/height/)
-    expect(css).not.toMatch(/\.mc-tl__bar\[data-state=/)
+    expect(bar).toMatch(/height: 100%/)
+    expect(css).toMatch(/\.mc-tl__bar\[data-state='warn'\] \{ height: 60%; \}/)
+    expect(css).toMatch(/\.mc-tl__bar\[data-state='err'\] \{ height: 35%; \}/)
+    expect(css).not.toMatch(/\.mc-tl__bar\[data-state='(ok|none)'\]/)
     // the head's two words are in two faces (UI and numbers): one baseline, not two tops (A0 detect-align, 1px)
     expect(rule('.mc-tl__head')).toMatch(/align-items: baseline/)
   })

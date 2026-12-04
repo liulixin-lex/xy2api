@@ -30,7 +30,9 @@ describe('resilience explain result', () => {
   it('shows tiers, reasons, the session part, last resort and the fallback move', () => {
     const w = mount(ResilienceExplainResult, { props: { explanation: base } })
     const rows = w.get('[data-testid="resilience-explain-accounts"]').findAll('tbody tr')
-    expect(rows[0].text()).toContain('dry #4')
+    // Round 18 (G1): the account's name and its id in columns of their own, not "dry #4" in one cell.
+    expect(rows[0].get('[data-testid="resilience-explain-account"]').text()).toBe('dry')
+    expect(rows[0].get('[data-testid="resilience-explain-account-id"]').text()).toBe('4')
     expect(rows[0].text()).toContain('admin.resilience.explain.tiers.hard')
     expect(rows[0].text()).toContain('admin.resilience.explain.reasons.balance_exhausted')
     expect(w.get('[data-testid="resilience-explain-accounts"]').text()).not.toContain('admin.resilience.explain.columns.balance')
@@ -90,11 +92,18 @@ describe('resilience explain result', () => {
       ]
     }
     const rows = mount(ResilienceExplainResult, { props: { explanation: learned } }).findAll('[data-testid="resilience-explain-accounts"] tbody tr')
-    const cell = rows[0].get('[data-testid="resilience-explain-learned"]').text()
-    expect(cell).toContain('admin.resilience.explain.learned')
-    expect(cell).toContain('"protocols":"responses"')
-    expect(cell).toContain('admin.resilience.capability.hours')
+    // Round 18 (G1): the protocols learned and the time left in columns of their own.
+    expect(rows[0].get('[data-testid="resilience-explain-learned"]').text()).toBe('responses')
+    expect(rows[0].get('[data-testid="resilience-explain-learned-remaining"]').text()).toBe('admin.resilience.capability.hours:{"n":2}')
     expect(rows[1].get('[data-testid="resilience-explain-learned"]').text()).toBe('-')
+    expect(rows[1].get('[data-testid="resilience-explain-learned-remaining"]').text()).toBe('-')
+    const heads = mount(ResilienceExplainResult, { props: { explanation: learned } }).findAll('thead th').map((th) => th.text())
+    expect(heads).toEqual([
+      'admin.resilience.explain.columns.account', 'admin.resilience.explain.columns.id', 'admin.resilience.explain.columns.priority',
+      'admin.resilience.explain.columns.tier', 'admin.resilience.explain.columns.reason', 'admin.resilience.explain.columns.recoverAt',
+      'admin.resilience.explain.columns.sessionFailures', 'admin.resilience.explain.columns.avoided',
+      'admin.resilience.explain.columns.learnedProtocols', 'admin.resilience.explain.columns.learnedRemaining'
+    ])
   })
 })
 

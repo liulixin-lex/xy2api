@@ -2,8 +2,7 @@
   <div class="flex flex-col gap-4 sci-root" data-testid="chat-inbox">
     <slot name="header" />
 
-    <!-- The rail's column only while the rail shows (a chat picked); otherwise the thread takes its room. -->
-    <div class="sci-grid grid min-h-0 flex-1 gap-3" :class="detail && (wide || selectedId) ? 'lg:grid-cols-[20rem_minmax(0,1fr)_19rem]' : 'lg:grid-cols-[20rem_minmax(0,1fr)]'" data-testid="chat-inbox-grid">
+    <div class="sci-grid grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)_minmax(13rem,19rem)]" data-testid="chat-inbox-grid">
       <!-- List -->
       <section v-show="wide || !selectedId" class="paper sci-paper flex flex-col overflow-hidden lg:min-h-0" :class="{ 'min-h-[24rem]': chats.length || listLoading }" data-testid="chat-inbox-list">
         <div class="sci-head space-y-3 p-3">
@@ -49,16 +48,16 @@
                 @click="select(chat.id)"
               >
                 <div class="flex items-center gap-2">
-                  <span v-if="chat.unread" class="sci-unread shrink-0" :title="t('supportChat.admin.unread')" data-testid="chat-row-unread"></span>
+                  <span class="sci-unread shrink-0" :class="{ invisible: !chat.unread }" :aria-hidden="!chat.unread" role="img" :aria-label="t('supportChat.admin.unread')" data-testid="chat-row-unread"></span>
                   <span class="sci-who min-w-0 flex-1 text-sm font-medium" :class="{ 'is-deleted': chat.user.deleted }">
-                    {{ chat.user.email || chat.user.username || `#${chat.user_id}` }}
+                    <BreakText :text="chat.user.email || chat.user.username || `#${chat.user_id}`" :kind="chat.user.email ? 'email' : 'name'" />
                   </span>
                   <Icon v-if="chat.blocked" name="ban" size="xs" class="sci-err shrink-0" :title="t('supportChat.admin.blockedBadge')" />
                   <span class="sci-muted sci-time shrink-0">{{ formatRelativeTime(chat.last_message_at) }}</span>
                 </div>
-                <p class="sci-preview mt-0.5 text-xs">{{ previewText(chat) }}</p>
+                <ChatPreview :text="previewText(chat)" class="sci-preview mt-0.5 text-xs" />
                 <p v-if="chat.status === 'open' && chat.waiting_since" class="sci-warn sci-time mt-0.5 font-medium" data-testid="chat-row-waiting">
-                  {{ t('supportChat.admin.waitingFor', { minutes: minutesSince(chat.waiting_since, now) }) }}
+                  {{ waitingText(chat.waiting_since) }}
                 </p>
                 <p v-else-if="chat.status === 'resolved'" class="sci-muted sci-time mt-0.5">{{ t('supportChat.status.resolved') }}</p>
               </button>
@@ -126,15 +125,14 @@
             <dt>{{ t('supportTickets.columns.status') }}</dt>
             <dd>
               <span class="ld-state" :class="{ 'is-quiet': detail.status === 'resolved' }"><StatusDot :tone="detail.status === 'open' ? (detail.waiting_since ? 'back' : 'info') : 'off'" />{{ t(`supportChat.status.${detail.status}`) }}</span>
-              <small v-if="detail.status === 'open' && detail.waiting_since" class="td-small sci-warn">{{ t('supportChat.admin.waitingFor', { minutes: minutesSince(detail.waiting_since, now) }) }}</small>
+              <small v-if="detail.status === 'open' && detail.waiting_since" class="td-small sci-warn">{{ waitingText(detail.waiting_since) }}</small>
             </dd>
             <dt>{{ t('supportTickets.columns.messages') }}</dt>
             <dd class="ld-num">{{ detail.message_count }}</dd>
             <dt>{{ t('supportTickets.columns.updated') }}</dt>
-            <dd>
-              <span class="ld-num">{{ formatDateTimeToMinute(detail.last_message_at) }}</span>
-              <small class="td-small">{{ detail.last_message_role === 'user' ? t('supportTickets.admin.lastFromUser') : t('supportTickets.admin.lastFromAdmin') }}</small>
-            </dd>
+            <dd class="ld-num">{{ formatDateTimeToMinute(detail.last_message_at) }}</dd>
+            <dt>{{ t('supportTickets.columns.lastSender') }}</dt>
+            <dd>{{ t(`supportChat.${detail.last_message_role === 'admin' ? 'staff' : detail.last_message_role}`) }}</dd>
             <template v-if="detail.resolved_at">
               <dt>{{ t('chatDesk.resolvedAt') }}</dt>
               <dd class="ld-num">{{ formatDateTimeToMinute(detail.resolved_at) }}</dd>
@@ -209,6 +207,8 @@ import { formatDateTimeToMinute, formatRelativeTime } from '@/utils/format'
 import { createChatThread } from './chatThread'
 import type { CompressedImage } from './compressImage'
 import SupportChatComposer from './SupportChatComposer.vue'
+import ChatPreview from './ChatPreview.vue'
+import BreakText from '@/components/common/BreakText.vue'
 import SupportChatThread from './SupportChatThread.vue'
 import { minutesSince, supportChatErrorMessage } from './supportChat'
 import { watchStaffSummaryFast } from './useSupportStaffAlerts'
@@ -243,6 +243,19 @@ const confirmText = computed(() => {
   return { title: t('supportChat.admin.deleteMessageTitle'), message: t('supportChat.admin.deleteMessageConfirm'), action: t('supportChat.admin.confirmDelete') }
 })
 const now = ref(Date.now())
+
+function waitingText(since: string) {
+  const minutes = minutesSince(since, now.value)
+  if (minutes < 60) return t('supportChat.admin.waitingFor', { minutes })
+  const hours = Math.floor(minutes / 60)
+  const days = Math.floor(hours / 24)
+  const parts = []
+  if (days) parts.push(t('supportChat.admin.waitDays', days))
+  if (hours % 24) parts.push(t('supportChat.admin.waitHours', hours % 24))
+  if (!days && minutes % 60) parts.push(t('supportChat.admin.waitMinutes', minutes % 60))
+  return t('supportChat.admin.waitDuration', { duration: parts.join(' ') })
+}
+
 const wide = ref(true)
 let keywordTimer: ReturnType<typeof setTimeout> | undefined
 let clock: ReturnType<typeof setInterval> | undefined

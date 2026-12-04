@@ -45,6 +45,7 @@ const messages: Record<string, string> = {
   'admin.groups.columns.type': 'Type',
   'admin.groups.columns.accounts': 'Accounts',
   'admin.groups.columns.capacity': 'Capacity',
+  'admin.groups.columns.alias': 'Alias',
   'admin.groups.columns.usage': 'Usage',
   'admin.groups.columns.status': 'Status',
   'admin.groups.columns.actions': 'Actions',
@@ -175,6 +176,9 @@ const DataTableStub = {
       </div>
       <div v-if="data.length" data-test="billing-cell">
         <slot name="cell-billing_type" :row="data[0]" />
+      </div>
+      <div v-if="data.length" data-test="limits-cell">
+        <slot name="cell-limits" :row="data[0]" />
       </div>
       <div v-if="data.length" data-test="name-cell">
         <slot name="cell-name" :row="data[0]" :value="data[0].name" />
@@ -316,11 +320,15 @@ describe('admin GroupsView column settings', () => {
     localStorage.clear()
   })
 
-  it('hides the id, the platform and the type by default (the name cell has them) and keeps the other columns', async () => {
+  // Round 18 (G1): the platform and the type are default columns (until round 18 the name's second line); the alias, the
+  // id and a subscription's limits are optional.
+  it('shows the platform and the type by default, the alias, the id and the limits in the settings', async () => {
     const wrapper = await mountView()
 
     expect(columnKeys(wrapper)).toEqual([
       'name',
+      'platform',
+      'is_exclusive',
       'billing_type',
       'rate_multiplier',
       'category',
@@ -333,7 +341,32 @@ describe('admin GroupsView column settings', () => {
     ])
     // The defaults apply without being written (two column memories, mobile list plan); the version is current.
     expect(localStorage.getItem('group-hidden-columns')).toBeNull()
-    expect(localStorage.getItem('group-column-settings-version')).toBe('3')
+    expect(localStorage.getItem('group-column-settings-version')).toBe('4')
+  })
+
+  // Round 18: a set saved with version 3 had the platform and the type on screen under every name: they show as their
+  // own columns; the user's other choices stay; the new optional columns are hidden.
+  it('migrates a version-3 set: the platform and the type show, the alias and the limits stay hidden, the rest kept', async () => {
+    localStorage.setItem('group-hidden-columns', JSON.stringify(['id', 'platform', 'is_exclusive', 'usage']))
+    localStorage.setItem('group-column-settings-version', '3')
+
+    const wrapper = await mountView()
+
+    expect(columnKeys(wrapper)).toEqual([
+      'name',
+      'platform',
+      'is_exclusive',
+      'billing_type',
+      'rate_multiplier',
+      'category',
+      'sched_gate',
+      'account_count',
+      'capacity',
+      'status',
+      'actions',
+    ])
+    expect(JSON.parse(localStorage.getItem('group-hidden-columns')!).sort()).toEqual(['alias', 'id', 'limits', 'usage'])
+    expect(localStorage.getItem('group-column-settings-version')).toBe('4')
   })
 
   it('applies saved hidden columns on mount and ignores unknown keys', async () => {
@@ -349,9 +382,9 @@ describe('admin GroupsView column settings', () => {
       'name',
       'id',
       'platform',
+      'is_exclusive',
       'billing_type',
       'rate_multiplier',
-      'is_exclusive',
       'category',
       'sched_gate',
       'account_count',
@@ -360,14 +393,17 @@ describe('admin GroupsView column settings', () => {
     ])
   })
 
-  it('auto-hides the columns added since the saved prefs (id; platform and type) after the version bumps', async () => {
+  it('auto-hides the columns added since the saved prefs (id; the alias and the limits) after the version bumps', async () => {
     localStorage.setItem('group-hidden-columns', JSON.stringify(['usage']))
-    // No version key → treated as version 1, migrate to 3: hide id, then the platform and the type.
+    // No version key → treated as version 1, migrate to 4: hide the id, then round 18's alias and limits; the platform and
+    // the type were their own columns then and keep the user's choice (shown).
 
     const wrapper = await mountView()
 
     expect(columnKeys(wrapper)).toEqual([
       'name',
+      'platform',
+      'is_exclusive',
       'billing_type',
       'rate_multiplier',
       'category',
@@ -378,9 +414,9 @@ describe('admin GroupsView column settings', () => {
       'actions',
     ])
     expect(JSON.parse(localStorage.getItem('group-hidden-columns')!)).toEqual(
-      expect.arrayContaining(['usage', 'id', 'platform', 'is_exclusive']),
+      expect.arrayContaining(['usage', 'id', 'alias', 'limits']),
     )
-    expect(localStorage.getItem('group-column-settings-version')).toBe('3')
+    expect(localStorage.getItem('group-column-settings-version')).toBe('4')
   })
 
   it('toggles a column and persists hidden column keys', async () => {
@@ -391,6 +427,8 @@ describe('admin GroupsView column settings', () => {
 
     expect(columnKeys(wrapper)).toEqual([
       'name',
+      'platform',
+      'is_exclusive',
       'billing_type',
       'rate_multiplier',
       'category',
@@ -414,6 +452,8 @@ describe('admin GroupsView column settings', () => {
     expect(columnKeys(wrapper)).toEqual([
       'name',
       'id',
+      'platform',
+      'is_exclusive',
       'billing_type',
       'rate_multiplier',
       'category',
@@ -424,7 +464,7 @@ describe('admin GroupsView column settings', () => {
       'status',
       'actions',
     ])
-    expect(JSON.parse(localStorage.getItem('group-hidden-columns')!)).toEqual(['platform', 'is_exclusive'])
+    expect(JSON.parse(localStorage.getItem('group-hidden-columns')!).sort()).toEqual(['alias', 'limits'])
   })
 
   it('skips usage and capacity fetches until consuming columns are shown', async () => {
@@ -486,7 +526,11 @@ describe('admin GroupsView column settings', () => {
     wrapper.unmount()
   })
 
-  it('writes subscription limits one to a line in three significant digits, the exact one in the tip (7r-2)', async () => {
+  // Round 18 (G1, G5): the limits are their own optional column, two lines at most — the day's (today's use before it),
+  // then the week's and the month's; the total is the usage column's.
+  it('writes subscription limits in their own column, two lines, three significant digits, the exact one in the tip (7r-2)', async () => {
+    localStorage.setItem('group-hidden-columns', JSON.stringify(['alias', 'id']))
+    localStorage.setItem('group-column-settings-version', '4')
     listGroups.mockResolvedValue({
       items: [createGroup({ subscription_type: 'subscription', daily_limit_usd: 100, weekly_limit_usd: 500, monthly_limit_usd: 2000 })],
       total: 1,
@@ -499,17 +543,16 @@ describe('admin GroupsView column settings', () => {
     ])
 
     const wrapper = await mountView()
-    const lines = wrapper.findAll('[data-test="billing-cell"] .ld-c__s').map((line) => line.text().replace(/\s+/g, ''))
+    const lines = wrapper.findAll('[data-test="limits-cell"] :is(.ld-c__p, .ld-c__s)').map((line) => line.text().replace(/\s+/g, ''))
     expect(lines).toEqual([
       '$12.50/$100.00/admin.groups.limitDay',
-      '$500.00/admin.groups.limitWeek',
-      '$2.00K/admin.groups.limitMonth',
-      'Total$1.23M',
+      '$500.00/admin.groups.limitWeek·$2.00K/admin.groups.limitMonth',
     ])
+    expect(wrapper.get('[data-test="billing-cell"]').text()).toBe('admin.groups.subscription.subscriptionShort')
 
     document.body.appendChild(wrapper.element)
     vi.useFakeTimers()
-    const monthly = wrapper.findAll('[data-test="billing-cell"] span').find((span) => span.text() === '$2.00K')!
+    const monthly = wrapper.findAll('[data-test="limits-cell"] span').find((span) => span.text() === '$2.00K')!
     monthly.element.dispatchEvent(new Event('mouseenter'))
     vi.advanceTimersByTime(400)
     expect(document.getElementById('sq-tip')!.textContent).toBe('$2,000.00')
@@ -524,6 +567,7 @@ describe('admin GroupsView column settings', () => {
     ])
 
     const wrapper = await mountView()
+    expect(wrapper.getComponent(DataTableStub).props('columns').find((c: { key: string }) => c.key === 'capacity').align).toBe('right')
     const badge = wrapper.getComponent({ name: 'GroupCapacityBadge' })
 
     expect(badge.props()).toMatchObject({ concurrencyUsed: 5, concurrencyMax: 600, concurrencyGroupUsed: 3 })
@@ -566,8 +610,25 @@ describe('admin GroupsView column settings', () => {
       expect(wrapper.find('[data-test="filter-sheet"] [data-filter="group_category"]').exists()).toBe(true)
     })
 
-    // Browser acceptance (step 2): the phone's name column keeps its first line for the name, the alias on the second.
-    it('puts the alias on the second line of the name on a phone', async () => {
+    it('hides new alias and limits once in a saved phone set and keeps later choices', async () => {
+      setPhone()
+      const key = 'group-hidden-columns-narrow'
+      localStorage.setItem(key, JSON.stringify(['usage']))
+      localStorage.setItem('group-hidden-columns', '["category"]')
+      const first = await mountView()
+      expect(JSON.parse(localStorage.getItem(key)!)).toEqual(['usage', 'alias', 'limits'])
+      expect(columnKeys(first)).not.toContain('usage')
+      expect(columnKeys(first)).toContain('platform')
+      await openColumnSettings(first)
+      await clickColumnToggle(first, 'Alias')
+      first.unmount()
+      const next = await mountView()
+      expect(columnKeys(next)).toContain('alias')
+      expect(columnKeys(next)).not.toContain('limits')
+      expect(localStorage.getItem('group-hidden-columns')).toBe('["category"]')
+    })
+
+    it('keeps the phone name and alias in separate columns', async () => {
       setPhone()
       listGroups.mockResolvedValue({
         items: [{ id: 1, name: 'R3 gateway east', alias: 'GW', platform: 'anthropic', rate_multiplier: 1, status: 'active', active_account_count: 1, account_count: 1, subscription_type: 'standard', is_exclusive: false, sort_order: 0 }],
@@ -575,8 +636,8 @@ describe('admin GroupsView column settings', () => {
       })
       const wrapper = await mountView()
       const cell = wrapper.get('[data-test="name-cell"]')
-      expect(cell.get('.table-identity__primary').text()).toBe('R3 gateway east')
-      expect(cell.get('.table-identity__secondary').text()).toBe('GW')
+      expect(cell.get('.bt--name').text()).toBe('R3 gateway east')
+      expect(cell.text()).toBe('R3 gateway east')
     })
 
     it('shows the phone toolbar: count, filters as removable tags, columns in a sheet', async () => {
@@ -612,17 +673,21 @@ describe('admin GroupsView column settings', () => {
     // Astra review 6: thousands separators, and a right-aligned number column.
     expect(accounts.text().replace(/\s+/g, '')).toBe('1,234/2,234admin.groups.accountsLimitedShort')
     expect(accounts.get('.gd-avail').text()).toBe('1,234')
-    expect((wrapper.vm as any).columns.find((col: { key: string }) => col.key === 'account_count').class).toBe('text-right')
+    expect((wrapper.vm as any).columns.find((col: { key: string }) => col.key === 'account_count').align).toBe('right')
+    expect((wrapper.vm as any).columns.find((col: { key: string }) => col.key === 'rate_multiplier').align).toBe('right')
+    expect((wrapper.vm as any).columns.find((col: { key: string }) => col.key === 'actions').align).toBe('right')
   })
 
-  it('keeps the alias pill before the name from 768px, the platform, the type and the id on the second line', async () => {
+  // Round 18 (G1): the name alone from 768px (until round 18 the alias pill before it and "platform · type · #id" under it).
+  it('writes the name alone from 768px; the alias is its own column', async () => {
     listGroups.mockResolvedValue({
       items: [{ id: 1, name: 'R3 gateway east', alias: 'GW', platform: 'anthropic', rate_multiplier: 1, status: 'active', active_account_count: 1, account_count: 1, subscription_type: 'standard', is_exclusive: false, sort_order: 0 }],
       total: 1, page: 1, page_size: 20, pages: 1,
     })
     const wrapper = await mountView()
     const cell = wrapper.get('[data-test="name-cell"]')
-    expect(cell.get('.ld-c__p').text()).toBe('GWR3 gateway east')
-    expect(cell.get('.ld-c__s').text()).toMatch(/ · admin\.groups\.public · #1$/)
+    expect(cell.get('[data-test="group-name"]').text()).toBe('R3 gateway east')
+    expect(cell.find('.ld-c__s').exists()).toBe(false)
+    expect(cell.text()).not.toContain('GW')
   })
 })

@@ -7,6 +7,11 @@ const mocks = vi.hoisted(() => ({ getUserBalanceHistory: vi.fn() }))
 vi.mock('@/api/admin', () => ({ adminAPI: { users: mocks } }))
 vi.mock('@/utils/format', () => ({ formatDateTime: () => 'date' }))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+const copy = vi.hoisted(() => ({ copyToClipboard: vi.fn() }))
+vi.mock('@/composables/useClipboard', async () => {
+  const { ref } = await import('vue')
+  return { useClipboard: () => ({ copied: ref(false), copiedKey: ref(null), copyToClipboard: copy.copyToClipboard }) }
+})
 enableAutoUnmount(afterEach)
 beforeEach(() => { vi.clearAllMocks(); vi.spyOn(console, 'error').mockImplementation(() => {}) })
 afterEach(() => vi.restoreAllMocks())
@@ -78,5 +83,38 @@ describe('UserBalanceHistoryModal request ordering', () => {
     await flushPromises()
     expect(console.error).toHaveBeenCalledWith('Failed to load balance history:', error)
     expect(wrapper.find('svg.animate-spin').exists()).toBe(false)
+  })
+})
+
+// Round 18 (inventory /admin/users · 余额记录, G1, G4): a table, a field a column; the redeem code whole (until round 18
+// its first 8 characters and "...") and copied on a click.
+describe('UserBalanceHistoryModal table', () => {
+  it('lists time, type, change, the whole redeem code and the notes, a column each', async () => {
+    const code = 'ABCDEFGH12345678ABCDEFGH12345678'
+    mocks.getUserBalanceHistory.mockResolvedValue({
+      items: [
+        { id: 1, type: 'balance', value: 10, code, notes: 'promo' },
+        { id: 2, type: 'admin_balance', value: -5, code: '', notes: '' }
+      ],
+      total: 2,
+      total_recharged: 10
+    })
+    const wrapper = await openDialog()
+    await flushPromises()
+    const heads = wrapper.findAll('[data-test="balance-history-table"] thead th').map((th) => th.text())
+    expect(heads).toEqual([
+      'admin.users.balanceHistoryColumns.time', 'admin.users.balanceHistoryColumns.type', 'admin.users.balanceHistoryColumns.change',
+      'admin.users.balanceHistoryColumns.code', 'admin.users.balanceHistoryColumns.notes'
+    ])
+    const button = wrapper.get('[data-test="balance-history-code"]')
+    expect(button.text()).toBe(code)
+    expect(wrapper.text()).not.toContain('...')
+    await button.trigger('click')
+    expect(copy.copyToClipboard).toHaveBeenCalledWith(code)
+    // The change is right-aligned under a right-aligned header.
+    expect(wrapper.findAll('thead th')[2].classes()).toContain('bh-r')
+    expect(wrapper.findAll('tbody tr')[0].findAll('td')[2].classes()).toContain('bh-r')
+    // An admin adjustment says so in the code column.
+    expect(wrapper.findAll('tbody tr')[1].findAll('td')[3].text()).toBe('redeem.adminAdjustment')
   })
 })

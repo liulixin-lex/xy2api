@@ -124,7 +124,6 @@
             <section v-if="selectedPlan" class="paper pd-buy__paper">
               <div class="pd-acct pd-confirm">
                 <div class="pd-acct__cell">
-                  <span class="pd-k">{{ platformLabel(selectedPlan.group_platform || '') }}</span>
                   <h3 class="pd-acct__name">{{ selectedPlan.name }}</h3>
                 </div>
                 <div class="pd-acct__cell pd-acct__cell--end">
@@ -135,6 +134,8 @@
               <div class="pd-sec">
                 <p v-if="selectedPlan.description" class="pd-confirm__desc">{{ selectedPlan.description }}</p>
                 <dl class="pd-kv pd-confirm__terms">
+                  <dt>{{ t('payment.planCard.platform') }}</dt>
+                  <dd>{{ platformLabel(selectedPlan.group_platform || '') }}</dd>
                   <dt>{{ t('payment.planCard.rate') }}</dt>
                   <dd class="pd-num">×{{ selectedPlan.rate_multiplier ?? 1 }}</dd>
                   <template v-if="planHasPeakRate(selectedPlan)">
@@ -186,24 +187,27 @@
               <div v-else class="pd-sec pd-plans" :class="planGridClass">
                 <SubscriptionPlanCard v-for="plan in checkout.plans" :key="plan.id" :plan="plan" :active-subscriptions="activeSubscriptions" @select="selectPlan" />
               </div>
+              <!-- Round 18 (G1): the active subscriptions one field a column — the group, its platform, its rate, its
+                   expiry and state. The group opens its current terms. -->
               <div v-if="activeSubscriptions.length > 0" class="pd-sec">
                 <p class="pd-h">{{ t('payment.activeSubscription') }}</p>
-                <ul class="pd-subs">
-                  <li v-for="sub in activeSubscriptions" :key="sub.id" class="pd-subs__row">
-                    <div class="pd-subs__id">
-                      <span class="pd-subs__n">{{ sub.group?.name || t('payment.groupFallback', { id: sub.group_id }) }}</span>
-                      <span class="pd-k">{{ platformLabel(sub.group?.platform || '') }}</span>
+                <DataTable :columns="subscriptionColumns" :data="activeSubscriptions" :loading="false" row-key="id" :scroll-label="t('payment.activeSubscription')" data-testid="active-subscriptions">
+                  <template #cell-group="{ row }">
+                    <button type="button" class="ld-link text-left" :aria-label="t('payDesk.subscriptionDetails', { group: groupName(row) })" @click="terms = row">
+                      <BreakText :text="groupName(row)" kind="name" />
+                    </button>
+                  </template>
+                  <template #cell-platform="{ row }">{{ platformLabel(row.group?.platform || '') }}</template>
+                  <template #cell-rate="{ row }"><span class="pd-num">{{ row.group ? `×${row.group.rate_multiplier ?? 1}` : '—' }}</span></template>
+                  <template #cell-expires_at="{ value }">
+                    <div v-if="value" class="ld-c">
+                      <span class="ld-c__p pd-num">{{ formatDateTimeToMinute(value) }}</span>
+                      <span class="ld-c__s">{{ t('userSubscriptions.daysRemaining', { days: getDaysRemaining(value) }) }}</span>
                     </div>
-                    <div class="pd-subs__terms">
-                      <span>{{ t('payment.planCard.rate') }} <b class="pd-num">×{{ sub.group?.rate_multiplier ?? 1 }}</b></span>
-                      <span v-if="subscriptionHasPeakRate(sub)">{{ t('payment.planCard.peakRate') }} <b>{{ subscriptionPeakRateLabel(sub) }}</b></span>
-                      <span v-if="sub.group?.daily_limit_usd == null && sub.group?.weekly_limit_usd == null && sub.group?.monthly_limit_usd == null">{{ t('payment.planCard.quota') }} <b>{{ t('payment.planCard.unlimited') }}</b></span>
-                      <span v-if="sub.expires_at" class="pd-num">{{ t('userSubscriptions.daysRemaining', { days: getDaysRemaining(sub.expires_at) }) }}</span>
-                      <span v-else>{{ t('userSubscriptions.noExpiration') }}</span>
-                    </div>
-                    <span class="ld-state is-quiet"><StatusDot tone="ok" />{{ t('userSubscriptions.status.active') }}</span>
-                  </li>
-                </ul>
+                    <span v-else>{{ t('userSubscriptions.noExpiration') }}</span>
+                  </template>
+                  <template #cell-status><span class="ld-state is-quiet"><StatusDot tone="ok" />{{ t('userSubscriptions.status.active') }}</span></template>
+                </DataTable>
               </div>
             </section>
           </template>
@@ -248,6 +252,7 @@
         </div>
       </Transition>
     </Teleport>
+    <SubscriptionTermsDialog v-if="terms" :subscription="terms" :utc-offset="appStore.cachedPublicSettings?.server_utc_offset" @close="terms = null" />
   </AppLayout>
 </template>
 
@@ -268,7 +273,7 @@ import { paymentAPI } from '@/api/payment'
 import { bindHostedRequest, hostedRequestKey, isStripeHostedUrl } from '@/components/payment/stripeHosted'
 import { extractApiErrorMessage, extractI18nErrorMessage } from '@/utils/apiError'
 import { isMobileDevice } from '@/utils/device'
-import { hasPeakRate, formatPeakRateWindow, serverTimezoneLabel, type PeakRateFields } from '@/utils/peak-rate'
+import { hasPeakRate, formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
 import type { SubscriptionPlan, CheckoutInfoResponse, CreateOrderResult, OrderType } from '@/types/payment'
 import { formatRechargeBonusNumber, normalizeRechargeBonusMode, normalizeRechargeBonusTiers, quoteRechargeBonus } from '@/utils/rechargeBonus'
 import AppLayout from '@/components/layout/AppLayout.vue'
@@ -289,6 +294,12 @@ import {
   writePaymentRecoverySnapshot,
 } from '@/components/payment/paymentFlow'
 import { platformLabel } from '@/utils/platformColors'
+import type { UserSubscription } from '@/types'
+import type { Column } from '@/components/common/types'
+import { formatDateTimeToMinute } from '@/utils/format'
+import BreakText from '@/components/common/BreakText.vue'
+import DataTable from '@/components/common/DataTable.vue'
+import SubscriptionTermsDialog from '@/components/payment/SubscriptionTermsDialog.vue'
 import SubscriptionPlanCard from '@/components/payment/SubscriptionPlanCard.vue'
 import PaymentStatusPanel from '@/components/payment/PaymentStatusPanel.vue'
 import Icon from '@/components/icons/Icon.vue'
@@ -320,13 +331,15 @@ function getDaysRemaining(expiresAt: string): number {
   return Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24)))
 }
 
-function subscriptionHasPeakRate(sub: { group?: PeakRateFields | null }): boolean {
-  return hasPeakRate(sub.group)
-}
-
-function subscriptionPeakRateLabel(sub: { group?: PeakRateFields | null }): string {
-  return formatPeakRateWindow(sub.group, serverTimezoneLabel(appStore.cachedPublicSettings?.server_utc_offset))
-}
+const terms = ref<UserSubscription | null>(null)
+const groupName = (sub: UserSubscription) => sub.group?.name || t('payment.groupFallback', { id: sub.group_id })
+const subscriptionColumns = computed<Column[]>(() => [
+  { key: 'group', label: t('payment.admin.group'), wrap: 180 },
+  { key: 'platform', label: t('payment.planCard.platform') },
+  { key: 'rate', label: t('payment.planCard.rate'), align: 'right' },
+  { key: 'expires_at', label: t('userSubscriptions.expires') },
+  { key: 'status', label: t('payment.orders.status') }
+])
 
 const loading = ref(true)
 const submitting = ref(false)
@@ -571,8 +584,11 @@ const subscriptionUsdToCnyRate = computed(() => {
 const rechargeBonusTiers = computed(() => normalizeRechargeBonusTiers(checkout.value.recharge_bonus_tiers))
 const rechargeBonusMode = computed(() => normalizeRechargeBonusMode(checkout.value.recharge_bonus_mode))
 
-// Plan cells: two side by side for one or two plans, three from 1024px for more.
-const planGridClass = computed(() => (checkout.value.plans.length <= 2 ? 'pd-plans--2' : 'pd-plans--3'))
+/** One plan: one card as wide as a card is (round 18: no empty track beside it); two: two halves; more: three across. */
+const planGridClass = computed(() => {
+  const count = checkout.value.plans.length
+  return count === 1 ? 'pd-plans--1' : count === 2 ? 'pd-plans--2' : 'pd-plans--3'
+})
 
 // Check if an amount fits a method's [min, max]. 0 = no limit.
 function amountFitsMethod(amt: number, methodType: string): boolean {
@@ -1250,6 +1266,9 @@ async function resumeWechatPaymentFromQuery() {
 onMounted(async () => {
   try {
     const res = await paymentAPI.getCheckoutInfo()
+    if (!res.data?.methods || !Array.isArray(res.data.plans)) {
+      throw new Error(t('payDesk.checkoutUnavailable'))
+    }
     checkout.value = res.data
     if (enabledMethods.value.length) {
       const order: readonly string[] = METHOD_ORDER
@@ -1356,63 +1375,16 @@ const imagePreviewLayer = useOverlayLayer(() => !!previewImage.value, { root: im
   display: grid;
   gap: 12px;
 }
+.pd-plans--1 {
+  grid-template-columns: minmax(min(100%, 300px), 420px);
+}
 .pd-plans--2,
 .pd-plans--3 {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
 }
 @media (min-width: 1024px) {
   .pd-plans--3 {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-.pd-subs {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.pd-subs__row {
-  display: grid;
-  grid-template-columns: minmax(140px, 1fr) minmax(0, 2fr) auto;
-  align-items: center;
-  gap: 6px 16px;
-  padding: 10px 0;
-  border-top: 1px solid var(--line);
-}
-.pd-subs__row:first-child {
-  border-top: 0;
-  padding-top: 0;
-}
-.pd-subs__id {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 2px;
-}
-.pd-subs__n {
-  color: var(--ink-1);
-  font-size: var(--fs-ui);
-  font-weight: var(--fw-medium);
-  overflow-wrap: anywhere;
-}
-.pd-subs__terms {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 14px;
-  color: var(--ink-3);
-  font-size: var(--fs-small);
-}
-.pd-subs__terms b {
-  color: var(--ink-1);
-  font-weight: var(--fw-medium);
-}
-@media (max-width: 639px) {
-  .pd-subs__row {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .pd-subs__terms {
-    grid-column: 1 / -1;
-    grid-row: 2;
   }
 }
 .pd-renew {

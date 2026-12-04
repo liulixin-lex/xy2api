@@ -131,19 +131,53 @@ describe('AvailableChannelsTable responsive surfaces', () => {
     expect(wrapper.html()).not.toContain('availableChannels.availabilityFallbackTooltip')
   })
 
-  it('keeps the four-column table (the description under the name) as the desktop-only surface', () => {
+  it('keeps the table as the desktop-only surface: one field per column, the description and peak optional (round 18)', () => {
     const wrapper = mountTable()
     const desktop = wrapper.get('[data-testid="desktop-channels"]')
 
     // TablePageLayout has a more-specific `display: table` rule for descendants,
     // so these display utilities must remain important at both breakpoints.
+    expect(desktop.get('thead th:last-child').classes()).toContain('ac-fill')
     expect(desktop.classes()).toContain('!hidden')
     expect(desktop.classes()).toContain('lg:!table')
-    expect(desktop.findAll('thead th')).toHaveLength(4)
+    // 渠道名 | 平台 | 分组 (the capsule, one field) | 可见性 | 支持模型; the description and the peak window are optional
+    // columns, hidden by default
+    expect(desktop.findAll('thead th:not(.ac-fill)')).toHaveLength(5)
+    expect(desktop.find('[data-col="description"]').exists()).toBe(false)
+    expect(desktop.find('[data-col="peak"]').exists()).toBe(false)
     expect(desktop.text()).toContain('Primary channel')
-    expect(desktop.text()).toContain('Fast and reliable access')
+    expect(desktop.text()).not.toContain('Fast and reliable access')
+    // a row per group, its visibility in its own cell
+    expect(desktop.findAll('[data-testid="channel-row"]')).toHaveLength(2)
+    expect(desktop.findAll('td.ac-vcell').map((td) => td.text())).toEqual(['availableChannels.exclusive', 'availableChannels.public'])
     expect(desktop.findAll('[data-group-badge]')).toHaveLength(2)
     expect(desktop.get('[data-model-chip]').text()).toContain('claude-test:No pricing')
+  })
+
+  it('sizes the model column to its folded chips and gives the spare width to capped gaps and the end blank (round 18 G2)', () => {
+    const desktop = mountTable().get('[data-testid="desktop-channels"]')
+    // the models go through the two-line list (with its "+N" fold), told the room the one-line columns leave
+    expect(desktop.find('td.ac-mcell .ac-model-list').exists()).toBe(true)
+    expect(componentSource).toMatch(/<SupportedModelList[^>]*:budget="modelBudget"[^>]*@fit="scheduleFit"/)
+    // no remaining-width grab: every data header is 1px (content-sized), only the blank end cell is auto
+    const css = readFileSync(resolve(dirname(componentPath), 'channelsDesk.css'), 'utf8')
+    expect(css).toMatch(/\.ac-table thead th:not\(\.ac-fill\)\s*\{\s*width: 1px;/)
+    expect(css).toMatch(/:is\(th, td\)\.ac-fill \{ width: auto;/)
+    // the gap is capped at 40px and measured with the current gap taken out: the fit never writes a 0 gap to measure
+    // (that resized the scroll box and the fit oscillated between 0 and 40px every frame at 1280px)
+    expect(componentSource).toMatch(/Math\.min\(40,/)
+    expect(componentSource).not.toMatch(/setProperty\('--ac-gap', '0px'\)/)
+  })
+
+  it('shows the description and the peak window as their own columns when the user turns them on (round 18)', () => {
+    const desktop = mountTable({ hiddenColumns: [] }).get('[data-testid="desktop-channels"]')
+    expect(desktop.findAll('thead th:not(.ac-fill)')).toHaveLength(7)
+    expect(desktop.get('td.ac-desc-cell').text()).toBe('Fast and reliable access')
+    // the name cell holds the name alone
+    expect(desktop.get('td.ac-name').text()).toBe('Primary channel')
+    expect(desktop.find('td.ac-pcell .ac-peak').exists()).toBe(true)
+    // the capsule does not append the peak window itself
+    expect(desktop.get('td.ac-gcell').text()).not.toContain('08:00')
   })
 
   it('renders a mobile-only readable surface with groups, rates, peaks, and model pricing chips', () => {

@@ -103,7 +103,38 @@ describe('SupportedModelChip', () => {
     await wrapper.find('[tabindex="0"]').trigger('mouseenter')
     await nextTick()
 
-    expect(document.body.textContent).toContain('$20 / $75')
+    // Round 18 (G1): the tier's input and output prices in two columns under their names (they were one "$20 / $75")
+    const tiers = document.body.querySelector('[data-testid="pricing-intervals"]')!
+    expect([...tiers.querySelectorAll('thead th')].slice(1).map((th) => th.textContent?.trim())).toEqual([
+      'availableChannels.pricing.inputPrice',
+      'availableChannels.pricing.outputPrice'
+    ])
+    expect(tiers.querySelector('[data-testid="interval-input"]')!.textContent).toBe('$20')
+    expect(tiers.querySelector('[data-testid="interval-output"]')!.textContent).toBe('$75')
+    expect(document.body.textContent).not.toContain('$20 / $75')
+    wrapper.unmount()
+  })
+
+  // Round 18 (G6): the pricing takes the pointer (it can be scrolled), a click holds it, Escape closes it; it is never
+  // taller than the viewport (CSS max-height, overflow auto).
+  it('opens on a click and stays, takes the pointer, closes on Escape', async () => {
+    const wrapper = mount(SupportedModelChip, {
+      attachTo: document.body,
+      props: { pricingKeyPrefix: 'p', model: { name: 'm', platform: 'openai', pricing: null } }
+    })
+    const chip = wrapper.get('[tabindex="0"]')
+    await chip.trigger('click')
+    await nextTick()
+    const pop = document.body.querySelector<HTMLElement>('[data-testid="model-pricing-pop"]')!
+    expect(pop.style.display).not.toBe('none')
+    expect(pop.className).not.toContain('pointer-events-none')
+    expect(chip.attributes('aria-expanded')).toBe('true')
+    await chip.trigger('mouseleave')
+    await new Promise((r) => setTimeout(r, 200))
+    expect(pop.style.display).not.toBe('none')
+    await chip.trigger('keydown', { key: 'Escape' })
+    await nextTick()
+    expect(pop.style.display).toBe('none')
     wrapper.unmount()
   })
 

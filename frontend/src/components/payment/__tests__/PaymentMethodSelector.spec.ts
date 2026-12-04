@@ -12,7 +12,8 @@ describe('PaymentMethodSelector', () => {
   it.each(['stripe', 'stripe_hosted'])('shows Stripe but submits the original %s mode', async type => {
     const wrapper = mount(PaymentMethodSelector, { props: { selected: type, methods: [{ type, display_name: 'Stripe Hosted', fee_rate: 0, available: true }] } })
     const button = wrapper.get('button')
-    expect(button.text()).toBe('Stripe')
+    expect(button.get('[data-testid="payment-method-label"]').text()).toBe('Stripe')
+    expect(button.get('[data-testid="payment-method-fee"]').text()).toBe('payment.feeNone')
     expect(button.attributes('aria-checked')).toBe('true')
     await button.trigger('click')
     expect(wrapper.emitted('select')).toEqual([[type]])

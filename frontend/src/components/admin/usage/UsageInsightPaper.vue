@@ -13,10 +13,8 @@
       @touchstart.passive="onBandTouchStart"
       @touchend="onBandTouchEnd"
     >
-      <template v-for="id in METRIC_ORDER" :key="`at-${id}`" #[`at-${id}`]>
-        <!-- Round 10: at rest no range word in every cell (the bar's range control already says it), as the dashboard -->
-        <span v-if="hover >= 0" class="num">{{ labels.full[hover] }}{{ hoverRow ? '' : ` · ${t('admin.insight.read.noData')}` }}</span>
-      </template>
+      <!-- Round 10: no range word in every cell (the bar's range control already says it). Round 18 (owner decision 5
+           「乙」): no read time either: the band holds the range's figures while the chart is read. -->
       <template v-for="id in METRIC_ORDER" :key="`sub-${id}`" #[`sub-${id}`]>
         <SubLine :id="id" />
       </template>
@@ -73,22 +71,21 @@
     <div class="ux-row">
       <section class="ux-cell ux-trend" :class="{ 'is-trend-off': trendOff.length }" :aria-label="t('admin.insight.usage.trend.label')">
         <header class="cell-head ux-trend__head">
-          <div class="cell-head__read ux-read" :class="{ 'is-pinned': readHow !== 'pointer' }" data-testid="usage-read">
-            <template v-if="readIdx >= 0">
-              <span class="ux-read__t num">{{ labels.full[readIdx] }}</span>
-              <span v-if="readRunning" class="ux-read__tag">{{ t('admin.insight.read.running', { time: nowText }) }}</span>
-              <span v-if="!readRow" class="ux-read__none">{{ t('admin.insight.read.noData') }}</span>
-              <template v-else>
-                <span v-if="m.id === 'cost'">{{ t('admin.insight.read.actual') }}</span>
-                <span class="ux-read__v num" :style="{ color: trendOff.length ? 'var(--ink-2)' : m.ink }">{{ full(readRow[m.field], m.kind) }}</span>
-                <span v-if="readCompare">{{ readRunning ? t('admin.insight.read.yesterdayWhole') : t('admin.insight.read.yesterday') }} <b class="num">{{ compact(readCompare[m.field], m.kind) }}</b></span>
-                <InsightTokenParts v-if="m.id === 'tokens'" :row="readRow" :selected="part" @select="(p: TokenPart | null) => (part = p)" />
-                <span v-else-if="m.id === 'cost'">{{ t('admin.insight.read.standard') }} <b class="num">{{ full(readRow.cost, 'money') }}</b></span>
-                <span v-else>{{ t('admin.insight.read.perMinute') }} <b class="num">{{ full(readRow.requests / readMinutes, 'requests') }}</b></span>
-              </template>
-            </template>
-          </div>
-          <span class="cell-head__spacer"></span>
+          <InsightReadRow
+            prefix="ux-read"
+            :view="view"
+            :labels="labels.full"
+            :idx="readIdx"
+            :how="readHow"
+            :metric="m"
+            :compare="trendOff.length ? null : compareRows"
+            :now="now"
+            :part="part"
+            :value-word="m.id === 'cost' ? t('admin.insight.read.actual') : undefined"
+            :value-ink="trendOff.length ? 'var(--ink-2)' : m.ink"
+            data-testid="usage-read"
+            @select="(p: TokenPart | null) => (part = p)"
+          />
           <span class="ux-trend__note">
             <!-- Round 17 review: the trend's own read failed (the distribution beside it is read on its own) -->
             <span v-if="trendFailed" class="ux-caveat" data-testid="usage-trend-failed">{{ t('admin.insight.loadFailed') }}</span>
@@ -114,7 +111,6 @@
           :pad="isPhone ? { l: 8, r: 56, t: 18, b: 28 } : { l: 20, r: 62, t: 20, b: 30 }"
           group="usage"
           @read="onRead"
-          @cursor="onCursor"
         />
       </section>
 
@@ -154,6 +150,7 @@
           :focus="focusId"
           :swap-key="`${metric}|${dist}|${modelSource}|${endpointSource}|${span.start}|${span.end}`"
           :aria-label="t('admin.insight.usage.dist.label')"
+          :name-kind="dist === 'group' ? 'name' : dist === 'endpoint' ? 'path' : 'slug'"
           @pick="pick"
           @more="openMore"
           @aux="(row: FlowRow, el: HTMLElement) => contribOf(row, el)"
@@ -189,14 +186,21 @@
         <p v-if="contribBusy" class="d-empty" role="status">{{ t('admin.insight.usage.kpi.loading') }}</p>
         <p v-else-if="contribFailed" class="d-empty">{{ t('admin.insight.loadFailed') }}</p>
         <p v-else-if="!contribUsers?.length" class="d-empty">{{ t('admin.insight.usage.contrib.none') }}</p>
-        <div v-else class="d-rank" :style="{ '--c': m.color }">
+        <!-- Round 18 (G1): the email, then requests, Token, charged and account cost each in a column of its own under a
+             label (the sorted one in the first ink), the share; the bar under them. With a filter the contribution cannot
+             carry there is no share, and no empty column kept for it either. -->
+        <div v-else class="d-rank d-rank--cols d-rank--rk" :style="{ '--c': m.color, '--d-cols': colsOf(true, CONTRIB_COLS.length, !contribUnaligned.length) }" data-testid="contrib-users">
+          <div class="d-rank__head" aria-hidden="true">
+            <span></span><span>{{ t('common.email') }}</span>
+            <span v-for="c in CONTRIB_COLS" :key="c.id" class="d-rank__c" :data-on="c.id === metric || undefined">{{ c.label() }}</span>
+            <span v-if="!contribUnaligned.length"></span>
+          </div>
           <div v-for="(u, i) in contribUsers" :key="u.user_id" class="d-rank__row">
             <span class="num d-rank__rk" :data-rank="i < 3 ? i + 1 : undefined">{{ String(i + 1).padStart(2, '0') }}</span>
-            <span class="d-rank__nm">{{ u.email || `#${u.user_id}` }}</span>
-            <span class="num d-rank__v">{{ compact(u[m.field], m.kind) }}</span>
-            <span class="num d-rank__s">{{ contribUnaligned.length ? '' : share(u[m.field], contribRow?.[m.field]) }}</span>
+            <span class="d-rank__nm"><template v-for="(seg, j) in nameBreaks(u.email || `#${u.user_id}`)" :key="j"><wbr v-if="j" />{{ seg }}</template></span>
+            <span v-for="c in CONTRIB_COLS" :key="c.id" class="num d-rank__c" :data-on="c.id === metric || undefined">{{ c.of(u) }}</span>
+            <span v-if="!contribUnaligned.length" class="num d-rank__s">{{ share(u[m.field], contribRow?.[m.field]) }}</span>
             <span class="d-rank__bar"><i :style="{ width: barW(u[m.field], contribUnaligned.length ? contribTop : contribRow?.[m.field]) }"></i></span>
-            <span class="num d-rank__meta">{{ t('admin.insight.dash.drawer.requests') }} {{ full(u.requests, 'requests') }} · {{ t('admin.insight.dash.drawer.tokens') }} {{ compact(u.total_tokens, 'tokens') }} · {{ t('admin.insight.dash.drawer.actual') }} {{ full(u.actual_cost, 'money') }} · {{ t('admin.insight.usage.kpi.accountCost') }} {{ full(u.account_cost, 'money') }}</span>
           </div>
         </div>
       </div>
@@ -229,11 +233,11 @@ import { contribQuery, type Unaligned } from './usageContrib'
 import '@/components/admin/dashboard/dashboard.css'
 import type { AdminUsageStatsResponse, AdminUsageQueryParams } from '@/api/admin/usage'
 import type { EndpointStat, GroupStat, ModelStat, TrendDataPoint, UserBreakdownItem } from '@/types'
-import { buildSlots, elapsedMinutes, hhmm, rangeParams, slotLabels, type DateSpan, type Gran, type RangeId, type TimeWindow } from '@/components/admin/insight/insightTime'
-import InsightTokenParts from '@/components/admin/insight/InsightTokenParts.vue'
+import { buildSlots, rangeParams, slotLabels, type DateSpan, type Gran, type RangeId, type TimeWindow } from '@/components/admin/insight/insightTime'
+import InsightReadRow from '@/components/admin/insight/InsightReadRow.vue'
 import { LATENCY_TEXT_CLASSES, durationSeverity, firstTokenSeverity } from '@/utils/latencyHealth'
 import { partChart, partValue, type TokenPart } from '@/components/admin/insight/tokenParts'
-import { METRICS, METRIC_ORDER, axisFormat, compact, compactHero, durationParts, full, known, rankColor, rankSlot, share, sumOf, type InsightMetric } from '@/components/admin/insight/insightFormat'
+import { METRICS, METRIC_ORDER, axisFormat, compact, colsOf, compactHero, durationParts, flowDetails, full, known, nameBreaks, rankColor, rankSlot, restNames, share, sumOf, type InsightMetric } from '@/components/admin/insight/insightFormat'
 
 type Dist = 'model' | 'group' | 'endpoint'
 type ModelSource = 'requested' | 'upstream' | 'mapping'
@@ -335,27 +339,11 @@ const rateRows = computed(() => {
   ]
 })
 /*
- * The chart's cursor (a pointer, or a finger held on the chart on a phone) reads its bucket into the three KPIs, as
- * on the dashboard: arriving takes effect after 60ms, leaving at once restores the range's figures. When the trend
- * cannot follow the filters (it counts usage logs only), the KPIs stay the range's and the chart keeps its caveat.
+ * Round 18 (owner decision 5 「乙」, G7): the three KPIs are the range's at all times. The chart's cursor (a pointer, or
+ * a finger held on the chart on a phone) reads its bucket into the chart's own reading row only, so the band never
+ * changes size or figures while the chart is read.
  */
-const hover = ref(-1)
-let hoverT: ReturnType<typeof setTimeout> | undefined
-function onCursor(i: number | null) {
-  clearTimeout(hoverT)
-  if (i == null || trendOff.value.length) {
-    hover.value = -1
-    return
-  }
-  hoverT = setTimeout(() => (hover.value = i), 60)
-}
-onBeforeUnmount(() => clearTimeout(hoverT))
-const hoverRow = computed(() => (hover.value >= 0 ? (view.value.live[hover.value] ?? null) : null))
 const kpiValues = computed(() => {
-  if (hover.value >= 0) {
-    const r = hoverRow.value
-    return { requests: r?.requests ?? null, tokens: r?.total_tokens ?? null, cost: r?.actual_cost ?? null }
-  }
   return {
     requests: props.stats?.total_requests ?? null,
     tokens: props.stats?.total_tokens ?? null,
@@ -376,39 +364,36 @@ const hasP50 = computed(() => known(props.stats?.e2e_first_output_samples) && (p
 
 /**
  * The cells' small lines: results (1–3 only; they need not add up to all requests), cache read and output, cost.
- * While the chart's cursor reads a bucket, what the bucket has follows it; what only the range has (results, account
- * cost) stays and says so.
+ * Round 18 (「乙」): the range's, whatever the chart reads (no "range total" qualifier any more).
  */
 const SubLine = defineComponent({
   props: { id: { type: String, required: true } },
   setup(p) {
     return () => {
       const st = props.stats
-      const row = hover.value >= 0 ? hoverRow.value : null
-      const reading = hover.value >= 0
       const b = (v: string) => h('b', v)
-      const rangeOnly = () => h('span', { class: 'kpi__q' }, t('admin.insight.kpi.rangeOnly'))
       if (p.id === 'requests')
-        return h('span', { class: ['ux-results', { 'is-static': reading }] }, [
-          ...[
+        return h(
+          'span',
+          { class: 'ux-results' },
+          [
             ['ok', 'success', st?.success] as const,
             ['warn', 'rescued', st?.rescued] as const,
             ['err', 'failed', st?.failed] as const
-          ].map(([tone, k, v]) => h('span', { class: 'ux-res', 'data-tone': tone }, [h('i', { class: 'status__dot' }), t(`admin.insight.usage.kpi.${k}`), b(compact(v, 'requests'))])),
-          ...(reading ? [rangeOnly()] : [])
-        ])
+          ].map(([tone, k, v]) => h('span', { class: 'ux-res', 'data-tone': tone }, [h('i', { class: 'status__dot' }), t(`admin.insight.usage.kpi.${k}`), b(compact(v, 'requests'))]))
+        )
       if (p.id === 'tokens') {
-        const ratio = reading ? partValue(row, 'hit_rate') : st?.cache_ratio != null ? st.cache_ratio * 100 : null
+        const ratio = st?.cache_ratio != null ? st.cache_ratio * 100 : null
         return [
           h('span', [t('admin.insight.usage.kpi.cacheRead'), ' ', h('b', { 'data-c': 'cache' }, ratio != null ? `${ratio.toFixed(1)}%` : '—')]),
-          h('span', [t('admin.insight.usage.kpi.output'), ' ', h('b', { 'data-c': 'token' }, compact(reading ? (row?.output_tokens ?? null) : st?.total_output_tokens, 'tokens'))])
+          h('span', [t('admin.insight.usage.kpi.output'), ' ', h('b', { 'data-c': 'token' }, compact(st?.total_output_tokens, 'tokens'))])
         ]
       }
       return [
-        h('span', [t('admin.insight.usage.kpi.standard'), ' ', b(compact(reading ? (row?.cost ?? null) : st?.total_cost, 'money'))]),
+        h('span', [t('admin.insight.usage.kpi.standard'), ' ', b(compact(st?.total_cost, 'money'))]),
         // The account's billing in the list's "A $…" orange (original stats cards and table): the account-charge token,
         // 4.5:1 on the paper in both themes (review 9 #7)
-        h('span', { class: { 'is-static': reading } }, [t('admin.insight.usage.kpi.accountCost'), ' ', h('b', [h('span', { class: 'amt-account', 'data-testid': 'usage-kpi-account-cost' }, compact(st?.total_account_cost, 'money'))]), ...(reading ? [rangeOnly()] : [])])
+        h('span', [t('admin.insight.usage.kpi.accountCost'), ' ', h('b', [h('span', { class: 'amt-account', 'data-testid': 'usage-kpi-account-cost' }, compact(st?.total_account_cost, 'money'))])])
       ]
     }
   }
@@ -416,7 +401,6 @@ const SubLine = defineComponent({
 /* ---------------- trend ---------------- */
 const view = computed(() => buildSlots(props.trend, { range: props.range, span: props.span, gran: props.gran, now: props.now }))
 const labels = computed(() => slotLabels(view.value, locale.value))
-const nowText = computed(() => hhmm(new Date(props.now).toISOString()) ?? '')
 /** Conditions the usage-log trend cannot follow (it counts usage logs only). */
 const trendOff = computed(() => {
   const f = props.filters
@@ -502,10 +486,6 @@ function onRead(i: number, how: ReadHow) {
   readIdx.value = i
   readHow.value = how
 }
-const readRow = computed(() => (readIdx.value >= 0 ? (view.value.live[readIdx.value] ?? null) : null))
-const readRunning = computed(() => readIdx.value === view.value.limit && view.value.partial)
-const readCompare = computed(() => (readIdx.value >= 0 && !trendOff.value.length ? (compareRows.value?.[readIdx.value] ?? null) : null))
-const readMinutes = computed(() => elapsedMinutes(view.value, readIdx.value, props.now))
 // The last 24 hours read by the hour only: by day they would be two calendar days (as on the dashboard).
 const granOptions = computed(() => [
   { value: 'hour' as Gran, label: t('admin.insight.gran.hour') },
@@ -588,19 +568,12 @@ function buildDistRows(): FlowRow[] {
   for (const x of distItems.value.slice().sort((a, b) => (dist.value === 'endpoint' ? b.requests - a.requests : b.total_tokens - a.total_tokens))) rankSlot(distSpace.value, x.id)
   const top = list.length > TOP + 1 ? list.slice(0, TOP) : list
   const rest = list.length > TOP + 1 ? list.slice(TOP) : []
-  const meta = (x: DistItem) =>
-    m.value.id === 'tokens'
-      ? t('admin.insight.usage.dist.metaTokens', { req: compact(x.requests, 'requests'), cost: compact(x.actual_cost, 'money') })
-      : m.value.id === 'cost'
-        ? x.account_cost != null
-          ? t('admin.insight.usage.dist.metaCostAcct', { tok: compact(x.total_tokens, 'tokens'), cost: compact(x.cost, 'money'), acct: compact(x.account_cost, 'money') })
-          : t('admin.insight.usage.dist.metaCost', { tok: compact(x.total_tokens, 'tokens'), cost: compact(x.cost, 'money') })
-        : t('admin.insight.usage.dist.metaRequests', { tok: compact(x.total_tokens, 'tokens'), cost: compact(x.actual_cost, 'money') })
+  // Round 18 (G1): the other figures are the row's tip, each with its label, not a mixed second line
   const rows: FlowRow[] = top.map((x) => ({
     id: x.id,
     name: x.name,
     value: compact(x[f], kind),
-    meta: meta(x),
+    details: flowDetails(x, t),
     share: total > 0 ? (x[f] ?? 0) / total : 0,
     pct: share(x[f], total),
     color: x.act === 'none' ? 'var(--rank-other)' : rankColor(rankSlot(distSpace.value, x.id)),
@@ -616,8 +589,7 @@ function buildDistRows(): FlowRow[] {
       id: '__more',
       name: t('admin.insight.usage.dist.other', { n: rest.length }),
       value: compact(rv, kind),
-      meta: t('admin.insight.usage.dist.etc', { names: names.slice(0, 2).join('、') }),
-      metaAlts: [t('admin.insight.usage.dist.etc', { names: names.slice(0, 2).join('、') }), t('admin.insight.usage.dist.etc', { names: names[0] })],
+      meta: restNames(names, t),
       share: total > 0 ? rv / total : 0,
       pct: share(rv, total),
       color: 'var(--rank-other)',
@@ -712,6 +684,13 @@ const contribAsk = computed(() => {
 })
 /** Filters the contribution cannot carry: then no share, the figures alone, and what is left out. */
 const contribUnaligned = computed(() => (contribAsk.value?.unaligned ?? []).map((k) => t(UNALIGNED_LABEL[k])))
+/** The contribution list's figure columns (round 18, G1), each under its label. */
+const CONTRIB_COLS: { id: InsightMetric | 'account'; label: () => string; of: (u: UserBreakdownItem) => string }[] = [
+  { id: 'requests', label: () => t('admin.insight.dash.drawer.requests'), of: (u) => full(u.requests, 'requests') },
+  { id: 'tokens', label: () => t('admin.insight.dash.drawer.tokens'), of: (u) => compact(u.total_tokens, 'tokens') },
+  { id: 'cost', label: () => t('admin.insight.dash.drawer.actual'), of: (u) => full(u.actual_cost, 'money') },
+  { id: 'account', label: () => t('admin.insight.usage.kpi.accountCost'), of: (u) => full(u.account_cost, 'money') }
+]
 const contribTop = computed(() => Math.max(0, ...(contribUsers.value ?? []).map((u) => u[m.value.field] ?? 0)))
 const contribSub = computed(() => {
   const c = contrib.value

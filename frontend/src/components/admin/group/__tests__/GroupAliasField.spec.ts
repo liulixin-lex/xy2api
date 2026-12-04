@@ -15,7 +15,8 @@ const Host = defineComponent({
 describe('GroupAliasField', () => {
   it('previews the automatic text while empty, then the alias as typed', async () => {
     const wrapper = mount(Host)
-    expect(wrapper.get('[data-test="group-alias-preview"]').text()).toBe('不降')
+    // Round 18 (G4): without an alias the pill shows the whole name (until round 18 its first two Chinese characters).
+    expect(wrapper.get('[data-test="group-alias-preview"]').text()).toBe('GPT-不降智(稳定)')
     expect(wrapper.text()).toContain('admin.groups.alias.auto')
 
     await wrapper.get('[data-test="group-alias-input"]').setValue('稳定')

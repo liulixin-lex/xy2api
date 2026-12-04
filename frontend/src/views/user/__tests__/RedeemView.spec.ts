@@ -85,6 +85,20 @@ describe('RedeemView refresh after redemption', () => {
     }
   )
 
+  it('puts the subscription change, group and notes in separate cells and the validity in its own result field', async () => {
+    const group = 'GPT-企业专线（不降智）'
+    getHistory.mockResolvedValue({ total: 1, items: [{ id: 1, code: 'SUB', type: 'subscription', value: 30, validity_days: 30, group: { name: group }, notes: 'VIP note' }] })
+    redeem.mockResolvedValue({ type: 'subscription', group_name: group, validity_days: 30, message: 'Applied' })
+    const wrapper = await submitCode()
+    expect(wrapper.get('[data-test="redeem-value"]').text()).toBe('redeem.subscriptionDays')
+    expect(wrapper.get('[data-test="redeem-value"]').element.closest('td')?.classList.contains('text-right')).toBe(true)
+    expect(wrapper.get('[data-test="redeem-group"]').text()).toBe(group)
+    expect(wrapper.get('[data-test="redeem-notes"]').text()).toBe('VIP note')
+    expect(wrapper.get('[data-test="redeem-result-group"]').text()).toBe(group)
+    expect(wrapper.get('[data-test="redeem-result-validity"]').text()).toBe('redeem.subscriptionDays')
+    wrapper.unmount()
+  })
+
   // The record table pages with the shared pager: its page and size events drive the server request.
   function pagerOf(wrapper: ReturnType<typeof mount>) {
     const pager = () => wrapper.findComponent(Pagination)

@@ -29,10 +29,14 @@ describe('dashboard (980t load shift 0.17 → 0.01)', () => {
 })
 
 describe('usage page', () => {
-  it('keeps the chart reading\'s loaded height from the start', () => {
+  // Round 18 (owner decision 5, G7): the reading is one fixed line (InsightReadRow: fixed slots; a narrow row hides its
+  // last parts instead of wrapping), so the head is 50px from the first paint at every desktop width — no 64/90px
+  // reserved for a reading that wrapped once loaded.
+  it('keeps the chart reading\'s height from the start: one fixed line, a 50px head at every width', () => {
     const css = src('components/admin/usage/usage.css')
-    expect(css).toMatch(/\.ux-trend__head \{ min-height: 64px; \}/)
-    expect(css).toMatch(/@container maincol \(min-width: 1000px\) and \(max-width: 1060px\) \{ \.ux-trend__head \{ min-height: 90px; \} \}/)
-    expect(css).toMatch(/@container maincol \(min-width: 1500px\) \{ \.ux-trend__head \{ min-height: 50px; \} \}/)
+    expect(css).toMatch(/\.ux-trend__head \{ min-height: 50px; \}/)
+    expect(css).not.toMatch(/\.ux-trend__head \{ min-height: (64|84|90)px; \}/)
+    const row = src('components/admin/insight/InsightReadRow.vue')
+    expect(row).toMatch(/\.cell-head__read\.rd \{[^}]*height: var\(--rd-line\);[^}]*\}/)
   })
 })

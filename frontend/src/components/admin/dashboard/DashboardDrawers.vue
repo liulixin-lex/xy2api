@@ -43,14 +43,19 @@
         <p v-if="busy" class="d-empty" role="status">{{ t('admin.insight.usage.kpi.loading') }}</p>
         <p v-else-if="failed" class="d-empty">{{ t('admin.insight.loadFailed') }}</p>
         <p v-else-if="!contrib?.length" class="d-empty">{{ t('admin.insight.dash.drawer.noRows') }}</p>
-        <div v-else class="d-rank" :style="{ '--c': m.color }">
+        <!-- Round 18 (G1): one field per column — the email, then requests, Token and charged each in a column of its own
+             under a label (the sorted one in the first ink), the share; the bar under them. -->
+        <div v-else class="d-rank d-rank--cols d-rank--rk" :style="{ '--c': m.color, '--d-cols': colsOf(true, FIG_COLS.length, true) }" data-testid="dash-model-users">
+          <div class="d-rank__head" aria-hidden="true">
+            <span></span><span>{{ t('common.email') }}</span>
+            <span v-for="c in FIG_COLS" :key="c.id" class="d-rank__c" :data-on="c.id === d.S.metric || undefined">{{ c.label() }}</span><span></span>
+          </div>
           <button v-for="(u, i) in contrib" :key="u.user_id" type="button" class="d-rank__row is-link" @click="emit('go-usage', u.user_id)">
             <span class="num d-rank__rk" :data-rank="i < 3 ? i + 1 : undefined">{{ pad2(i + 1) }}</span>
-            <span class="d-rank__nm">{{ nameOf(u.user_id, u.email) }} <small v-if="u.email && nameOf(u.user_id, u.email) !== u.email">{{ u.email }}</small></span>
-            <span class="num d-rank__v">{{ compact(u[m.field], m.kind) }}</span>
+            <span class="d-rank__nm"><template v-for="(seg, j) in nameBreaks(u.email || `#${u.user_id}`)" :key="j"><wbr v-if="j" />{{ seg }}</template></span>
+            <span v-for="c in FIG_COLS" :key="c.id" class="num d-rank__c" :data-on="c.id === d.S.metric || undefined">{{ c.of(u) }}</span>
             <span class="num d-rank__s">{{ share(u[m.field], modelRow?.[m.field]) }}</span>
             <span class="d-rank__bar"><i :style="{ width: barW(u[m.field], modelRow?.[m.field]) }"></i></span>
-            <span class="num d-rank__meta">{{ metaLine(u) }}</span>
           </button>
         </div>
       </div>
@@ -86,13 +91,16 @@
             <span class="dsec__read">{{ rangeText }}</span>
           </div>
           <p v-if="!shareRows.length" class="d-empty">{{ t('admin.insight.dash.drawer.noRows') }}</p>
-          <div v-else class="d-rank" :style="{ '--c': m.color }">
+          <div v-else class="d-rank d-rank--cols" :style="{ '--c': m.color, '--d-cols': colsOf(false, FIG_COLS.length, true) }" data-testid="dash-user-shares">
+            <div class="d-rank__head" aria-hidden="true">
+              <span>{{ tab === 'models' ? t('admin.insight.usage.dist.model') : t('admin.insight.usage.dist.group') }}</span>
+              <span v-for="c in FIG_COLS" :key="c.id" class="d-rank__c" :data-on="c.id === d.S.metric || undefined">{{ c.label() }}</span><span></span>
+            </div>
             <div v-for="r in shareRows" :key="r.name" class="d-rank__row">
-              <span class="d-rank__nm">{{ r.name }}</span>
-              <span class="num d-rank__v">{{ compact(r.v, m.kind) }}</span>
+              <span class="d-rank__nm"><template v-for="(seg, j) in nameBreaks(r.name)" :key="j"><wbr v-if="j" />{{ seg }}</template></span>
+              <span v-for="c in FIG_COLS" :key="c.id" class="num d-rank__c" :data-on="c.id === d.S.metric || undefined">{{ c.of(r.r) }}</span>
               <span class="num d-rank__s">{{ share(r.v, shareTotal) }}</span>
               <span class="d-rank__bar"><i :style="{ width: barW(r.v, shareTotal) }"></i></span>
-              <span class="num d-rank__meta">{{ r.meta }}</span>
             </div>
           </div>
         </div>
@@ -108,22 +116,32 @@
     <template v-else-if="kind === 'ranking'">
       <div class="dsec">
         <p v-if="!d.ranking.value" class="d-empty" :role="d.failed.ranking ? undefined : 'status'">{{ d.failed.ranking ? t('admin.insight.loadFailed') : t('admin.insight.usage.kpi.loading') }}</p>
-        <div v-else class="d-rank" style="--c: var(--m-cost)">
+        <!-- Round 18 (G1): the email alone in its column (the user's name is the user drawer's title); requests, Token and
+             charged each in a column of its own under a label, the charged share; the bar under them. -->
+        <div v-else class="d-rank d-rank--cols d-rank--rk" :style="{ '--c': 'var(--m-cost)', '--d-cols': colsOf(true, 3, true) }" data-testid="dash-ranking">
+          <div class="d-rank__head" aria-hidden="true">
+            <span></span><span>{{ t('common.email') }}</span>
+            <span class="d-rank__c">{{ t('admin.insight.dash.drawer.requests') }}</span>
+            <span class="d-rank__c">{{ t('admin.insight.dash.drawer.tokens') }}</span>
+            <span class="d-rank__c" data-on>{{ t('admin.insight.dash.drawer.actual') }}</span><span></span>
+          </div>
           <button v-for="(u, i) in d.ranking.value.ranking" :key="u.user_id" type="button" class="d-rank__row is-link" data-testid="dash-ranking-row" @click="emit('go-usage', u.user_id)">
             <span class="num d-rank__rk" :data-rank="i < 3 ? i + 1 : undefined">{{ pad2(i + 1) }}</span>
-            <span class="d-rank__nm">{{ u.username || u.email || `#${u.user_id}` }} <small v-if="u.username">{{ u.email }}</small></span>
-            <span class="num d-rank__v">{{ full(u.actual_cost, 'money') }}</span>
+            <span class="d-rank__nm"><template v-for="(seg, j) in nameBreaks(u.email || `#${u.user_id}`)" :key="j"><wbr v-if="j" />{{ seg }}</template></span>
+            <span class="num d-rank__c">{{ full(u.requests, 'requests') }}</span>
+            <span class="num d-rank__c">{{ compact(u.tokens, 'tokens') }}</span>
+            <span class="num d-rank__c" data-on>{{ full(u.actual_cost, 'money') }}</span>
             <span class="num d-rank__s">{{ share(u.actual_cost, d.ranking.value.total_actual_cost) }}</span>
             <span class="d-rank__bar"><i :style="{ width: barW(u.actual_cost, d.ranking.value.total_actual_cost) }"></i></span>
-            <span class="num d-rank__meta">{{ t('admin.insight.dash.drawer.requests') }} {{ full(u.requests, 'requests') }} · {{ t('admin.insight.dash.drawer.tokens') }} {{ compact(u.tokens, 'tokens') }}</span>
           </button>
           <div v-if="rankingOther" class="d-rank__row">
             <span class="num d-rank__rk"></span>
             <span class="d-rank__nm">{{ t('admin.insight.dash.drawer.others') }}</span>
-            <span class="num d-rank__v">{{ full(rankingOther.cost, 'money') }}</span>
+            <span class="num d-rank__c">{{ full(rankingOther.requests, 'requests') }}</span>
+            <span class="num d-rank__c">{{ compact(rankingOther.tokens, 'tokens') }}</span>
+            <span class="num d-rank__c" data-on>{{ full(rankingOther.cost, 'money') }}</span>
             <span class="num d-rank__s">{{ share(rankingOther.cost, d.ranking.value.total_actual_cost) }}</span>
             <span class="d-rank__bar"><i :style="{ width: barW(rankingOther.cost, d.ranking.value.total_actual_cost) }"></i></span>
-            <span class="num d-rank__meta">{{ t('admin.insight.dash.drawer.requests') }} {{ full(rankingOther.requests, 'requests') }} · {{ t('admin.insight.dash.drawer.tokens') }} {{ compact(rankingOther.tokens, 'tokens') }}</span>
           </div>
         </div>
       </div>
@@ -147,7 +165,7 @@ import { adminAPI } from '@/api/admin'
 import { getUserBreakdown, type DashboardSnapshotV2Response } from '@/api/admin/dashboard'
 import type { UserBreakdownItem } from '@/types'
 import type { DashboardModel, ModelSource } from './useDashboard'
-import { METRICS, METRIC_ORDER, axisFormat, compact, full, share, sumOf, type InsightMetric } from '@/components/admin/insight/insightFormat'
+import { METRICS, METRIC_ORDER, axisFormat, compact, colsOf, full, nameBreaks, share, sumOf, type InsightMetric } from '@/components/admin/insight/insightFormat'
 import { buildSlots, slotLabels } from '@/components/admin/insight/insightTime'
 
 const props = defineProps<{ d: DashboardModel; rangeText: string }>()
@@ -174,7 +192,13 @@ const metricLabel = (id: InsightMetric) => (id === 'cost' ? t('admin.insight.met
 const sortLabel = computed(() => metricLabel(props.d.S.metric))
 const barW = (v: number | null | undefined, whole: number | null | undefined) =>
   v != null && whole && whole > 0 ? `${Math.max(0.5, Math.min(100, (v / whole) * 100)).toFixed(2)}%` : '0%'
-const nameOf = (id: number, email: string) => props.d.names.value.get(id) ?? email ?? `#${id}`
+type Figures = { requests: number; total_tokens: number; actual_cost: number }
+/** The figure columns of the drawers' lists (round 18, G1): requests, Token, charged, each under its label. */
+const FIG_COLS: { id: InsightMetric; label: () => string; of: (x: Figures) => string }[] = [
+  { id: 'requests', label: () => t('admin.insight.dash.drawer.requests'), of: (x) => full(x.requests, 'requests') },
+  { id: 'tokens', label: () => t('admin.insight.dash.drawer.tokens'), of: (x) => compact(x.total_tokens, 'tokens') },
+  { id: 'cost', label: () => t('admin.insight.dash.drawer.actual'), of: (x) => full(x.actual_cost, 'money') }
+]
 
 /* ---------------- model ---------------- */
 const modelRow = computed(() => {
@@ -192,8 +216,6 @@ const mixParts = computed(() => {
   ]
 })
 const contribShare = computed(() => share(sumOf(contrib.value, (u) => u[m.value.field]), modelRow.value?.[m.value.field]))
-const metaLine = (u: UserBreakdownItem) =>
-  `${t('admin.insight.dash.drawer.requests')} ${full(u.requests, 'requests')} · ${t('admin.insight.dash.drawer.tokens')} ${compact(u.total_tokens, 'tokens')} · ${t('admin.insight.dash.drawer.actual')} ${full(u.actual_cost, 'money')}`
 
 async function loadContrib() {
   const k = modelKey.value
@@ -267,11 +289,7 @@ const shareRows = computed(() => {
       : (s.groups ?? []).map((x) => ({ name: x.group_name || `#${x.group_id}`, v: x[f], r: x }))
   return rows
     .sort((a, b) => (b.v ?? 0) - (a.v ?? 0))
-    .map((x) => ({
-      name: x.name,
-      v: x.v,
-      meta: `${t('admin.insight.dash.drawer.requests')} ${full(x.r.requests, 'requests')} · ${t('admin.insight.dash.drawer.tokens')} ${compact(x.r.total_tokens, 'tokens')} · ${t('admin.insight.dash.drawer.actual')} ${full(x.r.actual_cost, 'money')}`
-    }))
+    .map((x) => ({ name: x.name, v: x.v, r: x.r as Figures }))
 })
 const shareTotal = computed(() => sumOf(shareRows.value, (r) => r.v))
 

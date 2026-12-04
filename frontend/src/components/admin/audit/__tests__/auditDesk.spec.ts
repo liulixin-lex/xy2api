@@ -43,6 +43,8 @@ describe('audit log pieces', () => {
   it('wraps identifiers between their words and colours results by class', () => {
     expect(breakPoints('admin.support_tickets.read')).toEqual(['admin.', 'support_', 'tickets.', 'read'])
     expect(breakPoints('/api/v1')).toEqual(['/', 'api/', 'v1'])
+    // Round 18 (G4): after a colon too — a Gemini entry spilled over the next column without a break after "models:".
+    expect(breakPoints('/v1beta/models:streamGenerateContent')).toEqual(['/', 'v1beta/', 'models:', 'streamGenerateContent'])
     expect([200, 404, 503].map(auditStatusTone)).toEqual(['ok', 'back', 'error'])
   })
 

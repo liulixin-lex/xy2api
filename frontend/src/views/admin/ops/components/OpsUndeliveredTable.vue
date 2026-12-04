@@ -11,18 +11,23 @@
 
     <p v-if="error" role="alert" class="ops-empty ops-empty--err">{{ error }}</p>
     <p v-else-if="!items.length && !loading" class="ops-empty" data-testid="resilience-undelivered-empty">{{ t('admin.resilience.undelivered.empty') }}</p>
-    <div v-else class="ops-tbl-wrap">
-      <table class="ops-tbl ops-und__tbl" data-testid="resilience-undelivered-table">
+    <!-- Round 18: one field a column (the model and its platform apart; G1), every column as wide as its content and the
+         room left after the gaps at the row's end (G2); an endpoint breaks only after '/' and ':', a group name never
+         inside a word or bracket (G4). -->
+    <div v-else ref="tableBox" class="ops-tbl-wrap">
+      <table class="ops-tbl ops-tbl--fit ops-und__tbl" data-testid="resilience-undelivered-table">
         <thead>
           <tr>
             <th scope="col" data-col="t">{{ t('admin.resilience.undelivered.time') }}</th>
             <th scope="col" data-col="model">{{ t('admin.resilience.undelivered.model') }}</th>
+            <th scope="col" data-col="platform">{{ t('admin.ops.board.filter.platform') }}</th>
             <th scope="col" data-col="group">{{ t('admin.resilience.panel.group') }}</th>
             <th scope="col" data-col="ep">{{ t('admin.resilience.undelivered.endpoint') }}</th>
             <th scope="col" data-col="stage">{{ t('admin.resilience.undelivered.stage') }}</th>
             <th scope="col" data-col="dur" class="is-num">{{ t('admin.resilience.undelivered.duration') }}</th>
             <th scope="col" data-col="bill">{{ t('admin.ops.board.und.billing') }}</th>
             <th scope="col" data-col="user" class="is-num">{{ t('admin.resilience.undelivered.user') }}</th>
+            <th class="ops-fill" aria-hidden="true"></th>
           </tr>
         </thead>
         <tbody>
@@ -36,13 +41,15 @@
             @keydown.enter="openRow(r.id)"
           >
             <td data-col="t" class="num">{{ mdhms(r.created_at) }}</td>
-            <td data-col="model">{{ r.model || NO }}<small class="ops-dim ops-small">{{ platformName(r.platform) }}</small></td>
-            <td data-col="group">{{ groupLabel(r.group_id) }}</td>
-            <td data-col="ep" class="ops-mono">{{ r.inbound_endpoint || NO }}</td>
+            <td data-col="model"><span class="ops-wrap" style="--ops-wrap: 200px"><BreakText :text="r.model || NO" kind="slug" /></span></td>
+            <td data-col="platform" :class="{ 'ops-dim': !r.platform }">{{ platformName(r.platform) || NO }}</td>
+            <td data-col="group"><span class="ops-wrap" style="--ops-wrap: 150px"><BreakText :text="groupLabel(r.group_id)" kind="name" /></span></td>
+            <td data-col="ep" class="ops-mono"><span class="ops-wrap" style="--ops-wrap: 240px"><BreakText :text="r.inbound_endpoint || NO" kind="path" /></span></td>
             <td data-col="stage"><span class="status" data-tone="warn"><i class="status__dot"></i><span>{{ stageLabel(r.disconnect_stage) }}</span></span></td>
             <td data-col="dur" class="num is-num">{{ fmtDur(r.duration_ms) }}</td>
             <td data-col="bill" :class="r.billed ? 'is-billed' : 'ops-dim'">{{ r.billed ? t('admin.resilience.undelivered.billed') : t('admin.resilience.undelivered.notBilled') }}</td>
             <td data-col="user" class="num is-num">{{ r.user_id ? `#${r.user_id}` : NO }}</td>
+            <td class="ops-fill" aria-hidden="true"></td>
           </tr>
         </tbody>
       </table>
@@ -117,6 +124,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
 import Icon from '@/components/icons/Icon.vue'
+import BreakText from '@/components/common/BreakText.vue'
 import { adminAPI } from '@/api/admin'
 import type { UndeliveredRequest } from '@/api/admin/resilience'
 import { formatCostFixed, formatDateTime } from '@/utils/format'
@@ -124,6 +132,7 @@ import { extractApiErrorMessage } from '@/utils/apiError'
 import { useClipboard } from '@/composables/useClipboard'
 import { NO, fmtDur, fmtInt } from '../utils/opsBoard'
 import { STAGES, platformName } from '../utils/opsNames'
+import { useOpsTableFit } from '../utils/opsTableFit'
 import type { OpsGroupOption } from './OpsFilterPopover.vue'
 
 const props = withDefaults(defineProps<{ refreshToken: number; groups?: OpsGroupOption[]; scoped?: boolean }>(), { groups: () => [], scoped: false })
@@ -131,6 +140,8 @@ const { t } = useI18n()
 const PAGE_SIZE = 20
 
 const items = ref<UndeliveredRequest[]>([])
+const tableBox = ref<HTMLElement | null>(null)
+useOpsTableFit(tableBox, [items])
 const total = ref<number | null>(null)
 const pages = ref(1)
 const page = ref(1)

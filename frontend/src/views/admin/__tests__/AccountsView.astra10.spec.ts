@@ -229,13 +229,14 @@ describe('AccountsView: the upstream balance header (Astra round-10 #6)', () => 
   })
 
   // The same check over every column (all shown) found "Account ID" 1.7px past the 72px id column with its sort arrow.
-  it('writes the id column\'s name in the two-line label too', async () => {
+  // Round 18 (G2): the column is as wide as its header, so the label stays on one line (no two-line label).
+  it('writes the id column\'s name on one line: its column is as wide as it', async () => {
     viewport(1440, true)
     localStorage.setItem('account-hidden-columns-v2', JSON.stringify([]))
     const wrapper = mountView()
     await flushPromises()
     const head = document.querySelector('thead th.acol-id [data-test="id-head"]')
-    expect(head?.classList.contains('acol-head')).toBe(true)
+    expect(head?.classList.contains('acol-head')).toBe(false)
     expect(head?.textContent).toBe('admin.accounts.columns.id')
     wrapper.unmount()
   })

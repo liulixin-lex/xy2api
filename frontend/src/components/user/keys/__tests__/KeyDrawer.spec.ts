@@ -69,6 +69,18 @@ describe('KeyDrawer', () => {
     expect(w.text()).toContain('sk-loc••••ey04')
   })
 
+  // Round 18 (G1): the last use, its IP, the creation and the ID each in a row of its own (they were joined with " · ")
+  it('writes the last use, its IP, the creation time and the ID each under its own name', async () => {
+    const w = mountDrawer()
+    await flushPromises()
+    expect(w.get('[data-testid="kd-last-used"] dd').text()).not.toContain('127.0.0.1')
+    expect(w.get('[data-testid="kd-last-ip"] dd').text()).toBe('127.0.0.1')
+    expect(w.get('[data-testid="kd-created"] dd').text()).not.toContain('#')
+    expect(w.get('[data-testid="kd-id"] dd').text()).toBe('#24')
+    // no peak window on this group: no row for it
+    expect(w.find('[data-testid="kd-peak"]').exists()).toBe(false)
+  })
+
   it('hands its actions to the page', async () => {
     const w = mountDrawer()
     await flushPromises()

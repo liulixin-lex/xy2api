@@ -14,11 +14,12 @@
 .dash-kpis .kpi__at .num { color: var(--ink-1); }
 /* Round 17: the RPM / TPM line's phrases stay whole ("近 5 分钟", "全站"); a narrow cell breaks after the "·" */
 .dash-rate__w { white-space: nowrap; }
-/* Round 10: a sub-line figure in its meaning colour (a range-only figure while the chart is read stays quiet) */
-.dash :not(.is-static) > b[data-c="request"] { color: var(--m-request-ink); }
-.dash :not(.is-static) > b[data-c="token"] { color: var(--m-token-ink); }
-.dash :not(.is-static) > b[data-c="cache"] { color: var(--m-cache-ink); }
-.dash :not(.is-static) > b[data-c="account"] { color: var(--amt-account); }
+/* Round 10: a sub-line figure in its meaning colour. Round 18 (「乙」): the lines are the range's at all times, so no
+   figure turns quiet while the chart is read. */
+.dash b[data-c="request"] { color: var(--m-request-ink); }
+.dash b[data-c="token"] { color: var(--m-token-ink); }
+.dash b[data-c="cache"] { color: var(--m-cache-ink); }
+.dash b[data-c="account"] { color: var(--amt-account); }
 
 /* ---------- middle row: chart 8 | models 4 ---------- */
 .dash-row { display: grid; grid-template-columns: var(--dash-split); }
@@ -36,6 +37,7 @@
 .dash-models__wait { height: calc(6 * 46px + 12px); }
 
 .dash-trend__head { min-height: 50px; }
+/* The reading row (InsightReadRow.vue): one fixed line, fixed slots (round 18) */
 .dash-read { gap: 6px 16px; }
 .dash-read > span { white-space: nowrap; }
 .dash-read__t { color: var(--ink-1); font-weight: var(--fw-medium); }
@@ -51,6 +53,9 @@
 /* ---------- bottom row: Top 12 8 | list 4 ---------- */
 .dash-t12__title { font-weight: var(--fw-strong); }
 .dash-t12__read > span { white-space: nowrap; }
+/* Round 18 (G7): every part has a fixed slot, so where the line breaks (if it must) does not depend on the bucket read;
+   a share the read bucket lacks keeps its place, invisible */
+.dash-t12__read [data-blank] { visibility: hidden; }
 .dash-t12__chart { padding-bottom: 6px; }
 .dash-ulist__head { gap: 8px; }
 .dash-days { font-size: var(--fs-micro); color: var(--ink-3); white-space: nowrap; }
@@ -78,12 +83,15 @@
 .urow.is-open { background: var(--accent-soft); }
 .urow.is-open::before { background: var(--accent); }
 .urow:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-.urow__rk { font-size: var(--fs-micro); color: var(--ink-3); }
-.urow__nm { font-size: 13.5px; color: var(--ink-2); min-width: 0; overflow-wrap: anywhere; line-height: 16px; }
-/* A name that is an email gets a break opportunity before the "@" (a <wbr>), so it wraps there before mid-word */
+/* Round 18: the rank's digits to the right of their track, as figures are */
+.urow__rk { font-size: var(--fs-micro); color: var(--ink-3); text-align: right; }
+/* A name that is an email gets break opportunities (<wbr>) before the "@" and after its dots, dashes and underscores, so
+   it wraps there; mid-word only when one word alone is wider than the column (round 18, G4) */
+.urow__nm { font-size: 13.5px; color: var(--ink-2); min-width: 0; overflow-wrap: break-word; line-height: 16px; }
 /* The user drawer's read-out: hour and value with a gap */
 .dash-drawer .dsec__read, .dsec__read.dash-dread { display: inline-flex; align-items: baseline; gap: 8px; }
-.urow[aria-pressed="true"] .urow__nm { color: var(--ink-1); font-weight: var(--fw-strong); }
+/* Round 18 (G7): the selected user's name changes ink only — a heavier weight widened it and could wrap it a line more */
+.urow[aria-pressed="true"] .urow__nm { color: var(--ink-1); }
 .urow__bar { display: block; height: 2px; background: var(--grid); position: relative; }
 .urow__bar i { position: absolute; left: 0; top: 0; bottom: 0; background: color-mix(in oklab, var(--metric) 34%, var(--ink-4)); }
 .urow[aria-pressed="true"] .urow__bar i { background: var(--metric); }
@@ -127,6 +135,31 @@ button.d-rank__row:focus-visible { outline: 2px solid var(--focus-ring); outline
 .d-rank__bar { grid-area: bar; height: 2px; background: var(--grid); position: relative; }
 .d-rank__bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--c); }
 .d-rank__meta { grid-area: meta; font-size: var(--fs-micro); color: var(--ink-3); }
+/*
+ * Round 18 (G1 one field per column, G2/G3): a ranked list as columns — the rank, the name (an email, a model, a group:
+ * breaking only at its <wbr>s), each figure in a column of its own under a label, right-aligned and as wide as its
+ * widest figure, the share; the bar under them from the name on. The rows are subgrids of the list, so every column
+ * lines up from row to row (style --d-cols: insightFormat colsOf). A narrow drawer (a phone) keeps the sorted figure
+ * only; the others are in the drawer's head and the page the row opens.
+ */
+.d-rank--cols { display: grid; grid-template-columns: var(--d-cols); column-gap: 0; container-type: inline-size; }
+.d-rank--cols > .d-rank__row,
+.d-rank--cols > .d-rank__head { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; grid-template-areas: none; column-gap: 0; row-gap: 5px; }
+.d-rank--cols > * > * { grid-area: auto; grid-row: 1; }
+.d-rank--cols > * > :not(:first-child) { padding-left: 14px; }
+.d-rank--cols > .d-rank__head { padding: 0 0 6px; font-size: var(--fs-micro); color: var(--ink-3); align-items: baseline; }
+.d-rank--cols > .d-rank__head + .d-rank__row { border-top: 0; }
+.d-rank--cols .d-rank__rk { text-align: right; }
+.d-rank--cols .d-rank__nm { overflow-wrap: break-word; word-break: keep-all; }
+.d-rank--cols .d-rank__c { text-align: right; white-space: nowrap; font-size: var(--fs-small); color: var(--ink-2); }
+.d-rank--cols > .d-rank__head > .d-rank__c { font-size: var(--fs-micro); color: var(--ink-3); }
+.d-rank--cols > .d-rank__row > .d-rank__c[data-on] { color: var(--ink-1); }
+.d-rank--cols .d-rank__bar { grid-row: 2; grid-column: nm / -1; padding-left: 0; }
+/* with a rank column the name (and so the bar) starts after its 14px gap */
+.d-rank--cols.d-rank--rk .d-rank__bar { margin-left: 14px; }
+@container (max-width: 459px) {
+  .d-rank--cols .d-rank__c:not([data-on]) { display: none; }
+}
 .d-chart { margin: 4px -4px 0; }
 .d-foot { display: flex; justify-content: flex-end; }
 
@@ -164,7 +197,7 @@ button.d-rank__row:focus-visible { outline: 2px solid var(--focus-ring); outline
   .dash-row { grid-template-columns: minmax(0, 1fr); }
   .dash-cell + .dash-cell { border-left: 0; border-top: 1px solid var(--line); }
   .dash-trend__head { min-height: 0; flex-wrap: wrap; }
-  .dash-read { gap: 2px 12px; flex: 1 0 100%; }
+  .dash-read { gap: 0 12px; }
   .dash-trend__head .cell-head__spacer { display: none; }
   /* Top 12: the title on its own line, the reading under it on one full-width line (as mobile.css), not squeezed
      beside the title into two. */

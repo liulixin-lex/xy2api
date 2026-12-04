@@ -27,6 +27,9 @@
           <template v-if="currentFilter" #tags>
             <UiChip :label="t('payment.orders.status')" :value="statusLabel(currentFilter)" @remove="setFilter('')" />
           </template>
+          <template #actions>
+            <ListColumnSettings test-id="commerce-columns" :columns="optional.columns.value" :is-visible="optional.isVisible" :at-default="optional.atDefault.value" @toggle="optional.toggle" @reset="optional.reset" />
+          </template>
           <template #info>
             <span data-test="orders-count">{{ t('common.table.count', { n: pagination.total.toLocaleString() }) }}</span>
           </template>
@@ -39,9 +42,10 @@
           <UiSegmented size="sm" :model-value="currentFilter" :options="statusSegments" :aria-label="t('payment.orders.status')" data-test="orders-status-seg" @update:model-value="setFilter(String($event))" />
           <span class="pd-tools__sp"></span>
           <span v-if="pagination.total" class="pd-tools__range ld-num" data-test="orders-range">{{ rangeText }}</span>
+          <ListColumnSettings test-id="commerce-columns" :columns="optional.columns.value" :is-visible="optional.isVisible" :at-default="optional.atDefault.value" @toggle="optional.toggle" @reset="optional.reset" />
         </div>
         <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col">
-          <OrderTable ref="orderTableRef" :orders="orders" :loading="loading" :scroll-label="t('nav.myOrders')">
+          <OrderTable ref="orderTableRef" :orders="orders" :loading="loading" :scroll-label="t('nav.myOrders')" :is-visible="optional.isVisible">
             <!-- The row's actions: view a hosted checkout, cancel a pending order, ask for a refund. -->
             <template #actions="{ row }">
               <div class="ld-ops pd-order-ops">
@@ -54,7 +58,7 @@
                 <button v-if="canRequestRefund(row)" type="button" class="pd-op" data-test="order-refund" @click="openRefundDialog(row)">
                   <Icon name="dollar" size="sm" />{{ t('payment.orders.requestRefund') }}
                 </button>
-                <CellEmpty v-if="row.payment_type !== 'stripe_hosted' && row.status !== 'PENDING' && !canRequestRefund(row)" />
+                <CellEmpty class="pd-order-empty" v-if="row.payment_type !== 'stripe_hosted' && row.status !== 'PENDING' && !canRequestRefund(row)" />
               </div>
             </template>
           </OrderTable>
@@ -129,7 +133,9 @@ import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/payment/payDesk.css'
 import { useTableViewport } from '@/composables/useTableViewport'
-import OrderTable from '@/components/payment/OrderTable.vue'
+import OrderTable, { ORDER_DEFAULT_HIDDEN } from '@/components/payment/OrderTable.vue'
+import ListColumnSettings from '@/components/desk/list/ListColumnSettings.vue'
+import { useCdColumns } from '@/components/admin/commerceDesk/useCdColumns'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -151,6 +157,15 @@ const PAGE_SIZE_MAX = API_PAGE_CAPS.paymentOrders
 const pagination = reactive({ page: 1, page_size: 20, total: 0 })
 
 const { phone, desktop } = useTableViewport()
+/** From 768px the table's optional columns (round 18, G1): the order's id (hidden until shown) and its type. */
+const optional = useCdColumns({
+  storageKey: 'user-orders-hidden-columns',
+  columns: () => [
+    { key: 'id', label: t('payment.orders.orderId') },
+    { key: 'order_type', label: t('payment.admin.orderType') }
+  ],
+  defaultHidden: ORDER_DEFAULT_HIDDEN
+})
 const tableAreaRef = ref<HTMLElement | null>(null)
 const orderTableRef = ref<InstanceType<typeof OrderTable> | null>(null)
 const paper = usePaperList({ area: tableAreaRef, scrollBox: () => orderTableRef.value?.tableWrapperEl ?? null, desktop })
@@ -269,6 +284,7 @@ onMounted(() => { fetchOrders(); loadRefundEligibility() })
   justify-content: flex-start;
   gap: 4px;
 }
+.pd-order-empty { margin-inline-start: 8px; }
 .pd-sheet-field {
   display: grid;
   gap: 6px;

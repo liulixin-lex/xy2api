@@ -59,6 +59,19 @@ describe('SubscriptionsView', () => {
     expect(wrapper.text()).toContain('userSubscriptions.unlimited')
   })
 
+  it('keeps platform and rate separate and opens the labelled peak rules and description', async () => {
+    const wrapper = await open([sub({}, { description: 'Weekend team', peak_rate_enabled: true, peak_start: '18:00', peak_end: '22:00', peak_rate_multiplier: 2 })])
+    expect(wrapper.get('.sb-name').text()).toBe('Claude Pro')
+    expect(wrapper.get('.sb-platform').text()).toContain('Anthropic')
+    expect(wrapper.get('.sb-rate').text()).toContain('×1')
+    expect(wrapper.get('.sb-row').text()).not.toContain('Weekend team')
+    await wrapper.get('[data-test="subs-details"]').trigger('click')
+    const dialog = document.querySelector('[role="dialog"]')
+    expect(dialog?.textContent).toContain('Weekend team')
+    expect(dialog?.textContent).toContain('18:00-22:00 ×2')
+    expect(dialog?.textContent).toContain('$10.00')
+  })
+
   it('renews an active subscription on the purchase page, nothing for an expired one', async () => {
     const wrapper = await open([sub(), sub({ id: 2, status: 'expired', expires_at: at(-DAY) })])
     const renew = wrapper.findAll('[data-test="subs-renew"]')

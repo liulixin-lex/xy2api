@@ -12,8 +12,8 @@
   >
     <template #title>{{ row?.model ?? t('usage.requestDetail.title') }}</template>
     <template #sub>
+      <!-- Round 18: the time only (the key is listed with the identifiers below) -->
       <span v-if="row" class="num" data-testid="usage-request-detail-time">{{ formatFullLogTime(row.created_at) }}</span>
-      <span v-if="row?.api_key?.name">&nbsp;· {{ row.api_key.name }}</span>
     </template>
     <template v-if="row" #header>
       <dl class="dkv" style="--dkv-cols: 4">
@@ -29,7 +29,8 @@
         <div class="dsec__head"><span class="dsec__title">{{ t('usage.requestDetail.request') }}</span></div>
         <dl class="uu-kv">
           <div data-testid="usage-detail-model"><dt>{{ t('usage.model') }}</dt><dd>{{ row.model }}</dd></div>
-          <div><dt>{{ t('usage.type') }}</dt><dd>{{ requestTypeLabel(row, t) }}<template v-if="row.native_compaction_v2"> · {{ t('usage.nativeCompactionV2') }}</template></dd></div>
+          <div><dt>{{ t('usage.type') }}</dt><dd>{{ requestTypeLabel(row, t) }}</dd></div>
+          <div v-if="row.native_compaction_v2" data-testid="usage-detail-compaction"><dt>{{ t('admin.usage.cols.nativeCompaction') }}</dt><dd>{{ t('usage.nativeCompactionV2') }}</dd></div>
           <div v-if="row.reasoning_effort"><dt>{{ t('usage.reasoningEffort') }}</dt><dd>{{ formatReasoningEffort(row.reasoning_effort) }}</dd></div>
           <div><dt>{{ t('admin.usage.billingMode') }}</dt><dd>{{ getBillingModeLabel(getDisplayBillingMode(row), t) }}</dd></div>
           <div><dt>{{ t('admin.usage.group') }}</dt><dd>{{ groupLabel(row, false) || '—' }}</dd></div>
@@ -100,7 +101,12 @@
           </div>
           <div class="uq-id" data-testid="usage-detail-ip">
             <span class="uq-id__k">{{ t('admin.insight.usage.drawer.ip') }}</span>
-            <span class="uq-id__v num">{{ row.ip_address || '—' }}<IpGeoCell v-if="row.ip_address" :ip="row.ip_address" class="!mt-0 ml-2 inline-flex" /></span>
+            <span class="uq-id__v num">{{ row.ip_address || '—' }}</span>
+            <span></span>
+          </div>
+          <div v-if="row.ip_address" class="uq-id" data-testid="usage-detail-ip-geo">
+            <span class="uq-id__k">{{ t('admin.usage.cols.ipGeo') }}</span>
+            <span class="uq-id__v"><IpGeoCell :ip="row.ip_address" class="!mt-0 inline-flex" /></span>
             <span></span>
           </div>
           <div class="uq-id" data-testid="usage-detail-user-agent">

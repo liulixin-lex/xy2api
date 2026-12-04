@@ -22,20 +22,19 @@
          limit and a thin bar, when it resets), its state and the renewal. -->
     <section v-else class="paper sb-list" data-test="subs-list">
       <article v-for="subscription in subscriptions" :key="subscription.id" class="sb-row" :data-status="subscription.status" data-test="subs-row">
-        <div class="sb-id">
-          <h3 class="sb-name">{{ subscription.group?.name || `Group #${subscription.group_id}` }}</h3>
-          <p class="sb-meta">
-            <span>{{ platformLabel(subscription.group?.platform || '') }}</span>
-            <span class="ld-sep">·</span>
-            <span>{{ t('payment.planCard.rate') }} <b class="pd-num">×{{ subscription.group?.rate_multiplier ?? 1 }}</b></span>
-            <template v-if="subscriptionHasPeakRate(subscription)">
-              <span class="ld-sep">·</span>
-              <span>{{ t('payment.planCard.peakRate') }} <b>{{ subscriptionPeakRateLabel(subscription) }}</b></span>
-            </template>
-          </p>
-          <p v-if="subscription.group?.description" class="sb-desc">{{ subscription.group.description }}</p>
+        <h3 class="sb-name">
+          <button type="button" class="ld-link" :aria-label="t('payDesk.subscriptionDetails', { group: groupName(subscription) })" data-test="subs-details" @click="terms = subscription">
+            <BreakText :text="groupName(subscription)" kind="name" />
+          </button>
+        </h3>
+        <div class="sb-platform">
+          <span class="pd-k">{{ t('payment.planCard.platform') }}</span>
+          <span>{{ platformLabel(subscription.group?.platform || '') }}</span>
         </div>
-
+        <div class="sb-rate">
+          <span class="pd-k">{{ t('payment.planCard.rate') }}</span>
+          <span class="pd-num">{{ subscription.group ? `×${subscription.group.rate_multiplier ?? 1}` : '—' }}</span>
+        </div>
         <div class="sb-exp" data-test="subs-expiry">
           <span class="pd-k">{{ t('userSubscriptions.expires') }}</span>
           <template v-if="subscription.expires_at">
@@ -76,6 +75,7 @@
         </div>
       </article>
     </section>
+    <SubscriptionTermsDialog v-if="terms" :subscription="terms" :utc-offset="appStore.cachedPublicSettings?.server_utc_offset" @close="terms = null" />
   </AppLayout>
 </template>
 
@@ -97,7 +97,8 @@ import PayMark from '@/components/payment/PayMark.vue'
 import '@/components/desk/list/listDesk.css'
 import '@/components/payment/payDesk.css'
 import { formatDateTimeToMinute } from '@/utils/format'
-import { hasPeakRate, formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
+import SubscriptionTermsDialog from '@/components/payment/SubscriptionTermsDialog.vue'
+import BreakText from '@/components/common/BreakText.vue'
 import { platformLabel } from '@/utils/platformColors'
 import {
   getExpirationDateRelation,
@@ -118,13 +119,8 @@ const goSubscribe = () => router.push({ path: '/purchase', query: { tab: 'subscr
 /** "Updated at": each list answer. */
 const barStamp = ref<string | null>(null)
 
-function subscriptionHasPeakRate(subscription: UserSubscription): boolean {
-  return hasPeakRate(subscription.group)
-}
-
-function subscriptionPeakRateLabel(subscription: UserSubscription): string {
-  return formatPeakRateWindow(subscription.group, serverTimezoneLabel(appStore.cachedPublicSettings?.server_utc_offset))
-}
+const terms = ref<UserSubscription | null>(null)
+const groupName = (sub: UserSubscription) => sub.group?.name || t('payment.groupFallback', { id: sub.group_id })
 
 async function loadSubscriptions() {
   try {
@@ -229,16 +225,18 @@ onMounted(() => {
 .sb-empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 16px var(--cell-pad-x, 20px); }
 .sb-empty__t { margin: 0; color: var(--ink-2); font-size: var(--fs-ui); }
 .sb-list {
-  display: flex;
-  flex-direction: column;
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: fit-content(220px) auto auto auto max-content minmax(0, 1fr) auto;
+  column-gap: clamp(12px, 1.5vw, 24px);
 }
-/* A subscription: the group, its expiry, its windows, its state, on one line from 1024px; stacked below. */
 .sb-row {
   display: grid;
-  grid-template-columns: minmax(200px, 1.2fr) minmax(150px, 0.7fr) minmax(0, 2.2fr) auto;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: start;
-  gap: 16px 28px;
-  padding: 20px 24px;
+  row-gap: 12px;
+  padding: 16px 20px;
 }
 .sb-row + .sb-row {
   border-top: 1px solid var(--line);
@@ -246,47 +244,19 @@ onMounted(() => {
 :where(:root[data-fx~='space']) .sb-row + .sb-row {
   border-image: var(--sp-fade-h) 1;
 }
-.sb-id {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 4px;
-}
 .sb-name {
   margin: 0;
-  color: var(--ink-1);
   font-family: var(--font-display);
   font-size: 15px;
   font-weight: var(--fw-strong);
-  line-height: 22px;
-  overflow-wrap: anywhere;
 }
-.sb-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  margin: 0;
-  color: var(--ink-3);
-  font-size: var(--fs-small);
-  line-height: 18px;
-}
-.sb-meta b {
-  color: var(--ink-1);
-  font-weight: var(--fw-medium);
-}
-.sb-desc {
-  margin: 2px 0 0;
-  text-wrap: pretty;
-  color: var(--ink-2);
-  font-size: var(--fs-small);
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-.sb-exp {
-  display: flex;
-  flex-direction: column;
+.sb-name button { text-align: left; }
+.sb-platform, .sb-rate, .sb-exp {
+  display: grid;
   gap: 4px;
+  font-size: var(--fs-ui);
 }
+.sb-rate { text-align: right; }
 .sb-exp__v {
   color: var(--ink-1);
   font-size: var(--fs-ui);
@@ -304,8 +274,12 @@ onMounted(() => {
 }
 .sb-wins {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 14px 20px;
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
+  justify-content: start;
+  gap: 12px;
+  width: fit-content;
+  max-width: 100%;
 }
 .sb-win {
   display: flex;
@@ -347,36 +321,30 @@ onMounted(() => {
   line-height: 1;
 }
 .sb-side {
+  grid-column: -2;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 8px;
   font-size: var(--fs-ui);
 }
-@media (max-width: 1279px) {
-  .sb-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-  }
-  .sb-wins {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
+@media (max-width: 1390px) {
+  .sb-list { grid-template-columns: minmax(0, 1fr); }
 }
-@media (max-width: 639px) {
+@container (max-width: 1100px) {
   .sb-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    padding: 16px;
+    grid-template-columns: fit-content(220px) max-content max-content max-content 1fr auto;
+    column-gap: 20px;
   }
-  .sb-exp {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-  .sb-wins {
-    grid-row: 3;
-  }
-  .sb-side {
-    grid-column: 2;
-    grid-row: 1;
-  }
+  .sb-wins { grid-column: 1 / -1; grid-row: 2; }
+}
+@container (max-width: 640px) {
+  .sb-row { grid-template-columns: 1fr auto; gap: 10px 16px; padding: 16px; }
+  .sb-name { grid-column: 1; }
+  .sb-side { grid-column: 2; grid-row: 1 / span 2; }
+  .sb-platform, .sb-rate { display: flex; align-items: baseline; gap: 8px; grid-column: 1; }
+  .sb-exp, .sb-wins { grid-column: 1 / -1; grid-row: auto; }
+  .sb-wins { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); width: 100%; }
+  .sb-wins:has(.sb-unl) { width: fit-content; grid-template-columns: auto; }
 }
 </style>

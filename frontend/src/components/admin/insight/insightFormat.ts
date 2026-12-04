@@ -108,6 +108,41 @@ export function sumOf<T>(list: readonly (T | null | undefined)[] | null | undefi
 }
 
 /**
+ * Round 18 (G1: one place, one field): a distribution row's figures, each with its label, for the row's tip (FlowList
+ * `details`) — requests, Token, charged, standard, and the account cost where the row has one. They were a second line
+ * under the name mixing two of them.
+ */
+export function flowDetails(
+  x: { requests: number; total_tokens: number; actual_cost: number; cost: number; account_cost?: number | null },
+  t: (key: string) => string
+): [string, string][] {
+  const out: [string, string][] = [
+    [t('admin.insight.dash.drawer.requests'), full(x.requests, 'requests')],
+    [t('admin.insight.dash.drawer.tokens'), compact(x.total_tokens, 'tokens')],
+    [t('admin.insight.dash.drawer.actual'), full(x.actual_cost, 'money')],
+    [t('admin.insight.dash.drawer.standard'), full(x.cost, 'money')]
+  ]
+  if (known(x.account_cost)) out.push([t('admin.insight.dash.drawer.accountCost'), full(x.account_cost, 'money')])
+  return out
+}
+/**
+ * A name (an email, a model, a group) cut where a narrow column may wrap it (G4), to be joined with <wbr>: before "@",
+ * after "-", "_", "/", ":" and after a "." followed by a letter — never inside "5.1".
+ */
+export const nameBreaks = (name: string) => name.split(/(?=@)|(?<=[-_/:])(?=[^-_/:])|(?<=\.)(?=[^\d.])/)
+
+/**
+ * The columns of a drawer's ranked list (dashboard.css .d-rank--cols, round 18): the rank (optional), the name taking
+ * what is left, `n` figure columns as wide as their widest figure, the share (optional).
+ */
+export const colsOf = (rank: boolean, n: number, shareCol: boolean) =>
+  `${rank ? '[rk] auto ' : ''}[nm] minmax(0, 1fr)${' auto'.repeat(n)}${shareCol ? ' [s] auto' : ''}`
+
+/** The names an "other N" row holds, for its tip: the first six, then "and more". */
+export const restNames = (names: readonly string[], t: (key: string, p: Record<string, unknown>) => string) =>
+  t('admin.insight.dash.models.etc', { names: names.slice(0, 6).join('、') })
+
+/**
  * Rank colours fixed for the session (prototype R1-5): the first five names seen, in the order first seen, get
  * --rank-1…5; later ones the "other" grey. A name keeps its slot when the order changes.
  */

@@ -73,7 +73,7 @@
             :class="['select-option', modelValue === null && 'select-option-selected']"
           >
             <span class="select-option-label">{{ t('admin.accounts.noProxy') }}</span>
-            <Icon v-if="modelValue === null" name="check" size="sm" class="text-primary-500" />
+            <Icon name="check" size="sm" class="shrink-0 text-primary-500" :class="{ invisible: modelValue !== null }" />
           </div>
 
           <!-- Proxy options -->
@@ -83,41 +83,34 @@
             @click="selectOption(proxy.id)"
             :class="['select-option', modelValue === proxy.id && 'select-option-selected']"
           >
+            <!-- Round 18 (G1/G7): the name and address, then the account count and the test result each in a track of
+                 their own (the result's track is kept while nothing is tested, so a result arriving squeezes nothing). -->
             <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-2">
-                <span class="wrap-anywhere font-medium">{{ proxy.name }}</span>
-                <!-- Account count badge -->
-                <span
-                  v-if="proxy.account_count !== undefined"
-                  class="inline-flex flex-shrink-0 items-center rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600 dark:bg-dark-600 dark:text-gray-400"
-                >
-                  {{ proxy.account_count }}
-                </span>
-                <!-- Test result badges -->
-                <template v-if="testResults[proxy.id]">
-                  <span
-                    v-if="testResults[proxy.id].success"
-                    class="inline-flex flex-shrink-0 items-center gap-1 rounded bg-emerald-100 px-1.5 py-0.5 text-xs text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"
-                  >
-                    <span v-if="testResults[proxy.id].country">{{
-                      testResults[proxy.id].country
-                    }}</span>
-                    <span v-if="testResults[proxy.id].latency_ms"
-                      >{{ testResults[proxy.id].latency_ms }}ms</span
-                    >
-                  </span>
-                  <span
-                    v-else
-                    class="inline-flex flex-shrink-0 items-center rounded bg-red-100 px-1.5 py-0.5 text-xs text-red-700 dark:bg-red-900/30 dark:text-red-400"
-                  >
-                    {{ t('admin.proxies.testFailed') }}
-                  </span>
-                </template>
-              </div>
+              <div class="wrap-anywhere font-medium">{{ proxy.name }}</div>
               <div class="wrap-anywhere text-xs text-gray-500 dark:text-gray-400">
                 {{ proxy.protocol }}://{{ proxy.host }}:{{ proxy.port }}
               </div>
             </div>
+            <span class="proxy-count" data-test="proxy-account-count">
+              <span v-if="proxy.account_count !== undefined" class="inline-flex items-center rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600 dark:bg-dark-600 dark:text-gray-400">{{ proxy.account_count }}</span>
+            </span>
+            <span v-if="canTestProxies || testResults[proxy.id]" class="proxy-test" data-test="proxy-test-result">
+              <template v-if="testResults[proxy.id]">
+                <span
+                  v-if="testResults[proxy.id].success"
+                  class="inline-flex items-center gap-1 rounded bg-emerald-100 px-1.5 py-0.5 text-xs text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"
+                >
+                  <span v-if="testResults[proxy.id].country">{{ testResults[proxy.id].country }}</span>
+                  <span v-if="testResults[proxy.id].latency_ms">{{ testResults[proxy.id].latency_ms }}ms</span>
+                </span>
+                <span
+                  v-else
+                  class="inline-flex items-center rounded bg-red-100 px-1.5 py-0.5 text-xs text-red-700 dark:bg-red-900/30 dark:text-red-400"
+                >
+                  {{ t('admin.proxies.testFailed') }}
+                </span>
+              </template>
+            </span>
 
             <!-- Individual test button -->
             <button
@@ -152,7 +145,7 @@
             </button>
 
             <Icon
-              v-if="modelValue === proxy.id"
+              :class="{ invisible: modelValue !== proxy.id }"
               name="check"
               size="sm"
               class="flex-shrink-0 text-primary-500"
@@ -415,6 +408,23 @@ onUnmounted(() => {
 .select-empty {
   @apply px-4 py-8 text-center text-sm;
   @apply text-gray-500 dark:text-dark-400;
+}
+
+/* Round 18: the account count's and the test result's tracks, right-aligned, the same on every option. */
+.proxy-count {
+  flex: none;
+  min-width: 32px;
+  text-align: right;
+}
+.proxy-test {
+  flex: none;
+  width: 84px;
+  text-align: right;
+}
+
+.proxy-test > span {
+  max-width: 100%;
+  flex-wrap: wrap;
 }
 
 .test-btn {

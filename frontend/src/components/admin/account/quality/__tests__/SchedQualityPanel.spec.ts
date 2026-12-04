@@ -584,7 +584,9 @@ describe('SchedQualityPanel groups table with the last 12 hours', () => {
     expect((document.querySelector('[data-qp-perf-note]') as unknown as { __tipText: string }).__tipText).toMatch(/^admin\.schedQuality\.perf\.updated:/)
     // A group the account left is not listed.
     expect(document.querySelector('[data-qp-group-row="99"]')).toBeNull()
-    expect(groupRow(53).querySelector('.gt__title')!.textContent).toBe('晨星组')
+    // Round 18 (G4): a group without an alias has its whole name on its pill, so the name is not written twice.
+    expect(groupRow(53).querySelector('.alias-pill__text')!.textContent).toBe('晨星组')
+    expect(groupRow(53).querySelector('.gt__title')).toBeNull()
 
     tab('gpt-a').click()
     await flushPromises()

@@ -162,84 +162,105 @@
         </p>
 
         <div class="set-table-wrap">
-          <table class="set-table min-w-[860px]">
+          <!-- Round 18 (G1): one field a column — the file name, its scope and (when any backup is a monthly archive) the
+               archive's dates apart; a failure's message opens from its state (状态 + 原因) instead of unfolding inside
+               the name and making the row taller. Every column as wide as its content, the blank before the actions
+               takes the rest (G2). -->
+          <table class="set-table bk-tbl" data-testid="backup-records-table">
             <thead>
               <tr>
                 <th>ID</th>
                 <th>{{ t('admin.backup.columns.status') }}</th>
                 <th>{{ t('admin.backup.columns.fileName') }}</th>
+                <th>{{ t('admin.backup.columns.scope') }}</th>
+                <th v-if="hasArchive">{{ t('admin.backup.columns.archive') }}</th>
                 <th class="is-num">{{ t('admin.backup.columns.size') }}</th>
                 <th class="is-num">{{ t('admin.backup.columns.parts') }}</th>
                 <th>{{ t('admin.backup.columns.expiresAt') }}</th>
                 <th>{{ t('admin.backup.columns.triggeredBy') }}</th>
                 <th>{{ t('admin.backup.columns.startedAt') }}</th>
-                <th>{{ t('admin.backup.columns.actions') }}</th>
+                <th class="bk-fill" aria-hidden="true"></th>
+                <th class="bk-act">{{ t('admin.backup.columns.actions') }}</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="record in backups" :key="record.id">
                 <td class="set-table__mono">{{ record.id }}</td>
                 <td>
-                  <span class="set-state">
-                    <StatusDot :tone="statusTone(record.status)" />
-                    {{ record.status === 'running' && record.progress
-                      ? t(`admin.backup.progress.${record.progress}`)
-                      : t(`admin.backup.status.${record.status}`) }}
+                  <span class="bk-state">
+                    <span class="set-state">
+                      <StatusDot :tone="statusTone(record.status)" />
+                      {{ record.status === 'running' && record.progress
+                        ? t(`admin.backup.progress.${record.progress}`)
+                        : t(`admin.backup.status.${record.status}`) }}
+                    </span>
+                    <HelpTooltip v-if="record.error_message" trigger="click" width-class="w-80">
+                      <template #trigger>
+                        <button type="button" class="bk-err" :aria-label="t('admin.backup.scope.failureDetails')" v-tip="t('admin.backup.scope.failureDetails')" data-testid="backup-record-error"><Icon name="exclamationCircle" size="sm" /></button>
+                      </template>
+                      <p class="bk-err__msg">{{ record.error_message }}</p>
+                    </HelpTooltip>
                   </span>
                 </td>
-                <td>
-                  <span class="set-table__name">{{ record.file_name }}</span>
-                  <div class="set-table__sub" data-testid="backup-record-scope">{{ t(record.backup_scope === 'public' ? 'admin.backup.scope.public' : 'admin.backup.scope.database') }}</div>
-                  <details v-if="record.error_message" class="set-table__err">
-                    <summary>{{ t('admin.backup.scope.failureDetails') }}</summary>
-                    <p>{{ record.error_message }}</p>
-                  </details>
-                  <span v-if="record.monthly_archive" class="set-badge">{{ t('admin.backup.archive.badge') }}</span>
-                  <div v-if="record.monthly_archive" class="set-table__sub">{{ record.monthly_archive.dates.join(' / ') }}</div>
+                <td><span class="bk-name"><BreakText :text="record.file_name" kind="slug" /></span></td>
+                <td class="bk-scope" data-testid="backup-record-scope"><span class="bk-wrap bk-wrap--scope"><BreakText :text="t(record.backup_scope === 'public' ? 'admin.backup.scope.public' : 'admin.backup.scope.database')" kind="name" /></span></td>
+                <td v-if="hasArchive" data-testid="backup-record-archive">
+                  <span v-if="record.monthly_archive" class="bk-wrap bk-wrap--dates bk-archive">{{ record.monthly_archive.dates.join(' / ') }}</span>
+                  <span v-else class="bk-dim">—</span>
                 </td>
                 <td class="is-num">{{ formatSize(record.size_bytes) }}</td>
                 <td class="is-num">{{ record.parts?.length || (record.status === 'completed' ? 1 : '—') }}</td>
                 <td>
-                  {{ record.monthly_archive
-                    ? record.monthly_archive.retain_count === 0 ? t('admin.backup.archive.forever') : t('admin.backup.archive.retainLatest', { count: record.monthly_archive.retain_count })
-                    : record.expires_at ? formatDate(record.expires_at) : t('admin.backup.neverExpire') }}
+                  <span v-if="record.monthly_archive" class="bk-wrap bk-wrap--keep">{{ record.monthly_archive.retain_count === 0 ? t('admin.backup.archive.forever') : t('admin.backup.archive.retainLatest', { count: record.monthly_archive.retain_count }) }}</span>
+                  <span v-else-if="whenParts(record.expires_at)" class="bk-when"><span>{{ whenParts(record.expires_at)!.time }}</span><span class="bk-when__d">{{ whenParts(record.expires_at)!.date }}</span></span>
+                  <template v-else>{{ record.expires_at || t('admin.backup.neverExpire') }}</template>
                 </td>
                 <td>
                   {{ record.triggered_by === 'scheduled' ? t('admin.backup.trigger.scheduled') : t('admin.backup.trigger.manual') }}
                 </td>
-                <td class="set-table__time">{{ formatDate(record.started_at) }}</td>
-                <td>
-                  <div class="set-inline-acts">
+                <td class="set-table__time">
+                  <span v-if="whenParts(record.started_at)" class="bk-when"><span>{{ whenParts(record.started_at)!.time }}</span><span class="bk-when__d">{{ whenParts(record.started_at)!.date }}</span></span>
+                  <template v-else>{{ record.started_at || '-' }}</template>
+                </td>
+                <td class="bk-fill" aria-hidden="true"></td>
+                <td class="bk-act">
+                  <!-- round 18: icon buttons (the label is their accessible name and tip), so the record fits its column of
+                       the settings page; a restore in progress disables its button instead of swapping its text (G7) -->
+                  <div class="set-inline-acts bk-ops">
                     <button
                       v-if="record.status === 'completed'"
                       type="button"
-                      class="btn btn-ghost btn-sm"
+                      class="ld-op"
+                      v-tip="t('admin.backup.actions.download')"
                       @click="downloadBackup(record.id)"
                     >
-                      {{ t('admin.backup.actions.download') }}
+                      <Icon name="download" size="sm" /><span class="sr-only">{{ t('admin.backup.actions.download') }}</span>
                     </button>
                     <button
                       v-if="record.status === 'completed'"
                       type="button"
-                      class="btn btn-ghost btn-sm"
+                      class="ld-op"
                       :disabled="restoringId === record.id"
+                      :aria-busy="restoringId === record.id ? 'true' : undefined"
+                      v-tip="restoringId === record.id ? t('common.loading') : t('admin.backup.actions.restore')"
                       @click="restoreBackup(record.id)"
                     >
-                      {{ restoringId === record.id ? t('common.loading') : t('admin.backup.actions.restore') }}
+                      <Icon name="upload" size="sm" /><span class="sr-only">{{ restoringId === record.id ? t('common.loading') : t('admin.backup.actions.restore') }}</span>
                     </button>
                     <button
                       v-if="record.status !== 'running'"
                       type="button"
-                      class="btn btn-ghost btn-sm set-danger-btn"
+                      class="ld-op bk-del"
+                      v-tip="t('common.delete')"
                       @click="removeBackup(record.id)"
                     >
-                      {{ t('common.delete') }}
+                      <Icon name="trash" size="sm" /><span class="sr-only">{{ t('common.delete') }}</span>
                     </button>
                   </div>
                 </td>
               </tr>
               <tr v-if="backups.length === 0">
-                <td colspan="9" class="set-table__empty">
+                <td :colspan="hasArchive ? 12 : 11" class="set-table__empty">
                   {{ t('admin.backup.empty') }}
                 </td>
               </tr>
@@ -371,6 +392,11 @@ import UiSwitch from '@/components/ui/UiSwitch.vue'
 import SettingsSection from '@/components/desk/settings/SettingsSection.vue'
 import SettingsRow from '@/components/desk/settings/SettingsRow.vue'
 import UiHint from '@/components/ui/UiHint.vue'
+import HelpTooltip from '@/components/common/HelpTooltip.vue'
+import BreakText from '@/components/common/BreakText.vue'
+import Icon from '@/components/icons/Icon.vue'
+import { vTip } from '@/utils/tip'
+import '@/components/desk/list/listDesk.css'
 
 const { t } = useI18n()
 const appStore = useAppStore()
@@ -495,6 +521,8 @@ const retentionPreview = computed(() => {
 
 // Backups
 const backups = ref<BackupRecord[]>([])
+/** A monthly-archive column only when some backup is one (round 18: the archive's dates are not the file name's). */
+const hasArchive = computed(() => backups.value.some((record) => !!record.monthly_archive))
 const loadingBackups = ref(false)
 const creatingBackup = ref(false)
 const restoringId = ref('')
@@ -881,11 +909,15 @@ function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-function formatDate(value?: string): string {
-  if (!value) return '-'
+/** A time over its date (round 18: the list's two-line time, so the record fits its column of the settings page). */
+function whenParts(value?: string | null): { time: string; date: string } | null {
+  if (!value) return null
   const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return date.toLocaleString()
+  if (Number.isNaN(date.getTime())) return null
+  return {
+    time: date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }),
+    date: date.toLocaleDateString(undefined, { year: 'numeric', month: '2-digit', day: '2-digit' })
+  }
 }
 
 onMounted(async () => {
@@ -917,6 +949,97 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+/* Round 18 (G2): the records' columns as wide as their content (one line each, at most two: a time over its date, a file
+   name inside 170px after '-', '_' or '.', a scope before its bracket, archive dates after their '/'), the blank before
+   the actions takes the rest; a failure's message opens from the icon after its state. */
+.bk-tbl :is(th, td) {
+  padding-right: 8px;
+  padding-left: 8px;
+  white-space: nowrap;
+}
+.bk-tbl :is(th, td):first-child {
+  padding-left: 0;
+}
+.bk-tbl :is(th, td):last-child {
+  padding-right: 6px; /* the icon buttons' hit area stays inside the box */
+}
+.bk-ops {
+  gap: 2px;
+}
+.bk-del:hover {
+  color: var(--err-ink);
+}
+.bk-tbl .bk-fill {
+  width: 100%;
+  padding: 0;
+}
+.bk-tbl .bk-act {
+  text-align: right;
+}
+.bk-tbl .bk-act .set-inline-acts {
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+}
+.bk-name {
+  display: block;
+  width: max-content;
+  max-width: 170px;
+  white-space: normal;
+  overflow-wrap: normal;
+}
+.bk-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.bk-err {
+  all: unset;
+  display: inline-flex;
+  cursor: pointer;
+  color: var(--err-ink);
+}
+.bk-wrap {
+  display: block;
+  width: max-content;
+  white-space: normal;
+  overflow-wrap: normal;
+}
+.bk-wrap--scope {
+  max-width: 120px;
+}
+.bk-wrap--dates {
+  max-width: 96px;
+}
+.bk-wrap--keep {
+  max-width: 80px;
+  word-break: keep-all;
+}
+.bk-when {
+  display: flex;
+  flex-direction: column;
+  font-variant-numeric: tabular-nums;
+}
+.bk-when__d {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.bk-err:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.bk-err__msg {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.bk-scope,
+.bk-archive {
+  color: var(--ink-2);
+}
+.bk-dim {
+  color: var(--ink-4);
+}
 /* A section not read yet, or whose read failed: its state and the retry on one line. */
 .set-loadstate {
   display: flex;

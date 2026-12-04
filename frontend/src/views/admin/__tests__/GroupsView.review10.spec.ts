@@ -294,7 +294,8 @@ describe('admin GroupsView, round 10 density', () => {
   it('lays capacity out as one wrapping row (gd-cap) and colours the billing type by its kind (round 11)', async () => {
     const wrapper = await mountView()
     expect(wrapper.find('[data-test="capacity-cell"] .gd-cap').exists()).toBe(true)
-    const word = wrapper.get('[data-test="billing-cell"] .ld-c__p')
+    // Round 18 (G1): the billing cell is the word alone (a subscription's limits are their own column).
+    const word = wrapper.get('[data-test="billing-cell"] [data-cat]')
     expect(word.classes()).toContain('cat-ink')
     // a balance-billed group: the balance's teal, as on an order or a redeem code (utils/categoryTone.ts)
     expect(word.attributes('data-cat')).toBe('3')
@@ -302,7 +303,7 @@ describe('admin GroupsView, round 10 density', () => {
 
   it('writes the short billing word in the row (the full one is its tip)', async () => {
     const wrapper = await mountView()
-    const word = wrapper.get('[data-test="billing-cell"] .ld-c__p')
+    const word = wrapper.get('[data-test="billing-cell"] [data-cat]')
     expect(word.text()).toBe('admin.groups.subscription.standardShort')
   })
 })

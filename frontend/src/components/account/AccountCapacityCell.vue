@@ -1,21 +1,27 @@
 <template>
-  <!-- Round 17 (#7): centred — the concurrency on top (its name read out to screen readers only, the header is just
-       "容量"), its 64px bar under it, then one line per other limit the account has ("总额 $276.43/$500") and the 5h / 7d
-       usage windows when the account's usage is loaded. -->
+  <!-- Round 18 (owner decision 2, G3, G5): right-aligned, at most two lines — the concurrency in a tinted capsule whose
+       colour follows its bar (its name read out to screen readers only, the header is just "容量"), the 64px bar under
+       it, then one line for the other limits: the most used one, and "+N" for the rest, listed in its tip. -->
   <div class="cap" data-test="account-capacity">
     <span class="cap__lead">
       <span class="sr-only">{{ lead.label }}</span>
-      <span class="cap__v num" :class="{ 'cap__v--idle': lead.tone === 'neutral' }" :data-cap="lead.key" :data-tone="lead.tone" v-tip="() => tipOf(lead)">
-        {{ lead.current }}/{{ lead.max }}<template v-if="lead.group != null"><span class="cap__g">/</span><span class="cap__g" data-test="capacity-group-current">{{ lead.group }}</span></template>
+      <span class="cap__v cap__pill num" :data-cap="lead.key" :data-tone="lead.tone" v-tip="() => tipOf(lead)">
+        <span>{{ lead.current }}</span><span class="cap__s">/</span><span>{{ lead.max }}</span><template v-if="lead.group != null"><span class="cap__s">/</span><span data-test="capacity-group-current">{{ lead.group }}</span></template>
       </span>
     </span>
     <HBar :value="lead.ratio" :tone="BAR_TONES[lead.tone]" class="cap__bar" />
-    <!-- The name, a space (where a line too wide for the column breaks), the value. -->
-    <span v-for="line in rest" :key="line.key" class="cap__line">
-      <span class="cap__l">{{ line.label }}</span> <span class="cap__v num" :class="`cap__v--${line.tone}`" :data-cap="line.key" :data-tone="line.tone" v-tip="() => tipOf(line)">{{ line.current }}/{{ line.max }}<span v-if="line.suffix" class="cap__suffix">{{ line.suffix }}</span></span>
-    </span>
-    <span v-for="win in windows" :key="win.key" class="cap__line">
-      <span class="cap__l">{{ win.label }}</span> <span class="cap__v num" :class="`cap__v--${win.tone}`" :data-cap="win.key" :data-tone="win.tone">{{ win.text }}</span>
+    <!-- The name, a space, the value; then "+N" when there are more. -->
+    <span v-if="second" class="cap__line">
+      <span class="cap__l">{{ second.label }}</span> <span class="cap__v num" :class="`cap__v--${second.tone}`" :data-cap="second.key" :data-tone="second.tone" v-tip="() => second?.tip ?? ''">{{ second.text }}</span><button
+        v-if="folded.length"
+        type="button"
+        class="cap__more num"
+        :aria-label="t('admin.accounts.capacity.moreLimits', { n: folded.length })"
+        v-tip="foldedTip"
+        data-stop
+        data-test="capacity-more"
+        @click="showTipNow($event.currentTarget)"
+      >+{{ folded.length }}</button>
     </span>
   </div>
 </template>
@@ -29,19 +35,21 @@
  * badges before the redesign (12.4): neutral while nothing is in use, then green, yellow from 80%, orange at a soft
  * limit and red at the hard one; concurrency green while low, amber from 70%, red when full (round 10).
  *
- * Round 17 (#7): the cell is centred. The concurrency's figure is on top in the first ink (the third while nothing
- * runs), with no colour of its own; its 64px bar under it carries the tone. The other limits follow, one line each, the
- * short name in the third ink and the value in the second (amber or red only near or at the limit). Money drops whole
- * ".00" so a line fits the column, and from $1,000 takes the three-digit abbreviation ($1.23K); the tip has the exact
- * amounts. A value is written whole, never ended in an ellipsis: a line too wide for the column puts its value under
- * its name.
+ * Round 18 (owner decision 2): the concurrency's figure is a capsule — monospace digits, the slashes in a quiet grey, a
+ * tinted wash whose colour follows the bar under it: grey while nothing runs, green in use, yellow from 70%, red when
+ * full; a list filtered to a group keeps the group's share as a third number in the same capsule. The cell is
+ * right-aligned (G3: the header's label ends where the figures do; round 17 centred both) and at most two lines (G5):
+ * under the bar one line for the other limits — the one most used (its share of its limit; the first on a tie), its
+ * short name in the third ink and its value in the second (amber or red only near or at the limit), then "+N" for the
+ * others, each listed in its tip (until round 18 a line each, four or five lines for an Anthropic OAuth account). Money
+ * drops whole ".00", and from $1,000 takes the three-digit abbreviation ($1.23K); the tips have the exact amounts.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import HBar from '@/components/viz/HBar.vue'
 import type { Account, AccountUsageInfo } from '@/types'
 import { formatCompactMoney } from '@/utils/compactNumber'
-import { vTip } from '@/utils/tip'
+import { showTipNow, vTip } from '@/utils/tip'
 
 const props = defineProps<{
   account: Account
@@ -178,6 +186,16 @@ function quotaLine(key: string, label: string, used: number | null | undefined, 
 /** The line's tip: what the limit means now, with exact amounts for money. */
 const tipOf = (line: CapLine) => line.tip
 
+/** A limit under the bar: its short name, its value as written, its tone, its share of the limit and its tip. */
+interface OtherLimit {
+  key: string
+  label: string
+  text: string
+  tone: Tone
+  ratio: number | null
+  tip: string
+}
+
 /** The concurrency, every account's first limit: the figure on top and the bar. */
 const lead = computed(concurrencyLine)
 /** The other limits, a line each under the bar. */
@@ -194,27 +212,47 @@ const rest = computed<CapLine[]>(() => {
 })
 
 /** The 5h and 7d windows of a loaded usage answer; utilization is already a percent and may pass 100. */
-const windows = computed(() => {
+const windows = computed<OtherLimit[]>(() => {
   const usage = props.usage
   if (!usage) return []
   return ([['five_hour', '5h'], ['seven_day', '7d']] as const).flatMap(([key, label]) => {
     const value = usage[key]?.utilization
     if (value == null || !Number.isFinite(value)) return []
     const tone: Tone = value >= 100 ? 'red' : value >= 80 ? 'yellow' : value > 0 ? 'green' : 'neutral'
-    return [{ key, label, value, text: `${Math.round(value)}%`, tone }]
+    return [{ key, label, text: `${Math.round(value)}%`, tone, ratio: value, tip: '' }]
   })
 })
+
+/** Every limit besides the concurrency, in their order: the other limits, then the usage windows. */
+const others = computed<OtherLimit[]>(() => [
+  ...rest.value.map((line) => ({
+    key: line.key,
+    label: line.label,
+    text: `${line.current}/${line.max}${line.suffix ? ` ${line.suffix}` : ''}`,
+    tone: line.tone,
+    ratio: line.ratio,
+    tip: line.tip
+  })),
+  ...windows.value
+])
+/** The line under the bar: the limit most used, the first of them on a tie. */
+const second = computed<OtherLimit | null>(() =>
+  others.value.reduce<OtherLimit | null>((top, line) => (!top || (line.ratio ?? -1) > (top.ratio ?? -1) ? line : top), null)
+)
+/** The rest, behind "+N". */
+const folded = computed(() => others.value.filter((line) => line !== second.value))
+const foldedTip = () => folded.value.map((line) => `${line.label} ${line.text}`).join('\n')
 </script>
 
 <style scoped>
-/* Round 17 (#7): a centred stack — the concurrency's figure (18px), its 2px bar 64px wide, then a 15px line per other
-   limit. With two such lines it is 55px, inside the 68px row (round 12's three 18px lines were 54px). */
+/* Round 18: a right-aligned stack — the concurrency's capsule (20px), its 2px bar 64px wide, then at most one 15px line
+   for the other limits: 42px, inside the 68px row. */
 .cap {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  align-items: center;
-  text-align: center;
+  align-items: flex-end;
+  text-align: right;
 }
 .cap__lead {
   color: var(--ink-1);
@@ -222,8 +260,38 @@ const windows = computed(() => {
   line-height: 18px;
   white-space: nowrap;
 }
-.cap__v--idle {
+/* The capsule (owner decision 2, the owner's sample): monospace digits, the slashes quiet, a 4px rounded wash in the
+   bar's colour. */
+.cap__pill {
+  display: inline-flex;
+  align-items: baseline;
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12.5px;
+  line-height: 18px;
+  letter-spacing: 0;
+}
+.cap__s {
+  padding: 0 3px;
+  color: var(--ink-4);
+}
+.cap__pill[data-tone='neutral'] {
+  background: color-mix(in oklab, var(--ink-3) 14%, transparent);
   color: var(--ink-3);
+}
+.cap__pill[data-tone='green'] {
+  background: var(--ok-soft);
+  color: var(--ok-ink);
+}
+.cap__pill[data-tone='yellow'],
+.cap__pill[data-tone='orange'] {
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+}
+.cap__pill[data-tone='red'] {
+  background: var(--err-soft);
+  color: var(--err-ink);
 }
 .cap__bar {
   display: block;
@@ -232,19 +300,20 @@ const windows = computed(() => {
   max-width: 100%;
   margin: 3px 0 2px;
 }
-/* The name and the value share a line; a value too wide for the column goes under its name, whole. */
+/* The other limits' line: one line, the name and the value whole (the column is as wide as it). Its figures end where
+   the capsule's digits do, inside the capsule's 7px trailing padding, so the header's label (inset the same) ends with
+   every figure of the cell (R-render #16, |EDGE-R| ≤ 4px). */
 .cap__line {
-  max-width: 100%;
+  padding-inline-end: 7px;
   font-size: var(--fs-micro);
   line-height: 15px;
-  white-space: normal;
+  white-space: nowrap;
 }
 .cap__l {
   color: var(--ink-3);
 }
 .cap__line .cap__v {
   color: var(--ink-2);
-  white-space: nowrap;
 }
 .cap__line .cap__v--orange,
 .cap__line .cap__v--yellow {
@@ -253,12 +322,24 @@ const windows = computed(() => {
 .cap__line .cap__v--red {
   color: var(--err-ink);
 }
-.cap__g,
-.cap__suffix {
+/* "+N": the folded limits, listed in its tip (a tap or click shows it at once). */
+.cap__more {
+  margin-left: 4px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: var(--r-ctl, 4px);
+  background: transparent;
   color: var(--ink-3);
-  font-weight: normal;
+  font: inherit;
+  cursor: pointer;
 }
-.cap__suffix {
-  margin-left: 3px;
+@media (hover: hover) {
+  .cap__more:hover {
+    color: var(--ink-1);
+  }
+}
+.cap__more:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
 }
 </style>

@@ -46,6 +46,8 @@
         <div class="dsec__head"><span class="dsec__title">{{ t('userInsight.keys.settings') }}</span></div>
         <dl class="uu-kv kd-kv">
           <div><dt>{{ t('keys.group') }}</dt><dd>{{ row.group?.name || t('keys.noGroup') }}</dd></div>
+          <!-- Round 18 (G1): the group's peak window, which the list's capsule no longer appends -->
+          <div v-if="peakText" data-testid="kd-peak"><dt>{{ t('keys.peakColumn') }}</dt><dd class="num kd-peak">{{ peakText }}</dd></div>
           <div data-testid="kd-quota">
             <dt>{{ t('keys.quota') }}</dt>
             <dd>
@@ -77,8 +79,11 @@
           </div>
           <div v-if="row.ip_whitelist?.length"><dt>{{ t('keys.ipWhitelist') }}</dt><dd class="num kd-list">{{ row.ip_whitelist.join('\n') }}</dd></div>
           <div v-if="row.ip_blacklist?.length"><dt>{{ t('keys.ipBlacklist') }}</dt><dd class="num kd-list">{{ row.ip_blacklist.join('\n') }}</dd></div>
-          <div><dt>{{ t('keys.lastUsedAt') }}</dt><dd class="num">{{ row.last_used_at ? formatDateTime(row.last_used_at) : '—' }}<template v-if="row.last_used_ip"> · {{ row.last_used_ip }}</template></dd></div>
-          <div><dt>{{ t('keys.created') }}</dt><dd class="num">{{ formatDateTime(row.created_at) }} · #{{ row.id }}</dd></div>
+          <!-- Round 18 (G1): one value per row — the last use, its IP, the creation and the ID each under its own name -->
+          <div data-testid="kd-last-used"><dt>{{ t('keys.lastUsedAt') }}</dt><dd class="num">{{ row.last_used_at ? formatDateTime(row.last_used_at) : '—' }}</dd></div>
+          <div data-testid="kd-last-ip"><dt>{{ t('keys.lastUsedIP') }}</dt><dd class="num">{{ row.last_used_ip || '—' }}</dd></div>
+          <div data-testid="kd-created"><dt>{{ t('keys.created') }}</dt><dd class="num">{{ formatDateTime(row.created_at) }}</dd></div>
+          <div data-testid="kd-id"><dt>{{ t('keys.id') }}</dt><dd class="num">#{{ row.id }}</dd></div>
         </dl>
       </section>
 
@@ -113,6 +118,8 @@ import { formatDateTime } from '@/utils/format'
 import { addDays, buildSlots, localDate, slotLabels } from '@/components/admin/insight/insightTime'
 import { METRICS, axisFormat, compact, full, known, type InsightMetric } from '@/components/admin/insight/insightFormat'
 import { keyMask, keyStatusTone, keyWindows } from './keyRows'
+import { useAppStore } from '@/stores/app'
+import { formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
 import type { ApiKey } from '@/types'
 
 const props = withDefaults(
@@ -144,6 +151,11 @@ const usdFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximu
 const usd = (n: number | null | undefined) => `$${usdFmt.format(known(n) ? n : 0)}`
 const money4 = (n: number | null | undefined) => `$${(known(n) ? n : 0).toFixed(4)}`
 const expired = computed(() => !!props.row?.expires_at && new Date(props.row.expires_at).getTime() < Date.now())
+
+const appStore = useAppStore()
+const peakText = computed(() =>
+  formatPeakRateWindow(props.row?.group, serverTimezoneLabel(appStore.cachedPublicSettings?.server_utc_offset))
+)
 
 const windows = computed(() =>
   props.row ? keyWindows(props.row).map((w) => ({ ...w, reset: w.resetAt && props.resetText ? props.resetText(w.resetAt) : '' })) : []

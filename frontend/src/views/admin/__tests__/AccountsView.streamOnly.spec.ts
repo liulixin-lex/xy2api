@@ -55,8 +55,9 @@ const DataTableStub = {
   props: ['columns', 'data'],
   template: `
     <div>
-      <div v-for="row in data" :key="row.id" :data-test="'status-' + row.id">
-        <slot name="cell-status" :row="row" />
+      <div v-for="row in data" :key="row.id">
+        <div :data-test="'status-' + row.id"><slot name="cell-status" :row="row" /></div>
+        <div :data-test="'capability-' + row.id"><slot name="cell-capability" :row="row" /></div>
       </div>
     </div>
   `
@@ -100,7 +101,8 @@ function mountView() {
 
 const learned = () => [{ protocol: 'responses', mode: 'stream_only', expires_at: new Date(Date.now() + 3 * 3_600_000).toISOString() }]
 
-describe('admin AccountsView stream-only state in the status column', () => {
+// Round 18 (G1): a learned stream-only limit is its own optional column, "能力" (until round 18 it sat under the status).
+describe('admin AccountsView stream-only state in its own column', () => {
   beforeEach(() => {
     localStorage.clear()
     listAccounts.mockReset().mockResolvedValue({
@@ -116,18 +118,20 @@ describe('admin AccountsView stream-only state in the status column', () => {
     clearCapabilityLearning.mockReset().mockResolvedValue(undefined)
   })
 
-  it('shows the learned stream-only state under the status and clears it in place', async () => {
+  it('shows the learned stream-only state in the capability column, not under the status, and clears it in place', async () => {
     const wrapper = mountView()
     await flushPromises()
 
-    const row = wrapper.get('[data-test="status-1"]')
-    expect(row.get('[data-test="status-badge"]').text()).toBe('active')
+    const status = wrapper.get('[data-test="status-1"]')
+    expect(status.get('[data-test="status-badge"]').text()).toBe('active')
+    expect(status.find('[data-test="stream-only-badge"]').exists()).toBe(false)
+    const row = wrapper.get('[data-test="capability-1"]')
     expect(row.find('[data-test="stream-only-badge"]').exists()).toBe(true)
-    expect(wrapper.get('[data-test="status-2"]').find('[data-test="stream-only-badge"]').exists()).toBe(false)
+    expect(wrapper.get('[data-test="capability-2"]').find('[data-test="stream-only-badge"]').exists()).toBe(false)
 
     await row.get('[data-test="stream-only-clear"]').trigger('click')
     await flushPromises()
     expect(clearCapabilityLearning).toHaveBeenCalledWith(1)
-    expect(wrapper.get('[data-test="status-1"]').find('[data-test="stream-only-badge"]').exists()).toBe(false)
+    expect(wrapper.get('[data-test="capability-1"]').find('[data-test="stream-only-badge"]').exists()).toBe(false)
   })
 })

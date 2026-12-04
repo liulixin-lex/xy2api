@@ -107,18 +107,24 @@ describe('admin chat inbox', () => {
     expect(mocks.listAdminChats).toHaveBeenLastCalledWith(expect.objectContaining({ filter: 'resolved', page: 1 }))
   })
 
-  // Review 10: before a chat is picked there is no rail, so the grid keeps no empty third column.
-  it('keeps the rail column only while the rail shows', async () => {
+  it('reserves the desktop rail while a conversation opens and formats a multi-day wait in both places', async () => {
+    const item = chat(7, { waiting_since: new Date(Date.now() - 3273 * 60_000).toISOString() })
+    mocks.listAdminChats.mockResolvedValue(listOf(item, chat(8, { unread: false })))
+    mocks.getAdminChat.mockResolvedValue(item)
     const wrapper = mount(AdminSupportChatInbox, { global: { stubs } })
     await flushPromises()
-    const grid = () => wrapper.get('[data-testid="chat-inbox-grid"]').classes()
-    expect(wrapper.find('[data-testid="chat-inbox-rail"]').exists()).toBe(false)
-    expect(grid()).toContain('lg:grid-cols-[20rem_minmax(0,1fr)]')
-    expect(grid()).not.toContain('lg:grid-cols-[20rem_minmax(0,1fr)_19rem]')
-    await wrapper.findAll('[data-testid="chat-row"]')[0].trigger('click')
+    const rows = wrapper.findAll('[data-testid="chat-row"]')
+    expect(rows[1].get('[data-testid="chat-row-unread"]').classes()).toContain('invisible')
+    const grid = wrapper.get('[data-testid="chat-inbox-grid"]')
+    const trackClasses = grid.classes()
+    const wait = rows[0].get('[data-testid="chat-row-waiting"]').text()
+    expect(wait).toContain('waitDays')
+    expect(wait).toContain('waitHours')
+    expect(wait).not.toContain('3273')
+    await rows[0].trigger('click')
     await flushPromises()
-    expect(wrapper.find('[data-testid="chat-inbox-rail"]').exists()).toBe(true)
-    expect(grid()).toContain('lg:grid-cols-[20rem_minmax(0,1fr)_19rem]')
+    expect(wrapper.get('[data-testid="chat-inbox-rail"]').text()).toContain(wait)
+    expect(grid.classes()).toEqual(trackClasses)
   })
 
   it('resolves with the poll cursor as last seen message and refetches on SUPPORT_CHAT_CHANGED', async () => {

@@ -1,10 +1,12 @@
 <template>
   <BaseDialog :show="true" :title="t('usage.tierDetails.title')" @close="$emit('close')">
     <p v-if="!row.service_tier_details" class="mb-3 text-sm text-gray-500 dark:text-gray-400">{{ t('usage.tierDetails.noEvidence') }}</p>
-    <dl class="divide-y divide-gray-100 text-sm dark:divide-dark-600">
-      <div v-for="[key, value] in fields" :key="key" class="grid grid-cols-2 items-baseline gap-3 py-2">
+    <dl class="utd divide-y divide-gray-100 text-sm dark:divide-dark-600">
+      <!-- Round 18 (G3): the labels as wide as the longest (160px at most), the values in the rest — text left, amounts,
+           multipliers and ids right on one edge; a long model or source wraps at its natural breaks. -->
+      <div v-for="[key, value] in fields" :key="key" class="utd-row py-2" :data-testid="`tier-${key}`">
         <dt class="text-gray-600 dark:text-gray-400">{{ t('usage.tierDetails.' + key) }}</dt>
-        <dd class="break-words text-right font-medium tabular-nums text-gray-800 dark:text-gray-200">{{ value }}</dd>
+        <dd class="font-medium tabular-nums text-gray-800 dark:text-gray-200" :class="NUMERIC.has(key) ? 'text-right' : 'text-left'"><BreakText :text="value" kind="slug" /></dd>
       </div>
     </dl>
   </BaseDialog>
@@ -15,12 +17,15 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { UsageLog } from '@/types'
 import BaseDialog from '@/components/common/BaseDialog.vue'
+import BreakText from '@/components/common/BreakText.vue'
 import { formatUsd } from '@/utils/format'
 import { getUsageServiceTierLabel } from '@/utils/usageServiceTier'
 
 const props = defineProps<{ row: UsageLog; admin?: boolean }>()
 defineEmits<{ close: [] }>()
 const { t } = useI18n()
+/** The values read as figures: right-aligned on one edge (the rest is text, left). */
+const NUMERIC = new Set(['tier_multiplier', 'standard_actual_cost', 'outbound_actual_cost', 'actual_cost', 'origin_group_id', 'serving_group_id'])
 const namedSources = new Set(['group', 'channel', 'model_default', 'priority_unit_prices', 'fallback', 'litellm',
   'builtin', 'outbound_quote', 'disabled_response_tier'])
 const sourceLabel = (value?: string) => value && namedSources.has(value) ? t('usage.tierDetails.values.' + value) : value
@@ -62,3 +67,10 @@ const fields = computed(() => {
   return rows
 })
 </script>
+
+<style scoped>
+/* One grid for every row (subgrid), so the label track is the longest label's width, 160px at most. */
+.utd { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); column-gap: 16px; }
+.utd-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; }
+.utd-row > dt { max-width: 160px; }
+</style>

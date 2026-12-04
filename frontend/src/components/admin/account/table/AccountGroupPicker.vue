@@ -50,7 +50,7 @@
             :disabled="phase !== 'edit'"
             @change="toggle(group.id, ($event.target as HTMLInputElement).checked)"
           />
-          <GroupAliasPill :group="group" />
+          <GroupAliasPill v-if="'alias' in group && hasGroupAlias(group)" :group="group" decorative />
           <span class="gp-name" :title="group.name">{{ group.name }}</span>
           <span v-if="tagOf(group)" class="gp-tag">{{ tagOf(group) }}</span>
         </label>
@@ -101,6 +101,7 @@ import { useOverlayLayer } from '@/composables/useOverlayLayer'
 import { pressedOutside } from '@/utils/overlayStack'
 import { eligibleGroupsFor, mergeSelectableGroups, sameIdList } from '@/utils/accountGroupSelection'
 import { extractApiErrorMessage } from '@/utils/apiError'
+import { hasGroupAlias } from '@/utils/groupAlias'
 import { platformLabel } from '@/utils/platformColors'
 import type { Account, AdminGroup, Group } from '@/types'
 import { orderGroups } from './accountGroups'

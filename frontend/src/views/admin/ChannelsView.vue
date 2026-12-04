@@ -30,6 +30,9 @@
           <template #tags>
             <UiChip v-for="chip in sheetChips" :key="chip.key" :label="chip.label" :value="chip.value" tone="accent" @remove="removeBarChip(chip.key)" />
           </template>
+          <template #actions>
+            <ListColumnSettings :columns="descriptionColumn" :is-visible="columnVisibility.isVisible" :at-default="columnVisibility.atDefault.value" test-id="channel-columns" @toggle="columnVisibility.toggle" @reset="columnVisibility.reset" />
+          </template>
           <template #info>
             <span>{{ t('common.table.count', { n: pagination.total.toLocaleString() }) }}</span>
           </template>
@@ -45,6 +48,9 @@
           @update:search="onSearchInput"
         >
           <UiSegmented :model-value="filters.status" size="sm" class="seg--tone" :options="statusSegments" :aria-label="t('admin.channels.columns.status')" data-test="channel-status-filter" @update:model-value="setStatusFilter" />
+          <template #tools>
+            <ListColumnSettings :columns="descriptionColumn" :is-visible="columnVisibility.isVisible" :at-default="columnVisibility.atDefault.value" test-id="channel-columns" @toggle="columnVisibility.toggle" @reset="columnVisibility.reset" />
+          </template>
         </ListToolRow>
 
         <div ref="tableAreaRef" class="ld-table ld-table--first-line relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
@@ -64,22 +70,8 @@
           @sort="handleSort"
           @row-click="onRowClick"
         >
-          <!-- The channel: its name, then its description (whole, it wraps). A phone keeps the frozen identity. -->
-          <template #cell-name="{ value, row }">
-            <div v-if="!phone" class="ld-c cv-name">
-              <span class="ld-c__p ld-c__p--strong">{{ value }}</span>
-              <span v-if="row.description" class="ld-c__s">{{ row.description }}</span>
-            </div>
-            <!-- Round 11 (A0 P2-03): on a phone a long description would take the frozen column over (a first row half a
-                 screen tall, the status and prices out of step with it): a short one stays the second line, a long one
-                 is read whole in the name's tip (a tap, the keyboard, a hover), the mark after the name says it is there.
-                 That name is the tip's own control (data-stop, review 11 G1 #2): its tap reads the description and does not
-                 go on to open the row's drawer; the rest of the row, and a name with no tip, still open it. -->
-            <div v-else class="max-w-[240px]">
-              <TableIdentityCell :primary="value" :secondary="phoneDescLine(row.description)" :full="phoneDescTip(row.description, value)" :data-stop="phoneDescTip(row.description, value) ? '' : undefined">
-                <template #primary>{{ value }}<Icon v-if="phoneDescTip(row.description, value)" name="infoCircle" size="xs" class="cv-desc-mark" aria-hidden="true" /></template>
-              </TableIdentityCell>
-            </div>
+          <template #cell-name="{ value }">
+            <span class="cv-name"><BreakText :text="value" kind="name" /></span>
           </template>
 
           <template #cell-platforms="{ row }">
@@ -105,11 +97,18 @@
             <span class="ld-num" :class="{ 'ld-muted': !(row.group_ids || []).length }" v-tip="groupNames(row) || undefined">{{ (row.group_ids || []).length }}</span>
           </template>
 
+          <template #cell-description="{ row }">
+            <span v-if="row.description" class="cv-desc">{{ row.description }}</span>
+            <CellEmpty v-else />
+          </template>
+
+          <!-- Round 18 (G1): the pricing entries and the models they price, a column each -->
           <template #cell-pricing_count="{ row }">
-            <div class="ld-c ld-c--end">
-              <span class="ld-c__p ld-num" :class="{ 'ld-muted': !(row.model_pricing || []).length }">{{ (row.model_pricing || []).length }}</span>
-              <span v-if="pricedModels(row)" class="ld-c__s">{{ t('admin.channelsDesk.models', { n: pricedModels(row) }) }}</span>
-            </div>
+            <span class="ld-num" :class="{ 'ld-muted': !(row.model_pricing || []).length }">{{ (row.model_pricing || []).length }}</span>
+          </template>
+
+          <template #cell-model_count="{ row }">
+            <span class="ld-num" :class="{ 'ld-muted': !pricedModels(row) }">{{ pricedModels(row) }}</span>
           </template>
 
           <template #cell-created_at="{ value }">
@@ -659,9 +658,10 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
-import { phoneDescLine, phoneDescTip } from '@/components/admin/channel/channelDesc'
-import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
+import ListColumnSettings from '@/components/desk/list/ListColumnSettings.vue'
+import { useColumnVisibility } from '@/composables/useColumnVisibility'
 import CellEmpty from '@/components/common/CellEmpty.vue'
+import BreakText from '@/components/common/BreakText.vue'
 import { formatListDateTime } from '@/utils/format'
 import { useTableViewport } from '@/composables/useTableViewport'
 import PlatformIcon from '@/components/common/PlatformIcon.vue'
@@ -717,12 +717,22 @@ interface PlatformSection {
 }
 
 // ── Table columns ──
+const descriptionColumn = computed(() => [{ key: 'description', label: t('admin.channels.columns.description') }])
+const columnVisibility = useColumnVisibility({
+  keys: computed(() => ['description']),
+  wide: { storageKey: 'admin-channels-hidden-columns' },
+  narrow: { storageKey: 'admin-channels-hidden-columns-phone', defaultHidden: ['description'] }
+})
 const columns = computed<Column[]>(() => [
-  // The description is the name's second line (batch 3: two-line cells); the platforms come from the groups and prices.
-  { key: 'name', label: t('admin.channels.columns.name', 'Name'), sortable: true, flex: true },
+  // Round 18 (G1, G2): one field a column, each as wide as its content — the name, its description (wrapping inside
+  // 320px), the platforms (from the groups and prices), the counts right-aligned
+  // (G3): groups (named in the tip), pricing entries and the models they price.
+  { key: 'name', label: t('admin.channels.columns.name', 'Name'), sortable: true, wrap: 200 },
+  ...(columnVisibility.isVisible('description') ? [{ ...descriptionColumn.value[0], sortable: false, wrap: 320 }] : []),
   { key: 'platforms', label: t('admin.channelsDesk.platforms'), sortable: false },
-  { key: 'group_count', label: t('admin.channels.columns.groups', 'Groups'), sortable: false, class: 'text-right' },
-  { key: 'pricing_count', label: t('admin.channels.columns.pricing', 'Pricing'), sortable: false, class: 'text-right' },
+  { key: 'group_count', label: t('admin.channels.columns.groups', 'Groups'), sortable: false, align: 'right' },
+  { key: 'pricing_count', label: t('admin.channels.columns.pricingEntries'), sortable: false, align: 'right' },
+  { key: 'model_count', label: t('admin.channels.columns.models'), sortable: false, align: 'right' },
   { key: 'status', label: t('admin.channels.columns.status', 'Status'), sortable: true },
   { key: 'created_at', label: t('admin.channels.columns.createdAt', 'Created'), sortable: true },
   { key: 'actions', label: t('admin.channels.columns.actions', 'Actions'), sortable: false }
@@ -1880,15 +1890,16 @@ onUnmounted(() => {
     vertical-align: baseline;
   }
 }
-/* The mark after a phone's channel name whose long description is in the tip */
-.cv-desc-mark {
-  display: inline-block;
-  margin-left: 4px;
-  vertical-align: -2px;
-  color: var(--ink-3);
-}
 .cv-name {
-  max-width: 320px; /* wraps inside (listDesk .ld-c) */
+  color: var(--ink-1);
+  font-weight: var(--fw-strong);
+}
+.cv-desc {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  /* round 18 (G4): a line breaks at a space or a punctuation mark, never inside a CJK word ("上下" / "文") */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .cv-plats {
   color: var(--ink-2);

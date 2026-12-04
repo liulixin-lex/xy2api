@@ -48,6 +48,12 @@ export default {
   expiresAt: 'Expires: {date}',
   lastUsedAt: 'Last used: {date}',
   neverUsed: 'Never used',
+  // Round 18: a client's values each under its own name
+  expiresLabel: 'Expires',
+  lastUsedLabel: 'Last used',
+  createdLabel: 'Authorized',
+  clientIdLabel: 'Client ID',
+  details: 'Details',
   active: 'Active',
   expired: 'Expired',
   invalidated: 'Invalidated (account permissions or password changed)',

@@ -1,7 +1,8 @@
 <template>
   <span class="pz-badge capsule" data-plaza-group-badge :data-pf="platform || undefined">
     <PlatformIcon v-if="platform" :platform="platform as GroupPlatform" size="sm" class="pz-badge__icon" />
-    <span class="pz-badge__name">{{ name }}</span>
+    <!-- Round 18 (G4): a long name breaks only before a bracket, after a '-' or at a space, never inside a word -->
+    <BreakText :text="name" kind="name" class="pz-badge__name" />
     <span class="pz-badge__rate">
       <template v-if="hasCustomRate">
         <s class="pz-badge__was">{{ formatRate(rateMultiplier) }}</s>
@@ -23,6 +24,7 @@
  */
 import { computed } from 'vue'
 import PlatformIcon from '@/components/common/PlatformIcon.vue'
+import BreakText from '@/components/common/BreakText.vue'
 import type { GroupPlatform } from '@/types'
 import { formatRate } from './plazaRate'
 
@@ -48,7 +50,7 @@ const hasCustomRate = computed(
 }
 .pz-badge__icon { flex: none; color: var(--ink-2); }
 .pz-badge[data-pf] .pz-badge__icon { color: var(--cap-ink); }
-.pz-badge__name { font-weight: var(--fw-strong); overflow-wrap: anywhere; }
+.pz-badge__name { font-weight: var(--fw-strong); }
 .pz-badge__rate {
   display: inline-flex; align-items: baseline; gap: 4px; padding: 0 7px; border-radius: 4px; white-space: nowrap;
   background: var(--cap-window); box-shadow: var(--cap-window-edge);

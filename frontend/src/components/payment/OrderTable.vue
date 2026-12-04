@@ -3,6 +3,7 @@
        buttons with text) scroll with the row on a phone, where they do not fit its 44px frozen column. -->
   <DataTable
     ref="tableRef"
+    class="order-table"
     :scroll-label="scrollLabel"
     :columns="columns"
     :data="orders"
@@ -10,19 +11,23 @@
     row-key="id"
     :sticky-actions-column="!phone"
   >
-    <!-- The order: its number and type, then the merchant's trade number (whole, wrapping at any character). -->
     <template #cell-id="{ row }">
-      <div class="ld-c" data-test="order-id">
-        <span class="ld-c__p pd-order-id"><span class="ld-num ld-c__p--strong">#{{ row.id }}</span><CategoryTag kind="orderType" :value="row.order_type" data-test="order-type">{{ row.order_type === 'subscription' ? t('payment.admin.subscriptionOrder') : t('payment.admin.balanceOrder') }}</CategoryTag></span>
-        <!-- The cell keeps its lines (nowrap); the trade number alone wraps, at any character, so the frozen column shows it whole. -->
-        <span class="ld-c__s pd-mono whitespace-normal">{{ row.out_trade_no }}</span>
-      </div>
+      <span class="ld-num" data-test="order-id">#{{ row.id }}</span>
+    </template>
+    <!-- The order number, the id (optional) and the type in columns of their own. -->
+    <template #cell-out_trade_no="{ row }">
+      <BreakText :text="row.out_trade_no" kind="slug" class="order-trade pd-mono ld-c__p--strong" data-test="order-trade" />
+    </template>
+    <template #cell-order_type="{ row }">
+      <CategoryTag kind="orderType" :value="row.order_type" data-test="order-type">{{ typeLabel(row) }}</CategoryTag>
     </template>
     <template v-if="showUser" #cell-user_email="{ value, row }">
-      <div class="ld-c">
-        <span class="ld-c__p">{{ value || row.user_name || '#' + row.user_id }}</span>
-        <span v-if="row.user_notes" class="ld-c__s">{{ row.user_notes }}</span>
-      </div>
+      <BreakText v-if="value" :text="value" kind="email" />
+      <span v-else>{{ row.user_name || '#' + row.user_id }}</span>
+    </template>
+    <template v-if="showUser" #cell-user_notes="{ row }">
+      <BreakText v-if="row.user_notes" :text="row.user_notes" />
+      <CellEmpty v-else />
     </template>
     <!-- Paid, right-aligned; then what was credited (with its bonus) and the fee when they differ. -->
     <template #cell-pay_amount="{ value, row }">
@@ -50,12 +55,19 @@
   </DataTable>
 </template>
 
+<script lang="ts">
+/** The optional columns (the id and the type, listed in the page's column settings) hidden until shown: the id. */
+export const ORDER_DEFAULT_HIDDEN: readonly string[] = ['id']
+</script>
+
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import CategoryTag from '@/components/common/CategoryTag.vue'
 import { useI18n } from 'vue-i18n'
 import type { PaymentOrder } from '@/types/payment'
 import type { Column } from '@/components/common/types'
+import CellEmpty from '@/components/common/CellEmpty.vue'
+import BreakText from '@/components/common/BreakText.vue'
 import DataTable from '@/components/common/DataTable.vue'
 import { usePhoneViewport } from '@/composables/useTableViewport'
 import { formatListDateTime } from '@/utils/format'
@@ -75,7 +87,11 @@ const props = defineProps<{
   showCheckoutMode?: boolean
   /** Names the table's scroll area (the page's title). */
   scrollLabel?: string
+  /** The page supplies its saved column selection. */
+  isVisible?: (key: string) => boolean
 }>()
+
+const typeLabel = (order: PaymentOrder) => (order.order_type === 'subscription' ? t('payment.admin.subscriptionOrder') : t('payment.admin.balanceOrder'))
 
 const phone = usePhoneViewport()
 
@@ -107,17 +123,37 @@ function paidNote(order: PaymentOrder): string {
 }
 
 const columns = computed((): Column[] => {
-  const cols: Column[] = [{ key: 'id', label: t('payment.orders.orderNo') }]
+  const shown = (key: string) => props.isVisible?.(key) ?? !ORDER_DEFAULT_HIDDEN.includes(key)
+  const cols: Column[] = [{ key: 'out_trade_no', label: t('payment.orders.orderNo'), wrap: phone.value ? 192 : undefined }]
+  if (shown('id')) cols.push({ key: 'id', label: t('payment.orders.orderId') })
+  if (shown('order_type')) cols.push({ key: 'order_type', label: t('payment.admin.orderType') })
   if (props.showUser) {
-    cols.push({ key: 'user_email', label: t('payment.admin.colUser') })
+    cols.push({ key: 'user_email', label: t('payment.admin.colUser'), wrap: 180 })
+    if (props.isVisible?.('user_notes')) cols.push({ key: 'user_notes', label: t('admin.ordersDesk.notes'), wrap: 200 })
   }
   cols.push(
-    { key: 'pay_amount', label: t('payment.orders.payAmount'), class: 'text-right', headerClass: 'text-right' },
+    { key: 'pay_amount', label: t('payment.orders.payAmount'), align: 'right' },
     { key: 'payment_type', label: t('payment.orders.paymentMethod') },
     { key: 'status', label: t('payment.orders.status') },
     { key: 'created_at', label: t('payment.orders.createdAt') },
-    { key: 'actions', label: t('common.actions'), flex: true },
+    { key: 'actions', label: t('common.actions'), align: 'left', headerClass: 'order-actions-heading' },
   )
   return cols
 })
 </script>
+
+<style scoped>
+:deep(.order-actions-heading > div) { padding-inline-start: 8px; }
+</style>
+
+<style scoped>
+@media (max-width: 767px) {
+  .order-table.dt-layout-table { --table-identity-width: clamp(154px, 47vw, 200px); }
+  .order-trade :deep(.bt-seg) {
+    display: inline-block;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+</style>

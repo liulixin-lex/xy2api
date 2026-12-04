@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { h, nextTick, ref } from 'vue'
 
@@ -25,22 +25,25 @@ const mountWith = (n: number) => {
 const shown = (wrapper: ReturnType<typeof mountWith>) =>
   wrapper.findAll('[data-usage-window]:not([data-usage-folded])').map((el) => el.findAll('span')[0].text())
 
-// The usage windows column keeps to the 78px row by count (7e-6, 7g-3): up to four all show, else three and "+N".
+// The usage windows column keeps to two lines (round 18, F22): up to two windows show, else one and "+N" (never three
+// or four stacked windows); every window stays in the tip and the drawer's usage tab.
 describe('AccountUsageFit', () => {
-  it('shows up to four windows in full, with no "+N"', async () => {
-    const wrapper = mountWith(4)
+  it('shows up to two windows in full, with no "+N"', async () => {
+    const wrapper = mountWith(2)
     await nextTick()
-    expect(shown(wrapper)).toHaveLength(4)
+    expect(shown(wrapper)).toHaveLength(2)
     expect(wrapper.find('[data-test="usage-more"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
-  it('shows the first three of more than four, counts the rest in "+N", lists every window in the tip, and follows the count', async () => {
+  it('shows the first window of more than two, counts the rest in "+N", lists every window in the tip, and follows the count', async () => {
     const wrapper = mountWith(7)
     await nextTick()
-    expect(shown(wrapper)).toEqual(['W1', 'W2', 'W3'])
-    expect(wrapper.get('[data-test="usage-more"]').text()).toBe('admin.accounts.table.usageMore:{"n":4}')
+    expect(shown(wrapper)).toEqual(['W1'])
+    expect(wrapper.get('[data-test="usage-more"]').text()).toBe('admin.accounts.table.usageMore:{"n":6}')
 
+    await wrapper.get('[data-test="usage-more"]').trigger('click')
+    expect(wrapper.emitted('detail')).toEqual([[]])
     const box = wrapper.get('[data-test="usage-fit"]').element as HTMLElement
     vi.useFakeTimers()
     box.dispatchEvent(new Event('mouseenter'))
@@ -49,10 +52,10 @@ describe('AccountUsageFit', () => {
     // Each window's texts apart, not run together into "W110%" (7i-7).
     expect(document.getElementById('sq-tip')!.textContent!.split('\n')).toEqual(Array.from({ length: 7 }, (_, i) => `W${i + 1} · ${10 * (i + 1)}%`))
 
-    count.value = 4
+    count.value = 2
     await nextTick()
     await nextTick()
-    expect(shown(wrapper)).toHaveLength(4)
+    expect(shown(wrapper)).toHaveLength(2)
     expect(wrapper.find('[data-test="usage-more"]').exists()).toBe(false)
     wrapper.unmount()
   })
@@ -69,6 +72,62 @@ describe('AccountUsageFit', () => {
     expect(document.getElementById('sq-tip')!.textContent).toBe('W1 · 10%')
     wrapper.unmount()
     expect(mountWith(0).get('[data-test="usage-fit"]').attributes('tabindex')).toBeUndefined()
+  })
+
+  it('never stacks three or four windows: four show one window and "+3", which opens the usage detail', async () => {
+    for (const n of [3, 4]) {
+      const wrapper = mountWith(n)
+      await nextTick()
+      expect(shown(wrapper)).toEqual(['W1'])
+      expect(wrapper.get('[data-test="usage-more"]').text()).toBe(`admin.accounts.table.usageMore:{"n":${n - 1}}`)
+      await wrapper.get('[data-test="usage-more"]').trigger('click')
+      expect(wrapper.emitted('detail')).toHaveLength(1)
+      wrapper.unmount()
+    }
+  })
+
+  // A provider panel without window bars (Vertex: a badge, request chips and a status = three lines) does not grow the
+  // row: past two lines it is measured off-screen and the cell links to the drawer's usage tab instead.
+  describe('provider panels without windows', () => {
+    let height = 0
+    beforeEach(() => {
+      vi.stubGlobal('ResizeObserver', class {
+        constructor(private cb: ResizeObserverCallback) {}
+        observe() { this.cb([{ contentRect: { height } } as ResizeObserverEntry], this as unknown as ResizeObserver) }
+        unobserve() {}
+        disconnect() {}
+      })
+    })
+    afterEach(() => vi.unstubAllGlobals())
+    const mountPanel = () => mount(AccountUsageFit, { slots: { default: () => h('div', { class: 'panel' }, ['Vertex', '0 req', '无限流']) } })
+
+    it('shows a panel of up to two lines as it is (two lines of 20px controls included)', async () => {
+      height = 44
+      const wrapper = mountPanel()
+      await nextTick()
+      expect(wrapper.find('.usage-fit__probe').exists()).toBe(false)
+      expect(wrapper.find('button').exists()).toBe(false)
+    })
+
+    it('moves a taller panel to the usage detail: the panel is inert off-screen, a link opens the drawer', async () => {
+      height = 60
+      const wrapper = mountPanel()
+      await nextTick()
+      const inner = wrapper.get('.usage-fit__inner')
+      expect(inner.classes()).toContain('usage-fit__probe')
+      expect(inner.attributes('inert')).toBeDefined()
+      const link = wrapper.get('button')
+      expect(link.text()).toBe('admin.accountsDesk.drawer.tabs.usage')
+      await link.trigger('click')
+      expect(wrapper.emitted('detail')).toEqual([[]])
+    })
+  })
+
+  it('keeps only the window lines in the table when windows exist (the provider controls are in the drawer)', () => {
+    const file = '../AccountUsageFit.vue'
+    const source = readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8')
+    expect(source).toMatch(/\.usage-fit__windows :deep\(:not\(\[data-usage-window\], \[data-usage-window\] \*, :has\(\[data-usage-window\]\)\)\) \{\s*display: none;/)
+    expect(source).toMatch(/\.usage-fit__probe \{\s*position: absolute;\s*visibility: hidden;\s*width: max-content;/)
   })
 
   it('writes the windows at the small size (13px) in the table, each on one line', () => {

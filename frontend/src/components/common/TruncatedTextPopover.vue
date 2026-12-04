@@ -11,7 +11,7 @@
     @pointerleave="onPointerLeave"
     @pointerdown="onPointerDown"
     @focus="onFocus"
-    @blur="close"
+    @blur="onBlur"
     @click="onClick"
     @keydown="onKeydown"
   ><span v-if="!folded" class="ttp__text">{{ text }}</span><span v-else class="ttp__fold" aria-hidden="true" data-test="ttp-fold"><Icon
@@ -19,12 +19,18 @@
       size="xs"
       class="ttp__more"
     /><span class="ttp__count">{{ foldLabel }}</span></span><span ref="probeRef" class="ttp__probe" aria-hidden="true"></span><Teleport to="body">
+      <!-- Round 18 (G6): the full text is reachable — the pointer may move into the float and scroll it (a wheel, or a
+           press that focuses it), the keyboard scrolls it from the mark (arrows, Page Up / Down, Home, End). -->
       <div
         v-if="popoverStyle"
+        ref="popRef"
         data-test="truncated-text-popover"
         role="tooltip"
+        tabindex="-1"
         class="ttp-pop"
         :style="popoverStyle"
+        @pointerleave="onPopLeave"
+        @blur="onBlur"
       >{{ text }}</div>
     </Teleport></span>
 </template>
@@ -58,6 +64,9 @@ const POPOVER_GAP = 6
 const VIEWPORT_MARGIN = 8
 const rootRef = ref<HTMLElement | null>(null)
 const probeRef = ref<HTMLElement | null>(null)
+const popRef = ref<HTMLElement | null>(null)
+/** The float is at least this wide (a narrow mark's text no longer comes as a column a few words wide). */
+const POPOVER_MIN_WIDTH = 240
 const popoverStyle = ref<Record<string, string> | null>(null)
 /** Whether the whole text fits the caller's lines; a text that does not shows only the mark. */
 const fits = ref(true)
@@ -127,7 +136,10 @@ function place(el: HTMLElement) {
   // 放在空间更大的一侧，高度不超过这一侧，避免超长说明顶出屏幕
   const spaceAbove = rect.top - POPOVER_GAP - VIEWPORT_MARGIN
   const spaceBelow = window.innerHeight - rect.bottom - POPOVER_GAP - VIEWPORT_MARGIN
-  const style: Record<string, string> = { left: `${rect.left}px`, width: `${rect.width}px` }
+  // As wide as its anchor, at least POPOVER_MIN_WIDTH, never past the viewport: shifted in from its right edge.
+  const width = Math.min(Math.max(rect.width, POPOVER_MIN_WIDTH), window.innerWidth - VIEWPORT_MARGIN * 2)
+  const left = Math.max(VIEWPORT_MARGIN, Math.min(rect.left, window.innerWidth - width - VIEWPORT_MARGIN))
+  const style: Record<string, string> = { left: `${left}px`, width: `${width}px` }
   if (spaceAbove > spaceBelow) {
     style.bottom = `${window.innerHeight - rect.top + POPOVER_GAP}px`
     style.maxHeight = `${Math.max(0, spaceAbove)}px`
@@ -160,7 +172,9 @@ function close() {
  * away or under a frozen column). Keyboard focus scrolls a mark beyond a table's edge into view; that scroll used to
  * close the float it had just opened, so Tab never showed a long note at 1440 or 1920.
  */
-function onScroll() {
+function onScroll(event?: Event) {
+  // The float's own text scrolling moves nothing.
+  if (event?.target instanceof Node && popRef.value?.contains(event.target)) return
   const el = rootRef.value
   if (el && inSight(el)) place(el)
   else close()
@@ -175,7 +189,14 @@ function inSight(el: HTMLElement): boolean {
 }
 
 function onPressElsewhere(event: PointerEvent) {
-  if (!rootRef.value?.contains(event.target as Node)) close()
+  const target = event.target as Node
+  if (!rootRef.value?.contains(target) && !popRef.value?.contains(target)) close()
+}
+/** Focus leaving the mark for the float (a press in it to scroll or select) or back keeps it open; elsewhere closes it. */
+function onBlur(event: FocusEvent) {
+  const next = event.relatedTarget as Node | null
+  if (next && (rootRef.value?.contains(next) || popRef.value?.contains(next))) return
+  close()
 }
 /** Escape closes the float and goes on (an open panel around it closes too, as with the app's tips). */
 function onEscape(event: KeyboardEvent) {
@@ -186,8 +207,17 @@ const isMouse = (event: PointerEvent) => event.pointerType === 'mouse'
 function onPointerEnter(event: PointerEvent) {
   if (isMouse(event)) open()
 }
+/** A mouse leaving the mark for the float keeps it open (to scroll it, or select its text); leaving the float closes it. */
 function onPointerLeave(event: PointerEvent) {
-  if (isMouse(event)) close()
+  if (!isMouse(event)) return
+  if (event.relatedTarget instanceof Node && popRef.value?.contains(event.relatedTarget)) return
+  close()
+}
+function onPopLeave(event: PointerEvent) {
+  if (!isMouse(event)) return
+  if (event.relatedTarget instanceof Node && rootRef.value?.contains(event.relatedTarget)) return
+  if (popRef.value && document.activeElement === popRef.value) return
+  close()
 }
 /** A touch or pen press is about to become a click: that click is the one that opens. */
 let pressFromTouch = false
@@ -205,7 +235,23 @@ function onClick(event: MouseEvent) {
   event.stopPropagation()
   open()
 }
+/** The keys that scroll the open float from its mark, and by how much (a line, a page, to an end). */
+const SCROLL_KEYS: Record<string, (pop: HTMLElement) => number> = {
+  ArrowDown: () => 32,
+  ArrowUp: () => -32,
+  PageDown: (pop) => pop.clientHeight - 24,
+  PageUp: (pop) => -(pop.clientHeight - 24),
+  End: (pop) => pop.scrollHeight,
+  Home: (pop) => -pop.scrollHeight
+}
 function onKeydown(event: KeyboardEvent) {
+  const pop = popRef.value
+  const scroll = SCROLL_KEYS[event.key]
+  if (folded.value && pop && scroll && pop.scrollHeight > pop.clientHeight) {
+    event.preventDefault()
+    pop.scrollTop = Math.max(0, Math.min(pop.scrollHeight - pop.clientHeight, pop.scrollTop + scroll(pop)))
+    return
+  }
   if (!folded.value || (event.key !== 'Enter' && event.key !== ' ')) return
   event.preventDefault()
   event.stopPropagation()
@@ -264,11 +310,14 @@ onBeforeUnmount(() => {
   visibility: hidden;
   pointer-events: none;
 }
-/* The float: the prototype's tip (ink on the inverse), above dropdown panels. */
+/* The float: the prototype's tip (ink on the inverse), above dropdown panels. Round 18 (G6): a text taller than the room
+   scrolls inside it (until round 18 it was cut, and the float took no pointer, so its end could not be reached). */
 .ttp-pop {
   position: fixed;
   z-index: 100000030;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 6px 10px;
   border-radius: var(--r-ctl);
   background: var(--color-tooltip-bg);
@@ -278,7 +327,9 @@ onBeforeUnmount(() => {
   text-align: left;
   white-space: pre-line;
   overflow-wrap: anywhere;
-  pointer-events: none;
+}
+.ttp-pop:focus {
+  outline: none;
 }
 /* Round 17: the dark theme's tip is a dark ground (--tip-ground), lifted off the page by the theme's hairline and shadow;
    the light tip keeps no shadow. */

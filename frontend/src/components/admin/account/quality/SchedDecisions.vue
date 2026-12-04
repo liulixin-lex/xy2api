@@ -29,7 +29,7 @@
             <span class="drow__meta">
               <span v-if="entry.model !== model" class="drow__model" :title="entry.model" data-qp-decision-model>{{ entry.model }}</span>
               <span class="drow__groups" :title="entry.groups.map((id) => group(id).name).join(t('admin.schedQuality.evidence.joiner'))">
-                <GroupAliasPill v-for="id in entry.groups.slice(0, PILLS)" :key="id" :group="group(id)" />
+                <GroupAliasPill v-for="id in entry.groups.slice(0, PILLS)" :key="id" :group="group(id)" decorative />
                 <span v-if="entry.groups.length > PILLS" class="drow__more-groups" aria-hidden="true">{{ t('admin.schedQuality.more', { n: entry.groups.length - PILLS }) }}</span>
                 <span class="sr-only">{{ entry.groups.map((id) => group(id).name).join(t('admin.schedQuality.evidence.joiner')) }}</span>
               </span>
@@ -47,7 +47,7 @@
               <!-- Evidence alike across groups shows once; groups appear only where it differs between them. -->
               <div v-for="block in entry.blocks" :key="block.key" class="drow__basis" :data-qp-decision-item="block.item.id">
                 <p v-if="entry.blocks.length > 1" class="drow__group">
-                  <GroupAliasPill v-for="id in block.groups" :key="id" :group="group(id)" />
+                  <GroupAliasPill v-for="id in block.groups" :key="id" :group="group(id)" decorative />
                   <span class="sr-only">{{ block.groups.map((id) => group(id).name).join(t('admin.schedQuality.evidence.joiner')) }}</span>
                   <span v-if="entry.endsDiffer && block.item.until" class="drow__group-end"><Icon name="arrowRight" size="xs" :stroke-width="2.25" />{{ exactTime(block.item.until) }}</span>
                 </p>

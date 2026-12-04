@@ -3,6 +3,8 @@
 // reach. Through the real pager and its real select: the largest size offered, then next until it stops.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import DataTable from '@/components/common/DataTable.vue'
+import ListColumnSettings from '@/components/desk/list/ListColumnSettings.vue'
 import AuditLogView from '../AuditLogView.vue'
 import { PageBarStub } from './accountsViewStubs'
 import { clearSitePageSizes, offerSitePageSizes, pickLargestPageSize, servePages, tokensIn, walkToLastPage } from '@/__tests__/helpers/pagerWalk'
@@ -31,6 +33,30 @@ afterEach(() => {
 })
 
 describe('audit log under the API cap (review 11, G3 #1)', () => {
+  it('separates actor, action and HTTP fields, preserving column choices across mounts', async () => {
+    const options = { global: { stubs: {
+      AppLayout: { template: '<div><slot /></div>' }, PageBar: PageBarStub,
+      TablePageLayout: { template: '<div><slot name="table" /></div>' },
+      AuditLogDrawer: true, BaseDialog: true, ConfirmDialog: true, Pagination: true,
+    } } }
+    let wrapper = mount(AuditLogView, options)
+    await flushPromises()
+    const keys = () => wrapper.getComponent(DataTable).props('columns').map(column => column.key)
+    expect(keys()).toEqual(['created_at', 'actor_email', 'actor_role', 'action', 'status_code', 'latency_ms', 'client_ip', 'actions'])
+    expect(wrapper.getComponent(DataTable).props('columns').find(column => column.key === 'latency_ms')?.align).toBe('right')
+    const settings = wrapper.getComponent(ListColumnSettings)
+    for (const key of ['auth_method', 'method', 'path']) settings.vm.$emit('toggle', key)
+    await flushPromises()
+    wrapper.unmount()
+    wrapper = mount(AuditLogView, options)
+    await flushPromises()
+    expect(keys()).toEqual(['created_at', 'actor_email', 'actor_role', 'auth_method', 'action', 'method', 'path', 'status_code', 'latency_ms', 'client_ip', 'actions'])
+    expect(wrapper.get('[data-test="audit-action"]').text()).toBe('a')
+    expect(wrapper.get('[data-test="audit-path"]').text()).toBe('/tok-1')
+    wrapper.getComponent(ListColumnSettings).vm.$emit('reset')
+    wrapper.unmount()
+  })
+
   it('reaches the last entry from the real pager after picking its largest page size', async () => {
     const wrapper = mount(AuditLogView, {
       attachTo: document.body,

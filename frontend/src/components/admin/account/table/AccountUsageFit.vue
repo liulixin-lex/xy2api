@@ -1,31 +1,41 @@
 <template>
   <div class="usage-fit sq-focus" data-test="usage-fit" v-tip="allTip" :tabindex="windows.length ? 0 : undefined" :data-stop="windows.length ? '' : undefined" @click="reveal">
-    <div class="usage-fit__inner"><slot /></div>
-    <span v-if="foldedCount" class="usage-fit__more" data-test="usage-more">{{ t('admin.accounts.table.usageMore', { n: foldedCount }) }}</span>
+    <div ref="inner" class="usage-fit__inner" :class="{ 'usage-fit__windows': windows.length, 'usage-fit__probe': detailOnly }" :inert="detailOnly"><slot /></div>
+    <button v-if="detailOnly" type="button" class="ld-link text-xs" @click.stop="emit('detail')">{{ t('admin.accountsDesk.drawer.tabs.usage') }}</button>
+    <button v-if="foldedCount" type="button" class="usage-fit__more ld-link" data-test="usage-more" @click.stop="emit('detail')">{{ t('admin.accounts.table.usageMore', { n: foldedCount }) }}</button>
   </div>
 </template>
 
 <script setup lang="ts">
 /**
  * The usage windows column inside the accounts table's fixed 78px row (7e-6, 7g-3). Each window keeps to a single
- * line (its request / token / cost chips go to the tip), so the count decides: up to four windows all show; with more,
- * the first three show and "+N" counts the rest. Hovering the cell lists every window with its chips; so does a tap or
+ * line (its request / token / cost chips go to the tip), so the count decides: up to two windows show; with more,
+ * the first shows and "+N" counts the rest. Hovering the cell lists every window with its chips; so does a tap or
  * click on it, or keyboard focus (touch has no hover; mobile list plan). Its text is 12px, whatever size the windows
  * set for themselves elsewhere.
  *
- * The windows (UsageProgressBar) sign in through USAGE_WINDOW_FOLD as they mount and leave as they unmount; nothing is
- * measured or observed.
+ * The windows (UsageProgressBar) sign in through USAGE_WINDOW_FOLD as they mount and leave as they unmount; with
+ * windows, only the window lines show here (the provider's other controls are in the drawer's usage tab). A provider
+ * panel without window bars shows as is while it fits two lines; taller (a badge, chips and a status), it is measured
+ * off-screen at its unwrapped width and the cell shows a link to the drawer's usage tab instead (round 18, F22).
  */
-import { computed, provide, shallowReactive, type Ref } from 'vue'
+import { computed, provide, ref, shallowReactive, type Ref } from 'vue'
+import { useResizeObserver } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { USAGE_WINDOW_FOLD } from '@/components/account/UsageProgressBar.vue'
 import { showTipNow, vTip } from '@/utils/tip'
 
 /** At most this many windows show in full; past it, SHOWN_WHEN_FOLDED show and "+N" stands for the rest. */
-const MAX_SHOWN = 4
-const SHOWN_WHEN_FOLDED = 3
+const MAX_SHOWN = 2
+const SHOWN_WHEN_FOLDED = 1
 
+const emit = defineEmits<{ detail: [] }>()
 const { t } = useI18n()
+const inner = ref<HTMLElement | null>(null)
+const tall = ref(false)
+/** Above this height a panel takes a third line (three lines are at least 3 × 15px); two lines of 20px controls stay. */
+const TWO_LINES_PX = 44
+useResizeObserver(inner, ([entry]) => { tall.value = entry.contentRect.height > TWO_LINES_PX })
 const roots = shallowReactive(new Set<Ref<HTMLElement | null>>())
 /** The windows in the order they are on screen (one may mount after its neighbours). */
 const windows = computed(() =>
@@ -34,6 +44,8 @@ const windows = computed(() =>
     .filter((el): el is HTMLElement => !!el)
     .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
 )
+// Provider-specific status panels with no window bars belong in the drawer if they exceed two lines.
+const detailOnly = computed(() => !windows.value.length && tall.value)
 const foldedCount = computed(() => (windows.value.length > MAX_SHOWN ? windows.value.length - SHOWN_WHEN_FOLDED : 0))
 
 provide(USAGE_WINDOW_FOLD, {
@@ -63,12 +75,21 @@ const reveal = (event: MouseEvent) => {
 
 <style scoped>
 .usage-fit {
+  position: relative;
   display: flex;
   height: 100%;
   min-height: 0;
   flex-direction: column;
   justify-content: center;
-  overflow: hidden;
+}
+.usage-fit__probe {
+  position: absolute;
+  visibility: hidden;
+  width: max-content;
+}
+/* When windows exist, keep just their rendered bars here. The usage tab renders the complete provider panel. */
+.usage-fit__windows :deep(:not([data-usage-window], [data-usage-window] *, :has([data-usage-window]))) {
+  display: none;
 }
 .usage-fit__inner {
   min-height: 0;
@@ -116,6 +137,7 @@ const reveal = (event: MouseEvent) => {
   display: none;
 }
 .usage-fit__more {
+  align-self: start;
   flex: none;
   height: 16px;
   color: var(--color-text-secondary);

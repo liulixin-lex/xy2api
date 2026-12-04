@@ -1,3 +1,4 @@
+import ListColumnSettings from '@/components/desk/list/ListColumnSettings.vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import SupportTicketsView from '../SupportTicketsView.vue'
@@ -89,7 +90,12 @@ describe('admin ticket list', () => {
     expect(rows).toHaveLength(2)
     expect(rows[0].find('[data-testid="ticket-unread"]').exists()).toBe(true)
     expect(rows[0].text()).toContain('alice@example.com')
-    expect(rows[1].text()).toContain('supportTickets.admin.lastFromAdmin')
+    expect(rows[1].text()).not.toContain('supportTickets.detail.staff')
+    const settings = wrapper.getComponent(ListColumnSettings)
+    settings.vm.$emit('toggle', 'last_message_role')
+    await flushPromises()
+    expect(rows[1].findAll('td').at(-1)?.text()).toBe('supportTickets.detail.staff')
+    settings.vm.$emit('reset')
 
     await wrapper.get('[data-testid="ticket-status-filter"] [data-value="closed"]').trigger('click')
     await flushPromises()

@@ -1,8 +1,9 @@
 <template>
-  <span class="pa-copy">
-    <!-- The value breaks between its parts (after a dot, an underscore, a slash or a hyphen, before an "@") rather than
-         inside a word when its cell is narrow (review 11). -->
-    <span class="pa-copy__v" :class="valueClass"><template v-for="(piece, i) in pieces" :key="i"><wbr v-if="i" />{{ piece }}</template></span>
+  <span class="pa-copy" :class="{ 'pa-copy--end': end }">
+    <!-- The value breaks only at its natural points (round 18, G4: BreakText — an e-mail before its "@", an id after its
+         dots, hyphens and underscores), never inside a word when its cell is narrow. -->
+    <span v-if="kind === 'opaque'" class="pa-copy__v pa-copy__v--opaque" :class="valueClass">{{ value }}</span>
+    <BreakText v-else class="pa-copy__v" :class="valueClass" :text="value" :kind="kind" />
     <button
       v-if="value"
       v-tip="done ? t('admin.promptDesk.copied') : t('common.copy')"
@@ -25,23 +26,30 @@
  * moment where it was pressed, instead of a toast across the page. A browser that refuses the clipboard says so in
  * the app's toast.
  */
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { COPY_FEEDBACK_MS } from '@/utils/copyFeedback'
 import Icon from '@/components/icons/Icon.vue'
+import BreakText from '@/components/common/BreakText.vue'
+import type { BreakKind } from '@/utils/breakText'
 import { useAppStore } from '@/stores/app'
 import { vTip } from '@/utils/tip'
 import '@/components/admin/rowTools.css'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   value: string
   /** What the value is (the button's name: "Copy Email") */
   label: string
   valueClass?: string
-}>()
+  /**
+   * Where the value may break (BreakText): an e-mail, or an id / a name after its separators; 'opaque' for a value with
+   * no parts (a hash), which may break anywhere.
+   */
+  kind?: BreakKind | 'opaque'
+  /** In a list's cell: the button at the cell's end, the same place on every row, not after each value's last word. */
+  end?: boolean
+}>(), { valueClass: undefined, kind: 'slug', end: false })
 const { t } = useI18n()
-/** The value's parts: after its dots, underscores, slashes and hyphens, and before an "@". */
-const pieces = computed(() => (props.value ?? '').split(/(?<=[._/-])|(?=@)/))
 const appStore = useAppStore()
 const done = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -64,8 +72,8 @@ onBeforeUnmount(() => clearTimeout(timer))
 .pa-copy {
   display: inline;
 }
-.pa-copy__v {
-  overflow-wrap: break-word;
+.pa-copy__v--opaque {
+  overflow-wrap: anywhere;
 }
 .pa-copy__btn {
   position: relative;
@@ -81,6 +89,19 @@ onBeforeUnmount(() => clearTimeout(timer))
   color: var(--hint);
   vertical-align: -4px;
   cursor: pointer;
+}
+/* The column sizes from the whole value plus its button. The button anchors at the same edge on every row. */
+.pa-copy--end {
+  display: block;
+  padding-right: 22px;
+}
+:global(td:has(.pa-copy--end)) { position: relative; }
+.pa-copy--end > .pa-copy__btn {
+  position: absolute;
+  top: 50%;
+  right: calc(var(--dt-pad-x, 8px) + var(--dt-gap-half, 0px));
+  margin: 0;
+  transform: translateY(-50%);
 }
 /* A 30px reach (40px on touch) without moving the line around it. */
 .pa-copy__btn::after {

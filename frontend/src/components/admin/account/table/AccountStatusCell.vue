@@ -38,6 +38,7 @@ import { currentTime, useLiveClock } from '@/composables/useLiveClock'
 import { IQ_GATE_KEY_PREFIX } from '@/components/admin/account/iqCheckPresentation'
 import type { Account } from '@/types'
 import { vTip } from '@/utils/tip'
+import { activeStreamOnly, streamOnlyRemaining, type AccountCapabilityLearned } from '@/utils/accountCapability'
 import { formatRemaining, formatShortTime, msLeft } from './accountTime'
 import { unwatchWidth, watchWidth } from './sharedResize'
 
@@ -133,6 +134,12 @@ const tip = () => {
     lines.push(t('admin.accounts.status.tempUnschedulableUntil', { time: formatShortTime(view.value.until) }))
   }
   for (const limit of modelLimits.value) lines.push(t('admin.accounts.status.modelRateLimitedUntil', { model: limit.model, time: formatShortTime(limit.reset_at) }))
+  // Round 18: a learned stream-only limit is a column of its own (optional, "能力"); the status's tip still says it.
+  const learned = activeStreamOnly((props.account as Account & { capability_learned?: AccountCapabilityLearned[] | null }).capability_learned, currentTime())
+  if (learned.length) {
+    const { unit, n } = streamOnlyRemaining(learned, currentTime())
+    lines.push(`${t('admin.resilience.capability.badge')} · ${t('admin.resilience.capability.left', { time: t(`admin.resilience.capability.${unit}`, { n }) })}`)
+  }
   return lines.join('\n')
 }
 </script>

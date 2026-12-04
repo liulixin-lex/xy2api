@@ -81,6 +81,7 @@ export default {
       riskSummaries: '风险摘要',
       evidence: '脱敏证据',
       score: '分数',
+      disposition: '处置',
       categories: '分类', model: '模型', stage: '请求阶段', noRisks: '本事件没有派生风险摘要。',
       requestId: 'Request ID', promptHash: 'Prompt SHA-256',
       technical: {

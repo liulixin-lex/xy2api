@@ -22,8 +22,9 @@
         <li v-for="group in filteredGroups" :key="group.id">
           <label class="pa-pol__group">
             <input type="checkbox" class="pa-pol__check" :checked="draft.group_ids.includes(group.id)" @change="toggleGroup(group.id)" />
-            <span class="pa-pol__group-name">{{ group.name }}</span>
-            <span class="pa-pol__group-meta">{{ group.platform }}<span class="ld-sep">·</span><span class="ld-state" :class="{ 'is-quiet': group.status === 'active' }"><StatusDot :tone="group.status === 'active' ? 'ok' : 'off'" />{{ group.status }}</span></span>
+            <BreakText class="pa-pol__group-name" :text="group.name" kind="name" />
+            <span class="pa-pol__group-meta">{{ group.platform }}</span>
+            <span class="ld-state" :class="{ 'is-quiet': group.status === 'active' }"><StatusDot :tone="group.status === 'active' ? 'ok' : 'off'" />{{ group.status }}</span>
           </label>
         </li>
         <li v-if="filteredGroups.length === 0" class="pa-pol__none">{{ t('admin.promptAudit.policy.noGroups') }}</li>
@@ -61,6 +62,7 @@
  */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import BreakText from '@/components/common/BreakText.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
 import Icon from '@/components/icons/Icon.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
@@ -133,6 +135,8 @@ function scannerLabel(id: string): string {
 }
 /* The groups: a bounded list in the control column, one hairline per group. */
 .pa-pol__groups {
+  display: grid;
+  grid-template-columns: auto minmax(min-content, 1fr) auto auto;
   max-width: 520px;
   max-height: 232px;
   margin: 0;
@@ -141,13 +145,19 @@ function scannerLabel(id: string): string {
   border: 1px solid var(--line);
   list-style: none;
 }
+.pa-pol__groups > li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
 .pa-pol__groups > li + li {
   border-top: 1px solid var(--line);
 }
 .pa-pol__group {
   display: grid;
   min-height: 40px;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
   gap: 10px;
   padding: 6px 12px;
@@ -159,7 +169,6 @@ function scannerLabel(id: string): string {
 .pa-pol__group-name {
   color: var(--ink-1);
   font-size: var(--fs-ui);
-  overflow-wrap: anywhere;
 }
 .pa-pol__group-meta {
   display: inline-flex;

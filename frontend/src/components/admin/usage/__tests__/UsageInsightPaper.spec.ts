@@ -142,10 +142,18 @@ describe('UsageInsightPaper', () => {
     expect(api.getUserBreakdown).toHaveBeenLastCalledWith(expect.objectContaining({ model: 'claude-a', model_source: 'requested', sort_by: 'actual_cost' }))
     expect(w.emitted('filter')).toBeUndefined()
     expect(document.querySelector('[data-testid="contrib-account-cost"]')!.textContent).toContain('0.50')
-    expect(document.body.textContent).toContain('admin.insight.usage.kpi.accountCost $0.25')
-    // The cost metric's small line carries the account cost the old table showed.
-    expect(w.get('.mrow[data-id="claude-a"] .mrow__mt').text()).toContain('admin.insight.usage.dist.metaCostAcct')
-    expect(w.get('.mrow[data-id="claude-a"] .mrow__mt').text()).toContain('"acct":"$0.50"')
+    // Round 18 (G1): the users' account cost is a column of its own under its label (the requests, Token and charged
+    // beside it), not a part of a mixed second line.
+    const list = document.querySelector('[data-testid="contrib-users"]')!
+    const head = Array.from(list.querySelectorAll('.d-rank__head > .d-rank__c')).map((el) => el.textContent)
+    expect(head).toEqual(['admin.insight.dash.drawer.requests', 'admin.insight.dash.drawer.tokens', 'admin.insight.dash.drawer.actual', 'admin.insight.usage.kpi.accountCost'])
+    const cells = Array.from(list.querySelectorAll('.d-rank__row .d-rank__c')).map((el) => el.textContent)
+    expect(cells[3]).toBe('$0.25')
+    expect(list.querySelector('.d-rank__meta')).toBeNull()
+    // The row's other figures, the account cost among them, are its tip, each with its label (no small line).
+    expect(w.find('.mrow[data-id="claude-a"] .mrow__mt').exists()).toBe(false)
+    const tip = (w.get('.mrow[data-id="claude-a"]').element as HTMLElement & { __tipText?: { rows: string[][] } }).__tipText
+    expect(tip?.rows).toContainEqual(['admin.insight.dash.drawer.accountCost', '$0.50'])
     await w.get('.mrow[data-id="claude-a"]').trigger('click')
     expect(w.emitted('filter')?.[0]).toEqual([{ model: 'claude-a' }])
 
@@ -188,7 +196,9 @@ describe('UsageInsightPaper', () => {
     await w2.get('.mrow[data-id="/v1/messages"]').trigger('click')
     await flushPromises()
     expect(document.querySelector('[data-testid="contrib-scope"]')!.textContent).toContain('admin.insight.usage.trend.result')
-    expect(document.querySelector('.d-rank__s')!.textContent).toBe('')
+    // Round 18 (留白): no share, and no empty share column kept for it
+    expect(document.querySelector('.d-rank__s')).toBeNull()
+    expect((document.querySelector('[data-testid="contrib-users"]') as HTMLElement).style.getPropertyValue('--d-cols')).not.toMatch(/\[s\]/)
     expect(document.body.textContent).not.toContain('admin.insight.usage.contrib.shareOf')
   })
 
@@ -223,31 +233,42 @@ describe('UsageInsightPaper', () => {
     }
   })
 
-  // Review item 12: the chart's cursor (a held finger on a phone) reads its bucket into the KPIs.
-  it('reads the cursor\'s bucket into the KPIs and restores the range on leaving', async () => {
+  // Review item 12 read the cursor's bucket into the KPIs. Round 18 (owner decision 5 「乙」, G7): the band holds the
+  // range's figures while the chart is read — identical markup at rest and while reading; the bucket is the chart's
+  // reading row's alone.
+  it('keeps the KPI band exactly as at rest while the chart is read; the read bucket is in the reading row only', async () => {
     const noon = new Date()
     noon.setHours(12, 0, 0, 0)
     vi.useFakeTimers()
     vi.setSystemTime(noon)
     try {
-      const row = { date: `${today} 09:00`, requests: 5, input_tokens: 1, output_tokens: 1, cache_creation_tokens: 0, cache_read_tokens: 0, total_tokens: 2, cost: 1, actual_cost: 0.75 }
-      const w = mountPaper({ trend: [row], now: noon.getTime() })
-      w.findComponent(AreaChart).vm.$emit('cursor', 9)
-      await vi.advanceTimersByTimeAsync(80)
-      expect(w.get('[data-kpi="requests"] .kpi__val').text()).toContain('5')
-      expect(w.get('[data-kpi="requests"] .kpi__val').text()).not.toContain('1,200')
-      expect(w.get('[data-kpi="cost"] .kpi__val').text()).toContain('0.75')
-      w.findComponent(AreaChart).vm.$emit('cursor', null)
-      await vi.advanceTimersByTimeAsync(0)
-      expect(w.get('[data-kpi="requests"] .kpi__val').text()).toContain('1,200')
-      w.unmount()
-      // A trend that cannot follow the filters leaves the KPIs on the range.
-      const off = mountPaper({ trend: [row], now: noon.getTime(), filters: { result: 3 } })
-      off.findComponent(AreaChart).vm.$emit('cursor', 9)
-      await vi.advanceTimersByTimeAsync(80)
-      expect(off.get('[data-kpi="requests"] .kpi__val').text()).toContain('1,200')
+      const at = (hh: string, requests: number, actual: number) => ({ date: `${today} ${hh}:00`, requests, input_tokens: 1, output_tokens: 1, cache_creation_tokens: 0, cache_read_tokens: 0, total_tokens: requests * 2, cost: 1, actual_cost: actual })
+      const trend = [at('09', 5, 0.75), at('11', 7, 0.5)]
+      for (const metric of ['requests', 'tokens', 'cost'] as const) {
+        const w = mountPaper({ trend, now: noon.getTime(), metric })
+        await vi.advanceTimersByTimeAsync(0)
+        const rest = w.get('.ux-kpis').html()
+        // the chart's cursor crosses its buckets: the band does not change at all
+        const chart = w.findComponent(AreaChart)
+        for (const i of [9, 10, 11]) {
+          chart.vm.$emit('cursor', i)
+          await vi.advanceTimersByTimeAsync(80)
+          expect(w.get('.ux-kpis').html()).toBe(rest)
+        }
+        expect(w.get('[data-kpi="requests"] .kpi__val').text()).toContain('1,200')
+        for (const id of ['requests', 'tokens', 'cost']) expect(w.get(`[data-kpi="${id}"] .kpi__at`).text()).toBe('')
+        expect(w.get('.ux-kpis').text()).not.toContain('admin.insight.kpi.rangeOnly')
+        chart.vm.$emit('cursor', null)
+        await vi.advanceTimersByTimeAsync(0)
+        expect(w.get('.ux-kpis').html()).toBe(rest)
+        // the read bucket (the chart rests on 11:00) is the reading row's
+        expect(w.get('[data-testid="usage-read"] .ux-read__t').text()).toBe('11:00')
+        expect(w.get('[data-testid="usage-read"] [data-testid="read-value"]').text()).toBe(metric === 'cost' ? '$0.50' : metric === 'tokens' ? '14' : '7')
+        w.unmount()
+      }
     } finally {
       vi.useRealTimers()
     }
   })
+
 })

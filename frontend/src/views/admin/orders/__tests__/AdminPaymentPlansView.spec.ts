@@ -1,5 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
+import { ref } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AdminPaymentPlansView from '../AdminPaymentPlansView.vue'
@@ -35,8 +36,11 @@ vi.mock('vue-i18n', async (importOriginal) => {
   }
 })
 
+const access = ref(false)
+vi.mock('@/composables/useAdminPermission', () => ({ useAdminPermission: () => ({ canManage: access, has: () => access.value }) }))
+
 const DataTableStub = {
-  props: ['data'],
+  props: ['data', 'columns'],
   template: `
     <div>
       <div v-for="row in data" :key="row.id">
@@ -48,6 +52,7 @@ const DataTableStub = {
 
 describe('AdminPaymentPlansView', () => {
   beforeEach(() => {
+    access.value = false
     getGroups.mockResolvedValue([])
     getConfig.mockResolvedValue({ data: {} })
     getPlans.mockResolvedValue({
@@ -99,6 +104,9 @@ describe('AdminPaymentPlansView', () => {
 
     await flushPromises()
 
+    const cols = wrapper.getComponent(DataTableStub).props('columns') as { key: string; align?: string }[]
+    expect(cols.map(c => c.key)).toEqual(['name', 'group_id', 'price', 'validity_days', 'for_sale', 'sort_order'])
+    expect(cols.filter(c => c.align === 'right').map(c => c.key)).toEqual(['price', 'validity_days', 'sort_order'])
     expect(wrapper.text()).toContain('¥499.00CNY')
     expect(wrapper.text()).toContain('¥599.00')
     expect(wrapper.text()).toContain('$10.00')
@@ -107,13 +115,14 @@ describe('AdminPaymentPlansView', () => {
 
 // Review 11 (after the owner's reference list): a plan's row actions are their icon with their word.
 describe('AdminPaymentPlansView row actions (review 11)', () => {
-  it('writes each action with its word', async () => {
+  it('writes each authorized action with its word and drops the column when access changes', async () => {
+    access.value = true
     const wrapper = mount(AdminPaymentPlansView, {
       global: {
         plugins: [createPinia()],
         stubs: {
           AppLayout: { template: '<div><slot /></div>' },
-          DataTable: { props: ['data'], template: '<div><div v-for="row in data" :key="row.id" data-test="ops"><slot name="cell-actions" :row="row" /></div></div>' },
+          DataTable: { props: ['data', 'columns'], template: `<div v-if="columns.some(c => c.key === 'actions')"><div v-for="row in data" :key="row.id" data-test="ops"><slot name="cell-actions" :row="row" /></div></div>` },
           ConfirmDialog: true,
           GroupBadge: true,
           Icon: true,
@@ -124,5 +133,8 @@ describe('AdminPaymentPlansView row actions (review 11)', () => {
     await flushPromises()
     const ops = wrapper.findAll('[data-test="ops"]')[0].findAll('button.ld-op')
     expect(ops.map((b) => [b.classes().includes('cd-op--stack'), b.find('.cd-op__w').text()])).toEqual([[true, 'common.edit'], [true, 'common.delete']])
+    access.value = false
+    await flushPromises()
+    expect(wrapper.find('[data-test="ops"]').exists()).toBe(false)
   })
 })

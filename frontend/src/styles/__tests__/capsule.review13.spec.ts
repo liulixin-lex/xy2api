@@ -206,8 +206,8 @@ describe.each<Theme>(['light', 'dark'])('capsules with the real CSS (%s)', (them
       mount(AccountIQCell, { props: { account: { id: 1, name: 'a', platform: 'openai', iq_targets: [target('gpt-6-astra', 'smart'), target('gpt-6.1-sol', 'degraded')], extra: {} } as never }, attachTo: document.body }),
       mount(AccountIQCell, { props: { account: { id: 2, name: 'b', platform: 'openai', iq_targets: [target('gpt-6-astra', 'smart', 'queued')], extra: {} } as never }, attachTo: document.body })
     ]
-    // Round 17: the status rows replaced the cards; the user's rate tag is kept on a row as .mr-rate
-    const [prov, rate] = host('<span class="mprov" data-pf="openai">OpenAI</span><span class="mr-rate" data-tier="2">0.5x</span>')
+    // Round 18 (layout 「B」): the user's rate is a figure in its band's colour in a column of the status row, no longer a tag (MonitorRow specs)
+    const [prov] = host('<span class="mprov" data-pf="openai">OpenAI</span>')
     await paint({ files: ['components/user/monitor/monitorDesk.css'], sfc: [['components/admin/account/table/AccountIQCell.vue', AccountIQCell]] })
     expect(iq.flatMap((w) => w.findAll('.iq-pill'))).toHaveLength(0)
     const lines = iq.flatMap((w) => w.findAll('.iq__line').map((p) => p.element as HTMLElement))
@@ -218,8 +218,6 @@ describe.each<Theme>(['light', 'dark'])('capsules with the real CSS (%s)', (them
     }
     expectNoRing(prov, 'the monitor\'s platform tag')
     expect(sameColor(fill(prov), token('--plat-openai-soft')), 'the monitor\'s platform tag wash').toBe(true)
-    expectNoRing(rate, 'the monitor\'s rate tag')
-    expect(sameColor(fill(rate), token('--tier-2-soft')), 'the monitor\'s rate tag wash').toBe(true)
     // scoped rules read from the components: a plan's platform tag draws no shadow, the platform-type badge no outline
     const plan = /\.pd-plan__plat\[data-pf\] \{([^}]*)\}/.exec(source('components/payment/SubscriptionPlanCard.vue'))
     expect(plan, 'the plan\'s platform tag').not.toBeNull()

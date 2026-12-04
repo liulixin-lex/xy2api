@@ -111,32 +111,44 @@ describe('admin pages A: round 10 layout rules', () => {
     for (const name of ['/AuditLogView.vue', '/UsersView.vue', '/GroupsView.vue']) expect(file(name), name).not.toMatch(/td\.sticky-col-right:last-child\)/)
   })
 
-  // The table cells are nowrap (DataTable): a name column's own break-anywhere needs normal white space, or a long name
-  // without breaks runs out of its column (synthetic long names on the production build, round 10).
-  // T8: the list desk's .ld-c wraps for every page; each name cell keeps its own cap.
+  // The table cells are nowrap (DataTable): a long name must still wrap inside its column (synthetic long names on the
+  // production build, round 10). Round 18 (G1, G4): the name is a field of its own (the description / group / key state
+  // went to their own columns) that breaks only at its natural points (BreakText kind="name") inside the column's cap
+  // (Column.wrap), instead of a two-line .ld-c block with its own max-width.
   it.each([
-    ['/SubscriptionsView.vue', 'sv-user__name'],
-    ['/UsersView.vue', 'ud-identity'],
     ['/ChannelsView.vue', 'cv-name'],
     ['/ChannelMonitorView.vue', 'cm-name'],
   ])('%s: the name cell (.%s) wraps inside its column', (name, cls) => {
-    const desk = readFileSync(resolve(__dirname, '../../../components/desk/list/listDesk.css'), 'utf8')
-    expect(desk).toMatch(/\.ld-c \{[^}]*white-space: normal;/)
-    expect(file(name)).toMatch(new RegExp(`class="ld-c ${cls}`))
-    expect(file(name)).toMatch(new RegExp(`\\.${cls} \\{[^}]*max-width: \\d+px`))
+    expect(file(name)).toMatch(new RegExp(`class="${cls}"><BreakText :text="value" kind="name" />`))
+    expect(file(name)).toMatch(/\{ key: 'name', [^}]*wrap: \d+/)
   })
 
-  it('groups: the frozen name wraps and takes the frozen-identity cap (40% from 1024px, 240px below)', () => {
+  it('subscriptions use natural email breaks within the content cap beside the usage link', () => {
+    const view = file('/SubscriptionsView.vue')
+    expect(view).toMatch(/<BreakText [^>]*:text="row.user.email" kind="email"/)
+    expect(view).toMatch(/\.sv-user__name \{[^}]*max-width: 180px/)
+  })
+
+  // Round 18 (G1, G4): the users' address and the groups' name are a field each, wrapping only at their natural points
+  // (BreakText) inside their column's cap (Column.wrap) — the address before its "@" and at its dots inside 180px, a
+  // group's name between words inside 150px (until round 18 a two-line cell that broke anywhere inside 300 / 240px).
+  it('users and groups: the address and the name wrap at natural points inside their column caps', () => {
+    const users = file('/UsersView.vue')
+    expect(users).toMatch(/<BreakText :text="value" kind="email" \/>/)
+    expect(users).toMatch(/\{ key: 'email', label: t\('admin\.users\.columns\.email'\), sortable: true, wrap: 180 \}/)
+    expect(users).not.toMatch(/ud-identity|overflow-wrap: anywhere/)
     const groups = file('/GroupsView.vue')
-    expect(groups).toMatch(/class="ld-c gd-identity table-identity-box"/)
-    expect(readFileSync(resolve(__dirname, '../../../components/desk/list/listDesk.css'), 'utf8')).toMatch(/\.ld-c \{[^}]*white-space: normal;/)
-    expect(blocks(groups, /@media \(max-width: 1023\.98px\)/).join('\n')).toMatch(/\.gd-identity \{\s*max-width: 240px;/)
+    expect(groups).toMatch(/<BreakText :text="value" kind="name" \/>/)
+    expect(groups).toMatch(/\{ key: "name", label: t\("admin\.groups\.columns\.name"\), sortable: true, wrap: 150 \}/)
+    expect(groups).not.toMatch(/gd-identity/)
   })
 
   it('groups: the phone name\'s touch area stays inside its row (6px, the cell padding)', () => {
     const groups = file('/GroupsView.vue')
     expect(groups).not.toMatch(/\[@media\(pointer:coarse\)\]:-my-2\.5/)
-    expect(blocks(groups, /@media \(pointer: coarse\)/).join('\n')).toMatch(/\.gd-ident\s*\{\s*margin-block:\s*-6px;\s*padding-block:\s*6px/)
+    const cell = groups.match(/<template #cell-name[^>]*>([\s\S]*?)<\/template>/)?.[1]
+    expect(cell).toContain('kind="name"')
+    expect(cell).not.toMatch(/<button|TableIdentityCell|margin-block/)
   })
 
   it('channels: each platform word carries its platform (data-pf) and is written in the platform ink', () => {
@@ -161,17 +173,20 @@ describe('admin pages A: round 10 layout rules', () => {
 
   it('ops alert rules: a reading never breaks inside itself, and P0 / P1 carry their severity colours', () => {
     const rules = file('/OpsAlertRulesCard.vue')
-    expect(rules).toMatch(/\.ar-cond__s > span \{\s*white-space: nowrap;/)
+    // Round 18: the condition is one cell of its own (metric, operator, threshold) on one line.
+    expect(rules).toMatch(/\.ar-cond \{[^}]*white-space: nowrap;/)
     expect(rules).toMatch(/class="ar-sev" :data-sev="row\.severity"/)
     expect(rules).toMatch(/\.ar-sev\[data-sev='P0'\] \{\s*color: var\(--err-ink\)/)
     expect(rules).toMatch(/\.ar-sev\[data-sev='P1'\] \{\s*color: var\(--warn-ink\)/)
   })
 
-  it('users: the search box is wide enough for its placeholder, and "Deposit" shows on the row under the mouse', () => {
+  // Round 18 (G3, G7): "Deposit" is a button of the row's actions (under the balance it pushed the amount's header 11px off
+  // the amounts' right edge, and appeared on hover).
+  it('users: the search box is wide enough for its placeholder, and "Deposit" is one of the row\'s actions', () => {
     const users = file('/UsersView.vue')
     // T8: ListToolRow sizes the search from its placeholder; the page no longer widens it by hand.
     expect(users).not.toMatch(/:deep\(\.ld-search\)\s*\{\s*width:/)
-    const fine = blocks(users, /@media \(hover: hover\) and \(pointer: fine\)/).join('\n')
-    expect(fine).toMatch(/tr:not\(:hover\):not\(:focus-within\)\)\s*\.ud-mini\[data-test='user-deposit'\]\s*\{\s*opacity:\s*0/)
+    expect(users).not.toMatch(/ud-mini/)
+    expect(users).toMatch(/class="ld-op" v-tip="t\('admin\.users\.deposit'\)"[^>]*data-test="user-deposit"/)
   })
 })

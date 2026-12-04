@@ -58,3 +58,30 @@ describe('cleanup task pagination', () => {
     expect(wrapper.text()).toContain('#1')
   })
 })
+
+// Round 18 (G1/G3): the task list is a table, a column each — id, state, range, deleted rows (right-aligned), created,
+// the cancel button at the right; a failed task's error on its own line under its row.
+describe('cleanup task list columns', () => {
+  it('writes each task field in its own column, the deleted rows right-aligned', async () => {
+    listCleanupTasks.mockResolvedValueOnce({
+      items: [
+        { id: 7, status: 'failed', deleted_rows: 12345, filters: { start_time: '2026-09-01T00:00:00Z', end_time: '2026-09-02T00:00:00Z' }, created_at: '2026-09-03T08:00:00Z', error_message: 'db timeout' },
+      ],
+      total: 1, page: 1, page_size: 5,
+    })
+    const wrapper = mount(UsageCleanupDialog, {
+      props: { show: false, filters: {}, startDate: '2026-09-01', endDate: '2026-09-02' },
+      global: { stubs: { BaseDialog: { template: '<div><slot/><slot name="footer"/></div>' }, UsageFilters: true, ConfirmDialog: true, Pagination: true } },
+    })
+    await wrapper.setProps({ show: true })
+    await flushPromises()
+    const table = wrapper.get('[data-testid="cleanup-tasks"]')
+    expect(table.findAll('thead th').map((th) => th.text())).toEqual(['ID', 'common.status', 'admin.usage.cleanup.range', 'admin.usage.cleanup.deletedRows', 'admin.usage.cleanup.createdAt', '', 'common.actions'])
+    const cells = table.findAll('tbody tr')[0].findAll('td')
+    expect(cells[0].text()).toBe('#7')
+    expect(cells[3].text()).toBe((12345).toLocaleString())
+    expect(cells[3].classes()).toContain('is-num')
+    expect(table.findAll('thead th')[3].classes()).toContain('is-num')
+    expect(table.get('.ucd-tasks__err').text()).toBe('db timeout')
+  })
+})

@@ -2725,13 +2725,13 @@
                   </p>
                 </SettingsRow>
                 <div class="overflow-x-auto">
-                  <table class="min-w-full text-sm">
+                  <table class="set-quota__tbl text-sm">
                     <thead>
                       <tr class="set-quota__head">
                         <th class="pb-2 pr-4 font-medium">{{ t("admin.settings.platformQuota.platform") }}</th>
-                        <th class="pb-2 pr-4 font-medium">{{ t("admin.settings.platformQuota.daily") }}</th>
-                        <th class="pb-2 pr-4 font-medium">{{ t("admin.settings.platformQuota.weekly") }}</th>
-                        <th class="pb-2 font-medium">{{ t("admin.settings.platformQuota.monthly") }}</th>
+                        <th class="pb-2 pr-4 font-medium text-right">{{ t("admin.settings.platformQuota.daily") }}</th>
+                        <th class="pb-2 pr-4 font-medium text-right">{{ t("admin.settings.platformQuota.weekly") }}</th>
+                        <th class="pb-2 font-medium text-right">{{ t("admin.settings.platformQuota.monthly") }}</th>
                       </tr>
                     </thead>
                     <tbody class="space-y-2">
@@ -2739,33 +2739,33 @@
                         <td class="pr-4 py-1">
                           <span class="hue-tag set-quota__pf" :data-pf="p">{{ p }}</span>
                         </td>
-                        <td class="pr-4 py-1">
+                        <td class="pr-4 py-1 text-right">
                           <input
                             v-model.number="form.default_platform_quotas[p]!.daily"
                             type="number"
                             step="0.01"
                             min="0"
-                            class="input h-8 w-28 text-sm"
+                            class="input h-8 w-28 text-right text-sm tabular-nums"
                             :placeholder="t('admin.settings.platformQuota.placeholder')"
                           />
                         </td>
-                        <td class="pr-4 py-1">
+                        <td class="pr-4 py-1 text-right">
                           <input
                             v-model.number="form.default_platform_quotas[p]!.weekly"
                             type="number"
                             step="0.01"
                             min="0"
-                            class="input h-8 w-28 text-sm"
+                            class="input h-8 w-28 text-right text-sm tabular-nums"
                             :placeholder="t('admin.settings.platformQuota.placeholder')"
                           />
                         </td>
-                        <td class="py-1">
+                        <td class="py-1 text-right">
                           <input
                             v-model.number="form.default_platform_quotas[p]!.monthly"
                             type="number"
                             step="0.01"
                             min="0"
-                            class="input h-8 w-28 text-sm"
+                            class="input h-8 w-28 text-right text-sm tabular-nums"
                             :placeholder="t('admin.settings.platformQuota.placeholder')"
                           />
                         </td>
@@ -2981,13 +2981,13 @@
                         </p>
                       </div>
                       <div class="overflow-x-auto">
-                        <table class="min-w-full text-sm">
+                        <table class="set-quota__tbl text-sm">
                           <thead>
                             <tr class="set-quota__head">
                               <th class="pb-2 pr-4 font-medium">{{ t("admin.settings.platformQuota.platform") }}</th>
-                              <th class="pb-2 pr-4 font-medium">{{ t("admin.settings.platformQuota.daily") }}</th>
-                              <th class="pb-2 pr-4 font-medium">{{ t("admin.settings.platformQuota.weekly") }}</th>
-                              <th class="pb-2 font-medium">{{ t("admin.settings.platformQuota.monthly") }}</th>
+                              <th class="pb-2 pr-4 font-medium text-right">{{ t("admin.settings.platformQuota.daily") }}</th>
+                              <th class="pb-2 pr-4 font-medium text-right">{{ t("admin.settings.platformQuota.weekly") }}</th>
+                              <th class="pb-2 font-medium text-right">{{ t("admin.settings.platformQuota.monthly") }}</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -2995,33 +2995,33 @@
                               <td class="pr-4 py-1">
                                 <span class="hue-tag set-quota__pf" :data-pf="p">{{ p }}</span>
                               </td>
-                              <td class="pr-4 py-1">
+                              <td class="pr-4 py-1 text-right">
                                 <input
                                   v-model.number="authSourceDefaults[authSource.source].platform_quotas[p]!.daily"
                                   type="number"
                                   step="0.01"
                                   min="0"
-                                  class="input h-8 w-28 text-sm"
+                                  class="input h-8 w-28 text-right text-sm tabular-nums"
                                   :placeholder="t('admin.settings.platformQuota.placeholder')"
                                 />
                               </td>
-                              <td class="pr-4 py-1">
+                              <td class="pr-4 py-1 text-right">
                                 <input
                                   v-model.number="authSourceDefaults[authSource.source].platform_quotas[p]!.weekly"
                                   type="number"
                                   step="0.01"
                                   min="0"
-                                  class="input h-8 w-28 text-sm"
+                                  class="input h-8 w-28 text-right text-sm tabular-nums"
                                   :placeholder="t('admin.settings.platformQuota.placeholder')"
                                 />
                               </td>
-                              <td class="py-1">
+                              <td class="py-1 text-right">
                                 <input
                                   v-model.number="authSourceDefaults[authSource.source].platform_quotas[p]!.monthly"
                                   type="number"
                                   step="0.01"
                                   min="0"
-                                  class="input h-8 w-28 text-sm"
+                                  class="input h-8 w-28 text-right text-sm tabular-nums"
                                   :placeholder="t('admin.settings.platformQuota.placeholder')"
                                 />
                               </td>
@@ -5140,7 +5140,9 @@
                 </div>
 
                 <div class="set-table-wrap">
-                  <table class="min-w-full divide-y divide-gray-200 dark:divide-dark-700">
+                  <!-- Round 18: every column as wide as its content, the blank before the actions takes the rest (G2); the rate right-aligned
+                       under its header, the unit against the figure (G3). -->
+                  <table class="set-aff__tbl min-w-full divide-y divide-gray-200 whitespace-nowrap dark:divide-dark-700">
                     <thead class="bg-gray-50 dark:bg-dark-800">
                       <tr>
                         <th class="px-3 py-2 text-left">
@@ -5153,18 +5155,19 @@
                         <th class="px-3 py-2 text-left">{{ t('admin.settings.features.affiliate.customUsers.col.email') }}</th>
                         <th class="px-3 py-2 text-left">{{ t('admin.settings.features.affiliate.customUsers.col.username') }}</th>
                         <th class="px-3 py-2 text-left">{{ t('admin.settings.features.affiliate.customUsers.col.code') }}</th>
-                        <th class="px-3 py-2 text-left">{{ t('admin.settings.features.affiliate.customUsers.col.rate') }}</th>
-                        <th class="px-3 py-2 text-left">{{ t('admin.settings.features.affiliate.customUsers.col.actions') }}</th>
+                        <th class="px-3 py-2 text-right">{{ t('admin.settings.features.affiliate.customUsers.col.rate') }}</th>
+                        <th class="set-aff__fill" aria-hidden="true"></th>
+                        <th class="px-3 py-2 text-right">{{ t('admin.settings.features.affiliate.customUsers.col.actions') }}</th>
                       </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-200 bg-white dark:divide-dark-700 dark:bg-dark-900">
                       <tr v-if="affiliateState.loading">
-                        <td colspan="6" class="px-3 py-6 text-center text-sm text-gray-500">
+                        <td colspan="7" class="px-3 py-6 text-center text-sm text-gray-500">
                           {{ t('common.loading') }}
                         </td>
                       </tr>
                       <tr v-else-if="affiliateState.entries.length === 0">
-                        <td colspan="6" class="px-3 py-6 text-center text-sm text-gray-500">
+                        <td colspan="7" class="px-3 py-6 text-center text-sm text-gray-500">
                           {{ t('admin.settings.features.affiliate.customUsers.empty') }}
                         </td>
                       </tr>
@@ -5185,12 +5188,13 @@
                             class="ml-1 inline-block rounded bg-primary-100 px-1.5 py-0.5 text-[12px] font-medium text-primary-700 dark:bg-primary-900/30 dark:text-primary-300"
                           >{{ t('admin.settings.features.affiliate.customUsers.customBadge') }}</span>
                         </td>
-                        <td class="px-3 py-2 text-sm">
+                        <td class="px-3 py-2 text-right text-sm tabular-nums" data-test="affiliate-rate">
                           <span v-if="entry.aff_rebate_rate_percent != null">{{ entry.aff_rebate_rate_percent }}%</span>
                           <span v-else class="text-gray-400">{{ t('admin.settings.features.affiliate.customUsers.useGlobal') }}</span>
                         </td>
+                        <td class="set-aff__fill" aria-hidden="true"></td>
                         <td class="px-3 py-2 text-sm">
-                          <div class="flex items-center gap-2">
+                          <div class="flex items-center justify-end gap-2">
                             <button type="button" class="btn btn-ghost btn-sm" @click="openAffiliateModal(entry)">
                               {{ t('common.edit') }}
                             </button>
@@ -10488,6 +10492,13 @@ watch(
   margin: 2px 0 0;
   color: var(--ink-3);
   font-size: var(--fs-small);
+}
+.set-aff__fill {
+  width: 100%;
+  padding: 0;
+}
+.set-quota__tbl {
+  width: auto; /* round 18 (G2): as wide as its content, the limits right-aligned under their headers (G3) */
 }
 .set-quota__head {
   color: var(--ink-3);

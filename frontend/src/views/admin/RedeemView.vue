@@ -47,8 +47,9 @@
             <span>{{ t('common.table.count', { n: pagination.total.toLocaleString() }) }}</span>
             <span v-if="searchNeedsEmail" class="cd-note" data-test="redeem-search-needs-email">{{ t('admin.redeemDesk.searchByEmail') }}</span>
           </template>
-          <template v-if="toolItems.length" #actions>
-            <button ref="phoneToolsRef" type="button" class="table-toolbar__icon-btn table-toolbar__icon" :aria-label="t('admin.commerceDesk.moreActions')" aria-haspopup="menu" :aria-expanded="toolsOpen ? 'true' : 'false'" @click="openTools(phoneToolsRef)">
+          <template #actions>
+            <ListColumnSettings :columns="toggleableColumns" :is-visible="columnVisibility.isVisible" :at-default="columnVisibility.atDefault.value" test-id="redeem-columns" @toggle="columnVisibility.toggle" @reset="columnVisibility.reset" />
+            <button v-if="toolItems.length" ref="phoneToolsRef" type="button" class="table-toolbar__icon-btn table-toolbar__icon" :aria-label="t('admin.commerceDesk.moreActions')" aria-haspopup="menu" :aria-expanded="toolsOpen ? 'true' : 'false'" @click="openTools(phoneToolsRef)">
               <Icon name="more" size="sm" />
             </button>
           </template>
@@ -68,8 +69,9 @@
           <span v-if="searchNeedsEmail" class="cd-note" data-test="redeem-search-needs-email">{{ t('admin.redeemDesk.searchByEmail') }}</span>
           <UiSegmented size="sm" :model-value="filters.type" :options="typeSegments" :aria-label="t('admin.redeem.columns.type')" data-test="redeem-type-seg" @update:model-value="setFilter('type', String($event))" />
           <Select size="sm" class="cd-filter" :model-value="filters.status" :options="filterStatusOptions" :aria-label="t('admin.redeem.columns.status')" data-filter="status" @update:model-value="setFilter('status', $event)" />
-          <template v-if="toolItems.length" #tools>
-            <button ref="toolsRef" type="button" class="ld-tool-icon" :aria-label="t('admin.commerceDesk.moreActions')" v-tip="t('admin.commerceDesk.moreActions')" aria-haspopup="menu" :aria-expanded="toolsOpen ? 'true' : 'false'" data-test="redeem-tools" @click="openTools(toolsRef)">
+          <template #tools>
+            <ListColumnSettings :columns="toggleableColumns" :is-visible="columnVisibility.isVisible" :at-default="columnVisibility.atDefault.value" test-id="redeem-columns" @toggle="columnVisibility.toggle" @reset="columnVisibility.reset" />
+            <button v-if="toolItems.length" ref="toolsRef" type="button" class="ld-tool-icon" :aria-label="t('admin.commerceDesk.moreActions')" v-tip="t('admin.commerceDesk.moreActions')" aria-haspopup="menu" :aria-expanded="toolsOpen ? 'true' : 'false'" data-test="redeem-tools" @click="openTools(toolsRef)">
               <Icon name="more" size="sm" />
             </button>
           </template>
@@ -88,6 +90,8 @@
             :server-side-sort="true"
             default-sort-key="id"
             default-sort-order="desc"
+            class="redeem-table"
+            :sticky-first-column="!phone"
             :sticky-actions-column="!phone"
             @sort="handleSort"
             @row-click="onRowClick"
@@ -122,48 +126,44 @@
               </label>
             </template>
 
-            <!-- Two lines: the code (whole, mono) with its copy button, then the id and the notes. -->
             <template #cell-code="{ row }">
-              <div v-if="phone" class="cd-ident">
-                <TableIdentityCell class="font-mono" :primary="row.code" :secondary="row.notes ? `#${row.id} · ${row.notes}` : `#${row.id}`" />
-                <button type="button" class="cd-copy" :class="{ 'is-done': copiedCode === row.code }" :aria-label="copiedCode === row.code ? t('admin.redeem.copied') : t('keys.copyToClipboard')" @click="copyToClipboard(row.code)">
+              <span class="cd-code cd-code--pill redeem-code" data-test="redeem-code">
+                <span class="cd-code__t ld-c__p--strong">{{ row.code }}</span>
+                <button
+                  type="button"
+                  class="cd-copy row-tool"
+                  :class="{ 'is-done': copiedCode === row.code }"
+                  :aria-label="copiedCode === row.code ? t('admin.redeem.copied') : t('keys.copyToClipboard')"
+                  v-tip="copiedCode === row.code ? t('admin.commerceDesk.copied') : t('admin.commerceDesk.copy')"
+                  data-test="redeem-copy"
+                  @click="copyToClipboard(row.code)"
+                >
                   <Icon :name="copiedCode === row.code ? 'check' : 'copy'" size="sm" />
                 </button>
-              </div>
-              <div v-else class="ld-c cd-wrap redeem-code">
-                <span class="cd-code cd-code--pill">
-                  <span class="cd-code__t ld-c__p--strong">{{ row.code }}</span>
-                  <button
-                    type="button"
-                    class="cd-copy row-tool"
-                    :class="{ 'is-done': copiedCode === row.code }"
-                    :aria-label="copiedCode === row.code ? t('admin.redeem.copied') : t('keys.copyToClipboard')"
-                    v-tip="copiedCode === row.code ? t('admin.commerceDesk.copied') : t('admin.commerceDesk.copy')"
-                    data-test="redeem-copy"
-                    @click="copyToClipboard(row.code)"
-                  >
-                    <Icon :name="copiedCode === row.code ? 'check' : 'copy'" size="sm" />
-                  </button>
-                </span>
-                <span class="ld-c__s"><span class="ld-num">#{{ row.id }}</span><template v-if="row.notes"><span class="ld-sep">·</span>{{ row.notes }}</template></span>
-              </div>
+              </span>
+            </template>
+
+            <template #cell-id="{ row }">
+              <span class="ld-num ld-muted" data-test="redeem-id">{{ row.id }}</span>
             </template>
 
             <template #cell-type="{ value }">
               <CategoryTag kind="redeemType" :value="value" data-test="redeem-type">{{ t('admin.redeem.types.' + value) }}</CategoryTag>
             </template>
 
-            <!-- The value right-aligned: an amount, a count of days with the group under it, or a concurrency step. -->
+            <!-- The value alone, right-aligned: an amount, a count of days or a concurrency step (the subscription's
+                 group is a column of its own). -->
             <template #cell-value="{ value, row }">
-              <div class="ld-c ld-c--end cd-wrap redeem-value">
-                <span v-if="row.type === 'balance' || row.type === 'admin_balance'" class="ld-c__p ld-num ld-c__p--strong" :class="value < 0 ? 'ld-err' : value > 0 ? 'amt-paid' : ''">{{ moneyText(row.type, value) }}</span>
-                <template v-else-if="row.type === 'subscription'">
-                  <span class="ld-c__p ld-num ld-c__p--strong">{{ row.validity_days || 30 }} {{ t('admin.redeem.days') }}</span>
-                  <span v-if="row.group" class="ld-c__s redeem-group" :data-pf="row.group.platform || undefined">{{ row.group.name }}</span>
-                </template>
-                <span v-else-if="row.type === 'invitation'" class="ld-muted">—</span>
-                <span v-else class="ld-c__p ld-num ld-c__p--strong">{{ value }}</span>
-              </div>
+              <span v-if="row.type === 'balance' || row.type === 'admin_balance'" class="ld-c__p ld-num ld-c__p--strong" :class="value < 0 ? 'ld-err' : value > 0 ? 'amt-paid' : ''" data-test="redeem-value">{{ moneyText(row.type, value) }}</span>
+              <span v-else-if="row.type === 'subscription'" class="ld-c__p ld-num ld-c__p--strong" data-test="redeem-value">{{ row.validity_days || 30 }} {{ t('admin.redeem.days') }}</span>
+              <span v-else-if="row.type === 'invitation'" class="ld-muted" data-test="redeem-value">—</span>
+              <span v-else class="ld-c__p ld-num ld-c__p--strong" data-test="redeem-value">{{ value }}</span>
+            </template>
+
+            <!-- A subscription code's group, in its platform's ink; whole words, never inside its brackets. -->
+            <template #cell-group="{ row }">
+              <span v-if="row.type === 'subscription' && row.group" class="redeem-group" :data-pf="row.group.platform || undefined" data-test="redeem-group"><BreakText :text="row.group.name" kind="name" /></span>
+              <CellEmpty v-else />
             </template>
 
             <template #cell-status="{ value }">
@@ -172,19 +172,33 @@
               </span>
             </template>
 
-            <!-- Who used it and when, on two lines (sorted by the time). -->
-            <template #cell-used_at="{ row }">
-              <div v-if="row.user?.email || row.used_by" class="ld-c cd-wrap redeem-user">
-                <span class="ld-c__p"><CdEmail v-if="row.user?.email" :email="row.user.email" /><template v-else>{{ t('admin.redeem.userPrefix', { id: row.used_by }) }}</template></span>
-                <span v-if="row.used_at" class="ld-c__s ld-num">{{ formatListDateTime(row.used_at) }}</span>
+            <!-- Who used it: the e-mail (it breaks before its "@" when the column is at its cap), or the user's id. -->
+            <template #cell-used_by="{ row }">
+              <BreakText v-if="row.user?.email" :text="row.user.email" kind="email" data-test="redeem-user" />
+              <span v-else-if="row.used_by" data-test="redeem-user">{{ t('admin.redeem.userPrefix', { id: row.used_by }) }}</span>
+              <CellEmpty v-else />
+            </template>
+
+            <!-- When: the time over its day. -->
+            <template #cell-used_at="{ value }">
+              <div v-if="value" class="ld-c" data-test="redeem-used-at">
+                <span class="ld-c__p ld-num">{{ timeOf(value) }}</span>
+                <span class="ld-c__s ld-num">{{ dayOf(value) }}</span>
               </div>
-              <span v-else-if="row.used_at" class="ld-num ld-muted">{{ formatListDateTime(row.used_at) }}</span>
               <CellEmpty v-else />
             </template>
 
             <template #cell-expires_at="{ value, row }">
-              <span v-if="value" class="ld-num" :class="row.status === 'expired' ? 'ld-err' : 'ld-muted'">{{ formatListDateTime(value) }}</span>
+              <div v-if="value" class="ld-c" data-test="redeem-expires">
+                <span class="ld-c__p ld-num" :class="row.status === 'expired' ? 'ld-err' : 'ld-muted'">{{ timeOf(value) }}</span>
+                <span class="ld-c__s ld-num">{{ dayOf(value) }}</span>
+              </div>
               <span v-else class="ld-muted">{{ t('admin.redeem.neverExpires') }}</span>
+            </template>
+
+            <template #cell-notes="{ row }">
+              <BreakText v-if="row.notes" :text="row.notes" kind="name" class="redeem-notes" data-test="redeem-notes" />
+              <CellEmpty v-else />
             </template>
 
             <template #cell-actions="{ row }">
@@ -439,6 +453,7 @@ import { useClipboard } from '@/composables/useClipboard'
 import { useTableSelection } from '@/composables/useTableSelection'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { useTableViewport } from '@/composables/useTableViewport'
+import { useColumnVisibility } from '@/composables/useColumnVisibility'
 import { useFormIssues } from '@/composables/useFormIssues'
 import FormIssueText from '@/components/desk/list/FormIssueText.vue'
 import { adminAPI } from '@/api/admin'
@@ -457,11 +472,10 @@ import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
 import GroupBadge from '@/components/common/GroupBadge.vue'
-import CdEmail from '@/components/admin/commerceDesk/CdEmail.vue'
+import BreakText from '@/components/common/BreakText.vue'
 import GroupOptionItem from '@/components/common/GroupOptionItem.vue'
 import StatusDot, { type StatusDotTone } from '@/components/common/StatusDot.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
-import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
 import Icon from '@/components/icons/Icon.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiBulkBar from '@/components/ui/UiBulkBar.vue'
@@ -470,6 +484,7 @@ import UiMenu from '@/components/ui/UiMenu.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import AccountBarChips, { type BarChip } from '@/components/desk/AccountBarChips.vue'
 import ListToolRow from '@/components/desk/list/ListToolRow.vue'
+import ListColumnSettings from '@/components/desk/list/ListColumnSettings.vue'
 import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/desk/list/formDialog.css'
@@ -558,17 +573,37 @@ const downloadGeneratedCodes = () => {
   downloadBlob(new Blob([generatedCodesText.value], { type: 'text/plain' }), `redeem-codes-${new Date().toISOString().split('T')[0]}.txt`)
 }
 
-const columns = computed<Column[]>(() => [
-  // Exactly the table's --select-col-width (52px), where the frozen code column starts; its label fills it.
-  { key: 'select', label: '', class: '!w-[52px] !min-w-[52px] !max-w-[52px] !px-0' },
+const allColumns = computed<Column[]>(() => [
+  { key: 'select', label: '', width: 44, align: 'center', class: '!px-0' },
   { key: 'code', label: t('admin.redeem.columns.code') },
+  { key: 'id', label: t('admin.redeem.columns.id') },
   { key: 'type', label: t('admin.redeem.columns.type'), sortable: true },
-  { key: 'value', label: t('admin.redeem.columns.value'), sortable: true, class: 'text-right' },
+  { key: 'value', label: t('admin.redeem.columns.value'), sortable: true, align: 'right' },
+  { key: 'group', label: t('admin.redeem.columns.group'), wrap: 160 },
   { key: 'status', label: t('admin.redeem.columns.status'), sortable: true },
-  { key: 'used_at', label: t('admin.redeem.columns.usedBy'), sortable: true },
+  { key: 'used_by', label: t('admin.redeem.columns.usedBy'), wrap: 180 },
+  { key: 'used_at', label: t('admin.redeem.columns.usedAt'), sortable: true },
   { key: 'expires_at', label: t('admin.redeem.columns.expiresAt'), sortable: true },
-  { key: 'actions', label: t('admin.redeem.columns.actions'), class: 'text-right', flex: true }
+  { key: 'notes', label: t('admin.redeem.columns.notes'), wrap: 160 },
+  { key: 'actions', label: t('admin.redeem.columns.actions'), align: 'right' }
 ])
+
+/** The check boxes, the code and the actions always show; the rest can be hidden (the id and the group are, by default). */
+const PINNED_COLUMNS = new Set(['select', 'code', 'actions'])
+const REDEEM_HIDDEN_COLUMNS_KEY = 'redeem-hidden-columns'
+const toggleableColumns = computed(() => allColumns.value.filter((column) => !PINNED_COLUMNS.has(column.key)))
+const columnVisibility = useColumnVisibility({
+  keys: computed(() => toggleableColumns.value.map((column) => column.key)),
+  wide: { storageKey: REDEEM_HIDDEN_COLUMNS_KEY, defaultHidden: ['id', 'group'] },
+  narrow: { storageKey: `${REDEEM_HIDDEN_COLUMNS_KEY}-narrow`, defaultHidden: ['id', 'group'] }
+})
+const columns = computed<Column[]>(() =>
+  allColumns.value.filter((column) => PINNED_COLUMNS.has(column.key) || columnVisibility.isVisible(column.key))
+)
+
+/** A time over its day: two short lines instead of one long one (as the risk-control and affiliate lists). */
+const timeOf = (value: string) => formatListDateTime(value).split(' ').pop() ?? ''
+const dayOf = (value: string) => formatListDateTime(value).split(' ').slice(0, -1).join(' ')
 
 const typeOptions = computed<SegmentedOption<RedeemCodeType>[]>(() => [
   { value: 'balance', label: t('admin.redeem.balance') },
@@ -1184,7 +1219,10 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-/* A check box's label fills its 52px column; on touch it is 40px high, its extra height taken from the cell's padding
+.redeem-table {
+  --select-col-width: 44px;
+}
+/* A check box's label fills its column; on touch it is 40px high, its extra height taken from the cell's padding
    so the row keeps its height. */
 .redeem-check {
   display: flex;
@@ -1193,17 +1231,18 @@ onUnmounted(() => {
   justify-content: center;
   cursor: pointer;
 }
-/* The code's notes, the subscription's group and the user take more lines rather than widen the table. */
+/* Let the entire code scroll with the table on a phone. */
 .redeem-code {
-  /* Review 11: 240 (from 260) and the value 180 (from 190) give back the room the type's tag and the worded actions
-     take, so the default columns still fit 1440 with the nav (a 32-character code wraps once either way). */
-  --cd-wrap: 240px;
+  white-space: nowrap;
 }
-.redeem-value {
-  --cd-wrap: 180px;
+.redeem-code .cd-code__t {
+  overflow-wrap: normal;
+  /* The code face (Geist Mono: fx-typeset's "码", for real identifiers): every code the same width, so the column is
+     one width whatever the codes on the page (--font-mono is the figures' Inter Tight there). */
+  font-family: var(--tp-code, var(--font-mono));
 }
-.redeem-user {
-  --cd-wrap: 180px;
+.redeem-notes {
+  color: var(--ink-2);
 }
 /* The subscription's group in its platform's ink (theme/accents.css). */
 .redeem-group[data-pf] {

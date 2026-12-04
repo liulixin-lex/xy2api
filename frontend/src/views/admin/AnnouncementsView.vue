@@ -35,6 +35,9 @@
           <template #info>
             <span>{{ t('common.table.count', { n: pagination.total.toLocaleString() }) }}</span>
           </template>
+          <template #actions>
+            <ListColumnSettings :columns="toggleableColumns" :is-visible="columnVisibility.isVisible" :at-default="columnVisibility.atDefault.value" test-id="ann-columns" @toggle="columnVisibility.toggle" @reset="columnVisibility.reset" />
+          </template>
         </TableToolbar>
       </template>
 
@@ -48,6 +51,9 @@
           @update:search="onSearchInput"
         >
           <UiSegmented size="sm" :model-value="filters.status" :options="statusSegments" :aria-label="t('admin.announcements.status')" data-test="ann-status-seg" @update:model-value="setStatus($event)" />
+          <template #tools>
+            <ListColumnSettings :columns="toggleableColumns" :is-visible="columnVisibility.isVisible" :at-default="columnVisibility.atDefault.value" test-id="ann-columns" @toggle="columnVisibility.toggle" @reset="columnVisibility.reset" />
+          </template>
         </ListToolRow>
 
         <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col">
@@ -62,16 +68,17 @@
             clickable-rows
             :server-side-sort="true"
             :sort="tableSort"
+            :sticky-first-column="!phone"
             :sticky-actions-column="!phone"
             @sort="handleSort"
             @row-click="openDrawer"
           >
-            <template #cell-title="{ value, row }">
-              <div v-if="!phone" class="ld-c ann-title">
-                <span class="ld-c__p ld-c__p--strong">{{ value }}</span>
-                <span class="ld-c__s ld-num">#{{ row.id }}</span>
-              </div>
-              <TableIdentityCell v-else :primary="value" :secondary="`#${row.id}`" />
+            <template #cell-title="{ value }">
+              <BreakText :text="value" kind="name" class="ann-title" data-test="ann-title" />
+            </template>
+
+            <template #cell-id="{ row }">
+              <span class="ld-num ld-muted" data-test="ann-id">{{ row.id }}</span>
             </template>
 
             <template #cell-status="{ value }">
@@ -253,7 +260,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Select from '@/components/common/Select.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
 import Icon from '@/components/icons/Icon.vue'
-import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
+import BreakText from '@/components/common/BreakText.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiChip from '@/components/ui/UiChip.vue'
 import UiMenu from '@/components/ui/UiMenu.vue'
@@ -261,12 +268,14 @@ import UiSegmented from '@/components/ui/UiSegmented.vue'
 import type { MenuItem } from '@/components/ui/types'
 import AccountBarChips, { type BarChip } from '@/components/desk/AccountBarChips.vue'
 import ListToolRow from '@/components/desk/list/ListToolRow.vue'
+import ListColumnSettings from '@/components/desk/list/ListColumnSettings.vue'
 import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/desk/list/formDialog.css'
 import '@/components/admin/commerceDesk/commerceDesk.css'
 import CategoryTag from '@/components/common/CategoryTag.vue'
 import { useTableViewport } from '@/composables/useTableViewport'
+import { useColumnVisibility } from '@/composables/useColumnVisibility'
 import { useAdminPermission } from '@/composables/useAdminPermission'
 
 import AnnouncementTargetingEditor from '@/components/admin/announcements/AnnouncementTargetingEditor.vue'
@@ -318,15 +327,28 @@ const notifyModeOptions = computed(() => [
   { value: 'popup', label: t('admin.announcements.notifyModeLabels.popup') }
 ])
 
-const columns = computed<Column[]>(() => [
-  { key: 'title', label: t('admin.announcements.columns.title'), sortable: true, flex: true },
+const allColumns = computed<Column[]>(() => [
+  { key: 'title', label: t('admin.announcements.columns.title'), sortable: true, wrap: 360 },
+  { key: 'id', label: t('admin.announcements.columns.id') },
   { key: 'status', label: t('admin.announcements.columns.status'), sortable: true },
   { key: 'notify_mode', label: t('admin.announcements.columns.notifyMode'), sortable: true },
   { key: 'targeting', label: t('admin.announcements.columns.targeting') },
   { key: 'timeRange', label: t('admin.annDesk.window') },
   { key: 'created_at', label: t('admin.announcements.columns.createdAt'), sortable: true },
-  { key: 'actions', label: t('admin.announcements.columns.actions') }
+  { key: 'actions', label: t('admin.announcements.columns.actions'), align: 'right' }
 ])
+/** The title and the actions always show; the rest can be hidden (the id is, by default). */
+const PINNED_COLUMNS = new Set(['title', 'actions'])
+const ANNOUNCEMENT_HIDDEN_COLUMNS_KEY = 'announcement-hidden-columns'
+const toggleableColumns = computed(() => allColumns.value.filter((column) => !PINNED_COLUMNS.has(column.key)))
+const columnVisibility = useColumnVisibility({
+  keys: computed(() => toggleableColumns.value.map((column) => column.key)),
+  wide: { storageKey: ANNOUNCEMENT_HIDDEN_COLUMNS_KEY, defaultHidden: ['id'] },
+  narrow: { storageKey: `${ANNOUNCEMENT_HIDDEN_COLUMNS_KEY}-narrow`, defaultHidden: ['id'] }
+})
+const columns = computed<Column[]>(() =>
+  allColumns.value.filter((column) => PINNED_COLUMNS.has(column.key) || columnVisibility.isVisible(column.key))
+)
 
 const statusSegments = computed(() => statusFilterOptions.value.map((o) => ({ value: o.value, label: o.value ? o.label : t('admin.listDesk.all') })))
 const tableSort = computed(() => ({ key: sortState.sort_by, order: sortState.sort_order }))
@@ -657,10 +679,19 @@ onUnmounted(() => {
 
 <style scoped>
 .ann-title {
-  width: max-content;
-  min-width: 200px;
-  max-width: 360px;
-  white-space: normal;
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-strong);
+  line-height: 18px;
+}
+@media (max-width: 767px) {
+  .ann-title {
+    display: block;
+    width: max-content;
+    min-width: min-content;
+    max-width: 42vw;
+    white-space: normal;
+  }
 }
 .ann-form {
   display: grid;

@@ -51,6 +51,8 @@ describe('AccountGroupPicker', () => {
     const { wrapper, save } = mountPicker()
     await flushPromises()
     expect(Array.from(document.querySelectorAll('[data-group-picker] .gp-name'), (el) => el.textContent)).toEqual(['晨星组', 'Alpha'])
+    expect(picker()!.querySelectorAll('.alias-pill')).toHaveLength(1)
+    expect(picker()!.querySelector('.alias-pill')!.textContent).toBe('Al')
     expect(box(1)!.checked).toBe(true)
     // Search reads alias and name; the category tab keeps its groups.
     const search = document.querySelector<HTMLInputElement>('[data-test="group-picker-search"]')!

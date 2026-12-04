@@ -14,8 +14,10 @@
     </div>
 
     <!-- The channels by provider, in the order the list first names them: each a heading (the provider's name in
-         capitals and how many in a small figure block) over one panel of rows (round 17, the owner's layout 「A」),
-         the panel's footer naming the strips' two ends and the next refresh. -->
+         capitals and how many in a small figure block) over one panel (round 18, the owner's layout 「B」): a header row
+         naming the columns, then a row per channel. The header is drawn for the eye; each cell carries its own word for
+         assistive tech. The strips need no footer: the header says "近 60 次记录", the newest on the right, and the page
+         bar's refresh ring counts down to the next refresh. -->
     <template v-else>
       <section v-for="g in groups" :key="g.provider" class="mg-sec" :aria-labelledby="`mg-${g.provider}`" data-testid="monitor-provider">
         <h2 :id="`mg-${g.provider}`" class="mg-head">
@@ -23,6 +25,16 @@
           <span class="mg-head__n"><span aria-hidden="true">{{ g.items.length }}</span><span class="sr-only">{{ t('channelStatus.providerCount', { n: g.items.length }, g.items.length) }}</span></span>
         </h2>
         <div class="mp" data-testid="monitor-panel">
+          <div class="mp-head" aria-hidden="true" data-testid="monitor-panel-head">
+            <span class="mp-h mp-h--name">{{ t('channelStatus.columns.channel') }}<span class="mp-h__also">{{ t('channelStatus.columns.alsoModel') }}</span></span>
+            <span class="mp-h mp-h--model">{{ t('channelStatus.columns.model') }}</span>
+            <span class="mp-h mp-h--group">{{ t('channelStatus.columns.group') }}</span>
+            <span class="mp-h mp-h--rate">{{ t('channelStatus.columns.rate') }}</span>
+            <span class="mp-h mp-h--strip">{{ t('monitorCommon.history60pts', { n: STRIP_LENGTH }) }}</span>
+            <span class="mp-h mp-h--availability">{{ t('channelStatus.columns.availability') }}</span>
+            <span class="mp-h mp-h--response">{{ t('channelStatus.columns.response') }}</span>
+            <span class="mp-h mp-h--ping">{{ t('channelStatus.columns.ping') }}</span>
+          </div>
           <ul class="mp-rows" role="list">
             <MonitorRow
               v-for="item in g.items"
@@ -30,15 +42,9 @@
               :item="item"
               :availability-value="resolveAvailability(item)"
               :rate="item.group_name ? rates?.[item.group_name] ?? null : null"
-              :countdown-seconds="countdownSeconds"
               @open="emit('open', item)"
             />
           </ul>
-          <div class="mp-foot" data-testid="monitor-panel-foot">
-            <span aria-hidden="true">{{ t('channelStatus.row.ago', { n: STRIP_LENGTH }) }}</span>
-            <span class="mp-next">{{ t('monitorCommon.nextUpdateIn', { n: countdownSeconds }) }}</span>
-            <span aria-hidden="true">{{ t('channelStatus.row.now') }}</span>
-          </div>
         </div>
       </section>
     </template>
@@ -47,8 +53,8 @@
 
 <script setup lang="ts">
 /*
- * The V1 channel status (round 17, the owner's layout 「A」, after an OpenAI-style status page; it replaces round 11's
- * card grid): a panel of status rows per provider.
+ * The V1 channel status (round 17 put the channels in a panel of status rows per provider; round 18, the owner's layout
+ * 「B」, makes each panel a table: a header row and a row per channel, every panel's columns lined up with the others').
  */
 import './monitorDesk.css'
 import { computed } from 'vue'
@@ -63,10 +69,9 @@ import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
 const props = defineProps<{
   items: UserMonitorView[]
   window: '7d' | '15d' | '30d'
-  countdownSeconds: number
   loading: boolean
   detailCache: Record<number, UserMonitorDetail>
-  /** The user's rate per group name (null while unknown): a row shows its channel's group rate as a tag. */
+  /** The user's rate per group name (null while unknown): a row shows its channel's group rate in the 倍率 column. */
   rates?: Record<string, number> | null
 }>()
 

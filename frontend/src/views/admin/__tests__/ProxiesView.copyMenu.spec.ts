@@ -5,7 +5,8 @@ import { useAdminAccessStore } from '@/stores/adminAccess'
 import type { MeAccess } from '@/types/adminAccess'
 import ProxiesView from '../ProxiesView.vue'
 
-const { list, getAllWithCount } = vi.hoisted(() => ({ list: vi.fn(), getAllWithCount: vi.fn() }))
+const { list, getAllWithCount, copyToClipboard } = vi.hoisted(() => ({ list: vi.fn(), getAllWithCount: vi.fn(), copyToClipboard: vi.fn() }))
+vi.mock('@/composables/useClipboard', () => ({ useClipboard: () => ({ copyToClipboard }) }))
 vi.mock('@/api/admin', () => ({ adminAPI: { proxies: { list, getAllWithCount } } }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showError: vi.fn(), showSuccess: vi.fn(), showInfo: vi.fn() }) }))
 vi.mock('vue-i18n', async () => ({
@@ -40,7 +41,7 @@ beforeEach(() => {
   }
   access.loaded = true
   list.mockResolvedValue({
-    items: [{ id: 9, name: 'a', protocol: 'http', host: 'proxy.example', port: 8080, username: 'u', password: 'p', status: 'active' }],
+    items: [{ id: 9, name: 'a', protocol: 'http', host: 'proxy.example', port: 8080, username: 'u', password: 'sample-secret', status: 'active' }],
     total: 1,
     pages: 1
   })
@@ -66,19 +67,23 @@ describe('ProxiesView copy-format menu', () => {
 
     const items = [...document.querySelectorAll<HTMLButtonElement>('.menu__item')]
     expect(items).toHaveLength(3)
-    items[2].click()
+    expect(items.map(item => item.dataset.key)).toEqual(['url', 'authenticated-address', 'address'])
+    expect(items[0].textContent).toContain('u:••••••@proxy.example:8080')
+    expect(items.map(item => item.outerHTML).join('')).not.toContain('sample-secret')
+    items[0].click()
     await flushPromises()
+    expect(copyToClipboard).toHaveBeenCalledWith('http://u:sample-secret@proxy.example:8080', expect.any(Object))
     expect(document.querySelector('.menu__item')).toBeNull()
   })
 
-  // Round 11 D1 (less noise): the copy and show-password buttons are the row's quiet tools (shown on the row's hover or
-  // focus with a mouse, rowTools.css); the copy button stays shown while its format menu is open.
-  it('marks the address and password buttons as quiet row tools, the copy one held open with its menu', async () => {
+  it('shows only the address and its copy tool, keeping the tool visible while the menu is open', async () => {
     wrapper = mountView()
     await flushPromises()
-    const [copy, reveal] = wrapper.findAll('[data-test="address"] button')
+    const address = wrapper.get('[data-test="address"]')
+    expect(address.text()).toBe('proxy.example:8080')
+    expect(address.findAll('button')).toHaveLength(1)
+    const copy = address.get('button')
     expect(copy.classes()).toContain('row-tool')
-    expect(reveal.classes()).toContain('row-tool')
     expect(copy.classes()).not.toContain('is-open')
     await copy.trigger('contextmenu')
     await flushPromises()

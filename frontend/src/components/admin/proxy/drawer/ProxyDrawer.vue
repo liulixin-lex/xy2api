@@ -13,7 +13,7 @@
     @next="go(1)"
   >
     <template #sub>
-      <span v-if="proxy" class="ld-code">{{ proxy.protocol.toUpperCase() }} · {{ proxy.host }}:{{ proxy.port }}</span>
+      <span v-if="proxy" class="ld-code">{{ proxy.protocol.toUpperCase() }} · {{ proxyAddress(proxy) }}</span>
     </template>
     <template v-if="proxy" #header>
       <dl class="dkv ld-dhead" style="--dkv-cols: 4" data-test="proxy-drawer-head">
@@ -55,7 +55,7 @@
           <dl class="ld-kv">
             <dt>{{ t('admin.proxies.columns.address') }}</dt>
             <dd>
-              <span class="ld-code">{{ proxy.host }}:{{ proxy.port }}</span>
+              <span class="ld-code">{{ proxyAddress(proxy) }}</span>
               <button type="button" class="ld-op ld-op--inline" :aria-label="urlCopied ? t('common.copied') : t('admin.proxies.copyProxyUrl')" v-tip="urlCopied ? t('common.copied') : t('admin.proxies.copyProxyUrl')" @click="emit('copy', proxy)">
                 <Icon :name="urlCopied ? 'check' : 'copy'" size="sm" />
               </button>
@@ -163,6 +163,7 @@
  * with test / quality check / full edit), the accounts using it (read when the tab opens) and a quick edit (name,
  * status, expiry).
  */
+import { proxyAddress } from '@/components/admin/proxy/proxyAddress'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import UiDrawer from '@/components/ui/UiDrawer.vue'

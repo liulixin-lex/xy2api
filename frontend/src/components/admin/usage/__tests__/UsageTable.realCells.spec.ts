@@ -7,6 +7,8 @@ import { mount } from '@vue/test-utils'
 
 import UsageTable from '../UsageTable.vue'
 import DataTable from '@/components/common/DataTable.vue'
+import BreakText from '@/components/common/BreakText.vue'
+import { adminUsageColumns, userUsageColumns } from '../usageColumns'
 import { applyAppStyles, contrast, MEASURED_PAPER, over, parseColor, sameColor, setTheme, textColor, type Theme } from '@/__tests__/helpers/appStyles'
 
 vi.mock('@/utils/ipGeoLookup', () => ({ getEntry: vi.fn(() => ({ status: 'idle' })), fetchOne: vi.fn(), fetchBatch: vi.fn() }))
@@ -32,8 +34,10 @@ const row = {
   inbound_endpoint: '/v1/messages', group_id: 8, group: { id: 8, name: 'Main' }
 }
 
-const ADMIN_COLUMNS = ['user', 'api_key', 'account', 'model', 'tokens', 'cost', 'latency', 'created_at'].map((key) => ({ key, label: key }))
-const USER_COLUMNS = ['api_key', 'model', 'tokens', 'cost', 'latency', 'created_at'].map((key) => ({ key, label: key }))
+// Round 18: the pages' own column definitions (one field each, with their wrap caps), the key shown on both.
+const pick = (cols: Array<{ key: string }>, keys: string[]) => cols.filter((c) => keys.includes(c.key))
+const ADMIN_COLUMNS = pick(adminUsageColumns((k) => k, { tokenSpeed: false }), ['email', 'api_key', 'account', 'model', 'tokens', 'cost', 'latency', 'created_at'])
+const USER_COLUMNS = pick(userUsageColumns((k) => k, { tokenSpeed: false }), ['api_key', 'model', 'tokens', 'cost', 'latency', 'created_at'])
 
 /** A viewport `width` px wide with a mouse (min-width queries by width; no coarse pointer). */
 const setWidth = (width: number) => vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => {
@@ -64,33 +68,39 @@ async function mountTable(props: Record<string, unknown>) {
   await w.vm.$nextTick()
   remove = await applyAppStyles({
     files: ['components/admin/usage/usage.css'],
-    sfc: [['components/admin/usage/UsageTable.vue', UsageTable], ['components/common/DataTable.vue', DataTable]]
+    sfc: [['components/admin/usage/UsageTable.vue', UsageTable], ['components/common/DataTable.vue', DataTable], ['components/common/BreakText.vue', BreakText]]
   })
   return w
 }
 
-describe('UsageTable real cells: the frozen identity wraps in its column (review 9 #3)', () => {
-  // From 768px the identity cells leave the phone's two-line template; inside the real td (white-space: nowrap) they
-  // must wrap themselves, at any character, or a long value runs past the frozen column over the cells beside it.
-  it.each([900, 1440])('admin at %ipx: the e-mail wraps inside the frozen user cell', async (width) => {
+describe('UsageTable real cells: long identities wrap only at their natural points (review 9 #3, round 18 G4)', () => {
+  // Inside the real td (white-space: nowrap) a column with a wrap cap puts its content in a .dt-wrap box (normal
+  // white-space, the cap as max-width); the value is a BreakText that breaks only at its natural points (an e-mail before
+  // its "@", then at "."; a key at a space, "-", "_" or "."), never anywhere.
+  it.each([900, 1440])('admin at %ipx: the e-mail wraps in its capped box, at its natural points only', async (width) => {
     setWidth(width)
     const w = await mountTable({ viewer: 'admin', columns: ADMIN_COLUMNS })
     const td = w.get('tbody tr td').element
     expect(getComputedStyle(td).whiteSpace).toBe('nowrap')
     expect(td.classList.contains('sticky-col')).toBe(true)
-    const email = w.get('[data-testid="usage-user-email"]').element
-    expect(email.textContent).toBe(LONG_EMAIL)
-    expect(getComputedStyle(email).whiteSpace).toBe('normal')
-    expect(getComputedStyle(email).overflowWrap).toBe('anywhere')
-    // The box is the frozen identity: up to 240px below 1024px, a share of the visible table width from there on.
-    const box = w.get('[data-testid="usage-user-cell"]').classes()
-    expect(box).toEqual(expect.arrayContaining(['max-lg:max-w-[240px]', 'table-identity-box']))
-    // The key name, a column further, wraps too.
-    const key = w.findAll('tbody tr td')[1].findAll('span').find((span) => span.text() === LONG_KEY)!
-    expect(getComputedStyle(key.element).whiteSpace).toBe('normal')
-    // Not frozen here: up to 320px on a desktop, beside a frozen column of up to 40% of the view (below 1024px the
-    // 240px cap is behind a media query, which jsdom does not apply).
-    if (width >= 1024) expect(getComputedStyle(key.element).maxWidth).toBe('320px')
+    const email = w.get('[data-testid="usage-user-email"]')
+    expect(email.element.textContent).toBe(LONG_EMAIL)
+    const box = td.querySelector<HTMLElement>('.dt-wrap')!
+    expect(box).not.toBeNull()
+    expect(box.style.maxWidth).toMatch(/^calc\(180px \+ var\(--dt-boost-\d+, 0px\)\)$/)
+    expect(getComputedStyle(box).whiteSpace).toBe('normal')
+    const bt = email.get('.bt').element
+    expect(bt.classList.contains('bt--email')).toBe(true)
+    expect(getComputedStyle(bt).wordBreak).toBe('keep-all')
+    expect(getComputedStyle(bt).overflowWrap).not.toBe('anywhere')
+    // the local part and the domain are two blocks: the line breaks before the "@" first
+    expect(email.findAll('.bt-part').map((p) => p.text())).toEqual([LONG_EMAIL.slice(0, LONG_EMAIL.indexOf('@')), LONG_EMAIL.slice(LONG_EMAIL.indexOf('@'))])
+    // the key name, a column further, wraps in its own 150px box, at its natural points only
+    const keyTd = w.findAll('tbody tr td')[1].element
+    expect(keyTd.querySelector<HTMLElement>('.dt-wrap')!.style.maxWidth).toMatch(/^calc\(150px \+ var\(--dt-boost-\d+, 0px\)\)$/)
+    const key = w.get('[data-testid="usage-key-name"] .bt')
+    expect(key.element.textContent).toBe(LONG_KEY)
+    expect(key.classes()).toContain('bt--slug')
     expect(key.classes()).not.toContain('table-identity-box')
   })
 
@@ -99,11 +109,10 @@ describe('UsageTable real cells: the frozen identity wraps in its column (review
     const w = await mountTable({ viewer: 'user', columns: USER_COLUMNS, showAccountBilling: false })
     const cells = w.findAll('tbody tr td')
     expect(cells[0].element.classList.contains('sticky-col')).toBe(true)
-    const key = cells[0].findAll('span').find((span) => span.text() === LONG_KEY)!
-    expect(key.exists()).toBe(true)
-    expect(getComputedStyle(key.element).whiteSpace).toBe('normal')
-    expect(getComputedStyle(key.element).overflowWrap).toBe('anywhere')
-    expect(key.classes()).toEqual(expect.arrayContaining(['max-lg:max-w-[240px]', 'table-identity-box']))
+    expect(cells[0].element.querySelector<HTMLElement>('.dt-wrap')!.style.maxWidth).toMatch(/^calc\(150px \+ var\(--dt-boost-\d+, 0px\)\)$/)
+    const key = cells[0].get('[data-testid="usage-key-name"] .bt')
+    expect(key.element.textContent).toBe(LONG_KEY)
+    expect(getComputedStyle(key.element).wordBreak).toBe('keep-all')
     // Below 1024px the frozen right column holds the row's "Details".
     const last = cells[cells.length - 1]
     expect(last.element.classList.contains('sticky-col-right')).toBe(true)

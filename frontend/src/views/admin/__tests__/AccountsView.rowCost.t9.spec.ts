@@ -6,8 +6,12 @@ import { defineComponent, h } from 'vue'
  * Measured after T9 (the owner's columns, jsdom, Icon stubbed): 81–87 elements and 15–16 components a row (before: 3–4
  * StatusDot instances and an AccountStreamOnlyBadge more in every row). Kept with a little room, so a new wrapper shows up.
  */
-const ELEMENT_BUDGET = 90
-const COMPONENT_BUDGET = 16
+// Round 18 (G2): 91 — every table row has the table's blank cell before its actions (one element). Round 18 (G1, owner
+// decision 2): 102 (measured 97–100) — the platform and the type are cells of their own (a saved set from before shows
+// them: 4 elements), the concurrency's capsule writes its digits and slashes apart, the name goes through BreakText.
+const ELEMENT_BUDGET = 102
+// Round 18: 17 — the name is written by BreakText (breaks only at its natural points, G4).
+const COMPONENT_BUDGET = 17
 
 import AccountsView from '../AccountsView.vue'
 import { PageBarStub } from './accountsViewStubs'
@@ -162,9 +166,10 @@ describe('AccountsView · what a row costs (round 10, T9)', () => {
       expect(names).not.toContain('StatusDot')
       expect(names.length, `components of row ${tr.getAttribute('data-row-id')}: ${names.join(', ')}`).toBeLessThanOrEqual(COMPONENT_BUDGET)
     }
-    // The stream-only badge: an instance only where something is learned (it showed nothing in the other rows).
+    // The stream-only badge: an instance only where something is learned, and only in its own optional column (round 18;
+    // a set saved before keeps it hidden), so none of these rows has one (AccountsView.streamOnly.spec has the column).
     const badgeRows = rows.filter((tr) => componentsOf(tr).includes('AccountStreamOnlyBadge')).map((tr) => tr.getAttribute('data-row-id'))
-    expect(badgeRows).toEqual(['4'])
+    expect(badgeRows).toEqual([])
     wrapper.unmount()
   })
 

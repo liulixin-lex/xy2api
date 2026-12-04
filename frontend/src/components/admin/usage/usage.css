@@ -21,9 +21,9 @@
 .ux-stat__v .u { font-size: .58em; color: var(--ink-3); margin-left: .08em; }
 .ux-stat__sub { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 12.5px; color: var(--ink-3); line-height: 16px; }
 .ux-stat__sub b { color: var(--ink-2); font-weight: var(--fw-medium); }
-/* Round 10: a sub-line figure in its meaning colour */
-.ux :not(.is-static) > b[data-c="token"] { color: var(--m-token-ink); }
-.ux :not(.is-static) > b[data-c="cache"] { color: var(--m-cache-ink); }
+/* Round 10: a sub-line figure in its meaning colour (round 18: the lines are the range's at all times) */
+.ux b[data-c="token"] { color: var(--m-token-ink); }
+.ux b[data-c="cache"] { color: var(--m-cache-ink); }
 .ux-none { font-family: var(--font-ui); font-size: var(--fs-small); color: var(--ink-3); letter-spacing: 0; }
 .ux-kpisub { display: none; }
 
@@ -40,23 +40,16 @@
    Beside the chart its distribution had 335px at 1280: model names ran to four lines past their 46px rows, over the
    next ones, and in English the source picker pushed the head past the cell (2px still at 1366). The user page's
    distribution (no picker, plainer rows) fits beside the chart there; from 1100px (1440px screens) the admin one does
-   too. Stacked, the chart's head is as wide as the paper, so it keeps the stacked height (64px, not the 90px of the
-   narrow chart beside the distribution below). */
+   too. */
 @container maincol (min-width: 1000px) and (max-width: 1099px) {
   .ux:not(.uu) .ux-row { grid-template-columns: minmax(0, 1fr); }
   .ux:not(.uu) .ux-cell + .ux-cell { border-left: 0; border-top: 1px solid var(--line); }
-  .ux:not(.uu) .ux-trend__head { min-height: 64px; }
 }
-@media (pointer: coarse) { @container maincol (min-width: 1000px) and (max-width: 1099px) { .ux:not(.uu) .ux-trend__head { min-height: 84px; } } }
-/* Round 11: the chart's reading fills in once the data has come (the bucket and its figure, then the token parts):
-   its head keeps the height it then takes from the start, so the chart and everything under it do not drop when the
-   reading appears. Measured on the loaded page by the main column's content width: two lines (64px) up to 1500px;
-   three (90px) where the chart's cell is narrowest (1000–1060px, the chart beside the distribution); one on a wide
-   column (42px, the round-10 50px holds it); a touch screen's stacked head 84px. Phones (≤820px) lay it out themselves. */
-.ux-trend__head { min-height: 64px; }
-@container maincol (min-width: 1000px) and (max-width: 1060px) { .ux-trend__head { min-height: 90px; } }
-@container maincol (min-width: 1500px) { .ux-trend__head { min-height: 50px; } }
-@media (pointer: coarse) { @container maincol (max-width: 999px) { .ux-trend__head { min-height: 84px; } } }
+/* Round 11 held the head at the height the reading took once it wrapped (64px, 90px, 84px by width). Round 18 (owner
+   decision 5, G7): the reading is one fixed line whatever is read (InsightReadRow.vue: fixed slots; a narrow row hides
+   its last parts instead of wrapping), so the head is the dashboard's 50px at every desktop width, from the first
+   paint on. Phones (≤820px) lay it out themselves. */
+.ux-trend__head { min-height: 50px; }
 .ux-read { gap: 6px 16px; }
 .ux-read > span { white-space: nowrap; }
 .ux-read__t { color: var(--ink-1); font-weight: var(--fw-medium); }
@@ -148,11 +141,12 @@
 .uq-tl.is-near { padding-top: 44px; }
 .uq-tl__axis { display: flex; justify-content: space-between; margin-top: 8px; font-size: var(--fs-micro); color: var(--ink-3); }
 .uq-wf { display: flex; flex-direction: column; }
-.uq-wf__row { display: grid; grid-template-columns: 18px minmax(0, 1.1fr) minmax(0, 1.4fr) 64px; align-items: center; column-gap: 12px; min-height: 48px; border-top: 1px solid var(--line); }
+/* Round 18 (G1): index | account | result | lane | time, a track each (the result no longer under the account). */
+.uq-wf__row { display: grid; grid-template-columns: 18px minmax(0, 1fr) max-content minmax(0, 1.4fr) 64px; align-items: center; column-gap: 12px; min-height: 48px; border-top: 1px solid var(--line); }
 .uq-wf__row:first-child { border-top: 0; }
 .uq-wf__i { font-size: var(--fs-micro); color: var(--ink-3); }
-.uq-wf__who { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: var(--fs-small); }
-.uq-wf__who b { font-weight: var(--fw-medium); color: var(--ink-1); overflow-wrap: anywhere; }
+.uq-wf__who { min-width: 0; font-size: var(--fs-small); font-weight: var(--fw-medium); color: var(--ink-1); }
+.uq-wf__out { font-size: var(--fs-small); white-space: nowrap; }
 .uq-wf__lane { position: relative; height: 14px; background: linear-gradient(var(--grid), var(--grid)) center / 100% 1px no-repeat; }
 .uq-wf__bar { position: absolute; top: 3px; height: 8px; background: var(--ink-3); }
 .uq-wf__row[data-tone="ok"] .uq-wf__bar { background: var(--ok); }
@@ -214,7 +208,7 @@
   .ux-row { grid-template-columns: minmax(0, 1fr); }
   .ux-cell + .ux-cell { border-left: 0; border-top: 1px solid var(--line); }
   .ux-trend__head { min-height: 0; flex-wrap: wrap; }
-  .ux-read { gap: 2px 12px; flex: 1 0 100%; }
+  .ux-read { gap: 0 12px; }
   .ux-trend__head .cell-head__spacer { display: none; }
   .ux-list__head { padding-top: 4px; }
   .uq-chain { flex-direction: column; }

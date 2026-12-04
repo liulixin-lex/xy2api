@@ -39,15 +39,22 @@
         <ul v-else class="pf-list">
           <li v-for="grant in grants" :key="grant.id" class="pf-item pf-item--block" :data-grant-id="grant.id">
             <div class="pf-item__main">
-              <span class="pf-item__p">
-                {{ grant.client_name }}
-                <span class="pf-tag">{{ grant.scope === 'admin' ? t('managementMcp.adminScope') : t('managementMcp.userScope') }}</span>
-                <span class="pf-tag">{{ grant.read_only ? t('managementMcp.readOnly') : t('managementMcp.readWrite') }}</span>
-              </span>
-              <span class="pf-item__s pf-code">{{ grant.client_id }}</span>
-              <span class="pf-item__s">
-                {{ t('managementMcp.createdAt', { date: formatDate(grant.created_at) }) }}<span class="ld-sep">·</span>{{ t('managementMcp.expiresAt', { date: formatDate(grant.expires_at) }) }}<span class="ld-sep">·</span>{{ grant.last_used_at ? t('managementMcp.lastUsedAt', { date: formatDate(grant.last_used_at) }) : t('managementMcp.neverUsed') }}
-              </span>
+              <!-- Round 18 (G1): the client's name alone; its scope, access, expiry and last use each under its own name in
+                   the same place on every client; its ID and authorization time in its details. -->
+              <span class="pf-item__p" data-testid="mcp-grant-name">{{ grant.client_name }}</span>
+              <dl class="pf-fields" data-testid="mcp-grant-fields">
+                <div class="pf-field-kv" data-field="scope"><dt>{{ t('managementMcp.scope') }}</dt><dd><span class="pf-tag">{{ grant.scope === 'admin' ? t('managementMcp.adminScope') : t('managementMcp.userScope') }}</span></dd></div>
+                <div class="pf-field-kv" data-field="access"><dt>{{ t('managementMcp.permissions') }}</dt><dd><span class="pf-tag">{{ grant.read_only ? t('managementMcp.readOnly') : t('managementMcp.readWrite') }}</span></dd></div>
+                <div class="pf-field-kv" data-field="expires"><dt>{{ t('managementMcp.expiresLabel') }}</dt><dd class="ld-num">{{ formatDate(grant.expires_at) }}</dd></div>
+                <div class="pf-field-kv" data-field="last-used"><dt>{{ t('managementMcp.lastUsedLabel') }}</dt><dd :class="grant.last_used_at ? 'ld-num' : 'ld-muted'">{{ grant.last_used_at ? formatDate(grant.last_used_at) : t('managementMcp.neverUsed') }}</dd></div>
+              </dl>
+              <details class="pf-tools" data-testid="mcp-grant-details">
+                <summary>{{ t('managementMcp.details') }}</summary>
+                <dl class="pf-fields">
+                  <div class="pf-field-kv pf-field-kv--wide" data-field="client-id"><dt>{{ t('managementMcp.clientIdLabel') }}</dt><dd class="pf-code">{{ grant.client_id }}</dd></div>
+                  <div class="pf-field-kv" data-field="created"><dt>{{ t('managementMcp.createdLabel') }}</dt><dd class="ld-num">{{ formatDate(grant.created_at) }}</dd></div>
+                </dl>
+              </details>
             </div>
             <div class="pf-item__acts pf-item__acts--col">
               <span class="pf-state" :class="{ 'is-quiet': isActive(grant) }"><StatusDot :tone="isActive(grant) ? 'ok' : 'off'" />{{ grantStatus(grant) }}</span>

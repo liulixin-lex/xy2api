@@ -105,7 +105,7 @@
             />
           </template>
         </AccountsToolbar>
-        <div ref="accountTableRef" class="account-table relative flex min-h-0 flex-1 flex-col" :class="{ 'is-roomy': columnLayout.roomy, 'is-menu-only': menuOnly, 'overflow-hidden': !stickyHead }" :style="columnLayout.vars" @click.capture="noteRowClickTarget">
+        <div ref="accountTableRef" class="account-table relative flex min-h-0 flex-1 flex-col" :class="{ 'is-menu-only': menuOnly, 'overflow-hidden': !stickyHead }" @click.capture="noteRowClickTarget">
           <span v-if="stickyHead" ref="stuckSentinel" class="acc-stuck-sentinel" aria-hidden="true"></span>
           <PendingChangesPill :count="pending" :label="changesText" :tip="t('common.pendingChanges.tip')" @merge="applyPending" />
           <DataTable
@@ -150,12 +150,18 @@
                 <AccountNameCell :account="row" />
               </div>
             </template>
+            <!-- Round 18 (G1, G5): the platform and the type, each a column of its own (until round 18 a second line under the
+                 name), in the body ink without colour (round 17 #9). -->
+            <template #cell-platform="{ row }">
+              <span class="acc-text" data-test="account-platform">{{ platformText(row) }}</span>
+            </template>
+            <template #cell-type="{ row }">
+              <span class="acc-text" data-test="account-type">{{ typeText(row) }}</span>
+            </template>
+            <!-- The status and its reason (two lines at most); a learned stream-only limit is its own column (round 18). -->
             <template #cell-status="{ row }">
               <div class="acell">
                 <AccountStatusCell :account="row" @show-temp-unsched="handleShowTempUnsched" />
-                <!-- Only a row with something learned has the badge (round 10, T9): it shows nothing otherwise, and each
-                     instance set up a store, a permission and a watcher for every row the scroll brought in. -->
-                <AccountStreamOnlyBadge v-if="row.capability_learned?.length" :account="row" @cleared="mergeAccount($event as Account)" />
               </div>
             </template>
             <template #header-schedulable="{ column }">
@@ -166,7 +172,7 @@
             </template>
             <template #cell-schedulable="{ row }">
               <div class="acell">
-                <AccountSchedCell :account="row" :show-priority="!isColumnVisible('priority')" :disabled="!canManage" :busy="togglingSchedulable.has(row.id)" :save="(priority: number) => savePriority(row, priority)" @toggle="handleToggleSchedulable(row, $event)" @error="(message: string) => appStore.showError(message)" />
+                <AccountSchedCell :account="row" :show-priority="false" :disabled="!canManage" :busy="togglingSchedulable.has(row.id)" :save="(priority: number) => savePriority(row, priority)" @toggle="handleToggleSchedulable(row, $event)" @error="(message: string) => appStore.showError(message)" />
               </div>
             </template>
             <template #header-groups="{ column }">
@@ -186,8 +192,6 @@
                 />
               </div>
             </template>
-            <!-- Recent status: the column's name alone; each row writes its three short names beside their values (round
-                 12, back to v0.7.0's three lines). -->
             <template #cell-sq_recent="{ row }">
               <!-- Only OpenAI accounts are counted: any other shows one "—" that says so (mobile list plan, copy). -->
               <div class="acell">
@@ -199,9 +203,9 @@
               <div class="acell"><AccountIQCell :account="row" :disabled="!canManage" :busy="togglingIQ.has(row.id)" @toggle="handleToggleIQCheck(row, $event)" @records="iqRecordsAccount = { ...row }" /></div>
             </template>
             <template #header-capacity="{ column }">
-              <!-- Round 17 (#7): the column's name alone, centred over the centred cell (the concurrency is named to
-                   screen readers in the cell). -->
-              <span data-test="capacity-head">{{ column.label }}</span>
+              <!-- The column's name alone, at the right edge of its right-aligned figures (round 18, G3; round 17 centred
+                   both); the concurrency is named to screen readers in the cell. -->
+              <span class="acc-capacity-label" data-test="capacity-head">{{ column.label }}</span>
             </template>
             <template #cell-capacity="{ row }">
               <div class="acell"><AccountCapacityCell :account="row" :usage="row.usage_info ?? null" /></div>
@@ -224,31 +228,48 @@
               <div class="acell"><AccountTodayCell :stats="row.today_stats" /></div>
             </template>
             <template #header-id="{ column }">
-              <!-- "Account ID" with its sort arrow is 2px wider than the 72px column in English: two lines, as the
-                   balance's. -->
-              <span class="acol-head" data-test="id-head">{{ column.label }}</span>
+              <!-- One line (round 18: the column is as wide as its header; until round 18 a 72px column broke it). -->
+              <span data-test="id-head">{{ column.label }}</span>
             </template>
             <template #cell-id="{ value }">
               <div class="acell"><span class="acc-num text-fg-secondary">#{{ value }}</span></div>
             </template>
-            <template #cell-platform_type="{ row }">
-              <div class="acell">
-                <div class="flex flex-wrap items-center gap-1">
-                  <PlatformTypeBadge
-                    :platform="row.platform"
-                    :type="row.type"
-                    :auth-mode="getOpenAIAuthMode(row)"
-                    :plan-type="getAccountPlanType(row)"
-                    :privacy-mode="row.extra?.privacy_mode || row.parent_privacy_mode"
-                    :subscription-expires-at="row.credentials?.subscription_expires_at || row.parent_subscription_expires_at"
-                  />
-                  <span v-if="antigravityTier(row)" :class="['inline-block rounded px-1.5 py-0.5 text-xs font-medium', antigravityTier(row)?.className]">{{ antigravityTier(row)?.label }}</span>
-                </div>
-                <div v-if="openAICompactMeta(row)" :class="['inline-flex items-center gap-1.5 pl-0.5 text-xs font-medium leading-4', openAICompactMeta(row)?.className]" :title="openAICompactTitle(row)">
-                  <span :class="['h-1.5 w-1.5 rounded-full', openAICompactMeta(row)?.dotClass]" />
-                  <span>{{ openAICompactMeta(row)?.label }}</span>
-                </div>
-              </div>
+            <!-- Round 18 (G1): what the optional "platform / type" column added to them, a column each — the plan (or an
+                 Antigravity account's tier), the privacy setting, the plan's end, OpenAI's compact support — and the
+                 learned stream-only limit the status cell had. Same words and washes as before. -->
+            <template #cell-plan="{ row }">
+              <span class="acc-badges">
+                <span v-if="planOf(row)" class="acc-badge" :class="planOf(row)!.className" :data-pf="row.platform" :data-plan-type="getAccountPlanType(row)" data-test="account-plan">
+                  <GrokFreeIcon v-if="planOf(row)!.icon === 'grok-free'" />
+                  <Icon v-else-if="planOf(row)!.icon === 'bolt'" name="bolt" size="xs" aria-hidden="true" />
+                  {{ planOf(row)!.label }}
+                </span>
+                <span v-if="antigravityTier(row)" class="acc-badge" :class="antigravityTier(row)!.className" data-test="account-tier">{{ antigravityTier(row)!.label }}</span>
+                <CellEmpty v-if="!planOf(row) && !antigravityTier(row)" />
+              </span>
+            </template>
+            <template #cell-privacy="{ row }">
+              <span v-if="privacyOf(row)" class="acc-badge" :class="privacyOf(row)!.className" :title="privacyOf(row)!.title" data-test="account-privacy">
+                <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" :d="privacyOf(row)!.icon" /></svg>{{ privacyOf(row)!.label }}
+              </span>
+              <CellEmpty v-else />
+            </template>
+            <template #cell-plan_expires="{ row }">
+              <span v-if="planExpiresOf(row)" class="acc-num text-fg-secondary" data-test="account-plan-expires">{{ planExpiresOf(row) }}</span>
+              <CellEmpty v-else />
+            </template>
+            <template #cell-compact="{ row }">
+              <span v-if="openAICompactMeta(row)" :class="['inline-flex items-center gap-1.5 text-xs font-medium leading-4', openAICompactMeta(row)?.className]" :title="openAICompactTitle(row)" data-test="account-compact">
+                <span :class="['h-1.5 w-1.5 rounded-full', openAICompactMeta(row)?.dotClass]" />
+                <span>{{ openAICompactMeta(row)?.label }}</span>
+              </span>
+              <CellEmpty v-else />
+            </template>
+            <template #cell-capability="{ row }">
+              <!-- Only a row with something learned has the badge (round 10, T9): it shows nothing otherwise, and each
+                   instance set up a store, a permission and a watcher for every row the scroll brought in. -->
+              <AccountStreamOnlyBadge v-if="row.capability_learned?.length" :account="row" @cleared="mergeAccount($event as Account)" />
+              <CellEmpty v-else />
             </template>
             <template #cell-priority="{ row }">
               <div class="acell acell--row">
@@ -257,7 +278,7 @@
             </template>
             <template #cell-usage="{ row }">
               <div class="acell">
-                <AccountUsageFit>
+                <AccountUsageFit @detail="openDrawer(row, 'usage')">
                   <AccountUsageCell
                     :account="row"
                     :today-stats="row.today_stats ?? null"
@@ -272,33 +293,27 @@
               </div>
             </template>
             <template #cell-proxy="{ row }">
-              <div class="acell">
-                <div v-if="row.proxy" class="flex items-center gap-2">
-                  <span class="text-sm text-fg-primary">{{ row.proxy.name }}</span>
-                  <span v-if="row.proxy.country_code" class="text-xs text-fg-secondary">({{ row.proxy.country_code }})</span>
-                </div>
-                <CellEmpty v-else />
-                <div v-if="row.proxy && row.proxy.expires_at" class="flex items-center gap-2 text-xs">
-                  <span class="acc-num text-fg-secondary">{{ formatListDateTime(row.proxy.expires_at) }}</span>
-                  <span :class="proxyExpiryBadgeClass(row.proxy.expires_at, row.proxy.status)">{{ proxyExpiryText(row.proxy) }}</span>
-                </div>
-                <div v-if="row.proxy_fallback_origin_id" class="flex items-center gap-1">
-                  <span class="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200" :title="t('admin.accounts.fallbackActiveTip', { origin: row.proxy_fallback_origin_name })">{{ t('admin.accounts.fallbackActive') }}</span>
-                  <button v-if="isSuperAdmin" class="rounded border border-line-control px-1.5 py-0.5 text-xs text-fg-secondary hover:bg-surface-control-hover" data-testid="revert-proxy-fallback" @click="onRevertFallback(row)">{{ t('admin.accounts.revertProxy') }}</button>
-                </div>
-              </div>
+              <span v-if="row.proxy" class="text-sm text-fg-primary">{{ row.proxy.name }}</span>
+              <CellEmpty v-else />
+            </template>
+            <template #cell-proxy_expires="{ row }">
+              <span v-if="row.proxy && row.proxy.expires_at" class="inline-flex items-center gap-2 text-xs" data-test="account-proxy-expires">
+                <span class="acc-num text-fg-secondary">{{ formatListDateTime(row.proxy.expires_at) }}</span>
+                <span :class="proxyExpiryBadgeClass(row.proxy.expires_at, row.proxy.status)">{{ proxyExpiryText(row.proxy) }}</span>
+              </span>
+              <CellEmpty v-else />
             </template>
             <template #cell-rate_multiplier="{ row }">
               <div class="acell acell--row">
                 <span class="acc-rate">
-                  <span class="acc-rate__v" :class="rateBandClass(row.rate_multiplier ?? 1)">{{ rateText(row) }}</span>
+                  <!-- Round 18 (owner decision 10b): plain ink, no band colour (the upstream rate keeps its colours). -->
+                  <span class="acc-rate__v" data-test="account-rate">{{ rateText(row) }}</span>
                   <span v-if="row.extra?.upstream_billing_rate_sync_enabled === true" class="inline-flex flex-none cursor-help text-fg-secondary" :aria-label="t('admin.accounts.upstreamBilling.syncedRateTooltip')" :title="t('admin.accounts.upstreamBilling.syncedRateTooltip')" data-testid="account-rate-sync-indicator"><Icon name="sync" size="xs" /></span>
                 </span>
               </div>
             </template>
             <template #header-upstream_balance="{ column }">
-              <!-- Two words over a value in 84px (Astra round-10 review #6: "Upstream Balance" is 107px in English): the
-                   rate column's two-line label, each word whole. -->
+              <!-- One line: the column is as wide as its label (round 18; until round 18 two lines in a preset 84px). -->
               <span class="acol-head" data-test="upstream-balance-head">{{ column.label }}</span>
             </template>
             <template #cell-upstream_balance="{ row }">
@@ -313,19 +328,19 @@
                 <CellEmpty v-else />
               </div>
             </template>
-            <template #cell-expires_at="{ row, value }">
-              <div class="acell">
+            <template #cell-expires_at="{ value }">
+              <div class="acell acell--row gap-1.5">
                 <span v-if="value" class="acc-num text-fg-secondary">{{ formatExpiresAt(value) }}</span>
                 <CellEmpty v-else />
-                <div v-if="isExpired(value) || (row.auto_pause_on_expired && value)" class="flex items-center gap-1">
-                  <span v-if="isExpired(value)" class="inline-flex items-center rounded-md bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">{{ t('admin.accounts.expired') }}</span>
-                  <span v-if="row.auto_pause_on_expired && value" class="inline-flex items-center rounded-md bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">{{ t('admin.accounts.autoPauseOnExpired') }}</span>
-                </div>
+                <span v-if="isExpired(value)" class="inline-flex items-center rounded-md bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">{{ t('admin.accounts.expired') }}</span>
               </div>
+            </template>
+            <template #cell-auto_pause_on_expired="{ value }">
+              <span>{{ t(value ? 'common.enabled' : 'common.disabled') }}</span>
             </template>
             <template #cell-notes="{ value }">
               <div class="acell">
-                <TruncatedTextPopover v-if="value" :text="value" enabled class="acc-notes line-clamp-3" />
+                <TruncatedTextPopover v-if="value" :text="value" enabled class="acc-notes line-clamp-2" />
                 <CellEmpty v-else />
               </div>
             </template>
@@ -366,6 +381,8 @@
       :groups="groups"
       :quality-meta="qualityMeta"
       :can-manage="canManage"
+      :can-revert-proxy="isSuperAdmin"
+      @revert-proxy="onRevertFallback"
       @navigate="(id: number) => (drawer.id = id)"
       @saved="handleAccountUpdated"
       @full-edit="(account: Account) => closeDrawerThen(() => handleEdit(account))"
@@ -471,7 +488,7 @@ import TruncatedTextPopover from '@/components/common/TruncatedTextPopover.vue'
 import AccountColumnSettings from '@/components/admin/account/AccountColumnSettings.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import PendingChangesPill from '@/components/common/PendingChangesPill.vue'
-import PlatformTypeBadge from '@/components/common/PlatformTypeBadge.vue'
+import GrokFreeIcon from '@/components/common/GrokFreeIcon.vue'
 import Icon from '@/components/icons/Icon.vue'
 import TotpStepUpDialog from '@/components/auth/TotpStepUpDialog.vue'
 import AccountActionMenu from '@/components/admin/account/AccountActionMenu.vue'
@@ -502,6 +519,10 @@ import { useAccountStatusCounts } from '@/components/admin/account/table/useAcco
 import { accountMatchesFilters, type AccountListFilters } from '@/components/admin/account/table/accountFilters'
 import { orderGroups } from '@/components/admin/account/table/accountGroups'
 import { accountRowPatch } from '@/components/admin/account/table/accountRow'
+import { accountPrivacy, accountPlan, planExpiresOn } from '@/components/admin/account/table/accountPlan'
+import { accountTypeText } from '@/components/admin/account/table/accountLabels'
+import { ACCOUNT_COLUMN_VERSION, ROUND18_OPTIONAL_COLUMNS, GROUPS_WRAP, NAME_WRAP, STATUS_WRAP, migrateAccountColumnOrder, migrateAccountHiddenColumns } from '@/components/admin/account/table/accountColumns'
+import type { Column } from '@/components/common/types'
 import { ROW_BEAT_MS, useAccountsLiveTable, type LiveAccount } from '@/components/admin/account/table/useAccountsLiveTable'
 import AccountCapacityCell from '@/components/account/AccountCapacityCell.vue'
 import AccountPriorityCell from '@/components/account/AccountPriorityCell.vue'
@@ -529,11 +550,10 @@ import { fetchAllAccountIds } from '@/utils/accountSelection'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { formatListDateTime, formatRelativeTime } from '@/utils/format'
 import { formatRate } from '@/utils/formatters'
-import { accountColumnLayout } from '@/components/admin/account/table/accountColumns'
 import { lastUsedAge } from '@/components/admin/account/table/accountTime'
-import { rateBandClass } from '@/utils/rateTier'
 import { proxyExpiryBadgeClass, proxyExpiryLabelKey } from '@/utils/proxyExpiry'
 import { hideTip, vTip } from '@/utils/tip'
+import { platformLabel } from '@/utils/platformColors'
 import { getAccountPlanType, getAntigravityTier, getOpenAIAuthMode, getOpenAICompactMeta, getOpenAICompactTitle } from './accountRowMeta'
 
 const IQCheckResultsModal = defineLazyComponent(() => import('@/components/admin/account/IQCheckResultsModal.vue'))
@@ -583,10 +603,32 @@ const groupsOf = (row: Pick<AccountListItem, 'group_ids'>) =>
 const HIDDEN_COLUMNS_KEY = 'account-hidden-columns-v2'
 const PHONE_HIDDEN_COLUMNS_KEY = 'account-hidden-columns-phone-v1'
 const ACCOUNT_COLUMN_ORDER_KEY = 'account-column-order-v2'
-// Today's figures are in the account drawer's overview; the prototype's ten columns are the default (2C).
-const DEFAULT_HIDDEN_COLUMNS = ['today_stats', 'id', 'platform_type', 'priority', 'usage', 'proxy', 'rate_multiplier', 'upstream_balance', 'last_used_at', 'created_at', 'expires_at', 'notes']
-/** A phone shows check box, name, status, scheduling, groups and recent status by default (mobile list plan). */
+/** Which round's columns a saved set was made with (accountColumns.ts: the round 18 split). One key per memory. */
+const COLUMN_VERSION_KEY = 'account-column-settings-version'
+const PHONE_COLUMN_VERSION_KEY = 'account-column-settings-version-phone'
+// Today's figures are in the account drawer's overview; the prototype's ten columns are the default (2C). Round 18
+// (G1): the platform and the type are default columns (they were the name's second line); the plan, the privacy, the
+// plan's end, compact support, the learned stream-only limit and the proxy's expiry are optional ones.
+const DEFAULT_HIDDEN_COLUMNS = ['today_stats', 'id', ...ROUND18_OPTIONAL_COLUMNS, 'priority', 'usage', 'proxy', 'rate_multiplier', 'upstream_balance', 'last_used_at', 'created_at', 'expires_at', 'notes']
+/** A phone shows check box, name, platform, type, status, scheduling, groups and recent status by default (mobile list plan). */
 const PHONE_DEFAULT_HIDDEN_COLUMNS = [...DEFAULT_HIDDEN_COLUMNS, 'iq_check', 'capacity', 'upstream_billing_rate']
+/**
+ * A set saved before round 18 keeps the user's choices (accountColumns.ts): the new optional columns start hidden, the
+ * platform and the type show (they were always on the name's second line), and the order puts them where the user had
+ * the "platform / type" column when it was shown. Nothing saved yet: the defaults are current.
+ */
+const versionedMigrate = (versionKey: string) => (hidden: Set<string>) => {
+  const version = Number(localStorage.getItem(versionKey))
+  if (version >= Number(ACCOUNT_COLUMN_VERSION)) return false
+  migrateAccountHiddenColumns(hidden, version)
+  localStorage.setItem(versionKey, ACCOUNT_COLUMN_VERSION)
+  return true
+}
+try {
+  migrateAccountColumnOrder(localStorage, ACCOUNT_COLUMN_ORDER_KEY, HIDDEN_COLUMNS_KEY)
+  if (localStorage.getItem(HIDDEN_COLUMNS_KEY) === null) localStorage.setItem(COLUMN_VERSION_KEY, ACCOUNT_COLUMN_VERSION)
+  if (localStorage.getItem(PHONE_HIDDEN_COLUMNS_KEY) === null) localStorage.setItem(PHONE_COLUMN_VERSION_KEY, ACCOUNT_COLUMN_VERSION)
+} catch { /* storage unavailable: the defaults apply */ }
 // A column that loads its own data asks for it once it is shown again.
 const COLUMN_SOURCES: Record<string, string> = { groups: 'quality', sq_recent: 'quality', today_stats: 'today', usage: 'usage', upstream_balance: 'balance' }
 const { phone, coarse, desktop } = useTableViewport()
@@ -597,8 +639,8 @@ const rowEstimate = computed(() => (phone.value ? 78 : 68))
 const toggleableColumnKeys = computed(() => toggleableColumns.value.map((column) => column.key))
 const columnVisibility = useColumnVisibility({
   keys: toggleableColumnKeys,
-  wide: { storageKey: HIDDEN_COLUMNS_KEY, defaultHidden: DEFAULT_HIDDEN_COLUMNS },
-  narrow: { storageKey: PHONE_HIDDEN_COLUMNS_KEY, defaultHidden: PHONE_DEFAULT_HIDDEN_COLUMNS },
+  wide: { storageKey: HIDDEN_COLUMNS_KEY, defaultHidden: DEFAULT_HIDDEN_COLUMNS, migrate: versionedMigrate(COLUMN_VERSION_KEY) },
+  narrow: { storageKey: PHONE_HIDDEN_COLUMNS_KEY, defaultHidden: PHONE_DEFAULT_HIDDEN_COLUMNS, migrate: versionedMigrate(PHONE_COLUMN_VERSION_KEY) },
   onShown: (keys) => new Set(keys.flatMap((key) => COLUMN_SOURCES[key] ?? [])).forEach((name) => void table.refresh(name))
 })
 const isColumnVisible = columnVisibility.isVisible
@@ -833,12 +875,20 @@ const handleManualRefresh = () => {
 // ---- Columns ----
 /** The scheduling header's label: the column's name, or a short one where the name is wider than the column. */
 const schedulableHead = computed(() => t('admin.accounts.columns.schedulableShort'))
-// The actions header sits at the right, over the icons (text-right also right-aligns the shared header's content; 7i-8).
-// Round 17 (#7): the capacity's name is centred over its centred cell (text-center does the same for the header).
-const COLUMN_ALIGN: Record<string, string> = { actions: ' text-right', capacity: ' text-center' }
+/**
+ * Round 18 (G2, G3): every column is as wide as its content (DataTable's rule; until round 18 accountColumns.ts gave
+ * each a preset width and the actions column the rest). Figures — the capacity, the rates, the priority, the balance,
+ * today's figures — line up on the right, header and cells; the actions too, at the row's end. Some columns have a
+ * cap (accountColumns.ts): the name (wrapping at "-", "_", ".", "/" and spaces), the status (its reason on its second
+ * line when it fits the cap, else in its tip), the groups (whole pills, two rows at most) and the notes.
+ */
+const ALIGN: Record<string, 'right'> = { capacity: 'right', upstream_billing_rate: 'right', today_stats: 'right', priority: 'right', rate_multiplier: 'right', upstream_balance: 'right', actions: 'right' }
+const WRAP: Record<string, number> = { name: NAME_WRAP, status: STATUS_WRAP, groups: GROUPS_WRAP, notes: 200 }
 const allColumns = computed(() => [
   { key: 'select', label: '', sortable: false },
   { key: 'name', label: t('admin.accounts.columns.name'), sortable: true },
+  { key: 'platform', label: t('admin.accounts.columns.platform'), sortable: false },
+  { key: 'type', label: t('admin.accounts.columns.type'), sortable: false },
   { key: 'status', label: t('admin.accounts.columns.status'), sortable: true },
   { key: 'schedulable', label: t('admin.accounts.columns.schedulable'), sortable: true },
   { key: 'groups', label: t('admin.accounts.columns.groups'), sortable: false },
@@ -848,18 +898,30 @@ const allColumns = computed(() => [
   { key: 'upstream_billing_rate', label: t('admin.accounts.columns.upstreamBillingRate'), sortable: true },
   { key: 'today_stats', label: t('admin.accounts.columns.todayStats'), sortable: false },
   { key: 'id', label: t('admin.accounts.columns.id'), sortable: true },
-  { key: 'platform_type', label: t('admin.accounts.columns.platformType'), sortable: false },
+  { key: 'plan', label: t('admin.accounts.columns.plan'), sortable: false },
+  { key: 'privacy', label: t('admin.accounts.columns.privacy'), sortable: false },
+  { key: 'plan_expires', label: t('admin.accounts.columns.planExpires'), sortable: false },
+  { key: 'compact', label: t('admin.accounts.columns.compact'), sortable: false },
+  { key: 'capability', label: t('admin.accounts.columns.capability'), sortable: false },
   { key: 'priority', label: t('admin.accounts.columns.priority'), sortable: true },
   { key: 'usage', label: t('admin.accounts.columns.usageWindows'), sortable: false },
   { key: 'proxy', label: t('admin.accounts.columns.proxy'), sortable: false },
+  { key: 'proxy_expires', label: t('admin.accounts.columns.proxyExpires'), sortable: false },
   { key: 'rate_multiplier', label: t('admin.accounts.columns.billingRateMultiplier'), sortable: true },
   { key: 'upstream_balance', label: t('admin.accounts.columns.upstreamBalance'), sortable: false },
   { key: 'last_used_at', label: t('admin.accounts.columns.lastUsed'), sortable: true },
   { key: 'created_at', label: t('admin.accounts.columns.createdAt'), sortable: true },
   { key: 'expires_at', label: t('admin.accounts.columns.expiresAt'), sortable: true },
+  { key: 'auto_pause_on_expired', label: t('admin.accounts.columns.autoPause'), sortable: false },
   { key: 'notes', label: t('admin.accounts.columns.notes'), sortable: false },
   { key: 'actions', label: t('admin.accounts.columns.actions'), sortable: false }
-].map((column) => ({ ...column, class: `acol acol-${column.key}${COLUMN_ALIGN[column.key] ?? ''}`, headerClass: `acol acol-${column.key}` })))
+].map((column) => ({
+  ...column,
+  class: `acol acol-${column.key}`,
+  headerClass: `acol acol-${column.key}`,
+  ...(ALIGN[column.key] ? { align: ALIGN[column.key] } : {}),
+  ...(WRAP[column.key] && !menuOnly.value ? { wrap: WRAP[column.key] } : {})
+} as Column)))
 const PINNED = new Set(['select', 'name', 'actions'])
 const toggleableColumns = computed(() => allColumns.value.filter((column) => !PINNED.has(column.key)))
 const { orderedKeys: columnOrder, isCustomized: columnOrderCustomized, setOrder: setColumnOrder, resetOrder: resetColumnOrder } = useColumnOrder(ACCOUNT_COLUMN_ORDER_KEY, toggleableColumnKeys)
@@ -885,38 +947,36 @@ const sortHint = computed(() =>
     : { label: columnLabel(sortState.sort_by), order: sortState.sort_order }
 )
 
-// The scroll container's own content width: what the table really has, a classic scrollbar's gutter left out (7m-1).
-const tableWidth = ref(0)
-useResizeObserver(() => dataTableRef.value?.tableWrapperEl ?? null, (entries) => {
-  tableWidth.value = entries[0]?.contentRect.width ?? 0
-})
 const rateText = (row: Account) => formatRate(row.rate_multiplier ?? 1)
-// Column widths: see accountColumns.ts (12.5).
-const columnLayout = computed(() => {
-  const layout = accountColumnLayout(cols.value.map((column) => column.key).filter((key) => key !== 'name'), tableWidth.value, { phone: menuOnly.value, touch: coarse.value })
-  const vars: Record<string, string> = { '--acc-min': `${layout.min}px`, '--acc-cols': `${layout.columns}px` }
-  for (const [key, width] of Object.entries(layout.widths)) vars[`--acc-w-${key}`] = `${width}px`
-  return { roomy: layout.roomy, min: layout.min, vars }
-})
 
 /**
  * From 1024px the whole page scrolls and the table's header sticks under the floating bar (prototype), while the table
  * fits its paper. When the shown columns need more than the paper (optional columns), the table keeps the bounded
  * region instead (TablePageLayout's table layout), which scrolls both ways under its own sticky header: a header in a
  * box that scrolls sideways cannot stick to the page. Below 1024px the mobile list plan's layout is kept as it was.
- * The decision reads the paper's own width, the same in either mode, so it does not flip because it switched.
+ * Round 18: the columns are as wide as their content, so whether the table fits is read on its scroll box (its content
+ * wider than the box), as the other list pages do (usePaperList): each mode keeps itself — the page mode leaves only
+ * when the table overflows there, the region mode only when it fits beside the region's scrollbar gutter too — so a
+ * table within a gutter's width of the paper never flips between the two.
  */
-const paperWidth = ref(0)
-useResizeObserver(accountTableRef, (entries) => {
-  paperWidth.value = entries[0]?.contentRect.width ?? 0
+const tableFits = ref(true)
+let fitFrame = 0
+const measureFit = () => {
+  fitFrame = 0
+  const box = dataTableRef.value?.tableWrapperEl as HTMLElement | null | undefined
+  if (!box || !box.clientWidth) return
+  const over = box.scrollWidth - box.clientWidth > 1
+  if (tableFits.value === over) tableFits.value = !over
+}
+const scheduleFit = () => {
+  if (!fitFrame && typeof requestAnimationFrame === 'function') fitFrame = requestAnimationFrame(measureFit)
+}
+useResizeObserver(() => (dataTableRef.value?.tableWrapperEl as HTMLElement | null | undefined) ?? null, scheduleFit)
+useResizeObserver(() => ((dataTableRef.value?.tableWrapperEl as HTMLElement | null | undefined)?.querySelector(':scope > table') as HTMLElement | null) ?? null, scheduleFit)
+onUnmounted(() => {
+  if (fitFrame) cancelAnimationFrame(fitFrame)
 })
-// Read once on mount too: the page starts in the mode it keeps (a 1366 screen with the default columns starts in the
-// region) instead of switching after the observer's first report, which re-laid it out inside that report.
-onMounted(() => {
-  const el = accountTableRef.value
-  if (el && !paperWidth.value) paperWidth.value = el.clientWidth
-})
-const pageScroll = computed(() => desktop.value && (paperWidth.value === 0 || columnLayout.value.min <= paperWidth.value))
+const pageScroll = computed(() => desktop.value && tableFits.value)
 const stickyHead = pageScroll
 /** The header is stuck under the bar (rows pass under it): it takes the paper's solid fill then. */
 const headStuck = ref(false)
@@ -1587,6 +1647,7 @@ const handleSetPrivacy = async (account: Account) => {
   }
 }
 const onRevertFallback = async (account: Account) => {
+  if (!isSuperAdmin.value) return
   try {
     await adminAPI.accounts.revertProxyFallback(account.id)
     appStore.showSuccess(t('admin.accounts.revertProxySuccess'))
@@ -1686,6 +1747,13 @@ const handleToolAction = (action: AccountToolAction) => {
 }
 
 // ---- Cells: small helpers ----
+const platformText = (row: Account) => platformLabel(row.platform)
+const typeText = (row: Account) => accountTypeText(row.type, getOpenAIAuthMode(row), t)
+const planOf = (row: Account) => accountPlan(row.platform, getAccountPlanType(row), t)
+/** A string field of the account's free-form extra or credentials (anything else is no value). */
+const textOf = (value: unknown) => (typeof value === 'string' && value ? value : undefined)
+const privacyOf = (row: Account) => accountPrivacy(row.platform, row.type, textOf(row.extra?.privacy_mode) || row.parent_privacy_mode, t)
+const planExpiresOf = (row: Account) => planExpiresOn(getAccountPlanType(row), textOf(row.credentials?.subscription_expires_at) || row.parent_subscription_expires_at)
 const antigravityTier = (row: Account) => getAntigravityTier(row, t)
 const openAICompactMeta = (row: Account) => getOpenAICompactMeta(row, t)
 const openAICompactTitle = (row: Account) => getOpenAICompactTitle(row, t)
@@ -1788,19 +1856,20 @@ onUnmounted(() => cancelModalPrefetch?.())
   outline-offset: 0;
   clip-path: inset(-9px 0 0 0);
 }
-/* The accounts table only (prototype): rows at least --row-height, 40px header, the column widths of accountColumns.ts;
-   other table pages keep the shared table's own spacing. */
+/* The accounts table only (prototype): rows at least --row-height, 40px header, 10px of padding a side; other table pages
+   keep the shared table's own spacing. Round 18 (G2): no preset widths any more — every column is as wide as its
+   content (DataTable), the table's spare width the gaps between columns (--dt-gap-half a side of a data cell, added to
+   the page's own padding) and then the blank before the actions. */
 .account-table :deep(.table-wrapper) {
-  --select-col-width: var(--acc-w-select, 36px);
+  --select-col-width: 36px;
+  --acc-pad: 10px;
 }
 .account-table :deep(.table-wrapper > table) {
   width: 100%;
-  min-width: var(--acc-min, 1200px);
-  table-layout: fixed;
 }
 .account-table :deep(thead th) {
   height: var(--header-height);
-  padding: 0 10px;
+  padding: 0 var(--acc-pad);
   color: var(--color-text-secondary);
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-medium);
@@ -1821,20 +1890,19 @@ onUnmounted(() => cancelModalPrefetch?.())
     opacity: 1;
   }
 }
-/* A header keeps to its column: the labels are short enough for their columns (accountColumns.ts). */
-.account-table :deep(thead th > div),
-.account-table :deep(thead th > .dt-sort) {
-  min-width: 0;
-}
-/* A two-word header label wider than its column goes onto two lines in the 40px header ("Upstream / rate" in the 88/96px
-   rate column with its sort arrow, 74/82px inside the padding); the words are whole. */
-.account-table :deep(thead th .acol-head) {
-  white-space: normal;
-}
+/* A header is one line: its column is at least as wide as it (round 18; until round 18 a two-word label broke in its
+   preset width, "Upstream / rate", "账号 / ID"). */
 .account-table :deep(tbody td) {
-  padding: 6px 10px;
+  padding: 6px var(--acc-pad);
   vertical-align: middle;
   white-space: nowrap;
+}
+/* The gap between data columns (DataTable's --dt-gap-half), on top of the page's own 10px. */
+.account-table :deep(:is(th, td).dt-gl) {
+  padding-left: calc(var(--acc-pad) + var(--dt-gap-half, 0px));
+}
+.account-table :deep(:is(th, td).dt-gr) {
+  padding-right: calc(var(--acc-pad) + var(--dt-gap-half, 0px));
 }
 /* The recent cell's focus ring goes on its column's cell, in the 10px side padding: the content fills the rest and
    .acell clips outside it. Without :has the cell's own ring stays (cut at the sides). */
@@ -1871,17 +1939,6 @@ onUnmounted(() => cancelModalPrefetch?.())
 .account-table :deep(td.acol-select) {
   padding: 0 0 0 20px;
 }
-.account-table :deep(th.acol-groups),
-.account-table :deep(td.acol-groups) {
-  padding: 6px 8px;
-}
-/* The rate columns' tighter padding: "9.9999x" and its button fit 88px (12.5). */
-.account-table :deep(th.acol-upstream_billing_rate),
-.account-table :deep(td.acol-upstream_billing_rate),
-.account-table :deep(th.acol-rate_multiplier),
-.account-table :deep(td.acol-rate_multiplier) {
-  padding: 6px 6px 6px 8px;
-}
 /* Today's cell is one tap target as large as the cell, its padding included: the cell's padding moves inside it. */
 .account-table :deep(td.acol-today_stats) {
   padding: 0;
@@ -1889,7 +1946,7 @@ onUnmounted(() => cancelModalPrefetch?.())
 .account-table :deep(td.acol-today_stats .today) {
   flex: 1 1 auto;
   align-content: center;
-  padding: 6px 10px;
+  padding: 6px calc(var(--acc-pad) + var(--dt-gap-half, 0px));
 }
 .account-table :deep(td.acol-today_stats .acell) {
   min-height: calc(var(--row-height) - 1px);
@@ -1907,6 +1964,14 @@ onUnmounted(() => cancelModalPrefetch?.())
   justify-content: center;
   gap: 2px;
 }
+/* Round 18 (G2): a cell is as wide as its content on one line — its column is sized to its widest cell (DataTable's
+   1px header cells), so a cell that could wrap would size the column to its narrowest wrap ("限流中" a character a
+   line). The columns that may wrap (the name, the groups, the notes) are in DataTable's wrap box and keep theirs. */
+@media (min-width: 768px) {
+  .account-table :deep(td.dt-col > .acell) {
+    min-width: max-content;
+  }
+}
 /* The row height is the table's least: a cell whose text wraps (a long name) makes its row taller, never cut; the
    cell's 6px above and below and the row's 1px line are outside it. */
 .account-table :deep(.table-wrapper .acell) {
@@ -1923,35 +1988,40 @@ onUnmounted(() => cancelModalPrefetch?.())
   justify-content: flex-end;
   gap: 4px;
 }
-/* Column widths: each column's own width, the content columns' share of the room left over included (see
-   accountColumns.ts). */
-.account-table :deep(th.acol) {
-  width: var(--acc-w, 120px);
+/* Figures (round 18, G3): a right-aligned column's cell content keeps to the cell's right edge, where its header's
+   label ends. */
+.account-table :deep(td.text-right .acell:not(.acell--row, .acell--end)) {
+  align-items: flex-end;
 }
-.account-table :deep(th.acol-name) {
-  width: auto;
+.account-table :deep(td.text-right .acell--row) {
+  justify-content: flex-end;
 }
-.account-table :deep(th.acol-select) { --acc-w: var(--acc-w-select); }
-.account-table :deep(th.acol-status) { --acc-w: var(--acc-w-status); }
-.account-table :deep(th.acol-schedulable) { --acc-w: var(--acc-w-schedulable); }
-.account-table :deep(th.acol-groups) { --acc-w: var(--acc-w-groups); }
-.account-table :deep(th.acol-sq_recent) { --acc-w: var(--acc-w-sq_recent); }
-.account-table :deep(th.acol-iq_check) { --acc-w: var(--acc-w-iq_check); }
-.account-table :deep(th.acol-capacity) { --acc-w: var(--acc-w-capacity); }
-.account-table :deep(th.acol-upstream_billing_rate) { --acc-w: var(--acc-w-upstream_billing_rate); }
-.account-table :deep(th.acol-today_stats) { --acc-w: var(--acc-w-today_stats); }
-.account-table :deep(th.acol-actions) { --acc-w: var(--acc-w-actions); }
-.account-table :deep(th.acol-id) { --acc-w: var(--acc-w-id); }
-.account-table :deep(th.acol-platform_type) { --acc-w: var(--acc-w-platform_type); }
-.account-table :deep(th.acol-priority) { --acc-w: var(--acc-w-priority); }
-.account-table :deep(th.acol-usage) { --acc-w: var(--acc-w-usage); }
-.account-table :deep(th.acol-proxy) { --acc-w: var(--acc-w-proxy); }
-.account-table :deep(th.acol-rate_multiplier) { --acc-w: var(--acc-w-rate_multiplier); }
-.account-table :deep(th.acol-upstream_balance) { --acc-w: var(--acc-w-upstream_balance); }
-.account-table :deep(th.acol-last_used_at) { --acc-w: var(--acc-w-last_used_at); }
-.account-table :deep(th.acol-created_at) { --acc-w: var(--acc-w-created_at); }
-.account-table :deep(th.acol-expires_at) { --acc-w: var(--acc-w-expires_at); }
-.account-table :deep(th.acol-notes) { --acc-w: var(--acc-w-notes); }
+/* The platform and the type: a word in the body's second ink, no colour (round 17 #9). */
+.acc-text {
+  color: var(--ink-2);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+/* The plan, the tier and the privacy: PlatformTypeBadge's small washes, one field a cell. */
+.acc-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.acc-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm, 4px);
+  font-size: var(--fs-micro, 12px);
+  font-weight: var(--fw-strong, 500);
+  line-height: 16px;
+}
+.acc-badge.pt-plan--type {
+  background: color-mix(in oklab, var(--pf, var(--plat-default)) 6%, transparent);
+  color: var(--pf-ink, var(--plat-default-ink));
+}
 
 /* Last used: within the hour in the body ink, within the week the secondary, older (or never) the faint. */
 .acc-age {
@@ -2058,12 +2128,21 @@ onUnmounted(() => cancelModalPrefetch?.())
     height: 40px;
   }
 }
-/* Notes: what fits three lines, whole sentences; the rest in its float (TruncatedTextPopover). */
+/* Notes: a note that fits two lines shows whole; a longer one shows its mark, the whole note in its float
+   (TruncatedTextPopover reads the two-line budget from line-clamp-2). Nothing is clamped: what shows is whole (G4). */
+.acc-capacity-label {
+  margin-inline-end: 7px; /* capsule trailing padding and border */
+}
 .acc-notes {
   color: var(--ink-2);
   font-size: var(--fs-small);
   line-height: 18px;
   white-space: normal;
+}
+.acc-notes.line-clamp-2 {
+  display: inline;
+  overflow: visible;
+  -webkit-line-clamp: none;
 }
 /* Numbers and dates: tabular digits, body size. */
 .acc-num {
@@ -2081,12 +2160,9 @@ onUnmounted(() => cancelModalPrefetch?.())
 .account-table.is-menu-only :deep(th.acol-actions > div) {
   justify-content: center;
 }
-/* A phone (mobile list plan): the frozen name is the identity column's width, the table at least the other columns and
-   it; the frozen "⋯" sits in the middle of its 44px. */
+/* A phone (mobile list plan): the frozen name is the identity column's width, the other columns as wide as their
+   content beside it (the table scrolls sideways); the frozen "⋯" sits in the middle of its 44px. */
 @media (max-width: 767px) {
-  .account-table :deep(.table-wrapper > table) {
-    min-width: calc(var(--acc-cols, 900px) + var(--table-identity-width, 140px));
-  }
   .account-table :deep(th.acol-name) {
     width: var(--table-identity-width);
   }
@@ -2102,7 +2178,7 @@ onUnmounted(() => cancelModalPrefetch?.())
     height: 40px;
   }
 }
-/* The account rate: a value in the body text with tabular digits (12.1), written whole (88px holds "9.9999x"). */
+/* The account rate: a value in the body text with tabular digits (12.1), written whole. */
 .acc-rate {
   display: inline-flex;
   min-width: 0;
@@ -2113,7 +2189,8 @@ onUnmounted(() => cancelModalPrefetch?.())
   font-variant-numeric: tabular-nums;
   line-height: var(--line-height-body);
 }
-/* Round 11 (reference two): a rate is a figure label — mono numerals, coloured by its band (utils/rateTier) */
+/* Round 11 (reference two): a rate is a figure label — mono numerals; round 18 (owner decision 10b): in the body ink,
+   no band colour. */
 .acc-rate__v {
   font-family: var(--font-mono);
   white-space: nowrap;

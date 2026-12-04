@@ -49,6 +49,21 @@ describe('AnnouncementReadStatusDialog', () => {
     vi.useFakeTimers()
   })
 
+  it('aligns the balance with its sortable header and keeps each identity in its own column', async () => {
+    getReadStatus.mockResolvedValue({ items: [{ user_id: 1, email: 'test@example.org', username: 'Reader', balance: 123.45, eligible: true }], total: 1, pages: 1, page: 1 })
+    const wrapper = mount(AnnouncementReadStatusDialog, {
+      props: { show: false, announcementId: 1 },
+      global: { stubs: { BaseDialog: BaseDialogStub, Pagination: true } }
+    })
+    await wrapper.setProps({ show: true })
+    await flushPromises()
+    expect(wrapper.get('[data-test="ann-reads-email"]').text()).toBe('test@example.org')
+    expect(wrapper.get('[data-test="ann-reads-balance"]').element.closest('td')?.classList.contains('text-right')).toBe(true)
+    expect(wrapper.get('[data-test="sort-balance"]').classes()).toContain('justify-end')
+    expect(wrapper.get('[data-test="ann-reads-balance"]').text()).toBe('$123.45')
+    wrapper.unmount()
+  })
+
   it('closes by aborting active requests and clearing debounced reloads', async () => {
     let activeSignal: AbortSignal | undefined
     getReadStatus.mockImplementation(async (...args: any[]) => {

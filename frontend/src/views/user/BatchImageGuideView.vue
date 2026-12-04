@@ -55,6 +55,9 @@
           <template #info>
             <span class="num" data-test="list-range">{{ rangeText }}</span>
           </template>
+          <template #actions>
+            <ListColumnSettings :columns="toggleableColumns" :is-visible="columnVisibility.isVisible" :at-default="columnVisibility.atDefault.value" test-id="batch-columns" @toggle="columnVisibility.toggle" @reset="columnVisibility.reset" />
+          </template>
         </TableToolbar>
       </template>
 
@@ -72,6 +75,9 @@
           <Select size="sm" class="bd-filter bd-filter--key" :model-value="filters.apiKeyId" :options="apiKeyFilterOptions" :aria-label="t('batchImage.columns.apiKey')" data-filter="key" @update:model-value="setFilter('apiKeyId', $event)" />
           <Select size="sm" class="bd-filter" :model-value="filters.status" :options="statusFilterOptions" :aria-label="t('common.status')" data-filter="status" @update:model-value="setFilter('status', $event)" />
           <Select size="sm" class="bd-filter" :model-value="filters.downloaded" :options="downloadFilterOptions" :aria-label="t('batchImage.columns.downloadStatus')" data-filter="downloaded" @update:model-value="setFilter('downloaded', $event)" />
+          <template #tools>
+            <ListColumnSettings :columns="toggleableColumns" :is-visible="columnVisibility.isVisible" :at-default="columnVisibility.atDefault.value" test-id="batch-columns" @toggle="columnVisibility.toggle" @reset="columnVisibility.reset" />
+          </template>
         </ListToolRow>
 
         <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
@@ -84,6 +90,7 @@
             :loading="loadingKeys || loadingJobs"
             :row-class="jobRowClass"
             clickable-rows
+            :sticky-first-column="!phone"
             selectable
             row-key="id"
             :selected-keys="selectedKeys"
@@ -93,11 +100,12 @@
             @update:selected-keys="onSelectionChange"
             @row-click="onRowClick"
           >
-            <!-- The task: its name, then when it was created and its retries (an expander and their count, or the
-                 child's mark). On a phone the frozen identity column: the name whole, no indents (the mark tells a
-                 retry). -->
+            <!-- Round 18 (G1): the header's label starts where the names do, after the expander's slot. -->
+            <template #header-id>
+              <span class="bd-head-name" :class="{ 'has-lead': listHasParents }" data-test="batch-head-name">{{ t('batchImage.columns.taskName') }}</span>
+            </template>
             <template #cell-id="{ row }">
-              <div class="bd-task" :class="{ 'is-child': row.is_child, 'has-lead': listHasParents && !phone }" data-test="batch-task">
+              <div class="bd-task" :class="{ 'is-child': row.is_child, 'has-lead': listHasParents }" data-test="batch-task">
                 <button
                   v-if="row.child_count > 0 && !row.is_child"
                   type="button"
@@ -110,26 +118,33 @@
                 >
                   <Icon :name="expandedParentIds.has(row.id) ? 'chevronDown' : 'chevronRight'" size="xs" />
                 </button>
-                <TableIdentityCell v-if="phone" :primary="taskTitle(row)" :secondary="taskSubline(row)" />
-                <div v-else class="ld-c">
-                  <!-- An unnamed job is named by its time, written once, in the site's time format (4E) -->
-                  <span class="ld-c__p ld-c__p--strong" :class="{ 'ld-num': !row.task_name }">{{ taskTitle(row) }}</span>
-                  <span v-if="row.task_name || row.child_count > 0 || row.parent_batch_id" class="ld-c__s">
-                    <span v-if="row.task_name" class="ld-num">{{ formatListDateTime(row.created_at * 1000) }}</span>
-                    <template v-if="row.child_count > 0 && !row.is_child"><span v-if="row.task_name" class="ld-sep">·</span>{{ t('batchImage.list.childCount', { n: row.child_count }, row.child_count) }}</template>
-                    <!-- A retry: its mark names the job it retries (on its own row when that job is on another page). -->
-                    <template v-if="row.parent_batch_id"><span v-if="row.task_name" class="ld-sep">·</span><span v-tip="`${t('batchImage.list.parentTask')} ${row.parent_batch_id}`" :data-parent="row.parent_batch_id" data-test="batch-child-mark">{{ t('batchImage.list.childBadge') }}</span></template>
-                  </span>
-                </div>
+                <BreakText :text="taskTitle(row)" kind="name" class="bd-task__name" :class="{ 'is-unnamed': !row.task_name }" data-test="batch-task-name" />
               </div>
             </template>
 
-            <!-- The model, then the key the job went out with. -->
-            <template #cell-model="{ row }">
-              <div class="ld-c bd-model">
-                <span class="ld-c__p">{{ row.model }}</span>
-                <span class="ld-c__s">{{ row.api_key_name || t('batchImage.list.keyNotRecorded') }}</span>
+            <!-- When it was created: the time over its day. -->
+            <template #cell-created_at="{ row }">
+              <div class="ld-c" data-test="batch-created">
+                <span class="ld-c__p ld-num">{{ timeOf(row.created_at) }}</span>
+                <span class="ld-c__s ld-num">{{ dayOf(row.created_at) }}</span>
               </div>
+            </template>
+
+            <!-- Retry count on a parent and the parent ID on a retry, including parents on another page. -->
+            <template #cell-children="{ row }">
+              <span v-if="row.child_count > 0 && !row.is_child" class="ld-num" data-test="batch-children">{{ row.child_count }}</span>
+              <span v-else-if="row.parent_batch_id" class="ld-muted" v-tip="`${t('batchImage.list.parentTask')} ${row.parent_batch_id}`" :data-parent="row.parent_batch_id" data-test="batch-child-mark"><BreakText :text="row.parent_batch_id" kind="slug" /></span>
+              <CellEmpty v-else />
+            </template>
+
+            <template #cell-model="{ row }">
+              <span data-test="batch-model">{{ row.model }}</span>
+            </template>
+
+            <!-- The key the job went out with: whole words, wrapping inside the column's cap after a "-" or "_". -->
+            <template #cell-api_key="{ row }">
+              <BreakText v-if="row.api_key_name" :text="row.api_key_name" kind="slug" data-test="batch-key" />
+              <span v-else class="ld-muted" data-test="batch-key">{{ t('batchImage.list.keyNotRecorded') }}</span>
             </template>
 
             <template #cell-status="{ row }">
@@ -152,8 +167,13 @@
               <span class="ld-num">{{ costLabel(displayJob(row)) }}</span>
             </template>
 
+            <!-- When it was downloaded (the time over its day, as the created column), or not yet. -->
             <template #cell-downloaded="{ row }">
-              <span class="ld-num" :class="{ 'ld-muted': !row.downloaded_at }">{{ row.downloaded_at ? formatListDateTime(row.downloaded_at * 1000) : t('batchImage.list.notDownloaded') }}</span>
+              <div v-if="row.downloaded_at" class="ld-c" data-test="batch-downloaded">
+                <span class="ld-c__p ld-num">{{ timeOf(row.downloaded_at) }}</span>
+                <span class="ld-c__s ld-num">{{ dayOf(row.downloaded_at) }}</span>
+              </div>
+              <span v-else class="ld-muted" data-test="batch-downloaded">{{ t('batchImage.list.notDownloaded') }}</span>
             </template>
 
             <!-- The row's end: the ZIP, then "⋯" (retry the failed items, delete the record); a phone's 44px column holds
@@ -209,8 +229,12 @@
     <Teleport to="body">
       <div
         v-if="promptPopover.visible"
+        ref="promptPanel"
         class="bd-prompt-pop"
         :style="promptPopover.style"
+        @focusin="cancelPromptPopoverClose"
+        @focusout="schedulePromptPopoverClose"
+        @keydown.esc="closePromptPopover"
         @mouseenter="cancelPromptPopoverClose"
         @mouseleave="schedulePromptPopoverClose"
       >
@@ -316,10 +340,11 @@
               </span>
             </div>
             <div class="bd-item__body">
-              <div class="bd-item__line">
-                <code class="bd-item__id">{{ item.custom_id }}</code>
-                <span class="ld-state" :class="{ 'is-quiet': itemTone(item) === 'ok' }"><StatusDot :tone="itemTone(item)" />{{ itemDisplayStatusLabel(item) }}</span>
-                <span v-if="drawerHasChildren" class="ld-c__s">{{ item.source_task_name }}</span>
+              <!-- The id, the state and the source job: three columns down the list (round 18, G1). -->
+              <div class="bd-item__line" data-test="batch-item-line">
+                <code class="bd-item__id" data-test="batch-item-id"><BreakText :text="item.custom_id" kind="slug" /></code>
+                <span class="ld-state" :class="{ 'is-quiet': itemTone(item) === 'ok' }" data-test="batch-item-state"><StatusDot :tone="itemTone(item)" />{{ itemDisplayStatusLabel(item) }}</span>
+                <span v-if="drawerHasChildren" class="ld-c__s bd-item__src" data-test="batch-item-source">{{ item.source_task_name }}</span>
               </div>
               <p
                 class="bd-item__prompt"
@@ -570,11 +595,14 @@ import UiMenu from '@/components/ui/UiMenu.vue'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
 import type { MenuItem } from '@/components/ui/types'
 import ListToolRow from '@/components/desk/list/ListToolRow.vue'
+import ListColumnSettings from '@/components/desk/list/ListColumnSettings.vue'
 import { usePaperList } from '@/components/desk/list/usePaperList'
 import UsageFilterTags, { type UsageFilterTag } from '@/components/admin/usage/UsageFilterTags.vue'
 import StatusDot, { type StatusDotTone } from '@/components/common/StatusDot.vue'
-import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
+import BreakText from '@/components/common/BreakText.vue'
+import CellEmpty from '@/components/common/CellEmpty.vue'
 import { useTableViewport } from '@/composables/useTableViewport'
+import { useColumnVisibility } from '@/composables/useColumnVisibility'
 import { formatListDateTime } from '@/utils/format'
 import { vTip } from '@/utils/tip'
 import DataTable from '@/components/common/DataTable.vue'
@@ -670,15 +698,33 @@ const { copiedKey, copyToClipboard } = useClipboard()
 const { t, locale } = useI18n()
 const { desktop, phone } = useTableViewport()
 
-const columns = computed<Column[]>(() => [
-  { key: 'id', label: t('batchImage.columns.taskName'), sortable: false },
+const allColumns = computed<Column[]>(() => [
+  { key: 'id', label: t('batchImage.columns.taskName'), sortable: false, wrap: 240 },
+  { key: 'created_at', label: t('batchImage.columns.createdAt'), sortable: false },
+  { key: 'children', label: t('batchImage.columns.children'), sortable: false, align: 'right', wrap: 180 },
   { key: 'model', label: t('batchImage.columns.model'), sortable: false },
+  { key: 'api_key', label: t('batchImage.columns.apiKey'), sortable: false, wrap: 150 },
   { key: 'status', label: t('common.status'), sortable: false },
-  { key: 'counts', label: t('batchImage.columns.result'), sortable: false, class: 'text-right' },
-  { key: 'cost', label: t('batchImage.columns.cost'), sortable: false, class: 'text-right' },
+  { key: 'counts', label: t('batchImage.columns.result'), sortable: false, align: 'right' },
+  { key: 'cost', label: t('batchImage.columns.cost'), sortable: false, align: 'right' },
   { key: 'downloaded', label: t('batchImage.columns.downloadStatus'), sortable: false },
-  { key: 'actions', label: t('common.actions'), sortable: false, class: 'text-right' },
+  { key: 'actions', label: t('common.actions'), sortable: false, align: 'right' },
 ])
+/** The name and the actions always show; the rest can be hidden (the retries are, by default). */
+const PINNED_COLUMNS = new Set(['id', 'actions'])
+const BATCH_HIDDEN_COLUMNS_KEY = 'batch-image-hidden-columns'
+const toggleableColumns = computed(() => allColumns.value.filter((column) => !PINNED_COLUMNS.has(column.key)))
+const columnVisibility = useColumnVisibility({
+  keys: computed(() => toggleableColumns.value.map((column) => column.key)),
+  wide: { storageKey: BATCH_HIDDEN_COLUMNS_KEY, defaultHidden: ['children'] },
+  narrow: { storageKey: `${BATCH_HIDDEN_COLUMNS_KEY}-narrow`, defaultHidden: ['children'] },
+})
+const columns = computed<Column[]>(() =>
+  allColumns.value.filter((column) => PINNED_COLUMNS.has(column.key) || columnVisibility.isVisible(column.key)),
+)
+/** A job's time (seconds) over its day: two short lines (as the other lists' times). */
+const timeOf = (seconds: number) => formatListDateTime(seconds * 1000).split(' ').pop() ?? ''
+const dayOf = (seconds: number) => formatListDateTime(seconds * 1000).split(' ').slice(0, -1).join(' ')
 const statusFilterOptions = computed<SelectOption[]>(() => [
   { value: '', label: t('batchImage.filters.allStatuses') },
   { value: 'queued', label: t('batchImage.status.queued') },
@@ -751,6 +797,7 @@ const previewErrorIds = ref(new Set<string>())
 const previewImageItem = ref<BatchImageItem | null>(null)
 const availableBatchImageModels = ref<Array<{ value: string; label: string }>>([])
 const modelLoadError = ref('')
+const promptPanel = ref<HTMLElement | null>(null)
 const promptPopover = reactive({
   visible: false,
   text: '',
@@ -1283,15 +1330,6 @@ function rowHasMenu(job: BatchImageJobRow) {
   return canRetry(job) || canDeleteRecord(job) || (phone.value && canDownload(job))
 }
 
-/** The phone's identity line under the name: when, then the retries' count or the retry's mark. */
-/** The phone cell's second line: the time (when the name is not the time already), then the children or the badge. */
-function taskSubline(row: BatchImageJobRow) {
-  const parts = row.task_name ? [formatListDateTime(row.created_at * 1000)] : []
-  if (row.child_count > 0 && !row.is_child) parts.push(t('batchImage.list.childCount', { n: row.child_count }, row.child_count))
-  if (row.parent_batch_id) parts.push(t('batchImage.list.childBadge'))
-  return parts.join(' · ')
-}
-
 function openRowMenu(job: BatchImageJobRow, event: MouseEvent) {
   if (rowMenu.id === job.id) {
     rowMenu.id = null
@@ -1463,23 +1501,25 @@ function showPromptPopover(event: MouseEvent | FocusEvent, text: string) {
 
 function openPromptPopover(target: HTMLElement, value: string) {
   const rect = target.getBoundingClientRect()
-  if (!rect) return
-  const viewportWidth = window.innerWidth || 1280
-  const viewportHeight = window.innerHeight || 720
-  const width = Math.min(440, Math.max(320, viewportWidth - 32))
-  const left = Math.max(16, Math.min(rect.left, viewportWidth - width - 16))
-  const estimatedHeight = 178
-  const preferredTop = rect.bottom + 8
-  const top = preferredTop + estimatedHeight > viewportHeight
-    ? Math.max(16, rect.top - estimatedHeight - 8)
-    : preferredTop
+  const inset = 12
+  const gap = 8
+  const width = Math.min(420, window.innerWidth - 2 * inset)
+  const left = Math.max(inset, Math.min(rect.left, window.innerWidth - width - inset))
+  const above = Math.max(0, rect.top - gap - inset)
+  const below = Math.max(0, window.innerHeight - rect.bottom - gap - inset)
   promptPopover.text = value
   promptPopover.style = {
-    left: `${left}px`,
-    top: `${top}px`,
     width: `${width}px`,
+    left: `${left}px`,
+    maxHeight: `${Math.max(above, below)}px`,
+    ...(below >= above ? { top: `${rect.bottom + gap}px` } : { bottom: `${window.innerHeight - rect.top + gap}px` }),
   }
   promptPopover.visible = true
+}
+
+function onPromptScroll(event: Event) {
+  if (event.target instanceof Node && promptPanel.value?.contains(event.target)) return
+  closePromptPopover()
 }
 
 function copyPromptPopover() {
@@ -2729,7 +2769,7 @@ onMounted(() => {
     void cleanupPreviewCache()
   }, 60 * 60 * 1000)
   window.addEventListener('resize', closePromptPopover)
-  window.addEventListener('scroll', closePromptPopover, true)
+  window.addEventListener('scroll', onPromptScroll, true)
 })
 
 watch(
@@ -2762,6 +2802,6 @@ onBeforeUnmount(() => {
   clearItemPreviews()
   clearTimeout(searchTimer)
   window.removeEventListener('resize', closePromptPopover)
-  window.removeEventListener('scroll', closePromptPopover, true)
+  window.removeEventListener('scroll', onPromptScroll, true)
 })
 </script>

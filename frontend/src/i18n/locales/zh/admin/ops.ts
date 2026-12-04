@@ -69,7 +69,23 @@ export default {
         cleanupNeedsSearch: '先搜索，让列表按当前筛选显示后再清理',
         cleanupSuccess: '清理完成，已删除 {count} 条日志。',
         cleanupFilterRequired: '清理需要至少一个筛选条件（起止时间或其他字段）',
-        cleanupFailed: '清理系统日志失败'
+        cleanupFailed: '清理系统日志失败',
+        copyLine: '复制原始日志',
+        columns: {
+          method: '方法',
+          path: '路径',
+          status: 'HTTP 码',
+          latency: '耗时 (ms)',
+          message: '消息',
+          error: '错误',
+          requestId: '请求 ID',
+          clientRequestId: '客户端请求 ID',
+          userId: '用户 ID',
+          keyId: '密钥 ID',
+          accountId: '账号 ID',
+          clientIp: '客户端 IP',
+          protocol: '协议'
+        }
       },
       latencyDuration: '请求时长',
       e2eFirstOutput: {
@@ -298,11 +314,12 @@ export default {
         },
         table: {
           time: '时间',
-          kind: '类型',
+          kind: '结果',
           model: '模型',
           duration: '耗时',
           requestId: '请求ID',
-          actions: '操作'
+          actions: '操作',
+          statusCode: 'HTTP 码'
         }
       },
       alertEvents: {
@@ -403,6 +420,15 @@ export default {
           recommended: '推荐：运算符 {operator}，阈值 {threshold}{unit}',
           groupRequired: '该指标为分组级别指标，必须选择分组（group_id）。',
           groupOptional: '可选：通过 group_id 将规则限定到某个分组。'
+        },
+        columns: {
+          condition: '条件',
+          window: '窗口 (分钟)',
+          sustained: '连续样本',
+          cooldown: '冷却 (分钟)',
+          state: '状态',
+          notify: '邮件',
+          updatedAt: '最近修改'
         },
         form: {
           name: '名称',
@@ -694,6 +720,7 @@ export default {
         heartbeatsAt: '心跳截至 {t} · 最近成功超过 15 分钟算过期',
         ago: '{d} 前',
         lastRun: '最近运行',
+        lastDuration: '上次耗时',
         errorText: '错误内容',
         queryMode: '查询模式',
         outputSpeed: '输出速度',
@@ -743,7 +770,9 @@ export default {
           distSla: '分布 · 计入 SLA',
           distBiz: '分布 · 业务限额',
           distShare: '占分布',
-          noneOfKind: '这一类没有错误请求'
+          noneOfKind: '这一类没有错误请求',
+          impact: '影响',
+          action: '建议'
         },
         conc: {
           title: '并发与可用性',

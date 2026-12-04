@@ -34,8 +34,8 @@
 <script setup lang="ts">
 /*
  * A popover (theme/kit.css .pop): a solid sheet that comes out of its trigger's edge, 4px and from .98, on the standard
- * spring, and leaves on the fast one (theme/fx-liquid.css, utils/interactionSpring.ts). Mounted on body and kept inside the viewport; it flips above when there is no room
- * below. A press outside (but not in a layer opened from it) or Esc closes it; Esc gives focus back to the trigger.
+ * spring, and leaves on the fast one (theme/fx-liquid.css, utils/interactionSpring.ts). Mounted on body and kept inside the viewport; it opens on the side with room
+ * (or more room), capped to it, follows its trigger, and closes when the trigger scrolls out of view (position()). A press outside (but not in a layer opened from it) or Esc closes it; Esc gives focus back to the trigger.
  *
  * The keyboard (the panel lives at the end of body, away from its trigger in the tab order): opened from the keyboard,
  * focus moves into it — a menu's first item (or its checked one), else the first control. In a menu the arrow keys,
@@ -106,22 +106,46 @@ const { zIndex, insideAbove } = useOverlayLayer(() => props.open, {
   returnFocus: () => (phone.value ? props.anchor : null)
 })
 
+/*
+ * Round 18 fix pass (R-render #4, R-logic #6, G6): the panel opens on the side of its trigger with room for it — below,
+ * else above, else whichever side has more room — and is capped to that room (max-height; a panel laid out as a
+ * column lets its list give up the height, so its search box and footer stay in view; any other scrolls). It follows
+ * its trigger when the trigger moves (a scroll, a resize, the page's responsive reflow: the anchor and the page are
+ * observed) and closes once the trigger has scrolled out of view. The cap is set on the element here, not bound in the
+ * template, so the panel's natural height can be read with it off.
+ */
 function position() {
   const a = props.anchor
   const p = panel.value
   if (!a || !p) return
   const r = a.getBoundingClientRect()
-  const w = p.offsetWidth
-  const h = p.offsetHeight
   const vw = window.innerWidth
   const vh = window.innerHeight
+  // (an anchor with no box — hidden, or not laid out — is not "out of view")
+  const laidOut = r.width > 0 || r.height > 0
+  if (props.open && !phone.value && laidOut && (r.bottom <= 0 || r.top >= vh || r.right <= 0 || r.left >= vw)) {
+    close()
+    return
+  }
+  p.style.maxHeight = ''
+  p.style.overflowY = ''
+  const w = p.offsetWidth
+  const h = p.offsetHeight
   let left = props.placement === 'bottom-end' ? r.right - w : r.left
   left = Math.min(Math.max(left, EDGE), vw - w - EDGE)
-  let top = r.bottom + GAP
-  above.value = top + h > vh - EDGE && r.top - h - GAP > EDGE
-  if (above.value) top = r.top - h - GAP
+  const below = vh - EDGE - (r.bottom + GAP)
+  const aboveRoom = r.top - GAP - EDGE
+  const up = h > below && aboveRoom > below
+  const room = Math.max(0, Math.floor(up ? aboveRoom : below))
+  let height = h
+  if (!phone.value && h > room) {
+    height = room
+    p.style.maxHeight = `${room}px`
+    p.style.overflowY = 'auto'
+  }
+  above.value = up
   pos.left = Math.round(left)
-  pos.top = Math.round(top)
+  pos.top = Math.round(up ? r.top - GAP - height : r.bottom + GAP)
 }
 
 const visible = (el: HTMLElement) => el.getClientRects().length > 0
@@ -185,7 +209,8 @@ function onKeydown(e: KeyboardEvent) {
 
 function onPointerDown(e: PointerEvent) {
   const t = e.target as Element | null
-  if (!t || panel.value?.contains(t) || props.anchor?.contains(t) || insideAbove(t)) return
+  // A card a row inside the panel teleports to the body (data-popover-keep: a model's pinned price card) is part of it.
+  if (!t || panel.value?.contains(t) || props.anchor?.contains(t) || insideAbove(t) || t.closest('[data-popover-keep]')) return
   close()
 }
 
@@ -199,15 +224,24 @@ function positionSoon() {
   })
 }
 
+/* The trigger's own size and the page's (a responsive reflow after a resize moves the trigger without a scroll). */
+let layoutObserver: ResizeObserver | null = null
 function listen(on: boolean) {
   if (on) {
     window.addEventListener('resize', positionSoon)
     window.addEventListener('scroll', positionSoon, { capture: true, passive: true })
     document.addEventListener('pointerdown', onPointerDown, true)
+    if (typeof ResizeObserver !== 'undefined') {
+      layoutObserver = new ResizeObserver(positionSoon)
+      if (props.anchor) layoutObserver.observe(props.anchor)
+      layoutObserver.observe(document.body)
+    }
   } else {
     window.removeEventListener('resize', positionSoon)
     window.removeEventListener('scroll', positionSoon, { capture: true })
     document.removeEventListener('pointerdown', onPointerDown, true)
+    layoutObserver?.disconnect()
+    layoutObserver = null
     if (placeFrame) cancelAnimationFrame(placeFrame)
     placeFrame = 0
   }
@@ -224,6 +258,9 @@ watch(
       // no two frames of nothing before the menu starts to show.
       position()
       listen(true)
+      // The panel's own size too (re-check #4: a list whose results arrive after it opened grew past the viewport):
+      // placed again, and capped to the room, once a frame.
+      if (layoutObserver && panel.value) layoutObserver.observe(panel.value)
       focusInside()
       shown.value = props.open
       return

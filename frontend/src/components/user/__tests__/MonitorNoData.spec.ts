@@ -104,7 +104,7 @@ describe('V1 channel status: no data reports no state', () => {
 
   it('writes an unchecked row’s availability and latency as the empty mark in the quiet ink, never a 0.00%', () => {
     const wrapper = mount(MonitorRows, {
-      props: { items: [unchecked()], window: '7d', countdownSeconds: 30, loading: false, detailCache: {} },
+      props: { items: [unchecked()], window: '7d', loading: false, detailCache: {} },
     })
     const response = wrapper.get('[data-testid="monitor-latency"]')
     const ping = wrapper.get('[data-testid="monitor-ping"]')
@@ -122,7 +122,7 @@ describe('V1 channel status: no data reports no state', () => {
       models: [{ model: 'gpt-5.5', latest_status: '', latest_latency_ms: null, availability_7d: 0, availability_15d: 0, availability_30d: 0, avg_latency_7d_ms: null }],
     }
     const wrapper = mount(MonitorRows, {
-      props: { items: [unchecked()], window: '30d', countdownSeconds: 30, loading: false, detailCache: { 1: detail as never } },
+      props: { items: [unchecked()], window: '30d', loading: false, detailCache: { 1: detail as never } },
     })
     const availability = wrapper.get('[data-testid="monitor-availability"]')
     expect(availability.text().trim()).toBe('—')
@@ -133,11 +133,11 @@ describe('V1 channel status: no data reports no state', () => {
   // while the failed state shows in the red icon and the 30 s response in the red ink.
   it('keeps a real 0% (plain, not the empty mark) when the channel was checked and failed every time', () => {
     const wrapper = mount(MonitorRows, {
-      props: { items: [unchecked({ primary_status: 'failed', primary_latency_ms: 30000 })], window: '7d', countdownSeconds: 30, loading: false, detailCache: {} },
+      props: { items: [unchecked({ primary_status: 'failed', primary_latency_ms: 30000 })], window: '7d', loading: false, detailCache: {} },
     })
     const availability = wrapper.get('[data-testid="monitor-availability"]')
     expect(availability.text().trim()).toBe('0.00%')
-    expect(availability.classes()).toEqual(['mf-v'])
+    expect(availability.classes()).toEqual(['mr-v'])
     expect(wrapper.get('[data-testid="monitor-latency"]').classes()).toContain('text-(--err-ink)')
     expect(wrapper.get('[data-testid="monitor-state"]').attributes('data-band')).toBe('err')
   })

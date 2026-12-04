@@ -65,7 +65,7 @@ const row = (provider: string) =>
   mount(MonitorRow, {
     props: {
       item: { id: 1, name: 'n', provider, group_name: '', primary_model: 'm', primary_status: 'operational', primary_latency_ms: 400, primary_ping_latency_ms: 20, availability_7d: 99.5, extra_models: [], timeline: [] },
-      availabilityValue: 99.5, countdownSeconds: 30,
+      availabilityValue: 99.5,
     },
   })
 

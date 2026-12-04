@@ -96,14 +96,15 @@ async function render(metrics: MonitorMetric, health: MonitorHealth) {
   const kpis = wrapper.findAll('.v2-kpi .v2-kpi__v')
   const row = wrapper.get('.v2-table tbody tr')
   const cells = row.findAll('td')
+  // Round 18: the platform and the model are columns of their own (platform | model · its health mark | figures)
   return {
     wrapper,
     kpi: { success: kpis[0], ttft: kpis[1], cache: kpis[2] },
     row: {
-      dot: row.get('.v2-dot'),
-      success: cells[1].get('.ld-c__p > span'),
-      ttft: cells[2].get('.ld-c__p > span'),
-      cache: cells[3],
+      dot: cells[1].get('.v2-dot'),
+      success: cells[2].get('.ld-c__p > span'),
+      ttft: cells[3].get('.ld-c__p > span'),
+      cache: cells[4],
     },
   }
 }

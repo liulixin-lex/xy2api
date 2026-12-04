@@ -178,6 +178,69 @@ describe('UiPopover · position', () => {
   })
 })
 
+// Round 18 fix pass (R-render #4, R-logic #6, G6): the side with more room, capped to it; follows the page's reflow;
+// closes once its trigger has scrolled out of view.
+describe('UiPopover · room', () => {
+  function stubHeight(h: number) {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('pop') ? 200 : 0
+    })
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      // capped: its max-height (as the browser would lay it out)
+      return this.classList.contains('pop') ? Math.min(h, parseFloat(this.style.maxHeight) || Infinity) : 0
+    })
+  }
+
+  it('stays below, capped to the room there, when below has more room than above', async () => {
+    stubHeight(500)
+    const { w } = popover({}, rect(100, 300, 80, 30))
+    await w.setProps({ open: true })
+    await settle()
+    const room = window.innerHeight - 8 - 336
+    expect(panel()?.classList.contains('is-above')).toBe(false)
+    expect(panel()?.style.top).toBe('336px')
+    expect(panel()?.style.maxHeight).toBe(`${room}px`)
+    expect(panel()?.style.overflowY).toBe('auto')
+  })
+
+  it('opens above, capped to the room there, when above has more room', async () => {
+    stubHeight(600)
+    const { w } = popover({}, rect(100, 500, 80, 30))
+    await w.setProps({ open: true })
+    await settle()
+    expect(panel()?.classList.contains('is-above')).toBe(true)
+    expect(panel()?.style.maxHeight).toBe(`${500 - 6 - 8}px`)
+    expect(panel()?.style.top).toBe('8px')
+  })
+
+  it('drops the cap when the room comes back, and keeps a panel that fits uncapped', async () => {
+    stubHeight(500)
+    const { w, anchor } = popover({}, rect(100, 300, 80, 30))
+    await w.setProps({ open: true })
+    await settle()
+    expect(panel()?.style.maxHeight).not.toBe('')
+    anchor.getBoundingClientRect = () => rect(100, 20, 80, 30)
+    window.dispatchEvent(new Event('resize'))
+    vi.advanceTimersToNextFrame()
+    await nextTick()
+    expect(panel()?.style.maxHeight).toBe('')
+    expect(panel()?.style.top).toBe('56px')
+  })
+
+  it('closes once its trigger has scrolled out of view', async () => {
+    stubHeight(100)
+    const { w, anchor } = popover()
+    await w.setProps({ open: true })
+    await settle()
+    anchor.getBoundingClientRect = () => rect(100, -60, 80, 30)
+    window.dispatchEvent(new Event('scroll'))
+    vi.advanceTimersToNextFrame()
+    await settle()
+    expect(w.props('open')).toBe(false)
+  })
+})
+
 describe('UiPopover · closing', () => {
   it('a press outside closes it; a press inside or on the trigger does not', async () => {
     const { w, anchor } = popover()

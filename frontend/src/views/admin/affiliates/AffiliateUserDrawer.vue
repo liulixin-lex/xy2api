@@ -1,7 +1,7 @@
 <template>
   <UiDrawer
     :open="open"
-    :title="overview?.email || (userId ? `#${userId}` : '')"
+    :title="t('admin.affiliates.overview.title')"
     :width="480"
     navigable
     :has-prev="index > 0"
@@ -11,10 +11,15 @@
     @prev="emit('step', -1)"
     @next="emit('step', 1)"
   >
-    <template #sub>
-      <span v-if="userId" class="ld-muted"><template v-if="overview?.username">{{ overview.username }}<span class="ld-sep">·</span></template><span class="ld-num">#{{ userId }}</span></span>
-    </template>
     <template #header>
+      <dl class="ld-kv aff-identity" data-test="affiliate-drawer-identity">
+        <dt>{{ t('admin.affDesk.email') }}</dt>
+        <dd><BreakText :text="overview?.email || '—'" kind="email" /></dd>
+        <dt>{{ t('admin.affDesk.username') }}</dt>
+        <dd>{{ overview?.username || '—' }}</dd>
+        <dt>{{ t('admin.affDesk.id') }}</dt>
+        <dd class="ld-num">{{ userId }}</dd>
+      </dl>
       <dl class="dkv ld-dhead" style="--dkv-cols: 3" data-test="affiliate-drawer-head">
         <div>
           <dt>{{ t('admin.affiliates.overview.availableQuota') }}</dt>
@@ -32,9 +37,6 @@
     </template>
 
     <section class="dsec" data-test="affiliate-drawer-overview">
-      <div class="dsec__head">
-        <span class="dsec__title">{{ t('admin.affiliates.overview.title') }}</span>
-      </div>
       <p v-if="loading && !overview" class="ld-dempty">{{ t('common.loading') }}</p>
       <p v-else-if="failed" class="ld-dempty ld-err">{{ failed }}</p>
       <dl v-else-if="overview" class="ld-kv">
@@ -70,6 +72,7 @@
  */
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import BreakText from '@/components/common/BreakText.vue'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
 import { affiliatesAPI, type AffiliateUserOverview } from '@/api/admin/affiliates'
 import { extractI18nErrorMessage } from '@/utils/apiError'
@@ -131,3 +134,7 @@ function formatPercent(value: number | null | undefined): string {
   return `${rounded}%`
 }
 </script>
+
+<style scoped>
+.aff-identity { margin-bottom: 12px; padding-inline: var(--cell-pad-x); }
+</style>

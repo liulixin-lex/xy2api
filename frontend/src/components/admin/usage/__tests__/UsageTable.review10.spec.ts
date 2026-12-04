@@ -18,7 +18,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import UsageTable from '../UsageTable.vue'
 
 const DataTableStub = { name: 'DataTable', template: '<div data-test="table" />' }
-const columns = [{ key: 'ip_address', label: 'IP' }]
+// Round 18: the IP and its region are two columns; the lookup bar comes with the region column (it fills it).
+const columns = [{ key: 'ip_address', label: 'IP' }, { key: 'ip_geo', label: 'Region' }]
 
 describe('admin UsageTable, round 10: the IP lookup bar in the page header', () => {
   afterEach(() => {
@@ -59,6 +60,17 @@ describe('admin UsageTable, round 10: the IP lookup bar in the page header', () 
     const bar = wrapper.element.querySelector('[data-testid="usage-ip-geo-toolbar"]')
     expect(bar).not.toBeNull()
     expect(bar!.className).toMatch(/border-b/)
+    wrapper.unmount()
+  })
+
+  it('has no lookup bar while the region column is hidden (the IP column alone does not ask for it)', async () => {
+    const wrapper = mount(UsageTable, {
+      attachTo: document.body,
+      props: { data: [], loading: false, columns: [{ key: 'ip_address', label: 'IP' }] },
+      global: { stubs: { DataTable: DataTableStub, Icon: true } },
+    })
+    await flushPromises()
+    expect(document.querySelector('[data-testid="usage-ip-geo-toolbar"]')).toBeNull()
     wrapper.unmount()
   })
 })

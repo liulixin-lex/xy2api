@@ -71,11 +71,12 @@ describe('every row at the group’s rate: the badge writes it, the table draws 
     const w = card(group())
     expect(w.get('[data-plaza-group-badge] .pz-badge__rate').text()).toBe('0.65×')
     const table = w.get('table')
-    expect(table.findAll('colgroup col')).toHaveLength(7)
+    // model + 3 paid + 3 official, then (round 18, G2) the blank filler column that takes the card's spare width
+    expect(table.findAll('colgroup col')).toHaveLength(8)
     expect(table.find('th.pz-th--rate').exists()).toBe(false)
-    expect(table.findAll('thead tr:first-child th')).toHaveLength(3)
+    expect(table.findAll('thead tr:first-child th:not(.pz-fill)')).toHaveLength(3)
     for (const tr of table.findAll('tbody tr')) {
-      expect(tr.findAll('td')).toHaveLength(7)
+      expect(tr.findAll('td:not(.pz-fill)')).toHaveLength(7)
       expect(tr.find('.pz-td--rate').exists()).toBe(false)
     }
     expect(table.find('.pz-rate').exists()).toBe(false)
@@ -114,7 +115,8 @@ describe('every row at the group’s rate: the badge writes it, the table draws 
   it('an image rate of its own equal to the group’s: still the group’s rate, no column', () => {
     const w = card(group({ models: [tokenModel('a'), imageModel('img')], image_rate_independent: true, image_rate_multiplier: 0.65 }))
     expect(w.find('th.pz-th--rate').exists()).toBe(false)
-    expect(w.findAll('colgroup col')).toHaveLength(7)
+    // model, billing mode (round 18: its own column, an image model being in the group), 3 paid, 3 official, the filler
+    expect(w.findAll('colgroup col')).toHaveLength(9)
   })
 
   // Round 14: the rate sits in the capsule's window, a shade of its own hue over the capsule's wash (--cap-window), in the
@@ -147,13 +149,14 @@ describe('every row at the group’s rate: the badge writes it, the table draws 
     const pad = (el: Element) => getComputedStyle(el).paddingRight
     const lastSubhead = (x: VueWrapper) => x.findAll('.pz-subhead th').at(-1)!.element
     // no rate column: the official cache column is last, its head and cells at 20px, the zone's rule stopping 20px short
-    expect(pad(w.findAll('tbody tr td').at(-1)!.element)).toBe('20px')
+    // (round 18: the blank filler cell that takes the card's spare width follows; it is not a column of figures)
+    expect(pad(w.findAll('tbody tr td:not(.pz-fill)').at(-1)!.element)).toBe('20px')
     expect(pad(lastSubhead(w))).toBe('20px')
     expect(getComputedStyle(w.findAll('.pz-zone').at(-1)!.element).marginRight).toBe('20px')
     // with it: the rate column takes the edge, the official cache head stays aligned with its 12px cells
-    expect(pad(withRate.findAll('tbody tr:first-child td').at(-1)!.element)).toBe('20px')
+    expect(pad(withRate.findAll('tbody tr:first-child td:not(.pz-fill)').at(-1)!.element)).toBe('20px')
     expect(pad(lastSubhead(withRate))).toBe('12px')
-    expect(pad(withRate.findAll('tbody tr:first-child td').at(-2)!.element)).toBe('12px')
+    expect(pad(withRate.findAll('tbody tr:first-child td:not(.pz-fill)').at(-2)!.element)).toBe('12px')
     expect(getComputedStyle(withRate.findAll('.pz-zone').at(-1)!.element).marginRight).toBe('0px')
   })
 })
@@ -162,7 +165,8 @@ describe('a row off the group’s rate keeps the column, each row writing its ow
   it('a time window', () => {
     const timed = tokenModel('timed', { time_pricing: { timezone: 'UTC', periods: [{ start_time: '00:30', end_time: '08:30', multiplier: 0.5 }] } })
     const w = card(group({ rate_multiplier: 0.8, models: [tokenModel('a'), timed] }))
-    expect(w.findAll('colgroup col')).toHaveLength(8)
+    // model, time window (round 18: its own column), 3 paid, 3 official, rate, the filler
+    expect(w.findAll('colgroup col')).toHaveLength(10)
     expect(w.find('th.pz-th--rate').exists()).toBe(true)
     expect(w.find('caption').exists()).toBe(false)
     // same price, names descending: timed, its window row, a

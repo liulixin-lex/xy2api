@@ -11,18 +11,25 @@
           <span class="ld-num pa-ep__n">{{ order + 1 }}</span>
           <span class="pa-ep__title">{{ endpoint.name }}</span>
         </span>
-        <span class="pa-ep__url">{{ endpoint.base_url }}</span>
       </template>
 
       <div class="pa-ep__line">
         <dl class="pa-ep__facts">
           <div>
+            <dt>{{ t('admin.promptAudit.pool.baseUrl') }}</dt>
+            <dd class="pa-ep__code"><BreakText :text="endpoint.base_url" kind="path" /></dd>
+          </div>
+          <div>
             <dt>{{ t('admin.promptAudit.pool.model') }}</dt>
             <dd class="pa-ep__code">{{ endpoint.model }}</dd>
           </div>
-          <div>
-            <dt>{{ t('admin.promptAudit.pool.limits') }}</dt>
-            <dd class="ld-num">{{ endpoint.timeout_ms }} ms<span class="ld-sep">·</span>{{ endpoint.input_limit }}</dd>
+          <div class="text-right">
+            <dt>{{ t('admin.promptAudit.pool.timeout') }}</dt>
+            <dd class="ld-num">{{ endpoint.timeout_ms }}</dd>
+          </div>
+          <div class="text-right">
+            <dt>{{ t('admin.promptAudit.pool.inputLimit') }}</dt>
+            <dd class="ld-num">{{ endpoint.input_limit }}</dd>
           </div>
           <div>
             <dt>{{ t('admin.promptAudit.pool.apiKey') }}</dt>
@@ -37,7 +44,9 @@
         <div class="pa-ep__acts">
           <UiSwitch :model-value="endpoint.enabled" :disabled="readonly" size="sm" :aria-label="t('admin.promptAudit.pool.toggleNode', { name: endpoint.name })" data-test="endpoint-toggle" @update:model-value="toggleEndpoint(endpoint.id)" />
           <template v-if="!readonly">
-            <UiButton variant="secondary" size="sm" :disabled="probingIds.includes(endpoint.id)" :label="probingIds.includes(endpoint.id) ? t('admin.promptAudit.pool.probing') : t('admin.promptAudit.pool.probe')" data-test="endpoint-probe" @click="$emit('probe', endpoint)" />
+            <UiButton variant="secondary" size="sm" :disabled="probingIds.includes(endpoint.id)" :label="probingIds.includes(endpoint.id) ? t('admin.promptAudit.pool.probing') : t('admin.promptAudit.pool.probe')" data-test="endpoint-probe" @click="$emit('probe', endpoint)">
+              <span class="pa-ep__probe-label"><span aria-hidden="true">{{ t('admin.promptAudit.pool.probing') }}</span><span aria-hidden="true">{{ t('admin.promptAudit.pool.probe') }}</span><span>{{ probingIds.includes(endpoint.id) ? t('admin.promptAudit.pool.probing') : t('admin.promptAudit.pool.probe') }}</span></span>
+            </UiButton>
             <button type="button" class="ld-op" :aria-label="t('admin.promptAudit.pool.edit')" v-tip="t('admin.promptAudit.pool.edit')" data-test="endpoint-edit" @click="openEdit(endpoint)">
               <Icon name="edit" size="sm" />
             </button>
@@ -146,6 +155,7 @@ import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
+import BreakText from '@/components/common/BreakText.vue'
 import Icon from '@/components/icons/Icon.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
@@ -258,13 +268,9 @@ function credentialInvalid(endpoint: PromptAuditEndpointDraft): boolean {
 .pa-ep__title {
   overflow-wrap: anywhere;
 }
-.pa-ep__url {
-  padding-left: 16px;
-  color: var(--ink-3);
-  font-family: var(--tp-code, var(--font-mono));
-  font-size: var(--fs-micro);
-  overflow-wrap: anywhere;
-}
+.pa-ep__probe-label { display: inline-grid; }
+.pa-ep__probe-label > span { grid-area: 1 / 1; }
+.pa-ep__probe-label > [aria-hidden] { visibility: hidden; }
 .pa-ep__line {
   display: flex;
   flex-wrap: wrap;

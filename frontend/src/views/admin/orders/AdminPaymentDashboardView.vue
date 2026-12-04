@@ -61,10 +61,21 @@
             <li v-for="method in methods" :key="method.type" class="pd-methods__row">
               <span class="pd-methods__name" data-test="pay-method-name">{{ t(paymentMethodLabelKey(method.type, true), method.type) }}</span>
               <HBar class="pd-methods__bar" :value="method.share" :max="1" :color="toneMark(categoryTone('paymentMethod', method.type))" :aria-label="t(paymentMethodLabelKey(method.type, true), method.type)" />
-              <span class="pd-methods__v num">
-                <span v-for="[currency, amount] in method.amounts" :key="currency" class="pd-methods__amt amt-paid">{{ money(currency, amount) }}</span>
-                <span class="pd-methods__n">{{ t('admin.payDesk.ordersN', { n: method.count.toLocaleString() }) }}</span>
+              <!-- Round 18 (G1): the amounts (one line per currency) and the order count are two tracks, each right-aligned
+                   on one edge down the list (the rows share the list's columns). -->
+              <span class="pd-methods__v num" data-test="pay-method-amounts">
+                <template v-if="method.amounts.length > 2">
+                  <span class="pd-methods__amt amt-paid">{{ money(...method.amounts[0]) }}</span>
+                  <HelpTooltip trigger="click">
+                    <template #trigger><button type="button" class="ld-link" data-test="pay-currencies">{{ t('admin.payDesk.currencies', { n: method.amounts.length }) }}</button></template>
+                    <dl class="ld-kv"><template v-for="[currency, amount] in method.amounts" :key="currency"><dt>{{ currency }}</dt><dd class="ld-num">{{ money(currency, amount) }}</dd></template></dl>
+                  </HelpTooltip>
+                </template>
+                <template v-else>
+                  <span v-for="[currency, amount] in method.amounts" :key="currency" class="pd-methods__amt amt-paid">{{ money(currency, amount) }}</span>
+                </template>
               </span>
+              <span class="pd-methods__n num" data-test="pay-method-count">{{ t('admin.payDesk.ordersN', { n: method.count.toLocaleString() }) }}</span>
             </li>
           </ul>
         </section>
@@ -106,6 +117,7 @@ import KpiBand from '@/components/ui/KpiBand.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import AreaChart from '@/components/viz/AreaChart.vue'
+import HelpTooltip from '@/components/common/HelpTooltip.vue'
 import HBar from '@/components/viz/HBar.vue'
 import RankBars, { type RankItem } from '@/components/viz/RankBars.vue'
 import { usePhoneViewport } from '@/composables/useTableViewport'
@@ -285,15 +297,19 @@ onMounted(() => loadDashboard())
   font-weight: var(--fw-medium);
 }
 .pd-methods {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content max-content;
+  column-gap: 16px;
   margin: 0;
   padding: 4px var(--cell-pad-x) 0;
   list-style: none;
 }
+/* Each row on the list's four tracks (subgrid), so the amounts and the counts line up down the list. */
 .pd-methods__row {
   display: grid;
-  grid-template-columns: minmax(88px, 140px) minmax(60px, 1fr) auto;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 16px;
   min-height: 44px;
   padding: 6px 0;
   border-bottom: 1px solid var(--line);
@@ -316,8 +332,10 @@ onMounted(() => loadDashboard())
   color: var(--ink-1);
 }
 .pd-methods__n {
+  justify-self: end;
   color: var(--ink-3);
-  font-size: var(--fs-micro);
+  font-size: var(--fs-small);
+  white-space: nowrap;
 }
 .pd-top {
   padding: 4px var(--cell-pad-x) 0;

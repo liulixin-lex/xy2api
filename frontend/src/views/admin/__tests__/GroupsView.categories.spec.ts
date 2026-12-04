@@ -118,6 +118,7 @@ const DataTableStub = defineComponent({
       <div data-test="columns">{{ columns.map((col) => col.key).join(',') }}</div>
       <div v-for="row in data" :key="row.id">
         <span data-test="name-cell"><slot name="cell-name" :row="row" :value="row.name" /></span>
+        <span v-if="columns.some((col) => col.key === 'alias')" data-test="alias-cell"><slot name="cell-alias" :row="row" /></span>
         <span v-if="columns.some((col) => col.key === 'category')" data-test="category-cell"><slot name="cell-category" :row="row" /></span>
         <slot name="cell-actions" :row="row" />
       </div>
@@ -324,10 +325,15 @@ describe('GroupsView group alias', () => {
     vi.restoreAllMocks()
   })
 
-  it('shows the alias pill beside the group name, or the automatic text without one', async () => {
+  // Round 18 (G1): the alias is its own optional column; a group without a real alias has none there (until round 18 a
+  // pill before the name, without an alias its first three letters, "Gem"; F's fix would have printed the name twice).
+  it('shows a real alias as a pill in its own column, nothing for a group without one; the name cell has the name alone', async () => {
+    localStorage.setItem('group-hidden-columns', JSON.stringify(['id', 'limits']))
+    localStorage.setItem('group-column-settings-version', '4')
     const wrapper = mountAttached()
     await flushPromises()
-    expect(wrapper.findAll('[data-test="name-cell"] .alias-pill').map((pill) => pill.text())).toEqual(['主力', 'Gem'])
+    expect(wrapper.findAll('[data-test="name-cell"] .alias-pill')).toHaveLength(0)
+    expect(wrapper.findAll('[data-test="alias-cell"]').map((cell) => cell.find('.alias-pill').exists() ? cell.text() : null)).toEqual(['主力', null])
   })
 
   it('keeps a too long alias from being sent, and sends one that fits', async () => {

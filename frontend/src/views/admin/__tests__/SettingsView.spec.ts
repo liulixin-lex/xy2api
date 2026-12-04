@@ -2373,6 +2373,40 @@ describe("admin SettingsView user defaults as rows (review 11)", () => {
     expect(tag.classes()).toContain("hue-tag");
     expect(tag.attributes("data-pf")).toBe(tag.text());
   });
+
+  it("right-aligns the three USD limits under their headers and keeps the table as wide as its content (round 18)", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openUsersTab(wrapper);
+    const table = wrapper.findAll("table").find((tb) => tb.find(".set-quota__row").exists())!;
+    expect(table.classes()).toContain("set-quota__tbl");
+    expect(table.classes()).not.toContain("min-w-full");
+    const heads = table.findAll("thead th");
+    expect(heads[0].classes()).not.toContain("text-right");
+    expect(heads.slice(1).every((th) => th.classes().includes("text-right"))).toBe(true);
+    const inputs = table.findAll(".set-quota__row input");
+    expect(inputs.length).toBeGreaterThan(0);
+    expect(inputs.every((i) => i.classes().includes("text-right") && i.classes().includes("tabular-nums"))).toBe(true);
+    // the cell too: the input sits at the cell's right edge, under the header's right edge
+    expect(inputs.every((i) => i.element.parentElement!.classList.contains("text-right"))).toBe(true);
+  });
+});
+
+// Round 18: the promotion users' rate is a figure, right-aligned under its header; the blank before the actions takes
+// the room the columns leave (every other column as wide as its content).
+describe("admin SettingsView promotion users table (round 18)", () => {
+  it("right-aligns the rate and puts the blank before the actions", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    const source = readFileSync(resolve(process.cwd(), "src/views/admin/SettingsView.vue"), "utf8");
+    const at = source.indexOf("customUsers.col.rate");
+    const table = source.slice(source.lastIndexOf("<table", at), source.indexOf("</table>", at));
+    expect(table).toContain('class="set-aff__tbl');
+    expect(table).toContain("whitespace-nowrap");
+    expect(table).toMatch(/<th class="px-3 py-2 text-right">\{\{ t\('admin\.settings\.features\.affiliate\.customUsers\.col\.rate'\) \}\}<\/th>\s*<th class="set-aff__fill"/);
+    expect(table).toMatch(/text-right text-sm tabular-nums" data-test="affiliate-rate"/);
+    expect(table).not.toContain('colspan="6"');
+  });
 });
 
 // Review 11: a repeatable entry (here the custom menu items) is a block of the section's sheet under a fading

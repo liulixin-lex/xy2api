@@ -25,7 +25,7 @@
               <div class="pd-copy">
                 <code class="pd-copy__v" data-test="affiliate-code">{{ detail.aff_code }}</code>
                 <button type="button" class="btn btn--ghost btn--sm pd-copy__b" :class="{ 'is-done': copiedKey === 'code' }" data-test="affiliate-copy-code" @click="copyCode">
-                  <Icon :name="copiedKey === 'code' ? 'check' : 'copy'" size="sm" />{{ copiedKey === 'code' ? t('common.copied') : t('affiliate.copyCode') }}
+                  <Icon :name="copiedKey === 'code' ? 'check' : 'copy'" size="sm" /><span class="pd-copy__w"><span :class="{ 'is-off': copiedKey === 'code' }">{{ t('affiliate.copyCode') }}</span><span :class="{ 'is-off': copiedKey !== 'code' }">{{ t('common.copied') }}</span></span>
                 </button>
               </div>
             </div>
@@ -34,7 +34,7 @@
               <div class="pd-copy">
                 <code class="pd-copy__v" data-test="affiliate-link">{{ inviteLink }}</code>
                 <button type="button" class="btn btn--ghost btn--sm pd-copy__b" :class="{ 'is-done': copiedKey === 'link' }" data-test="affiliate-copy-link" @click="copyInviteLink">
-                  <Icon :name="copiedKey === 'link' ? 'check' : 'copy'" size="sm" />{{ copiedKey === 'link' ? t('common.copied') : t('affiliate.copyLink') }}
+                  <Icon :name="copiedKey === 'link' ? 'check' : 'copy'" size="sm" /><span class="pd-copy__w"><span :class="{ 'is-off': copiedKey === 'link' }">{{ t('affiliate.copyLink') }}</span><span :class="{ 'is-off': copiedKey !== 'link' }">{{ t('common.copied') }}</span></span>
                 </button>
               </div>
             </div>
@@ -64,11 +64,13 @@
         </div>
         <div class="ld-table">
           <DataTable :scroll-label="t('affiliate.invitees.title')" :columns="inviteeColumns" :data="detail.invitees" :loading="false" row-key="user_id">
+            <!-- Round 18 (G1): the (masked) e-mail and the user name in columns of their own. -->
             <template #cell-email="{ row }">
-              <div class="ld-c">
-                <span class="ld-c__p">{{ row.email || '-' }}</span>
-                <span v-if="row.username" class="ld-c__s">{{ row.username }}</span>
-              </div>
+              <span>{{ row.email || '-' }}</span>
+            </template>
+            <template #cell-username="{ row }">
+              <span v-if="row.username">{{ row.username }}</span>
+              <CellEmpty v-else />
             </template>
             <template #cell-total_rebate="{ value }">
               <span class="ld-num af-rebate">{{ usd(value) }}</span>
@@ -97,6 +99,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import KpiBand from '@/components/ui/KpiBand.vue'
 import type { KpiCellDef } from '@/components/ui/types'
 import DataTable from '@/components/common/DataTable.vue'
+import CellEmpty from '@/components/common/CellEmpty.vue'
 import type { Column } from '@/components/common/types'
 import UiHint from '@/components/ui/UiHint.vue'
 import PayMark from '@/components/payment/PayMark.vue'
@@ -149,9 +152,11 @@ const tipsText = computed(() => {
   return lines.map((line, i) => `${i + 1}. ${line}`).join('\n')
 })
 
+/** Round 18: one field a column (G1); every column as wide as its content, the spare width the table's (G2). */
 const inviteeColumns = computed((): Column[] => [
-  { key: 'email', label: t('affiliate.invitees.columns.email'), flex: true },
-  { key: 'total_rebate', label: t('affiliate.invitees.columns.rebate'), class: 'text-right', headerClass: 'text-right' },
+  { key: 'email', label: t('affiliate.invitees.columns.email') },
+  { key: 'username', label: t('affiliate.invitees.columns.username') },
+  { key: 'total_rebate', label: t('affiliate.invitees.columns.rebate'), align: 'right' },
   { key: 'created_at', label: t('affiliate.invitees.columns.joinedAt') }
 ])
 

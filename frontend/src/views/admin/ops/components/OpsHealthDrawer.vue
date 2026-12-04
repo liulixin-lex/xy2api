@@ -24,8 +24,11 @@
           <span class="ops-dot"></span>
           <div>
             <p class="ops-diag__msg">{{ item.message }}</p>
-            <p class="ops-diag__impact">{{ item.impact }}</p>
-            <p v-if="item.action" class="ops-diag__act">{{ item.action }}</p>
+            <!-- Round 18 (G1): the impact and the suggested action each under its own name, not one run of text. -->
+            <dl class="ops-diag__kv">
+              <div v-if="item.impact" data-f="impact"><dt>{{ t('admin.ops.board.drawer.impact') }}</dt><dd class="ops-diag__impact">{{ item.impact }}</dd></div>
+              <div v-if="item.action" data-f="action"><dt>{{ t('admin.ops.board.drawer.action') }}</dt><dd class="ops-diag__act">{{ item.action }}</dd></div>
+            </dl>
           </div>
         </li>
       </ul>
@@ -53,10 +56,11 @@
           </div>
           <div>
             <dt>{{ t('admin.ops.board.lastRun') }}</dt>
-            <dd>
-              <span class="num">{{ x.j.last_run_at ? mdhms(Date.parse(x.j.last_run_at)) : NO }}</span>
-              <span v-if="x.j.last_duration_ms != null" class="ops-dim ops-small">{{ fmtDur(x.j.last_duration_ms) }}</span>
-            </dd>
+            <dd><span class="num">{{ x.j.last_run_at ? mdhms(Date.parse(x.j.last_run_at)) : NO }}</span></dd>
+          </div>
+          <div data-f="duration">
+            <dt>{{ t('admin.ops.board.lastDuration') }}</dt>
+            <dd><span class="num">{{ x.j.last_duration_ms != null ? fmtDur(x.j.last_duration_ms) : NO }}</span></dd>
           </div>
           <div>
             <dt>{{ t('admin.ops.result') }}</dt>

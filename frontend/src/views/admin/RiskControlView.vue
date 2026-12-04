@@ -69,18 +69,20 @@
               </header>
               <ol v-if="preBlockAPIKeyLoads.length > 0" data-test="pre-block-api-key-load-list" class="rc-keys">
                 <li v-for="item in preBlockAPIKeyLoads" :key="item.key_hash || item.index" class="rc-key">
+                  <!-- Round 18 (G1): the key and its state each in their own place, the state in words as in the settings. -->
                   <div class="rc-key__id">
                     <span class="ld-num rc-key__n">#{{ item.index + 1 }}</span>
                     <span class="rc-code">{{ item.masked || '-' }}</span>
-                    <StatusDot :tone="keyTone(item.status)" />
                   </div>
+                  <span class="ld-state rc-key__state" :class="{ 'is-quiet': item.status === 'ok' }" data-test="pre-block-key-state"><StatusDot :tone="keyTone(item.status)" />{{ apiKeyStatusLabel(item.status) }}</span>
                   <dl class="rc-key__nums">
                     <div><dt>{{ t('admin.riskControl.preBlockKeyActiveShort') }}</dt><dd class="ld-num">{{ formatNumber(item.active) }}</dd></div>
                     <div><dt>{{ t('admin.riskControl.preBlockKeyTotalShort') }}</dt><dd class="ld-num">{{ formatNumber(item.total) }}</dd></div>
                     <div><dt>{{ t('admin.riskControl.preBlockKeyAvgShort') }}</dt><dd class="ld-num">{{ formatNumber(item.avg_latency_ms) }} ms</dd></div>
                     <div><dt>{{ t('admin.riskControl.preBlockKeyLastShort') }}</dt><dd class="ld-num">{{ formatNumber(item.last_latency_ms) }} ms</dd></div>
                   </dl>
-                  <p class="rc-key__sum">{{ t('admin.riskControl.preBlockAPIKeyTotals', { total: formatNumber(item.total), success: formatNumber(item.success), errors: formatNumber(item.errors) }) }}</p>
+                  <!-- The total is the 累计 figure above: the line under it gives only how those calls ended. -->
+                  <p class="rc-key__sum ld-num">{{ t('admin.riskControl.preBlockAPIKeySuccessErrors', { success: formatNumber(item.success), errors: formatNumber(item.errors) }) }}</p>
                   <span class="rc-bar" aria-hidden="true"><span class="rc-bar__fill" :style="{ width: preBlockAPIKeyLoadWidth(item.total) }"></span></span>
                 </li>
               </ol>
@@ -189,6 +191,9 @@
                 <template #info>
                   <span>{{ t('common.table.count', { n: formatNumber(pagination.total) }) }}</span>
                 </template>
+                <template #actions>
+                  <ListColumnSettings :columns="recordToggleColumns" :is-visible="recordColumns.isVisible" :at-default="recordColumns.atDefault.value" test-id="risk-columns" @toggle="recordColumns.toggle" @reset="recordColumns.reset" />
+                </template>
               </TableToolbar>
 
             <!-- From 768px the paper's tool row: the search, the result, the group and the entry; the window in "Filters". -->
@@ -204,6 +209,9 @@
               <UiSegmented size="sm" :model-value="filters.result" :options="resultSegments" :aria-label="t('admin.riskControl.table.result')" data-test="risk-result-seg" @update:model-value="setRecordFilter('result', $event)" />
               <Select size="sm" class="rc-sel" :model-value="filters.group_id" :options="groupFilterOptions" :aria-label="t('admin.riskControl.table.group')" data-test="risk-group-filter" @update:model-value="setRecordFilter('group_id', $event)" />
               <Select size="sm" class="rc-sel" :model-value="filters.endpoint" :options="endpointOptions" :aria-label="t('admin.riskControl.table.endpoint')" data-test="risk-endpoint-filter" @update:model-value="setRecordFilter('endpoint', $event)" />
+              <template #tools>
+                <ListColumnSettings :columns="recordToggleColumns" :is-visible="recordColumns.isVisible" :at-default="recordColumns.atDefault.value" test-id="risk-columns" @toggle="recordColumns.toggle" @reset="recordColumns.reset" />
+              </template>
               <template #more>
                 <label class="ld-filter__row" data-filter="from">
                   <span class="ld-filter__k">{{ t('admin.riskControl.filters.from') }}</span>
@@ -220,7 +228,7 @@
               <DataTable
                 ref="tableRef"
                 :scroll-label="t('admin.riskControl.records')"
-                :columns="recordColumns"
+                :columns="shownRecordColumns"
                 :data="logs"
                 :loading="logsLoading"
                 row-key="id"
@@ -235,50 +243,49 @@
                     <span class="ld-c__s ld-num">{{ dayOf(value) }}</span>
                   </div>
                 </template>
+                <!-- Round 18 (owner, decision 6): one field a column — the e-mail, the UID, the group, the key, the entry,
+                     the platform and the model each in their own; the excerpt column is gone (the eye and the row open the
+                     whole input). Long values wrap at their natural points only (BreakText) inside the column's cap. -->
                 <template #cell-user="{ row }">
-                  <div class="ld-c rc-c-user">
-                    <span class="ld-c__p"><CdEmail v-if="row.user_email" :email="row.user_email" /><template v-else>-</template></span>
-                    <span class="ld-c__s">
-                      <template v-if="row.user_id">UID {{ row.user_id }}<span class="ld-sep">·</span></template>{{ row.group_name || '-' }}<span class="ld-sep">·</span>{{ row.api_key_name || '-' }}
-                    </span>
-                  </div>
+                  <BreakText v-if="row.user_email" :text="row.user_email" kind="email" data-test="risk-email" />
+                  <template v-else>-</template>
+                </template>
+                <template #cell-user_id="{ row }">
+                  <span class="ld-num">{{ row.user_id ?? '-' }}</span>
+                </template>
+                <template #cell-group="{ row }">
+                  <BreakText :text="row.group_name || '-'" kind="name" />
+                </template>
+                <template #cell-api_key="{ row }">
+                  <BreakText class="rc-record-code" :text="row.api_key_name || '-'" kind="slug" />
                 </template>
                 <template #cell-endpoint="{ row }">
-                  <div class="ld-c rc-c-route">
-                    <span class="ld-c__p rc-code rc-path"><template v-for="(piece, i) in breakPoints(row.endpoint || '-')" :key="i">{{ piece }}<wbr /></template></span>
-                    <span class="ld-c__s">{{ row.provider || '-' }} / {{ row.model || '-' }}</span>
-                  </div>
+                  <BreakText class="rc-record-code" :text="row.endpoint || '-'" kind="path" data-test="risk-endpoint" />
+                </template>
+                <template #cell-provider="{ row }">{{ row.provider || '-' }}</template>
+                <template #cell-model="{ row }">
+                  <BreakText class="rc-record-code" :text="row.model || '-'" kind="slug" />
                 </template>
                 <template #cell-result="{ row }">
                   <span class="ld-state" :class="{ 'is-quiet': resultTone(row) === 'ok' }"><StatusDot :tone="resultTone(row)" />{{ resultLabel(row) }}</span>
                 </template>
+                <!-- The category and its score on one line ("violence 73.2%"), the score inked over its threshold. -->
                 <template #cell-highest="{ row }">
-                  <div class="ld-c rc-c-high">
-                    <span class="ld-c__p rc-path"><template v-for="(piece, i) in breakPoints(row.highest_category || '-')" :key="i">{{ piece }}<wbr /></template></span>
-                    <span class="ld-c__s ld-num" :class="{ 'ld-err': overThreshold(row) }" data-test="risk-score">{{ percent(row.highest_score) }}</span>
-                    <span v-if="row.matched_keyword" class="ld-c__s rc-hit">{{ t('admin.riskControl.matchedKeyword') }}: {{ row.matched_keyword }}</span>
-                  </div>
+                  <span class="rc-high" data-test="risk-highest"><span v-if="row.highest_category">{{ `${row.highest_category} ` }}</span><span class="ld-num" :class="{ 'ld-err': overThreshold(row) }" data-test="risk-score">{{ percent(row.highest_score) }}</span></span>
                 </template>
+                <template #cell-keyword="{ row }">
+                  <BreakText v-if="row.matched_keyword" class="rc-hit" :text="row.matched_keyword" kind="plain" />
+                  <template v-else>-</template>
+                </template>
+                <!-- What was done, on one line ("7 次 · 已发邮件", "10 次 · 已封禁"); the unban is in the input detail. -->
                 <template #cell-action="{ row }">
-                  <div class="ld-c rc-c-act">
-                    <span class="ld-c__p">{{ violationCountText(row) }}</span>
-                    <span class="ld-c__s">{{ row.email_sent ? t('admin.riskControl.emailSent') : t('admin.riskControl.emailNotSent') }}<template v-if="row.auto_banned"><span class="ld-sep">·</span>{{ t('admin.riskControl.autoBanned') }}</template></span>
-                    <button v-if="canManage && canUnbanRow(row)" type="button" class="btn btn--secondary btn--sm rc-unban" :disabled="unbanningUserID === row.user_id" @click.stop="unbanUser(row)">
-                      <Icon name="checkCircle" size="xs" />{{ unbanningUserID === row.user_id ? t('common.processing') : t('admin.riskControl.unbanUser') }}
-                    </button>
-                  </div>
+                  <span data-test="risk-disposition">{{ dispositionText(row) }}</span>
                 </template>
                 <template #cell-latency="{ row }">
-                  <div class="ld-c ld-c--end">
-                    <span class="ld-c__p ld-num">{{ latencyText(row.upstream_latency_ms) }}</span>
-                    <span v-if="row.queue_delay_ms !== null && row.queue_delay_ms !== undefined" class="ld-c__s rc-nowrap">{{ t('admin.riskControl.queueDelay', { ms: row.queue_delay_ms }) }}</span>
-                  </div>
+                  <span class="ld-num">{{ latencyText(row.upstream_latency_ms) }}</span>
                 </template>
-                <!-- Round 17 (owner, the audit table): the excerpt itself fills the column in two lines, cut at the second
-                     with an ellipsis — a long excerpt (production's are 960 字) folded to its "N 字" mark under round 12's
-                     whole-or-nothing rule and left the column blank. The whole input is the row's (and the eye's) detail. -->
-                <template #cell-input="{ row }">
-                  <span class="rc-c-input line-clamp-2" :title="inputSummaryText(row)" data-test="risk-input-summary">{{ inputSummaryText(row) }}</span>
+                <template #cell-queue="{ row }">
+                  <span class="ld-num">{{ latencyText(row.queue_delay_ms) }}</span>
                 </template>
                 <template #header-actions>
                   <span class="sr-only">{{ t('admin.riskControl.inputDetailTitle') }}</span>
@@ -428,10 +435,10 @@
                 <template v-else>
                   <ul class="rc-keylist" :class="{ 'is-open': apiKeyRowsExpanded }">
                     <li v-for="(row, index) in visibleApiKeyRows" :key="apiKeyRowKey(row, index)" class="rc-keylist__row" :class="{ 'is-leaving': isStoredApiKeyPendingDelete(row) }">
-                      <div class="rc-keylist__id">
-                        <span class="rc-code rc-keylist__mask">{{ row.masked || '-' }}</span>
-                        <span class="scope-tag">{{ isStoredApiKeyPendingDelete(row) ? t('admin.riskControl.apiKeyPendingDelete') : row.configured ? t('admin.riskControl.apiKeyConfigured') : t('admin.riskControl.apiKeyTemporary') }}</span>
-                      </div>
+                      <!-- Round 18 (G1): the key, how it is configured and its health each in their own place; the last check's
+                           figures under them, each under its own name (not one sentence), the error in full. -->
+                      <span class="rc-code rc-keylist__mask">{{ row.masked || '-' }}</span>
+                      <span class="scope-tag rc-keylist__cfg" data-test="audit-key-config">{{ isStoredApiKeyPendingDelete(row) ? t('admin.riskControl.apiKeyPendingDelete') : row.configured ? t('admin.riskControl.apiKeyConfigured') : t('admin.riskControl.apiKeyTemporary') }}</span>
                       <span class="ld-state rc-keylist__state" :class="{ 'is-quiet': row.status === 'ok' }"><StatusDot :tone="keyTone(row.status)" />{{ apiKeyStatusLabel(row.status) }}</span>
                       <button
                         v-if="row.configured && !configForm.clear_api_key"
@@ -443,8 +450,19 @@
                       >
                         <Icon :name="isStoredApiKeyPendingDelete(row) ? 'refresh' : 'trash'" size="sm" />
                       </button>
-                      <p class="rc-keylist__meta ld-num">{{ apiKeyStatusMeta(row) }}</p>
-                      <p v-if="row.last_error" class="rc-keylist__err">{{ row.last_error }}</p>
+                      <dl class="rc-keylist__facts" data-test="audit-key-facts">
+                        <div><dt>{{ t('admin.riskControl.apiKeyFactFailures') }}</dt><dd class="ld-num">{{ row.failure_count || 0 }}</dd></div>
+                        <div><dt>{{ t('admin.riskControl.apiKeyFactLatency') }}</dt><dd class="ld-num">{{ row.last_latency_ms > 0 ? t('admin.riskControl.apiKeyLatency', { ms: row.last_latency_ms }) : '-' }}</dd></div>
+                        <div><dt>HTTP</dt><dd class="ld-num">{{ row.last_http_status > 0 ? row.last_http_status : '-' }}</dd></div>
+                        <div>
+                          <dt>{{ row.frozen_until ? t('admin.riskControl.apiKeyFactFrozen') : t('admin.riskControl.apiKeyFactChecked') }}</dt>
+                          <dd class="ld-num">{{ row.frozen_until ? formatDateTime(row.frozen_until) : row.last_checked_at ? formatDateTime(row.last_checked_at) : t('admin.riskControl.apiKeyNotTested') }}</dd>
+                        </div>
+                      </dl>
+                      <details v-if="row.last_error" class="rc-keylist__err">
+                        <summary>{{ t('admin.riskControl.apiKeyFactError') }}</summary>
+                        <p>{{ row.last_error }}</p>
+                      </details>
                     </li>
                   </ul>
                   <p v-if="canToggleApiKeyRows" class="rc-set__meta">
@@ -701,43 +719,109 @@
         width="wide"
         @close="closeInputDetail"
       >
+        <!-- Round 18 (owner, decision 6): with the excerpt column gone this is where an input is read — every field of
+             the record under its own name (the e-mail, the UID, the group, the key, the entry, the platform, the model,
+             the result, the score, the keyword, the disposition with the unban, the times, the audit source), then the
+             entire saved excerpt. -->
         <div v-if="inputDetailRow" class="rc-detail">
-          <p class="rc-detail__src" data-test="audit-engine-meta">
-            <span class="rc-detail__k">{{ t('admin.riskControl.auditSource') }}</span>
-            <template v-if="inputDetailRow.engine_meta">
-              {{ engineLabel(inputDetailRow.engine_meta.engine) }} · {{ inputDetailRow.engine_meta.model || '-' }} · {{ inputDetailRow.engine_meta.rules_version || '-' }}
-              <span v-if="inputDetailRow.engine_meta.skipped_images"> · {{ t('admin.riskControl.skippedImages', { count: inputDetailRow.engine_meta.skipped_images }) }}</span>
-            </template>
-            <template v-else>{{ ['cyber_policy', 'keyword_block', 'hash_block'].includes(inputDetailRow.action) ? '-' : t('admin.riskControl.legacyAuditSource') }}</template>
-          </p>
-          <dl class="dkv rc-detail__kv">
-            <div>
+          <dl class="dkv rc-detail__kv" data-test="risk-detail-kv">
+            <div data-key="time">
               <dt>{{ t('admin.riskControl.table.time') }}</dt>
               <dd class="ld-num">{{ formatDateTime(inputDetailRow.created_at) }}</dd>
             </div>
-            <div>
+            <div data-key="user">
               <dt>{{ t('admin.riskControl.table.user') }}</dt>
-              <dd class="rc-wrap">{{ inputDetailRow.user_email || '-' }}</dd>
+              <dd><BreakText :text="inputDetailRow.user_email || '-'" kind="email" /></dd>
             </div>
-            <div>
+            <div data-key="user_id">
+              <dt>{{ t('admin.riskControl.table.uid') }}</dt>
+              <dd class="ld-num">{{ inputDetailRow.user_id ?? '-' }}</dd>
+            </div>
+            <div data-key="group">
+              <dt>{{ t('admin.riskControl.table.group') }}</dt>
+              <dd><BreakText :text="inputDetailRow.group_name || '-'" kind="name" /></dd>
+            </div>
+            <div data-key="api_key">
+              <dt>{{ t('admin.riskControl.table.apiKey') }}</dt>
+              <dd><BreakText :text="inputDetailRow.api_key_name || '-'" kind="slug" /></dd>
+            </div>
+            <div data-key="endpoint">
+              <dt>{{ t('admin.riskControl.table.endpoint') }}</dt>
+              <dd><BreakText class="rc-mono" :text="inputDetailRow.endpoint || '-'" kind="path" /></dd>
+            </div>
+            <div data-key="provider">
+              <dt>{{ t('admin.riskControl.table.provider') }}</dt>
+              <dd>{{ inputDetailRow.provider || '-' }}</dd>
+            </div>
+            <div data-key="model">
+              <dt>{{ t('admin.riskControl.table.model') }}</dt>
+              <dd><BreakText :text="inputDetailRow.model || '-'" kind="slug" /></dd>
+            </div>
+            <div data-key="result">
               <dt>{{ t('admin.riskControl.table.result') }}</dt>
               <dd><span class="ld-state"><StatusDot :tone="resultTone(inputDetailRow)" />{{ resultLabel(inputDetailRow) }}</span></dd>
             </div>
-            <div>
+            <div data-key="highest">
               <dt>{{ t('admin.riskControl.table.highest') }}</dt>
-              <dd>{{ inputDetailRow.highest_category || '-' }} / <span class="ld-num">{{ percent(inputDetailRow.highest_score) }}</span></dd>
+              <dd class="rc-high"><span v-if="inputDetailRow.highest_category">{{ `${inputDetailRow.highest_category} ` }}</span><span class="ld-num" :class="{ 'ld-err': overThreshold(inputDetailRow) }">{{ percent(inputDetailRow.highest_score) }}</span></dd>
             </div>
-            <div v-if="inputDetailRow.matched_keyword" class="rc-detail__wide">
+            <div data-key="keyword">
               <dt>{{ t('admin.riskControl.matchedKeyword') }}</dt>
-              <dd class="rc-hit rc-wrap">{{ inputDetailRow.matched_keyword }}</dd>
+              <dd :class="{ 'rc-hit': inputDetailRow.matched_keyword }"><BreakText :text="inputDetailRow.matched_keyword || '-'" kind="plain" /></dd>
+            </div>
+            <div data-key="violations">
+              <dt>{{ t('admin.riskControl.table.violations') }}</dt>
+              <dd>{{ violationCountText(inputDetailRow) }}</dd>
+            </div>
+            <div data-key="email">
+              <dt>{{ t('admin.riskControl.table.email') }}</dt>
+              <dd>{{ inputDetailRow.email_sent ? t('admin.riskControl.emailSent') : t('admin.riskControl.emailNotSent') }}</dd>
+            </div>
+            <div data-key="ban">
+              <dt>{{ t('admin.riskControl.table.ban') }}</dt>
+              <dd class="rc-detail__ban">
+                <span>{{ banText(inputDetailRow) }}</span>
+                <UiButton
+                  v-if="canManage && canUnbanRow(inputDetailRow)"
+                  variant="secondary"
+                  size="sm"
+                  icon="checkCircle"
+                  :loading="unbanningUserID === inputDetailRow.user_id"
+                  :disabled="unbanningUserID !== null"
+                  :label="t('admin.riskControl.unbanUser')"
+                  data-test="risk-unban"
+                  @click="unbanUser(inputDetailRow)"
+                />
+              </dd>
+            </div>
+            <div data-key="latency">
+              <dt>{{ t('admin.riskControl.table.latency') }}</dt>
+              <dd class="ld-num">{{ latencyText(inputDetailRow.upstream_latency_ms) }}</dd>
+            </div>
+            <div data-key="queue">
+              <dt>{{ t('admin.riskControl.table.queue') }}</dt>
+              <dd class="ld-num">{{ latencyText(inputDetailRow.queue_delay_ms) }}</dd>
+            </div>
+            <div v-if="inputDetailRow.error" class="rc-detail__wide" data-key="error">
+              <dt>{{ t('admin.riskControl.apiKeyFactError') }}</dt>
+              <dd>{{ inputDetailRow.error }}</dd>
+            </div>
+            <div class="rc-detail__wide" data-key="source">
+              <dt>{{ t('admin.riskControl.auditSource') }}</dt>
+              <dd data-test="audit-engine-meta">
+                <template v-if="inputDetailRow.engine_meta">
+                  {{ engineLabel(inputDetailRow.engine_meta.engine) }} · {{ inputDetailRow.engine_meta.model || '-' }} · {{ inputDetailRow.engine_meta.rules_version || '-' }}
+                  <span v-if="inputDetailRow.engine_meta.skipped_images"> · {{ t('admin.riskControl.skippedImages', { count: inputDetailRow.engine_meta.skipped_images }) }}</span>
+                </template>
+                <template v-else>{{ ['cyber_policy', 'keyword_block', 'hash_block'].includes(inputDetailRow.action) ? '-' : t('admin.riskControl.legacyAuditSource') }}</template>
+              </dd>
             </div>
           </dl>
           <section class="rc-detail__body">
             <header class="rc-head">
               <h3 class="rc-h">{{ t('admin.riskControl.inputDetailContent') }}</h3>
-              <span class="rc-head__read rc-wrap">{{ inputDetailRow.endpoint || '-' }} · {{ inputDetailRow.provider || '-' }} / {{ inputDetailRow.model || '-' }}<template v-if="inputDetailRow.group_name"><span class="ld-sep">·</span>{{ inputDetailRow.group_name }}</template></span>
             </header>
-            <pre class="rc-pre">{{ inputDetailText }}</pre>
+            <pre class="rc-pre" data-test="risk-input-full">{{ inputDetailRow.input_excerpt || '-' }}</pre>
           </section>
         </div>
 
@@ -768,8 +852,9 @@ import '@/components/desk/settings/desk.css'
 import '@/components/desk/list/listDesk.css'
 import { vTip } from '@/utils/tip'
 import Icon from '@/components/icons/Icon.vue'
-import { breakPoints } from '@/components/admin/audit/auditRows'
-import CdEmail from '@/components/admin/commerceDesk/CdEmail.vue'
+import BreakText from '@/components/common/BreakText.vue'
+import ListColumnSettings from '@/components/desk/list/ListColumnSettings.vue'
+import { useColumnVisibility } from '@/composables/useColumnVisibility'
 import Select from '@/components/common/Select.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import DataTable from '@/components/common/DataTable.vue'
@@ -818,7 +903,7 @@ type OverviewItem = {
   key: string
   label: string
   value: string
-  meta: string
+  meta?: string
   icon: OverviewIcon
   badge?: string
   /** The value's meaning: on (the ok ink) or wanting attention (the warn ink); none keeps the body ink. */
@@ -1225,16 +1310,26 @@ const overviewItems = computed<OverviewItem[]>(() => [
     key: 'api-key',
     label: t('admin.riskControl.overview.apiKey'),
     value: configForm.api_key_configured ? t('admin.riskControl.apiKeyCount', { count: configForm.api_key_count }) : t('admin.riskControl.notConfigured'),
-    meta: configForm.api_key_configured ? apiKeyHealthSummary.value || configForm.model || '-' : configForm.model || '-',
     icon: 'key',
     tone: configForm.enabled && !configForm.api_key_configured ? 'warn' : undefined,
+  },
+  {
+    key: 'health',
+    label: t('admin.riskControl.apiKeyHealth'),
+    value: apiKeyHealthSummary.value || '-',
+    icon: 'key',
   },
   {
     key: 'scope',
     label: t('admin.riskControl.overview.groupScope'),
     value: configForm.all_groups ? t('admin.riskControl.allGroups') : selectedGroupCount.value,
-    meta: modelFilterSummary.value,
     icon: 'users',
+  },
+  {
+    key: 'models',
+    label: t('admin.riskControl.modelFilter'),
+    value: modelFilterSummary.value,
+    icon: 'document',
   },
   {
     key: 'logs',
@@ -1268,11 +1363,6 @@ const riskThresholdRows = computed<RiskThresholdRow[]>(() => (
     defaultValue: riskThresholdDefaults[category],
   }))
 ))
-
-const inputDetailText = computed(() => {
-  if (!inputDetailRow.value) return '-'
-  return inputDetailRow.value.input_excerpt || inputDetailRow.value.error || '-'
-})
 
 const queueUsagePercent = computed(() => `${Math.min(100, Math.max(0, status.value?.queue_usage_percent ?? 0)).toFixed(1)}%`)
 
@@ -1635,8 +1725,11 @@ function canUnbanRow(row: ContentModerationLog): boolean {
   return Boolean(row.auto_banned && row.user_id && row.user_status === 'disabled')
 }
 
-function inputSummaryText(row: ContentModerationLog): string {
-  return row.input_excerpt || row.error || '-'
+/** The ban, as the input detail tells it: none, in force, or lifted since. */
+function banText(row: ContentModerationLog): string {
+  if (!row.auto_banned) return t('admin.riskControl.notBanned')
+  const banned = t('admin.riskControl.autoBanned')
+  return row.user_status === 'active' ? `${banned} · ${t('admin.riskControl.unbannedSince')}` : banned
 }
 
 function openInputDetail(row: ContentModerationLog) {
@@ -1656,6 +1749,7 @@ async function unbanUser(row: ContentModerationLog) {
       if (item.user_id !== row.user_id) return item
       return { ...item, user_status: result.status }
     })
+    if (inputDetailRow.value?.user_id === row.user_id) inputDetailRow.value = { ...inputDetailRow.value, user_status: result.status }
     appStore.showSuccess(t('admin.riskControl.unbanSuccess'))
   } catch (err: unknown) {
     appStore.showError(extractApiErrorMessage(err, t('admin.riskControl.unbanFailed')))
@@ -1726,31 +1820,46 @@ const tableRef = ref<InstanceType<typeof DataTable> | null>(null)
 const paper = usePaperList({ area: tableAreaRef, scrollBox: () => tableRef.value?.tableWrapperEl ?? null, desktop })
 const backToList = () => paper.scrollToList(() => tableRef.value?.scrollToTop?.())
 
-/*
- * Round 17 (owner: 时间 … 输入摘要 packed on the left and a wide blank band before the eye): the input summary fills
- * the room the other columns leave, in two lines (a longer text shows its "N 字" mark, round 12). Where the records'
- * area is wide enough for them (RECORD_WIDE_MIN: these widths, the eye and an input of 280px), the other columns take
- * RECORD_WIDTHS (padding included) and their cells fill them; a narrower area keeps each at its content, as before.
- */
-const RECORD_WIDTHS: Record<string, number> = { created_at: 110, user: 220, endpoint: 200, result: 130, highest: 120, action: 130, latency: 90 }
-const RECORD_WIDE_MIN = 1340
-const recordsWide = ref(false)
+// The full desktop set fits in a 1500px table area. Saved choices take precedence.
+const RECORD_ALL = 1500
+const recordsArea = ref(0)
 useResizeObserver(tableAreaRef, (entries) => {
   const width = entries[0]?.contentRect.width ?? 0
-  if (width > 0) recordsWide.value = width >= RECORD_WIDE_MIN
+  if (width > 0) recordsArea.value = width
 })
-const recordWidth = (key: string) => (recordsWide.value ? { width: RECORD_WIDTHS[key] } : {})
-const recordColumns = computed<Column[]>(() => [
-  { key: 'created_at', label: t('admin.riskControl.table.time'), ...recordWidth('created_at') },
-  { key: 'user', label: t('admin.riskControl.table.user'), ...recordWidth('user') },
-  { key: 'endpoint', label: t('admin.riskControl.table.endpoint'), ...recordWidth('endpoint') },
-  { key: 'result', label: t('admin.riskControl.table.result'), ...recordWidth('result') },
-  { key: 'highest', label: t('admin.riskControl.table.highest'), ...recordWidth('highest') },
-  { key: 'action', label: t('admin.riskControl.table.actionMeta'), ...recordWidth('action') },
-  { key: 'latency', label: t('admin.riskControl.table.latency'), class: 'text-right', headerClass: 'text-right', ...recordWidth('latency') },
-  { key: 'input', label: t('admin.riskControl.table.input'), flex: true },
+const recordDefaultHidden = computed<string[]>(() => {
+  const width = recordsArea.value
+  return width && width < RECORD_ALL ? ['user_id', 'provider', 'keyword', 'queue'] : ['keyword', 'queue']
+})
+const allRecordColumns = computed<Column[]>(() => [
+  { key: 'created_at', label: t('admin.riskControl.table.time') },
+  { key: 'user', label: t('admin.riskControl.table.user'), wrap: 118 },
+  { key: 'user_id', label: t('admin.riskControl.table.uid') },
+  { key: 'group', label: t('admin.riskControl.table.group'), wrap: 85 },
+  { key: 'api_key', label: t('admin.riskControl.table.apiKey'), wrap: 192 },
+  { key: 'endpoint', label: t('admin.riskControl.table.endpoint'), wrap: 140 },
+  { key: 'provider', label: t('admin.riskControl.table.provider') },
+  { key: 'model', label: t('admin.riskControl.table.model'), wrap: 88 },
+  { key: 'result', label: t('admin.riskControl.table.result') },
+  { key: 'highest', label: t('admin.riskControl.table.highest'), align: 'right' },
+  { key: 'keyword', label: t('admin.riskControl.table.keyword'), wrap: 160 },
+  { key: 'action', label: t('admin.riskControl.table.actionMeta') },
+  { key: 'latency', label: t('admin.riskControl.table.latency'), align: 'right' },
+  { key: 'queue', label: t('admin.riskControl.table.queue'), align: 'right' },
   { key: 'actions', label: t('admin.riskControl.inputDetailTitle') },
 ])
+/** The time and the eye always show; every other column can be hidden in the column settings. */
+const PINNED_RECORD_COLUMNS = new Set(['created_at', 'actions'])
+const recordToggleColumns = computed(() => allRecordColumns.value.filter((column) => !PINNED_RECORD_COLUMNS.has(column.key)))
+const recordColumns = useColumnVisibility({
+  keys: computed(() => recordToggleColumns.value.map((column) => column.key)),
+  wide: {
+    storageKey: 'risk-records-hidden-columns',
+    defaultHidden: () => recordDefaultHidden.value,
+  },
+  narrow: { storageKey: 'risk-records-hidden-columns-narrow', defaultHidden: ['user_id', 'provider', 'keyword', 'queue'] },
+})
+const shownRecordColumns = computed(() => allRecordColumns.value.filter((column) => PINNED_RECORD_COLUMNS.has(column.key) || recordColumns.isVisible(column.key)))
 /** The list writes this year's time without its year (formatListDateTime): the time on the first line, the day under it. */
 const timeOf = (value: string) => formatListDateTime(value).split(' ').pop() ?? ''
 const dayOf = (value: string) => formatListDateTime(value).split(' ').slice(0, -1).join(' ')
@@ -2046,25 +2155,6 @@ function apiKeyStatusLabel(statusValue: ContentModerationAPIKeyStatus['status'])
   return labels[statusValue] ?? labels.unknown
 }
 
-function apiKeyStatusMeta(row: ContentModerationAPIKeyStatus): string {
-  const parts: string[] = []
-  parts.push(t('admin.riskControl.apiKeyFailureCount', { count: row.failure_count || 0 }))
-  if (row.last_latency_ms > 0) {
-    parts.push(t('admin.riskControl.apiKeyLatency', { ms: row.last_latency_ms }))
-  }
-  if (row.last_http_status > 0) {
-    parts.push(t('admin.riskControl.apiKeyHTTPStatus', { status: row.last_http_status }))
-  }
-  if (row.frozen_until) {
-    parts.push(t('admin.riskControl.apiKeyFrozenUntil', { time: formatDateTime(row.frozen_until) }))
-  } else if (row.last_checked_at) {
-    parts.push(t('admin.riskControl.apiKeyLastChecked', { time: formatDateTime(row.last_checked_at) }))
-  } else {
-    parts.push(t('admin.riskControl.apiKeyNotTested'))
-  }
-  return parts.join(' / ')
-}
-
 function parseApiKeys(value: string): string[] {
   return value
     .split(/\r?\n/)
@@ -2177,6 +2267,18 @@ function violationCountText(row: ContentModerationLog): string {
   return t('admin.riskControl.violationCount', { count: row.violation_count || 1 })
 }
 
+/**
+ * The record's disposition on one line (round 18, owner): the count, then the furthest step taken — the ban, else the
+ * e-mail (sent or not); a record that hit nothing has none ("-"). Each part is its own field in the input detail.
+ */
+function dispositionText(row: ContentModerationLog): string {
+  if (!row.flagged && !row.auto_banned && !row.email_sent) return '-'
+  const parts = [row.flagged && row.violation_count === 0 ? t('admin.riskControl.violationNotCountedShort') : violationCountText(row)]
+  if (row.auto_banned) parts.push(t('admin.riskControl.autoBanned'))
+  else parts.push(row.email_sent ? t('admin.riskControl.emailSent') : t('admin.riskControl.emailNotSent'))
+  return parts.filter((part) => part && part !== '-').join(' · ') || '-'
+}
+
 function normalizeDateTimeLocal(value: string): string | undefined {
   if (!value) return undefined
   const date = new Date(value)
@@ -2253,7 +2355,7 @@ onUnmounted(() => {
 }
 .rc-band {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 .rc-band__cell {
   display: flex;
@@ -2419,7 +2521,7 @@ onUnmounted(() => {
 }
 .rc-key {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(max-content, 1fr) auto auto;
   align-items: center;
   gap: 4px 16px;
   padding: 10px 0;
@@ -2452,6 +2554,7 @@ onUnmounted(() => {
   font-weight: var(--fw-medium);
 }
 .rc-key__sum {
+  grid-column: 1 / -1;
   margin: 0;
   color: var(--ink-3);
   font-size: var(--fs-micro);
@@ -2478,14 +2581,6 @@ onUnmounted(() => {
   font-family: var(--tp-code, var(--font-mono));
   font-size: var(--fs-small);
   overflow-wrap: anywhere;
-}
-.rc-wrap {
-  overflow-wrap: anywhere;
-}
-/* A path breaks only after its slashes, dots, dashes and underscores (the <wbr> marks), never inside a word. */
-.rc-path {
-  overflow-wrap: normal;
-  word-break: normal;
 }
 .rc-workers {
   display: grid;
@@ -2565,27 +2660,20 @@ onUnmounted(() => {
 .rc-hit {
   color: var(--err-ink);
 }
-.rc-unban {
-  align-self: flex-start;
-  margin-top: 4px;
-}
 .rc-detail {
   display: grid;
   gap: 14px;
 }
-.rc-detail__src {
-  margin: 0;
-  color: var(--ink-2);
-  font-size: var(--fs-small);
-  overflow-wrap: anywhere;
-}
-.rc-detail__k {
-  margin-right: 8px;
-  color: var(--ink-3);
+.rc-detail__ban {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
 }
 .rc-detail__kv {
   --dkv-cols: 4;
 }
+.rc-detail__kv .rc-high { white-space: normal; }
 .rc-detail__wide {
   grid-column: 1 / -1;
 }
@@ -2642,55 +2730,22 @@ onUnmounted(() => {
 .rc-list__head .rc-scope {
   margin: 0 0 0 auto;
 }
-/* The table's cells keep one line by default (DataTable): these wrap at their caps, which add up to the paper's width
-   at 1440 (report §2, width basis). */
-.rc-c-user,
-.rc-c-route,
-.rc-c-high,
-.rc-c-act,
-.rc-c-input {
-  white-space: normal;
-  text-wrap: pretty;
+@media (min-width: 768px) {
+  .rc-list :deep(.ld-table table) {
+    --dt-pad-x: 4px;
+  }
 }
-.rc-c-user {
-  min-width: 140px;
-  max-width: 160px;
+.rc-record-code, .rc-high {
+  font-size: var(--fs-micro);
 }
-.rc-c-route {
-  min-width: 120px;
-  max-width: 140px;
-}
-.rc-c-high {
-  min-width: 96px;
-  max-width: 130px;
-}
-.rc-c-act {
-  min-width: 88px;
-  max-width: 120px;
-}
-/* Round 17: the input summary fills its column (the flex one) in two lines (line-clamp-2) instead of stopping at 170px
-   before a blank band; its own text never sizes the table (`contain: inline-size`: it would otherwise widen the whole
-   table to its one-line length), only its 160px floor does. */
-.rc-c-input {
-  min-width: 160px;
-  contain: inline-size;
-  color: var(--ink-2);
-  font-size: var(--fs-small);
-  line-height: 18px;
-  overflow-wrap: anywhere;
-}
-/* Round 17: a column with a width of its own (RECORD_WIDTHS, a wide area) is filled by its cell, not stopped at the
-   cap that sizes a column by its content. */
-td.dt-fixed .rc-c-user,
-td.dt-fixed .rc-c-route,
-td.dt-fixed .rc-c-high,
-td.dt-fixed .rc-c-act {
-  max-width: none;
-}
-/* Short words that read as one: "未发邮件", "排队 13 ms". */
-.rc-nowrap,
-.rc-c-act .ld-c__s {
+/* Round 18: the highest category and its score on one line, a word's space apart. */
+.rc-high {
   white-space: nowrap;
+}
+/* Round 18: the entry in the code face, breaking only where BreakText allows (after "/" and ":"). */
+.rc-mono {
+  font-family: var(--tp-code, var(--font-mono));
+  font-size: var(--fs-small);
 }
 .rc-list__phone {
   padding: 10px 12px;
@@ -2915,22 +2970,47 @@ td.dt-fixed .rc-c-act {
 }
 .rc-keylist__row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 30px;
+  grid-template-columns: minmax(0, 1fr) auto auto 30px;
   align-items: center;
-  gap: 2px 12px;
+  gap: 4px 12px;
   padding: 8px 0;
   border-bottom: 1px solid var(--line);
+}
+.rc-keylist__cfg {
+  grid-column: 2;
+}
+/* The last check's figures, each under its own name, in the same places on every row. */
+.rc-keylist__facts {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(3, max-content) minmax(0, 1fr);
+  gap: 0 16px;
+  margin: 0;
+}
+.rc-keylist__facts > div {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 2px;
+}
+.rc-keylist__facts > div:not(:last-child) { text-align: right; }
+.rc-keylist__facts dt {
+  flex: none;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+.rc-keylist__facts dd {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+.rc-keylist__k {
+  margin-right: 6px;
+  color: var(--ink-3);
 }
 .rc-keylist__row.is-leaving .rc-keylist__mask {
   color: var(--ink-3);
   text-decoration: line-through;
-}
-.rc-keylist__id {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
 }
 .rc-keylist__mask {
   color: var(--ink-1);
@@ -2940,9 +3020,8 @@ td.dt-fixed .rc-c-act {
   font-size: var(--fs-small);
 }
 .rc-keylist__op {
-  grid-column: 3;
+  grid-column: 4;
 }
-.rc-keylist__meta,
 .rc-keylist__err {
   grid-column: 1 / -1;
   margin: 0;
@@ -3085,7 +3164,7 @@ td.dt-fixed .rc-c-act {
   .rc-band__cell:nth-child(2n) {
     border-right: 0;
   }
-  .rc-band__cell:nth-child(-n + 2) {
+  .rc-band__cell:not(:nth-last-child(-n + 2)) {
     border-bottom: 1px solid var(--line);
   }
   .rc-nums {
@@ -3100,8 +3179,12 @@ td.dt-fixed .rc-c-act {
   .rc-key {
     grid-template-columns: minmax(0, 1fr);
   }
+  .rc-keylist__facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 12px;
+  }
   .rc-key__nums {
-    text-align: left;
+    text-align: right;
   }
   /* A head's reading wraps under its title on a phone, from the left edge, not pushed to the right. */
   .rc-head__read {

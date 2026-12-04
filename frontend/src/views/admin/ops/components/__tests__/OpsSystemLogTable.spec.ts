@@ -23,6 +23,12 @@ vi.mock('@/api/admin/ops', () => ({
   },
 }))
 
+const mockCopy = vi.fn(async () => true)
+vi.mock('@/composables/useClipboard', async () => {
+  const { ref } = await import('vue')
+  return { useClipboard: () => ({ copiedKey: ref(null), copyToClipboard: mockCopy }) }
+})
+
 vi.mock('@/stores', () => ({
   useAppStore: () => ({
     showError: (...args: any[]) => mockShowError(...args),
@@ -125,10 +131,17 @@ describe('OpsSystemLogTable host support', () => {
   })
 
   it('renders the host and sends it with list and cleanup filters', async () => {
+    localStorage.clear()
     const wrapper = mount(OpsSystemLogTable, mountOptions)
     await flushPromises()
 
-    expect(wrapper.text()).toContain('api-node-1')
+    // Round 18: the host is an optional column (hidden by default), shown from the columns button.
+    expect(wrapper.text()).not.toContain('api-node-1')
+    await wrapper.get('[data-od-id="ops-system-logs-columns"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-test="group-column-host"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('td[data-col="host"]').text()).toBe('api-node-1')
     await openDrawer(wrapper, 'filter')
 
     const hostLabel = wrapper.findAll('label').find((label) => label.text().includes('admin.ops.systemLogs.host'))
@@ -377,5 +390,111 @@ describe('system log cleanup shares the list snapshot', () => {
     await flushPromises()
     expect(mockCleanupSystemLogs.mock.calls[0]![0]).toMatchObject({ level: 'warn' })
     wrapper.unmount()
+  })
+})
+
+/*
+ * Round 18 (G1): one field a column. The old "log details" cell strung the message, the access fields and up to eleven
+ * ids into one line; now the access fields and the message have columns of their own, the rest are optional columns
+ * (hidden by default, remembered), and the whole raw line is still copied from the row's end.
+ */
+describe('system log columns (round 18)', () => {
+  const row = {
+    id: 7,
+    created_at: '2026-07-14T00:10:01Z',
+    host: 'api-node-2.sh-prod.internal',
+    level: 'error',
+    component: 'service.gateway.forward',
+    message: 'upstream request failed',
+    request_id: 'req_01JABC',
+    client_request_id: 'cli-9',
+    user_id: 12,
+    api_key_id: 210,
+    account_id: 33,
+    platform: 'openai',
+    model: 'gpt-5.1-codex',
+    extra: { status_code: 502, latency_ms: 30215, method: 'POST', path: '/v1beta/models/gemini-2.5-pro:streamGenerateContent', client_ip: '198.51.100.7', protocol: 'HTTP/1.1', err: 'connection reset by peer' },
+  }
+  const DEFAULT_HEADS = [
+    'admin.ops.systemLogs.time', 'admin.ops.systemLogs.level', 'admin.ops.systemLogs.component', 'admin.ops.systemLogs.columns.method',
+    'admin.ops.systemLogs.columns.path', 'admin.ops.systemLogs.columns.status', 'admin.ops.systemLogs.columns.latency',
+    'admin.ops.systemLogs.columns.message', '', 'admin.ops.systemLogs.copyLine',
+  ]
+  const mountTable = async () => {
+    const wrapper = mount(OpsSystemLogTable, mountOptions)
+    await flushPromises()
+    return wrapper
+  }
+  const cell = (w: ReturnType<typeof mount>, key: string) => w.get(`tbody td[data-col="${key}"]`)
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+    mockListSystemLogs.mockResolvedValue({ items: [row], total: 1, page: 1, page_size: 20 })
+    mockGetSystemLogSinkHealth.mockResolvedValue(sinkHealth)
+    mockGetRuntimeLogConfig.mockResolvedValue(runtimeConfig)
+  })
+
+  it('shows the default columns in order, numbers right-aligned, the blank before the copy action', async () => {
+    const w = await mountTable()
+    expect(w.findAll('thead th').map((th) => th.text())).toEqual(DEFAULT_HEADS)
+    expect(w.findAll('thead th.is-num').map((th) => th.attributes('data-col'))).toEqual(['status', 'latency'])
+    expect(w.get('thead th.ops-fill').exists()).toBe(true)
+    expect(w.get('table').classes()).toContain('ops-tbl--fit')
+    for (const key of ['status', 'latency']) expect(cell(w, key).classes()).toContain('is-num')
+  })
+
+  it('writes each field in its own cell, the message alone in its cell', async () => {
+    const w = await mountTable()
+    expect(cell(w, 'method').text()).toBe('POST')
+    expect(cell(w, 'path').text()).toBe('/v1beta/models/gemini-2.5-pro:streamGenerateContent')
+    expect(cell(w, 'status').text()).toBe('502')
+    expect(cell(w, 'latency').text()).toBe('30,215')
+    expect(cell(w, 'component').text()).toBe('service.gateway.forward')
+    expect(cell(w, 'message').text()).toBe('upstream request failed')
+    // Nothing strung onto the message any more.
+    expect(cell(w, 'message').text()).not.toMatch(/status=|latency_ms=|req=|user=|platform=|error=/)
+  })
+
+  it('breaks a path only after "/" and ":", a component only at its separators (never between any two characters)', async () => {
+    const w = await mountTable()
+    expect(cell(w, 'path').get('.bt').classes()).toContain('bt--path')
+    expect(cell(w, 'component').get('.bt').classes()).toContain('bt--slug')
+    expect(cell(w, 'path').get('.ops-wrap').attributes('style')).toContain('--ops-wrap: 230px')
+  })
+
+  it('keeps the host, ids, platform, model, client address, protocol and error as optional columns, remembered', async () => {
+    const w = await mountTable()
+    for (const key of ['host', 'error', 'request_id', 'client_request_id', 'user_id', 'api_key_id', 'account_id', 'platform', 'model', 'client_ip', 'protocol']) {
+      expect(w.find(`tbody td[data-col="${key}"]`).exists()).toBe(false)
+    }
+    await w.get('[data-od-id="ops-system-logs-columns"]').trigger('click')
+    await flushPromises()
+    for (const key of ['error', 'request_id', 'user_id', 'account_id', 'model']) {
+      await w.get(`[data-test="group-column-${key}"]`).trigger('click')
+    }
+    await flushPromises()
+    expect(cell(w, 'error').text()).toBe('connection reset by peer')
+    expect(cell(w, 'request_id').text()).toBe('req_01JABC')
+    expect(cell(w, 'user_id').text()).toBe('12')
+    expect(cell(w, 'user_id').classes()).toContain('is-num')
+    expect(cell(w, 'account_id').text()).toBe('33')
+    expect(cell(w, 'model').text()).toBe('gpt-5.1-codex')
+    expect(JSON.parse(localStorage.getItem('ops-system-log-hidden-columns') || '[]')).not.toContain('model')
+    w.unmount()
+    // A new visit keeps the user's choice.
+    const again = await mountTable()
+    expect(cell(again, 'model').text()).toBe('gpt-5.1-codex')
+    expect(again.find('tbody td[data-col="host"]').exists()).toBe(false)
+  })
+
+  it('copies the whole raw line from the row\'s end', async () => {
+    const w = await mountTable()
+    await w.get('[data-od-id="ops-system-logs-copy"]').trigger('click')
+    const copied = String(mockCopy.mock.calls[0]?.[0])
+    for (const part of ['error', 'service.gateway.forward', 'api-node-2.sh-prod.internal', 'upstream request failed', 'status=502', 'latency_ms=30215', 'method=POST', 'req=req_01JABC', 'user=12', 'key=210', 'acc=33', 'model=gpt-5.1-codex', 'error=connection reset by peer']) {
+      expect(copied).toContain(part)
+    }
+    expect(mockCopy).toHaveBeenCalledWith(expect.any(String), { key: 7 })
   })
 })

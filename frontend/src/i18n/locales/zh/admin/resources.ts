@@ -79,6 +79,9 @@ export default {
         latency: '延迟',
         expiry: '有效期',
         createdAt: '创建时间',
+        id: 'ID',
+        username: '用户名',
+        quality: '质量',
         actions: '操作',
       },
       // Additional keys used in ProxiesView
@@ -206,6 +209,9 @@ export default {
         usedBy: '使用者',
         usedAt: '使用时间',
         expiresAt: '过期时间',
+        id: 'ID',
+        group: '订阅分组',
+        notes: '备注',
         actions: '操作'
       },
       types: {
@@ -308,6 +314,7 @@ export default {
         targeting: '展示条件',
         timeRange: '有效期',
         createdAt: '创建时间',
+        id: 'ID',
         actions: '操作'
       },
       statusLabels: {
@@ -381,6 +388,8 @@ export default {
         status: '状态',
         expiresAt: '过期时间',
         createdAt: '创建时间',
+        id: 'ID',
+        notes: '备注',
         actions: '操作'
       },
       // 表单标签（扁平结构便于模板使用）
@@ -479,6 +488,46 @@ export default {
       clickToViewBalance: '点击查看充值记录',
       failedToLoadUser: '加载用户信息失败',
       userDeletedBadge: '已删除',
+      // Round 18: the list's one-field columns, the header filters and "only this one"
+      cols: {
+        email: '邮箱',
+        userId: '用户 ID',
+        switches: '换号次数',
+        upstreamModel: '上游模型',
+        upstreamReasoningEffort: '上游推理强度',
+        servedGroup: '服务分组',
+        nativeCompaction: '原生压缩',
+        tokenSpeed: '输出速度',
+        ipGeo: '归属地',
+        fallbackMark: '兜底',
+        severity: '级别',
+        requestType: '请求类型',
+        userStatus: '用户状态',
+        userActive: '正常',
+        userDisabled: '已禁用',
+        accountRate: '账号倍率',
+        rank: '排名',
+        longMessage: '信息较长，查看详情'
+      },
+      headFilter: {
+        title: '筛选{label}',
+        activeName: '{label}已筛选：{value}',
+        search: '搜索…',
+        searching: '搜索中…',
+        typeToSearch: '输入关键字搜索',
+        noMatch: '没有匹配项',
+        enter: '确认',
+        esc: '关闭',
+        clear: '清除此列筛选'
+      },
+      pick: {
+        user: '只看此用户',
+        apiKey: '只看此密钥',
+        account: '只看此账号',
+        model: '只看此模型',
+        group: '只看此分组',
+        clear: '取消筛选'
+      },
       tokenRanking: {
         userCount: '共 {count} 位用户',
         columns: {
@@ -501,6 +550,7 @@ export default {
         confirmMessage: '确定要提交清理任务吗？清理不可恢复。',
         confirmSubmit: '确认清理',
         cancel: '取消任务',
+        createdAt: '创建时间',
         cancelConfirmTitle: '确认取消',
         cancelConfirmMessage: '确定要取消该清理任务吗？',
         cancelConfirm: '确认取消',

@@ -28,6 +28,7 @@
                   :name="key.group.name"
                   :platform="key.group.platform"
                   :subscription-type="key.group.subscription_type"
+                  always-show-rate
                   :rate-multiplier="key.group.rate_multiplier"
                   :peak-rate-enabled="key.group.peak_rate_enabled"
                   :peak-start="key.group.peak_start"

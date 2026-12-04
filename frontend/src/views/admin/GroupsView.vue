@@ -141,17 +141,13 @@
             @sort="handleSort"
             @row-click="onRowClick"
           >
-            <!-- From 768px two lines: the alias pill and the name, then the platform, the type and the id. On a phone the
-                 frozen identity column (the alias pill on its second line). -->
-            <template #cell-name="{ row, value }">
-              <div v-if="!phone" class="ld-c gd-identity table-identity-box" data-test="group-name">
-                <span class="ld-c__p ld-c__p--strong"><GroupAliasPill :group="row" class="mr-2 align-top" />{{ value }}</span>
-                <span class="ld-c__s">{{ nameLine(row) }}</span>
-              </div>
-              <TableIdentityCell v-else class="gd-ident" :primary="value" data-test="group-name">
-                <template #primary>{{ value }}</template>
-                <template v-if="row.alias" #secondary><GroupAliasPill :group="row" /></template>
-              </TableIdentityCell>
+            <template #cell-name="{ value }">
+              <span class="gd-name" data-test="group-name"><BreakText :text="value" kind="name" /></span>
+            </template>
+
+            <template #cell-alias="{ row }">
+              <GroupAliasPill v-if="hasGroupAlias(row)" :group="row" data-test="group-alias" />
+              <CellEmpty v-else />
             </template>
 
             <template #cell-id="{ value }">
@@ -162,26 +158,32 @@
               <span class="gd-pf" :data-pf="value">{{ t('admin.groups.platforms.' + value, platformLabel(value)) }}</span>
             </template>
 
-            <!-- The billing type, then a subscription's limits one to a line (amounts on the three-significant-digit rule,
-                 the exact one in the tip) and its total. -->
+            <!-- The billing type alone (round 18, G1, G5: a subscription's limits are their own optional column and its total
+                 is in the usage column; until round 18 they stacked here, up to five lines). -->
             <template #cell-billing_type="{ row }">
-              <div class="ld-c">
-                <!-- Round 10: the short word in the row ("Balance" / "Subscription"), the full one in its tip -->
-                <CategoryTag ink kind="groupBilling" :value="row.subscription_type" class="ld-c__p" v-tip="row.subscription_type === 'subscription' ? t('admin.groups.subscription.subscription') : t('admin.groups.subscription.standard')">{{ row.subscription_type === 'subscription' ? t('admin.groups.subscription.subscriptionShort') : t('admin.groups.subscription.standardShort') }}</CategoryTag>
-                <template v-if="row.subscription_type === 'subscription'">
-                  <template v-if="row.daily_limit_usd || row.weekly_limit_usd || row.monthly_limit_usd">
-                    <span v-if="row.daily_limit_usd" class="ld-c__s ld-num" data-test="group-limits">
-                      <span v-if="!row.usage_summary">—</span>
-                      <span v-else :class="getQuotaUsageClass(row.usage_summary.today_cost, row.daily_limit_usd)" v-tip="exactMoneyTip(row.usage_summary.today_cost)">{{ formatCompactMoney(row.usage_summary.today_cost) }}</span>
-                      / <span v-tip="exactMoneyTip(row.daily_limit_usd)">{{ formatCompactMoney(row.daily_limit_usd) }}</span>/{{ t('admin.groups.limitDay') }}
-                    </span>
-                    <span v-if="row.weekly_limit_usd" class="ld-c__s ld-num"><span v-tip="exactMoneyTip(row.weekly_limit_usd)">{{ formatCompactMoney(row.weekly_limit_usd) }}</span>/{{ t('admin.groups.limitWeek') }}</span>
-                    <span v-if="row.monthly_limit_usd" class="ld-c__s ld-num"><span v-tip="exactMoneyTip(row.monthly_limit_usd)">{{ formatCompactMoney(row.monthly_limit_usd) }}</span>/{{ t('admin.groups.limitMonth') }}</span>
-                  </template>
-                  <span v-else class="ld-c__s">{{ t('admin.groups.subscription.noLimit') }}</span>
-                  <span class="ld-c__s">{{ t('admin.groups.usageTotal') }} <b class="ld-num" v-tip="exactMoneyTip(row.usage_summary?.total_cost)">{{ formatCompactMoney(row.usage_summary?.total_cost) }}</b></span>
+              <!-- Round 10: the short word in the row ("Balance" / "Subscription"), the full one in its tip -->
+              <CategoryTag ink kind="groupBilling" :value="row.subscription_type" v-tip="row.subscription_type === 'subscription' ? t('admin.groups.subscription.subscription') : t('admin.groups.subscription.standard')">{{ row.subscription_type === 'subscription' ? t('admin.groups.subscription.subscriptionShort') : t('admin.groups.subscription.standardShort') }}</CategoryTag>
+            </template>
+
+            <!-- A subscription's limits (round 18, optional): the day's, today's use before it, on the first line; the week's
+                 and the month's on the second (amounts on the three-significant-digit rule, the exact one in the tip). -->
+            <template #cell-limits="{ row }">
+              <div v-if="row.subscription_type === 'subscription'" class="ld-c ld-c--end" data-test="group-limits">
+                <template v-if="row.daily_limit_usd || row.weekly_limit_usd || row.monthly_limit_usd">
+                  <span v-if="row.daily_limit_usd" class="ld-c__p ld-num">
+                    <span v-if="!row.usage_summary">—</span>
+                    <span v-else :class="getQuotaUsageClass(row.usage_summary.today_cost, row.daily_limit_usd)" v-tip="exactMoneyTip(row.usage_summary.today_cost)">{{ formatCompactMoney(row.usage_summary.today_cost) }}</span>
+                    / <span v-tip="exactMoneyTip(row.daily_limit_usd)">{{ formatCompactMoney(row.daily_limit_usd) }}</span>/{{ t('admin.groups.limitDay') }}
+                  </span>
+                  <span v-if="row.weekly_limit_usd || row.monthly_limit_usd" :class="row.daily_limit_usd ? 'ld-c__s' : 'ld-c__p'" class="ld-num">
+                    <template v-if="row.weekly_limit_usd"><span v-tip="exactMoneyTip(row.weekly_limit_usd)">{{ formatCompactMoney(row.weekly_limit_usd) }}</span>/{{ t('admin.groups.limitWeek') }}</template>
+                    <span v-if="row.weekly_limit_usd && row.monthly_limit_usd" class="ld-sep">·</span>
+                    <template v-if="row.monthly_limit_usd"><span v-tip="exactMoneyTip(row.monthly_limit_usd)">{{ formatCompactMoney(row.monthly_limit_usd) }}</span>/{{ t('admin.groups.limitMonth') }}</template>
+                  </span>
                 </template>
+                <span v-else class="ld-c__p ld-muted">{{ t('admin.groups.subscription.noLimit') }}</span>
               </div>
+              <CellEmpty v-else />
             </template>
 
             <template #cell-rate_multiplier="{ value }">
@@ -213,6 +215,7 @@
 
             <!-- Round 11 (A0 P2-01): capacity and usage arrive after the list; their cells keep the loaded height from
                  the start (two lines of readings), so a row does not grow when they fill in. -->
+            <template #header-capacity="{ column }"><span class="gd-cap-label">{{ column.label }}</span></template>
             <template #cell-capacity="{ row }">
               <div class="gd-slot gd-slot--cap">
               <GroupCapacityBadge
@@ -3600,63 +3603,51 @@
               {{ t("admin.groups.compositeRoutes.empty") }}
             </div>
             <div v-else class="overflow-x-auto">
-              <table class="min-w-full divide-y divide-gray-200 text-sm dark:divide-dark-600">
+              <!-- Round 18 (G1, G3): a field a column — the public model, its match, whether it is on, the target platform,
+                   the upstream model, the endpoint, the priority (right-aligned) — instead of three two-line stacks. -->
+              <table class="min-w-full divide-y divide-gray-200 text-sm dark:divide-dark-600" data-test="composite-routes-table">
                 <thead class="bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-500 dark:bg-dark-800 dark:text-gray-400">
-                  <tr>
-                    <th class="px-3 py-2">
-                      {{ t("admin.groups.compositeRoutes.publicModel") }}
-                    </th>
-                    <th class="px-3 py-2">
-                      {{ t("admin.groups.compositeRoutes.target") }}
-                    </th>
-                    <th class="px-3 py-2">
-                      {{ t("admin.groups.compositeRoutes.scope") }}
-                    </th>
-                    <th class="px-3 py-2 text-right">
-                      {{ t("admin.groups.columns.actions") }}
-                    </th>
+                  <tr class="whitespace-nowrap">
+                    <th class="px-3 py-2">{{ t("admin.groups.compositeRoutes.publicModel") }}</th>
+                    <th class="px-3 py-2">{{ t("admin.groups.compositeRoutes.matchType") }}</th>
+                    <th class="px-3 py-2">{{ t("admin.groups.compositeRoutes.enabled") }}</th>
+                    <th class="px-3 py-2">{{ t("admin.groups.compositeRoutes.targetPlatform") }}</th>
+                    <th class="px-3 py-2">{{ t("admin.groups.compositeRoutes.upstreamModel") }}</th>
+                    <th class="px-3 py-2">{{ t("admin.groups.compositeRoutes.endpoint") }}</th>
+                    <th class="px-3 py-2 text-right">{{ t("admin.groups.compositeRoutes.priority") }}</th>
+                    <th class="px-3 py-2 text-right">{{ t("admin.groups.columns.actions") }}</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 bg-white dark:divide-dark-700 dark:bg-dark-900">
                   <tr
                     v-for="route in compositeRoutes"
                     :key="route.id"
+                    class="whitespace-nowrap"
                     :class="!route.enabled && 'opacity-60'"
                   >
-                    <td class="max-w-[15rem] px-3 py-2">
-                      <div class="wrap-anywhere font-medium text-gray-900 dark:text-fg-primary">
-                        {{ route.public_model }}
-                      </div>
-                      <div class="mt-1 flex flex-wrap items-center gap-1.5">
-                        <span class="badge badge-gray">{{
-                          compositeRouteMatchLabel(route.match_type)
-                        }}</span>
-                        <span
-                          v-if="!route.enabled"
-                          class="badge badge-danger"
-                        >
-                          {{ t("admin.accounts.status.inactive") }}
-                        </span>
-                      </div>
+                    <td class="px-3 py-2 font-medium text-gray-900 dark:text-fg-primary">
+                      <span class="gd-cr-model"><BreakText :text="route.public_model" kind="slug" /></span>
+                    </td>
+                    <td class="px-3 py-2">
+                      <span class="badge badge-gray">{{ compositeRouteMatchLabel(route.match_type) }}</span>
+                    </td>
+                    <td class="px-3 py-2">
+                      <span v-if="route.enabled" class="text-gray-700 dark:text-gray-300">{{ t("common.enabled") }}</span>
+                      <span v-else class="badge badge-danger">{{ t("admin.accounts.status.inactive") }}</span>
                     </td>
                     <td class="px-3 py-2">
                       <div class="flex items-center gap-1.5 text-gray-900 dark:text-fg-primary">
                         <PlatformIcon :platform="route.target_platform" size="xs" />
                         <span>{{ formatCompositePlatform(route.target_platform) }}</span>
                       </div>
-                      <div class="mt-1 wrap-anywhere text-xs text-gray-500 dark:text-gray-400">
-                        {{ route.upstream_model || route.public_model }}
-                      </div>
                     </td>
-                    <td class="px-3 py-2">
-                      <div class="text-gray-700 dark:text-gray-300">
-                        {{ formatCompositeEndpoint(route.endpoint) }}
-                      </div>
-                      <div class="text-xs text-gray-500 dark:text-gray-400">
-                        {{ t("admin.groups.compositeRoutes.priority") }}:
-                        {{ route.priority }}
-                      </div>
+                    <td class="px-3 py-2 text-gray-700 dark:text-gray-300">
+                      <span class="gd-cr-model"><BreakText :text="route.upstream_model || route.public_model" kind="slug" /></span>
                     </td>
+                    <td class="px-3 py-2 text-gray-700 dark:text-gray-300">
+                      <span class="gd-cr-endpoint"><BreakText :text="formatCompositeEndpoint(route.endpoint)" kind="path" /></span>
+                    </td>
+                    <td class="px-3 py-2 text-right tabular-nums text-gray-700 dark:text-gray-300">{{ route.priority }}</td>
                     <td class="px-3 py-2">
                       <div class="flex justify-end gap-1">
                         <button
@@ -3999,8 +3990,8 @@ import type { GroupDrawerTab } from "@/components/admin/group/drawer/groupDrawer
 import PendingChangesPill from "@/components/common/PendingChangesPill.vue";
 import StatusDot from "@/components/common/StatusDot.vue";
 import GroupAliasPill from "@/components/common/GroupAliasPill.vue";
-import TableIdentityCell from "@/components/common/TableIdentityCell.vue";
 import CellEmpty from "@/components/common/CellEmpty.vue";
+import BreakText from "@/components/common/BreakText.vue";
 import { formatRate } from "@/utils/formatters";
 import { rateBandClass } from "@/utils/rateTier";
 import CategoryTag from "@/components/common/CategoryTag.vue";
@@ -4067,7 +4058,7 @@ import type { ChannelModelPricing } from "@/api/admin/channels";
 import { VueDraggable } from "vue-draggable-plus";
 import { createStableObjectKeyResolver } from "@/utils/stableObjectKey";
 import { extractApiErrorCode, extractApiErrorMessage } from "@/utils/apiError";
-import { groupAliasFits } from "@/utils/groupAlias";
+import { groupAliasFits, hasGroupAlias } from "@/utils/groupAlias";
 import { useAdminAccessStore } from "@/stores/adminAccess";
 import { useAdminPermission } from "@/composables/useAdminPermission";
 import { useKeyedDebouncedSearch } from "@/composables/useKeyedDebouncedSearch";
@@ -4288,39 +4279,58 @@ const groupCategories = useGroupCategoriesStore();
 
 const ALWAYS_VISIBLE_COLUMNS = new Set(["name", "actions"]);
 // Default hidden columns (hidden on first load / after schema bumps).
-// The platform and the type are the name cell's second line (batch 3, two-line cells): their own columns start hidden.
-const DEFAULT_HIDDEN_COLUMNS = ["id", "platform", "is_exclusive"];
+// Round 18 (G1): the platform and the type are default columns (batch 3 had put them on the name's second line and hidden
+// their columns); the alias, the id and a subscription's limits are optional ones.
+const DEFAULT_HIDDEN_COLUMNS = ["alias", "id", "limits"];
 const HIDDEN_COLUMNS_KEY = "group-hidden-columns";
 // Bump when adding new default-hidden columns so existing admins pick them up once.
 const COLUMN_SETTINGS_VERSION_KEY = "group-column-settings-version";
-const COLUMN_SETTINGS_VERSION = 3;
+const COLUMN_SETTINGS_VERSION = 4;
 const VERSION_NEW_HIDDEN_COLUMNS: Record<number, string[]> = {
   2: ["id"],
-  3: ["platform", "is_exclusive"],
+  // Batch 3 hid the platform and the type (the name's second line carried them); round 18 shows them again, so a set
+  // saved before version 3 skips that step and keeps its own choice for them.
+  3: [],
+  // Round 18's new optional columns.
+  4: ["alias", "limits"],
+};
+/**
+ * Round 18 (version 4): a set saved with version 3 had the platform and the type on screen under every name — they show
+ * as their own columns now (the alias, the id and the limits are new or optional, hidden).
+ */
+const showSplitNameParts = (hidden: Set<string>, stored: number) => {
+  if (stored === 3) {
+    hidden.delete("platform");
+    hidden.delete("is_exclusive");
+  }
 };
 
 const allColumns = computed<Column[]>(() => {
   const basic: Column[] = [
-    { key: "name", label: t("admin.groups.columns.name"), sortable: true },
+    // Round 18 (G1, G4): the name alone, breaking only between words inside 150px; its alias, id, platform and type
+    // are columns of their own.
+    { key: "name", label: t("admin.groups.columns.name"), sortable: true, wrap: 150 },
+    { key: "alias", label: t("admin.groups.columns.alias"), sortable: false },
     { key: "id", label: t("admin.groups.columns.id"), sortable: true },
     { key: "platform", label: t("admin.groups.columns.platform"), sortable: true },
     // A number column: right-aligned, thousands separators (mobile list plan item 19).
-    { key: "account_count", label: t("admin.groups.columns.accounts"), sortable: true, class: "text-right" },
+    { key: "account_count", label: t("admin.groups.columns.accounts"), sortable: true, align: "right" },
     { key: "status", label: t("admin.groups.columns.status"), sortable: true },
-    { key: "actions", label: t("admin.groups.columns.actions"), sortable: false },
+    { key: "actions", label: t("admin.groups.columns.actions"), sortable: false, align: "right" },
   ];
   if (authStore.isSimpleMode) return basic;
   return [
-    ...basic.slice(0, 3),
-    { key: "billing_type", label: t("admin.groups.columns.billingType"), sortable: true },
-    { key: "rate_multiplier", label: t("admin.groups.columns.rateMultiplier"), sortable: true, class: "text-right" },
+    ...basic.slice(0, 4),
     { key: "is_exclusive", label: t("admin.groups.columns.type"), sortable: true },
+    { key: "billing_type", label: t("admin.groups.columns.billingType"), sortable: true },
+    { key: "limits", label: t("admin.groups.columns.limits"), sortable: false, align: "right" },
+    { key: "rate_multiplier", label: t("admin.groups.columns.rateMultiplier"), sortable: true, align: "right" },
     { key: "category", label: t("admin.groupCategories.column"), sortable: false },
     { key: "sched_gate", label: t("admin.schedQuality.policy.column"), sortable: false },
-    basic[3],
-    { key: "capacity", label: t("admin.groups.columns.capacity"), sortable: false },
-    { key: "usage", label: t("admin.groups.columns.usage"), sortable: false, class: "text-right" },
-    ...basic.slice(4),
+    basic[4],
+    { key: "capacity", label: t("admin.groups.columns.capacity"), sortable: false, align: "right" },
+    { key: "usage", label: t("admin.groups.columns.usage"), sortable: false, align: "right" },
+    ...basic.slice(5),
   ];
 });
 
@@ -4333,7 +4343,8 @@ const columnButtonRef = ref<HTMLElement | null>(null);
 
 /** Below 768px (mobile list plan): name (frozen), platform, accounts and status, then "⋯"; the rest in the settings. */
 const NARROW_HIDDEN_COLUMNS_KEY = "group-hidden-columns-narrow";
-const NARROW_DEFAULT_HIDDEN_COLUMNS = ["id", "billing_type", "rate_multiplier", "is_exclusive", "category", "sched_gate", "capacity", "usage"];
+const NARROW_COLUMN_VERSION_KEY = "group-column-settings-version-narrow";
+const NARROW_DEFAULT_HIDDEN_COLUMNS = ["alias", "id", "limits", "billing_type", "rate_multiplier", "is_exclusive", "category", "sched_gate", "capacity", "usage"];
 /** The wide memory is the page's existing key: its version chain hides the columns added since it was saved. */
 const migrateGroupColumns = (hidden: Set<string>) => {
   const stored = Number(localStorage.getItem(COLUMN_SETTINGS_VERSION_KEY) ?? "1");
@@ -4341,28 +4352,40 @@ const migrateGroupColumns = (hidden: Set<string>) => {
   for (let v = stored + 1; v <= COLUMN_SETTINGS_VERSION; v++) {
     for (const key of VERSION_NEW_HIDDEN_COLUMNS[v] ?? []) hidden.add(key);
   }
+  showSplitNameParts(hidden, stored);
   localStorage.setItem(COLUMN_SETTINGS_VERSION_KEY, String(COLUMN_SETTINGS_VERSION));
   return true;
 };
 // Nothing saved yet: the defaults are current, so a set saved later is not run through the chain again.
 try {
+  if (localStorage.getItem(NARROW_HIDDEN_COLUMNS_KEY) === null) localStorage.setItem(NARROW_COLUMN_VERSION_KEY, "1");
   if (localStorage.getItem(HIDDEN_COLUMNS_KEY) === null) localStorage.setItem(COLUMN_SETTINGS_VERSION_KEY, String(COLUMN_SETTINGS_VERSION));
 } catch { /* storage unavailable: the defaults apply */ }
 /** A source skips a hidden column; once it is shown again (a toggle, a reset, the other width), that source runs now. */
 const refreshShownSources = (keys: string[]) => {
-  if (keys.includes("usage") || keys.includes("billing_type")) void liveGroups.refresh("usage");
+  if (keys.includes("usage") || keys.includes("limits")) void liveGroups.refresh("usage");
   if (keys.includes("capacity")) void liveGroups.refresh("capacity");
   if (keys.includes("sched_gate")) void liveGroups.refresh("schedGates");
 };
 const columnVisibility = useColumnVisibility({
   keys: computed(() => toggleableColumns.value.map((col) => col.key)),
   wide: { storageKey: HIDDEN_COLUMNS_KEY, defaultHidden: DEFAULT_HIDDEN_COLUMNS, migrate: migrateGroupColumns },
-  narrow: { storageKey: NARROW_HIDDEN_COLUMNS_KEY, defaultHidden: NARROW_DEFAULT_HIDDEN_COLUMNS },
+  narrow: {
+    storageKey: NARROW_HIDDEN_COLUMNS_KEY,
+    defaultHidden: NARROW_DEFAULT_HIDDEN_COLUMNS,
+    migrate(hidden) {
+      if (Number(localStorage.getItem(NARROW_COLUMN_VERSION_KEY)) >= 1) return false;
+      hidden.add("alias");
+      hidden.add("limits");
+      localStorage.setItem(NARROW_COLUMN_VERSION_KEY, "1");
+      return true;
+    },
+  },
   onShown: refreshShownSources,
 });
 const isColumnVisible = (key: string) => columnVisibility.isVisible(key);
 const hasVisibleUsageSummaryConsumer = computed(
-  () => !authStore.isSimpleMode && (isColumnVisible("usage") || isColumnVisible("billing_type")),
+  () => !authStore.isSimpleMode && (isColumnVisible("usage") || isColumnVisible("limits")),
 );
 const hasVisibleCapacityColumn = computed(() => !authStore.isSimpleMode && isColumnVisible("capacity"));
 const toggleColumn = (key: string) => columnVisibility.toggle(key);
@@ -4783,14 +4806,6 @@ const loadUsedPlatforms = async () => {
 };
 /** How many of the popover's own filters are set (the type, the category). */
 const moreFilterCount = computed(() => [filters.is_exclusive, filters.group_category].filter(Boolean).length);
-/** The name cell's second line: the platform, the type (or subscription) and the id. */
-const nameLine = (group: LiveGroup) => {
-  const parts = [t("admin.groups.platforms." + group.platform, platformLabel(group.platform))];
-  if (!authStore.isSimpleMode) parts.push(group.subscription_type === "subscription" ? t("admin.groups.subscription.subscription") : group.is_exclusive ? t("admin.groups.exclusive") : t("admin.groups.public"));
-  parts.push(`#${group.id}`);
-  return parts.join(" · ");
-};
-
 // ---- The paper: from 1024px the page scrolls and the header sticks under the bar while the table fits ----
 const tableAreaRef = ref<HTMLElement | null>(null);
 
@@ -7123,6 +7138,7 @@ onUnmounted(() => {
 }
 .gd-slot--cap {
   min-height: 48px;
+  align-items: flex-end;
 }
 .gd-slot--usage {
   min-height: 36px;
@@ -7149,8 +7165,12 @@ onUnmounted(() => {
 }
 /* Round 10: capacity's three readings (concurrency, sessions, RPM) side by side, wrapping to a second line, not three
    stacked lines (rows were ~97px for this cell alone). Each reading keeps its load colour and icon. */
+.gd-cap-label {
+  margin-inline-end: 0.375rem; /* badge trailing padding */
+}
 .gd-cap {
   max-width: 164px;
+  justify-content: flex-end;
 }
 /* The usage header's two lines over the cell's two lines, right-aligned like the figures */
 .gd-uh {
@@ -7171,20 +7191,24 @@ onUnmounted(() => {
 .gd-plain {
   color: var(--ink-3);
 }
-/* Round 10: the frozen name wraps (listDesk .ld-c): a long name made the frozen column so wide that the columns
-   scrolling beside it had no room to be seen whole. From 1024px DataTable caps it at 40% of the table's width
-   (.table-identity-box); below, 240px as the other pages. */
-@media (max-width: 1023.98px) {
-  .gd-identity {
-    max-width: 240px;
-  }
+/* Composite routes (round 18): models wrap only after "-", "_", "." inside about 22 characters, endpoints after "/"
+   and ":" inside 170px. */
+.gd-cr-model {
+  display: block;
+  width: max-content;
+  max-width: 165px;
+  white-space: normal;
 }
-/* A phone's frozen name takes taps over the cell's own padding (6px), not 10px: a long name that sets the row's
-   height left the old hit area 4px inside the next row (round 10). */
-@media (pointer: coarse) {
-  .gd-ident {
-    margin-block: -6px;
-    padding-block: 6px;
-  }
+.gd-cr-endpoint {
+  display: block;
+  width: max-content;
+  max-width: 170px;
+  white-space: normal;
+}
+/* The name from 768px (round 18): the first ink, strong; it wraps only between words inside the column's 150px cap
+   (Column.wrap, BreakText), so the frozen column stays narrow beside the scrolling ones. */
+.gd-name {
+  color: var(--ink-1);
+  font-weight: var(--fw-strong);
 }
 </style>

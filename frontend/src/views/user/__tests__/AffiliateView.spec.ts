@@ -88,7 +88,7 @@ describe('AffiliateView', () => {
 
     const code = wrapper.get('[data-test="affiliate-copy-code"]')
     const link = wrapper.get('[data-test="affiliate-copy-link"]')
-    expect(code.text()).toBe('affiliate.copyCode')
+    expect(code.get('.pd-copy__w > span:not(.is-off)').text()).toBe('affiliate.copyCode')
     // Round 11 D2: inside the value's framed field the copy is a ghost button, not a second framed box
     for (const button of [code, link]) {
       expect(button.classes()).toContain('btn--ghost')
@@ -97,14 +97,14 @@ describe('AffiliateView', () => {
 
     await code.trigger('click')
     await flushPromises()
-    expect(code.text()).toBe('common.copied')
+    expect(code.get('.pd-copy__w > span:not(.is-off)').text()).toBe('common.copied')
     expect(code.classes()).toContain('is-done')
-    expect(link.text()).toBe('affiliate.copyLink')
+    expect(link.get('.pd-copy__w > span:not(.is-off)').text()).toBe('affiliate.copyLink')
 
     await link.trigger('click')
     await flushPromises()
-    expect(link.text()).toBe('common.copied')
-    expect(code.text()).toBe('affiliate.copyCode')
+    expect(link.get('.pd-copy__w > span:not(.is-off)').text()).toBe('common.copied')
+    expect(code.get('.pd-copy__w > span:not(.is-off)').text()).toBe('affiliate.copyCode')
 
     // The button answers in place: no toast message goes with the copy (4E).
     expect(copyToClipboard).toHaveBeenNthCalledWith(1, affiliateCode)
@@ -120,6 +120,6 @@ describe('AffiliateView', () => {
     const code = wrapper.get('[data-test="affiliate-copy-code"]')
     await code.trigger('click')
     await flushPromises()
-    expect(code.text()).toBe('affiliate.copyCode')
+    expect(code.get('.pd-copy__w > span:not(.is-off)').text()).toBe('affiliate.copyCode')
   })
 })

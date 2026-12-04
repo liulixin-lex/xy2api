@@ -143,6 +143,19 @@ describe('管理员插件页二次验证', () => {
     })
   })
 
+  it('writes the key, the version and the author on rows of their own (round 18, G1)', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    expect(wrapper.get('[data-testid="plugin-key"]').text()).toBe('local.test.transport')
+    expect(wrapper.get('[data-testid="plugin-version"]').text()).toBe('v1.0.0')
+    expect(wrapper.get('[data-testid="plugin-author"]').text()).toBe('test')
+    expect(wrapper.find('.set-plugin-id').exists()).toBe(false)
+    listPlugins.mockResolvedValue([{ ...plugin, author: '' }])
+    const bare = mountView()
+    await flushPromises()
+    expect(bare.find('[data-testid="plugin-author"]').exists()).toBe(false)
+  })
+
   it('启用插件通过 step-up 控制器执行', async () => {
     const wrapper = mountView()
     await flushPromises()

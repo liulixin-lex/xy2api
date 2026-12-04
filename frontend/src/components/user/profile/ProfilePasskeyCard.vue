@@ -50,13 +50,14 @@
     <ul v-else class="pf-list">
       <li v-for="credential in credentials" :key="credential.id" class="pf-item" data-testid="passkey-item">
         <div class="pf-item__main">
-          <span class="pf-item__p">
-            {{ credential.name }}
-            <span v-if="credential.backup" class="pf-tag">{{ t('profile.passkey.synced') }}</span>
-          </span>
-          <span class="pf-item__s">
-            {{ t('profile.passkey.createdAt', { date: formatDate(credential.created_at) }) }}<template v-if="credential.last_used_at"><span class="ld-sep">·</span>{{ t('profile.passkey.lastUsed', { date: formatDate(credential.last_used_at) }) }}</template>
-          </span>
+          <!-- Round 18 (G1): the name alone, then when it was made, when it was last used and whether it syncs, each under
+               its own name in the same place on every passkey (the times were joined under the name). -->
+          <span class="pf-item__p" data-testid="passkey-name">{{ credential.name }}</span>
+          <dl class="pf-fields" data-testid="passkey-fields">
+            <div class="pf-field-kv" data-field="created"><dt>{{ t('profile.passkey.createdLabel') }}</dt><dd class="ld-num">{{ formatDate(credential.created_at) }}</dd></div>
+            <div class="pf-field-kv" data-field="last-used"><dt>{{ t('profile.passkey.lastUsedLabel') }}</dt><dd :class="credential.last_used_at ? 'ld-num' : 'ld-muted'">{{ credential.last_used_at ? formatDate(credential.last_used_at) : '—' }}</dd></div>
+            <div class="pf-field-kv" data-field="synced"><dt>{{ t('profile.passkey.syncLabel') }}</dt><dd :class="{ 'ld-muted': !credential.backup }">{{ credential.backup ? t('profile.passkey.synced') : '—' }}</dd></div>
+          </dl>
         </div>
         <div class="pf-item__acts">
           <button type="button" class="pf-op" :disabled="busy" @click="renamePasskey(credential)">

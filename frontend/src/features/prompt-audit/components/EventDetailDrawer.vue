@@ -18,13 +18,16 @@
       <span v-if="event" class="ld-num ld-muted">#{{ event.id }}<span class="ld-sep">·</span>{{ formatFullLogTime(event.created_at) }}</span>
     </template>
     <template v-if="event && !loading" #header>
-      <dl class="dkv ld-dhead" style="--dkv-cols: 4" data-test="event-drawer-head">
+      <dl class="dkv ld-dhead" style="--dkv-cols: 3" data-test="event-drawer-head">
         <div>
           <dt>{{ t('admin.promptAudit.events.decision') }}</dt>
           <dd>
             <span class="ld-state" :class="{ 'is-quiet': event.decision === 'pass' }"><StatusDot :tone="decisionTone(event.decision)" />{{ decisionLabel(t, event.decision) }}</span>
-            <small>{{ actionLabel(t, event.action) }}</small>
           </dd>
+        </div>
+        <div>
+          <dt>{{ t('admin.promptAudit.events.disposition') }}</dt>
+          <dd>{{ actionLabel(t, event.action) }}</dd>
         </div>
         <div>
           <dt>{{ t('admin.promptAudit.events.risk') }}</dt>
@@ -53,6 +56,10 @@
             <UiHint :text="t('admin.promptAudit.events.promptFullHint')" />
           </header>
           <pre class="pa-d__pre" data-test="summary-prompt-full">{{ displayPrompt(event) }}</pre>
+          <details v-if="event.snapshot.redacted_preview && event.snapshot.full_prompt && event.snapshot.redacted_preview !== event.snapshot.full_prompt">
+            <summary>{{ t('admin.promptAudit.events.preview') }}</summary>
+            <pre class="pa-d__pre">{{ event.snapshot.redacted_preview }}</pre>
+          </details>
         </section>
         <section class="dsec">
           <header class="dsec__head"><h3 class="dsec__title">{{ t('admin.promptDesk.identity') }}</h3></header>
@@ -60,7 +67,7 @@
             <dt>{{ t('admin.promptAudit.events.user') }}</dt>
             <dd><CopyValue v-if="event.snapshot.username" :value="event.snapshot.username" :label="t('admin.promptAudit.events.user')" /><template v-else>—</template></dd>
             <dt>{{ t('admin.promptAudit.events.email') }}</dt>
-            <dd><CopyValue v-if="event.snapshot.user_email" :value="event.snapshot.user_email" :label="t('admin.promptAudit.events.email')" /><template v-else>—</template></dd>
+            <dd><CopyValue v-if="event.snapshot.user_email" :value="event.snapshot.user_email" kind="email" :label="t('admin.promptAudit.events.email')" /><template v-else>—</template></dd>
             <dt>{{ t('admin.promptAudit.events.apiKey') }}</dt>
             <dd><CopyValue v-if="event.snapshot.api_key_name" :value="event.snapshot.api_key_name" :label="t('admin.promptAudit.events.apiKey')" /><template v-else>—</template></dd>
             <dt>{{ t('admin.promptAudit.events.group') }}</dt>
@@ -76,14 +83,16 @@
           <header class="dsec__head"><h3 class="dsec__title">{{ t('admin.promptAudit.events.riskSummaries') }}</h3></header>
           <ol v-if="event.issue_summaries.length" class="pa-d__issues">
             <li v-for="issue in event.issue_summaries" :key="`${issue.scanner_id}-${issue.code}`" class="pa-d__issue" data-test="risk-issue">
-              <div class="pa-d__issue-head">
-                <span class="ld-state"><StatusDot :tone="issue.severity === 'critical' || issue.severity === 'high' ? 'error' : 'back'" />{{ issueTitle(issue) }}</span>
-                <span class="pa-d__issue-meta">{{ issueSeverity(issue) }}<span class="ld-sep">·</span>{{ issueAction(issue) }}</span>
-              </div>
+              <dl class="pa-d__issue-head">
+                <div>
+                  <dt>{{ t('admin.promptAudit.events.categories') }}</dt>
+                  <dd class="ld-state"><StatusDot :tone="issue.severity === 'critical' || issue.severity === 'high' ? 'error' : 'back'" />{{ issueTitle(issue) }}</dd>
+                </div>
+                <div><dt>{{ t('admin.promptAudit.events.risk') }}</dt><dd class="pa-d__issue-meta">{{ issueSeverity(issue) }}</dd></div>
+                <div><dt>{{ t('admin.promptAudit.events.disposition') }}</dt><dd class="pa-d__issue-meta">{{ issueAction(issue) }}</dd></div>
+              </dl>
               <p class="pa-d__issue-desc">{{ issueDescription(issue) }}</p>
               <dl class="ld-kv pa-d__issue-kv">
-                <dt>{{ t('admin.promptAudit.events.categories') }}</dt>
-                <dd>{{ categoryLabel(t, issue.category || issue.scanner_id) }}</dd>
                 <dt>{{ t('admin.promptAudit.events.score') }}</dt>
                 <dd class="ld-num">{{ issue.score }}</dd>
                 <dt>{{ t('admin.promptAudit.events.evidence') }}</dt>
@@ -107,7 +116,7 @@
           <dt>{{ t('admin.promptAudit.events.requestId') }}</dt>
           <dd class="pa-d__code"><CopyValue v-if="event.snapshot.request_id" :value="event.snapshot.request_id" :label="t('admin.promptAudit.events.requestId')" /><template v-else>—</template></dd>
           <dt>{{ t('admin.promptAudit.events.promptHash') }}</dt>
-          <dd class="pa-d__code"><CopyValue :value="event.snapshot.prompt_hash" :label="t('admin.promptAudit.events.promptHash')" /></dd>
+          <dd class="pa-d__code"><CopyValue :value="event.snapshot.prompt_hash" kind="opaque" :label="t('admin.promptAudit.events.promptHash')" /></dd>
           <dt>{{ t('admin.promptAudit.events.technical.scanner') }}</dt>
           <dd>{{ event.scanner_backend }}<span class="ld-sep">·</span>{{ event.scanner_version }}</dd>
           <dt>{{ t('admin.promptAudit.events.technical.policy') }}</dt>
@@ -123,7 +132,9 @@
           <dt>{{ t('admin.promptAudit.events.stage') }}</dt>
           <dd>{{ event.snapshot.stage || 'http' }}</dd>
           <dt>{{ t('admin.promptAudit.events.technical.protocol') }}</dt>
-          <dd class="pa-d__code">{{ event.snapshot.protocol }}<span class="ld-sep">·</span><template v-for="(piece, i) in breakPoints(event.snapshot.endpoint)" :key="i">{{ piece }}<wbr /></template></dd>
+          <dd class="pa-d__code">{{ event.snapshot.protocol || '—' }}</dd>
+          <dt>{{ t('admin.promptAudit.events.endpoint') }}</dt>
+          <dd class="pa-d__code"><BreakText :text="event.snapshot.endpoint || '—'" kind="path" /></dd>
         </dl>
       </section>
     </div>
@@ -143,7 +154,7 @@ import StatusDot from '@/components/common/StatusDot.vue'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import UiHint from '@/components/ui/UiHint.vue'
-import { breakPoints } from '@/components/admin/audit/auditRows'
+import BreakText from '@/components/common/BreakText.vue'
 import '@/components/desk/list/listDesk.css'
 import { formatFullLogTime } from '@/utils/format'
 import CopyValue from './CopyValue.vue'
@@ -274,8 +285,8 @@ const issueAction = (issue: PromptIssueSummary) => {
   border-bottom: 0;
 }
 .pa-d__issue-head {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
   align-items: center;
   justify-content: space-between;
   gap: 4px 12px;
@@ -283,6 +294,8 @@ const issueAction = (issue: PromptIssueSummary) => {
   font-size: var(--fs-ui);
   font-weight: var(--fw-medium);
 }
+.pa-d__issue-head dt { color: var(--ink-3); font-size: var(--fs-micro); }
+.pa-d__issue-head dd { margin: 0; }
 .pa-d__issue-meta {
   color: var(--err-ink);
   font-size: var(--fs-small);

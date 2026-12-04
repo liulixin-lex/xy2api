@@ -7,36 +7,28 @@
       rel="noopener noreferrer"
       class="account-name__main account-name__link"
       data-test="account-name"
-    >{{ account.name }}</a>
-    <span v-else class="account-name__main" data-test="account-name">{{ account.name }}</span>
-    <span class="account-name__sub" data-test="account-name-sub">{{ sub }}</span>
+    ><BreakText :text="account.name" kind="slug" /></a>
+    <span v-else class="account-name__main" data-test="account-name"><BreakText :text="account.name" kind="slug" /></span>
   </div>
 </template>
 
 <script setup lang="ts">
 /**
- * Name column (prototype): the account name, and "platform · type" below it, each written whole and wrapped within the
- * column's width (on a phone the frozen identity column, mobile list plan). The whole name, email, parent and home page show in the
+ * Name column (prototype): the account name alone (round 18, G1: its platform and type are columns of their own; until
+ * round 18 they were a second line here, "platform · type"). It is written whole and wraps only at its natural points
+ * (after "-", "_", ".", "/" and at a space; BreakText) within the column's cap (on a phone the frozen identity column,
+ * mobile list plan). The whole name, email, parent and home page show in the
  * tip on hover, or at once on a tap or click (touch has no hover). On a touch screen the first tap on a linked name
  * shows the tip, the home page in it; a second tap, with the tip showing, opens the site.
  */
 import { computed } from 'vue'
-import { useI18n } from 'vue-i18n'
 import type { Account } from '@/types'
-import { platformLabel } from '@/utils/platformColors'
 import { sanitizeUrl } from '@/utils/url'
 import { usePointerCoarse } from '@/composables/usePointerCoarse'
 import { isTipShowing, showTipNow, vTip } from '@/utils/tip'
-import { accountTypeLabel } from './accountLabels'
+import BreakText from '@/components/common/BreakText.vue'
 
 const props = defineProps<{ account: Account }>()
-const { t } = useI18n()
-
-const typeLabel = computed(() => accountTypeLabel(props.account.type, t))
-
-/** "platform · type" in the third ink. Round 17 (#9): neither word is coloured any more (round 9 gave the platform its own
- *  colour, round 11 the type its category's). */
-const sub = computed(() => t('admin.accounts.table.nameSub', { platform: platformLabel(props.account.platform), type: typeLabel.value }))
 
 /** An API key account with a safe base URL links its name to the site's home page. */
 const homepage = computed(() => {
@@ -69,17 +61,23 @@ const reveal = (event: MouseEvent) => {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 2px;
-  /* The table's cells do not wrap; a name does, within its column (round 10: a name without spaces too). */
+  /* The table's cells do not wrap; a name does, at its natural points, within its column's cap (Column.wrap). */
   white-space: normal;
 }
-/* Written whole (2C): a long name wraps, at its separators first, within its column. */
+/* Written whole (2C): a long name wraps at its separators only (round 18, G4: never inside a word). */
 .account-name__main {
   color: var(--ink-1);
   font-size: var(--fs-ui);
   font-weight: var(--fw-strong, 500);
   line-height: 18px;
-  overflow-wrap: anywhere;
+}
+/* A phone's frozen identity column is narrower than some unbroken names: there a name may still break anywhere, so it
+   is never cut (mobile list plan). */
+@media (max-width: 767px) {
+  .account-name__main,
+  .account-name__main :deep(.bt) {
+    overflow-wrap: anywhere;
+  }
 }
 /* A link without an underline (prototype); hovering shows one (7i-8). */
 .account-name__link {
@@ -102,11 +100,5 @@ const reveal = (event: MouseEvent) => {
     inset: -4px 0;
     content: '';
   }
-}
-.account-name__sub {
-  color: var(--ink-3);
-  font-size: var(--fs-micro);
-  line-height: 15px;
-  overflow-wrap: anywhere;
 }
 </style>

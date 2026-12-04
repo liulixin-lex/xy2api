@@ -48,12 +48,15 @@ describe('first load does not move the page (A0 P1-01, 980t CLS 0.69; /keys 0.31
     expect(STAMP_PENDING).toBe('--:--')
   })
 
-  it('the usage page holds the distribution’s room, the band’s second lines and the token reading’s two lines', () => {
+  // Round 18 (owner decision 5, G7): the token reading no longer takes two lines (one fixed line, InsightReadRow), so its
+  // head holds none: the shared 50px.
+  it('the usage page holds the distribution’s room and the band’s second lines; the reading is one fixed line', () => {
     expect(read('components/user/usage/UserUsageInsight.vue')).toMatch(/class="uu-dist-hold"/)
     const css = read('components/user/usage/userUsage.css')
     expect(css).toMatch(/\.uu-dist-hold \{ height: calc\(6 \* 46px \+ 2 \* 4px \+ 12px\); \}/)
     expect(css).toMatch(/@container maincol \(max-width: 1215px\)[\s\S]*min-height: calc\(2lh \+ 2px\)/)
-    expect(css).toMatch(/\.uu\[data-metric="token"\] \.ux-trend__head \{ min-height: 82px; \}/)
+    expect(css).not.toMatch(/\.ux-trend__head \{ min-height: 82px; \}/)
+    expect(read('components/user/usage/UserUsageInsight.vue')).toMatch(/<InsightReadRow\s/)
     expect(read('views/user/UsageView.vue')).toMatch(/STAMP_PENDING/)
   })
 
@@ -138,8 +141,10 @@ describe('alignment and fit (A0 P1-08, P1-10, the profile’s state capsule, the
     expect(rule(row, '.set-row--switch .set-row__v')).toMatch(/min-height: 32px/)
   })
 
-  it('an order’s number and its type tag, and a provider’s name and its count, share one baseline', () => {
-    expect(read('components/payment/payDesk.css')).toMatch(/\.pd-order-id \{[^}]*align-items: baseline/)
+  it('orders give the number and type separate columns, while a provider’s count aligns with its name', () => {
+    const orders = read('components/payment/OrderTable.vue')
+    expect(orders).toContain('#cell-out_trade_no')
+    expect(orders).toContain('#cell-order_type')
     // Round 11, the third reference: the count is a small block now; its figure still sits on the name's baseline
     const monitor = read('components/user/monitor/monitorDesk.css')
     expect(rule(monitor, '.mg-head')).toMatch(/align-items: baseline/)

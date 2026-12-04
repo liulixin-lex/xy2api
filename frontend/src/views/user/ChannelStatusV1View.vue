@@ -11,10 +11,11 @@
       @refresh="manualReload"
     />
 
+    <!-- The channels (round 18, the owner's layout 「B」): a table per provider. The next refresh counts down on the page
+         bar's refresh ring (and in the detail's record head), not under every panel. -->
     <MonitorRows
       :items="items"
       :window="currentWindow"
-      :countdown-seconds="countdown"
       :loading="loading"
       :detail-cache="detailCache"
       :rates="groupRates"
@@ -26,6 +27,7 @@
       :monitor-id="detailTarget?.id ?? null"
       :title="detailTitle"
       :timeline="detailTarget?.timeline ?? null"
+      :quota="detailTarget?.latest_quota ?? null"
       :countdown-seconds="countdown"
       @close="closeDetail"
     />
@@ -175,9 +177,8 @@ watch(
 )
 
 /**
- * The user's rate for each of their groups by name (their own rate where they have one): a row's rate tag, shown when
- * the channel names one of the user's groups. Round 17 keeps it on the rows (the owner's reference status page writes
- * the rate after the name).
+ * The user's rate for each of their groups by name (their own rate where they have one): a row's 倍率 column, filled
+ * when the channel names one of the user's groups (round 18: a plain figure in its own column, no longer a tag).
  */
 const groupRates = ref<Record<string, number> | null>(null)
 async function loadGroupRates() {
@@ -190,7 +191,7 @@ async function loadGroupRates() {
     }
     groupRates.value = map
   } catch {
-    // The rate is extra: without it the rows show no rate tag.
+    // The rate is extra: without it the rows leave the 倍率 column empty.
     groupRates.value = null
   }
 }

@@ -43,6 +43,20 @@ describe('AccountDrawer', () => {
     wrapper.unmount()
   })
 
+  it('shows the live proxy and country, and restricts Revert to the authorised drawer', async () => {
+    const fallback = account({ proxy: { name: 'Fallback', country_code: 'DE' }, proxy_fallback_origin_id: 2 })
+    const wrapper = mountDrawer({ account: fallback })
+    await flushPromises()
+    const detail = document.querySelector('[data-test="drawer-proxy"]')!
+    expect(detail.textContent).toContain('Fallback (DE)')
+    expect(detail.textContent).toContain('admin.accounts.fallbackActive')
+    expect(detail.querySelector('button')).toBeNull()
+    await wrapper.setProps({ canRevertProxy: true })
+    detail.querySelector('button')!.click()
+    expect(wrapper.emitted('revert-proxy')).toEqual([[fallback]])
+    wrapper.unmount()
+  })
+
   it('walks the page\'s rows with previous / next and J / K, and switches tabs', async () => {
     const wrapper = mountDrawer()
     await flushPromises()

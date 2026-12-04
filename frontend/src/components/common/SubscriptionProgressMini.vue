@@ -2,8 +2,12 @@
   <div v-if="subscriptionFeatureEnabled && hasActiveSubscriptions" class="relative" ref="containerRef">
     <!-- Mini Progress Display -->
     <button
+      ref="triggerRef"
+      type="button"
       @click="toggleTooltip"
       class="sub-mini-btn tool flex cursor-pointer items-center gap-2"
+      :aria-expanded="tooltipOpen ? 'true' : 'false'"
+      :aria-controls="tooltipOpen ? panelId : undefined"
       :title="t('subscriptionProgress.viewDetails')"
     >
       <Icon name="creditCard" size="sm" class="sub-mini-icon" />
@@ -23,11 +27,22 @@
       </div>
     </button>
 
-    <!-- Hover/Click Tooltip -->
+    <!-- Round 18 (G6): the panel lives in <body>, placed in the viewport by its button (utils/floatingPanel): its right
+         edge on the button's, shifted to stay 8px inside the screen, below the button or above it when the room below
+         is short, its list scrolling inside the room; above the floating bar. -->
+    <Teleport to="body">
     <transition name="dropdown">
       <div
         v-if="tooltipOpen"
-        class="sub-mini-panel xy-glass-pop absolute right-0 z-50 mt-2 w-[340px] overflow-hidden"
+        :id="panelId"
+        ref="panelRef"
+        tabindex="-1"
+        class="sub-mini-panel xy-glass-pop fixed flex flex-col overflow-hidden"
+        @keydown="onPanelKeydown"
+        @focusout="onPanelFocusout"
+        :class="{ 'is-above': panelAbove }"
+        :style="panelStyle"
+        data-test="sub-mini-panel"
       >
         <div class="sub-mini-rule p-3">
           <h3 class="sub-mini-title text-sm">
@@ -38,7 +53,7 @@
           </p>
         </div>
 
-        <div class="max-h-64 overflow-y-auto">
+        <div class="sub-mini-list max-h-64 min-h-0 overflow-y-auto overscroll-contain">
           <div
             v-for="subscription in displaySubscriptions"
             :key="subscription.id"
@@ -174,24 +189,90 @@
         </div>
       </div>
     </transition>
+    </Teleport>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import { useSubscriptionStore } from '@/stores'
 import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 import type { UserSubscription } from '@/types'
 import { getExpirationDateRelation } from '@/utils/subscriptionQuota'
+import { getFloatingPanelPosition } from '@/utils/floatingPanel'
 
 const { t } = useI18n()
 
 const subscriptionStore = useSubscriptionStore()
 
 const containerRef = ref<HTMLElement | null>(null)
+const panelRef = ref<HTMLElement | null>(null)
 const tooltipOpen = ref(false)
+const panelStyle = ref<Record<string, string>>({})
+const panelAbove = ref(false)
+const PANEL_WIDTH = 340
+
+/** The panel's place in the viewport, by its button (G6): see the template. */
+function placePanel() {
+  const button = containerRef.value?.querySelector('button')
+  if (!button) return
+  const rect = button.getBoundingClientRect()
+  const pos = getFloatingPanelPosition(rect, window.innerWidth, window.innerHeight, { maxWidth: PANEL_WIDTH, viewportPadding: 8, gap: 8, maxHeightRatio: 0.8 })
+  panelAbove.value = pos.top === null
+  panelStyle.value = {
+    left: `${pos.left}px`,
+    width: `${pos.width}px`,
+    maxHeight: `${pos.maxHeight}px`,
+    zIndex: 'var(--z-pop, 80)',
+    ...(pos.top === null ? { bottom: `${pos.bottom}px` } : { top: `${pos.top}px` })
+  }
+}
+function onViewportChange(event: Event) {
+  if (!tooltipOpen.value) return
+  if (event.target instanceof Node && panelRef.value?.contains(event.target)) return
+  placePanel()
+}
+function onKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || !tooltipOpen.value) return
+  // Back to the button when the focus was in the panel (or on the button).
+  const active = document.activeElement
+  const inside = !!active && (panelRef.value?.contains(active) || active === triggerRef.value)
+  closeTooltip()
+  if (inside) triggerRef.value?.focus()
+}
+
+/*
+ * Keyboard (fix pass, R-logic #16): the panel lives in <body>, so the page's tab order does not reach it. Opened from the
+ * keyboard, the focus moves into it (its link); Tab past its last control goes on from the button (the panel closes),
+ * Shift+Tab before its first returns to the button, and the focus leaving it any other way closes it.
+ */
+const panelId = `sub-mini-panel-${Math.random().toString(36).slice(2, 8)}`
+const triggerRef = ref<HTMLButtonElement | null>(null)
+const focusables = () =>
+  [...(panelRef.value?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])') ?? [])]
+function onPanelKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Tab') return
+  const list = focusables()
+  const active = document.activeElement
+  const atEnd = !list.length || active === list[list.length - 1]
+  const atStart = !list.length || active === list[0] || active === panelRef.value
+  if (!event.shiftKey && atEnd) {
+    // Focus the button now: the Tab then moves on from it, as if the panel sat right after it.
+    closeTooltip()
+    triggerRef.value?.focus()
+  } else if (event.shiftKey && atStart) {
+    event.preventDefault()
+    closeTooltip()
+    triggerRef.value?.focus()
+  }
+}
+function onPanelFocusout(event: FocusEvent) {
+  const next = event.relatedTarget as Node | null
+  if (!next || panelRef.value?.contains(next) || containerRef.value?.contains(next)) return
+  closeTooltip()
+}
 
 // Use store data instead of local state
 const activeSubscriptions = computed(() => subscriptionStore.activeSubscriptions)
@@ -283,16 +364,31 @@ function getDaysRemainingClass(expiresAt: string): string {
   return 'text-[var(--ink-3)]'
 }
 
-function toggleTooltip() {
-  tooltipOpen.value = !tooltipOpen.value
+function toggleTooltip(event?: MouseEvent) {
+  if (tooltipOpen.value) return closeTooltip()
+  placePanel()
+  tooltipOpen.value = true
+  window.addEventListener('resize', onViewportChange)
+  window.addEventListener('scroll', onViewportChange, true)
+  document.addEventListener('keydown', onKeydown)
+  // A click from Enter or Space has no pointer (detail 0): the focus goes into the panel.
+  const fromKeyboard = !!event && event.detail === 0
+  void nextTick(() => {
+    placePanel()
+    if (fromKeyboard) (focusables()[0] ?? panelRef.value)?.focus({ preventScroll: true })
+  })
 }
 
 function closeTooltip() {
   tooltipOpen.value = false
+  window.removeEventListener('resize', onViewportChange)
+  window.removeEventListener('scroll', onViewportChange, true)
+  document.removeEventListener('keydown', onKeydown)
 }
 
 function handleClickOutside(event: MouseEvent) {
-  if (containerRef.value && !containerRef.value.contains(event.target as Node)) {
+  const target = event.target as Node
+  if (containerRef.value && !containerRef.value.contains(target) && !panelRef.value?.contains(target)) {
     closeTooltip()
   }
 }
@@ -309,6 +405,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   document.removeEventListener('click', handleClickOutside)
+  closeTooltip()
 })
 </script>
 
@@ -372,6 +469,11 @@ onBeforeUnmount(() => {
   opacity: 0;
   transform: scale(0.965);
   transform-origin: calc(100% - 16px) 0;
+}
+/* Opened above its button: it grows from its bottom edge. */
+.sub-mini-panel.is-above.dropdown-enter-from,
+.sub-mini-panel.is-above.dropdown-leave-to {
+  transform-origin: calc(100% - 16px) 100%;
 }
 :root[data-motion='reduce'] .dropdown-enter-active,
 :root[data-motion='reduce'] .dropdown-leave-active {

@@ -1,5 +1,5 @@
 <template>
-  <div :class="flat ? '' : 'card overflow-hidden max-md:-mx-4 max-md:rounded-none max-md:border-x-0'">
+  <div class="ut-root" :class="flat ? '' : 'card overflow-hidden max-md:-mx-4 max-md:rounded-none max-md:border-x-0'">
     <!-- On touch the batch button is 40px high and the row loses its padding, so the row keeps its 40px (as the errors
          tables' IpGeoBatchToolbar). -->
     <!-- Round 10: with ipToolbarTo the page carries the lookup in its list header (one row less above the table). -->
@@ -41,14 +41,30 @@
         @sort="(key, order) => $emit('sort', key, order)"
         @row-click="(row: AdminUsageLog) => rowOpen && $emit('open', row)"
       >
+        <!-- Round 18 (owner decision 1): a column whose filter exists carries a funnel in its header (UsageHeadFilter);
+             a sortable one (the model) keeps its sort in the same head, as a sibling of the funnel. -->
+        <template v-for="hk in headKeys" :key="hk" #[`header-${hk}`]>
+          <UsageHeadFilter
+            :column-key="hk"
+            :label="headColumn(hk)?.label ?? ''"
+            :align="headColumn(hk)?.align ?? 'left'"
+            :filter="headFilters?.[hk]"
+            :sortable="!!sourceColumn(hk)?.sortable"
+            :sort-key="sort?.key ?? null"
+            :sort-order="sort?.order ?? 'desc'"
+            @sort="(key, order) => $emit('sort', key, order)"
+            @pick="(option) => $emit('headPick', hk, option)"
+            @clear="$emit('headClear', hk)"
+          />
+        </template>
+
         <!--
-          手机上第一列冻结为身份列：邮箱写全，放不下时先在 @ 前换行，点邮箱照旧看充值记录（伪元素把可点区域扩到 40px 高）；#编号和“已删除”在明细里。
-          从 768px 起编号和“已删除”跟在邮箱后面，第一列照样冻结：768–1023px 最宽 240px，从 1024px 起最宽为表格可视宽度的 40%
-          （DataTable 的 .table-identity-box），其余列留出横滑的空间。表格单元格是 nowrap，所以邮箱自己设正常换行、任意处断开，
-          先在 @ 前换行，在本列里写全，不越出、不压到旁边的格子（审查 9 第 3 条）。密钥名同样。
+          Round 18 (G1): the e-mail alone (the user id is a column of its own, the deleted mark a small tag on it). It
+          wraps inside 180px before its "@" first, then at a "." (BreakText); a click still opens the top-up history.
+          Below 768px it is the frozen identity column (TableIdentityCell's two lines), as before.
         -->
-        <template #cell-user="{ row }">
-          <template v-if="identityKey === 'user'">
+        <template #cell-email="{ row }">
+          <template v-if="identityKey === 'email'">
             <button
               v-if="row.user?.email"
               type="button"
@@ -56,162 +72,200 @@
               class="relative block w-full text-left text-sm font-medium text-primary-600 before:absolute before:inset-x-0 before:-inset-y-3 before:content-[''] dark:text-primary-400"
               :title="row.user.email"
               @click.stop="$emit('userClick', row.user_id, row.user?.email)"
-            ><span class="block whitespace-normal [overflow-wrap:anywhere] underline decoration-dashed underline-offset-2">{{ emailHead(row.user.email) }}<wbr />{{ emailAt(row.user.email) }}</span></button>
+            ><BreakText :text="row.user.email" kind="email" class="block whitespace-normal underline decoration-dashed underline-offset-2" /></button>
             <CellEmpty v-else />
+            <!-- The same small deleted mark as from 768px, under the address in the frozen cell (R18 fix). -->
+            <span v-if="row.user?.deleted_at" class="ut-mark ut-mark--del ut-mark--below" data-testid="usage-user-deleted">{{ word('admin.usage.userDeletedBadge') }}</span>
           </template>
-          <div v-else class="table-identity-box flex items-center text-sm max-lg:max-w-[240px]" data-testid="usage-user-cell">
+          <span v-else class="ut-pick" data-testid="usage-user-cell">
             <button
               v-if="row.user?.email"
               type="button"
               data-testid="usage-user-email"
-              class="relative min-w-0 whitespace-normal text-left font-medium text-primary-600 underline decoration-dashed underline-offset-2 [overflow-wrap:anywhere] before:absolute before:inset-x-0 before:-inset-y-3 before:content-[''] hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300"
+              class="ut-email"
               :title="`${row.user.email}\n${word('admin.usage.clickToViewBalance')}`"
               @click.stop="$emit('userClick', row.user_id, row.user?.email)"
-            >{{ emailHead(row.user.email) }}<wbr />{{ emailAt(row.user.email) }}</button>
+            ><BreakText :text="row.user.email" kind="email" /></button>
             <CellEmpty v-else />
-            <span v-if="row.user?.deleted_at" class="ml-1 inline-flex flex-none items-center rounded px-1 py-px text-xs font-medium leading-tight bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-400">
-              {{ word('admin.usage.userDeletedBadge') }}
-            </span>
-            <span class="tx-3 ml-1 flex-none tabular-nums">#{{ row.user_id }}</span>
-          </div>
+            <span v-if="row.user?.deleted_at" class="ut-mark ut-mark--del" data-testid="usage-user-deleted">{{ word('admin.usage.userDeletedBadge') }}</span>
+            <button
+              v-if="picks?.user && row.user_id"
+              type="button"
+              class="ut-pick__btn"
+              :class="{ 'is-on': pickOn('user', row.user_id) }"
+              data-testid="usage-pick-user"
+              @click.stop="$emit('cellPick', 'user', row)"
+            ><svg class="ut-pick__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 5.25h16.5l-6.25 7.5v5.25l-4 1.75v-7L3.75 5.25z" /></svg>{{ pickWord('user', row.user_id) }}</button>
+          </span>
+        </template>
+
+        <template #cell-user_id="{ row }">
+          <span class="tx-3 text-sm tabular-nums" data-testid="usage-user-id">{{ row.user_id }}</span>
         </template>
 
         <template #cell-api_key="{ row }">
           <TableIdentityCell v-if="identityKey === 'api_key' && row.api_key?.name" :primary="row.api_key.name" />
-          <!-- Frozen (the user page's first column): the identity's share of the view from 1024px. Further right (the admin
-               page) up to 320px, as the endpoint, so a long name never outgrows the room beside the frozen column. -->
-          <span
-            v-else-if="row.api_key?.name"
-            class="tx-1 block whitespace-normal [overflow-wrap:anywhere] text-sm max-lg:max-w-[240px]"
-            :class="columns[0]?.key === 'api_key' ? 'table-identity-box' : 'max-w-[320px]'"
-            data-testid="usage-key-name"
-          >{{ row.api_key.name }}</span>
+          <!-- Round 18: inside 150px (one line for nearly every name), breaking only at a space, "-", "_" or "." -->
+          <span v-else-if="row.api_key?.name" class="ut-pick" data-testid="usage-key-name">
+            <BreakText :text="row.api_key.name" kind="slug" class="tx-1 text-sm" />
+            <button
+              v-if="picks?.api_key && row.api_key_id"
+              type="button"
+              class="ut-pick__btn"
+              :class="{ 'is-on': pickOn('api_key', row.api_key_id) }"
+              data-testid="usage-pick-api_key"
+              @click.stop="$emit('cellPick', 'api_key', row)"
+            ><svg class="ut-pick__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 5.25h16.5l-6.25 7.5v5.25l-4 1.75v-7L3.75 5.25z" /></svg>{{ pickWord('api_key', row.api_key_id) }}</button>
+          </span>
           <CellEmpty v-else />
         </template>
 
+        <!-- The account alone: the request's result and its account switches are columns of their own (round 18, G1). -->
         <template #cell-account="{ row }">
-          <span class="inline-flex max-w-[220px] flex-wrap items-baseline whitespace-normal align-middle">
-            <span v-if="row.account?.name" class="tx-1 min-w-0 [overflow-wrap:anywhere] text-sm">{{ row.account.name }}</span>
-            <CellEmpty v-else />
-            <!-- 后端 0.6.5 请求层：换号后成功的请求标"已救回"，换过号的标次数；与账号同一行 -->
-            <span v-if="row.result === 2 || (row.switches ?? 0) > 0" class="ml-1.5 inline-flex flex-none gap-x-1.5 text-xs" data-testid="usage-request-marks">
-              <span v-if="row.result === 2" class="text-amber-600 dark:text-amber-400">{{ word('admin.usage.resultRescued') }}</span>
-              <span v-if="(row.switches ?? 0) > 0" class="tx-3">{{ t('admin.usage.switches', { n: row.switches }) }}</span>
-            </span>
+          <span v-if="row.account?.name" class="ut-pick" data-testid="usage-account">
+            <BreakText :text="row.account.name" kind="name" class="tx-1 text-sm" />
+            <button
+              v-if="picks?.account && row.account_id"
+              type="button"
+              class="ut-pick__btn"
+              :class="{ 'is-on': pickOn('account', row.account_id) }"
+              data-testid="usage-pick-account"
+              @click.stop="$emit('cellPick', 'account', row)"
+            ><svg class="ut-pick__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 5.25h16.5l-6.25 7.5v5.25l-4 1.75v-7L3.75 5.25z" /></svg>{{ pickWord('account', row.account_id) }}</button>
+          </span>
+          <CellEmpty v-else />
+        </template>
+
+        <!-- The request's result (backend 0.6.5 request ledger): a word in its tone; a row written before it has none. -->
+        <template #cell-result="{ row }">
+          <span v-if="row.result != null" class="ut-result" :data-tone="resultTone(row.result)" data-testid="usage-result">{{ resultWord(row.result) }}</span>
+          <CellEmpty v-else />
+        </template>
+
+        <template #cell-switches="{ row }">
+          <span v-if="row.switches != null" class="text-sm tabular-nums" :class="row.switches > 0 ? 'tx-1' : 'tx-3'" data-testid="usage-switches">{{ row.switches }}</span>
+          <CellEmpty v-else />
+        </template>
+
+        <!-- The model asked for, alone (round 18, G1): the upstream model is a column of its own, the mapping chain in
+             the request drawer. 12px, as before. -->
+        <template #cell-model="{ row }">
+          <span class="ut-pick" data-testid="usage-model-cell">
+            <BreakText :text="row.model" kind="slug" class="tx-1 text-xs font-medium" data-testid="usage-model-steps" />
+            <button
+              v-if="picks?.model && row.model"
+              type="button"
+              class="ut-pick__btn"
+              :class="{ 'is-on': pickOn('model', row.model) }"
+              data-testid="usage-pick-model"
+              @click.stop="$emit('cellPick', 'model', row)"
+            ><svg class="ut-pick__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 5.25h16.5l-6.25 7.5v5.25l-4 1.75v-7L3.75 5.25z" /></svg>{{ pickWord('model', row.model) }}</button>
           </span>
         </template>
 
-        <!--
-          照改版前：12px，请求的模型一行，管理端发往上游的模型在下面用“↳”逐级缩进（映射链每级多缩一格），上游答回的模型不一致属
-          少见的异常，再另起一行标出。用户端只写请求的模型（不推断、不显示上游映射），明细同样。
-        -->
-        <template #cell-model="{ row }">
-          <div class="space-y-0.5 text-xs" data-testid="usage-model-cell">
-            <div v-if="shownModelSteps(row).length > 1" class="space-y-0.5" data-testid="usage-model-steps">
-              <div
-                v-for="(step, i) in shownModelSteps(row)"
-                :key="i"
-                class="wrap-anywhere"
-                :class="i === 0 ? 'tx-1 font-medium' : 'tx-3'"
-                :style="i > 0 && isMappingChain(row) ? `padding-left: ${i * 0.75}rem` : ''"
-              ><span v-if="i > 0" class="mr-0.5">↳</span>{{ step }}</div>
-            </div>
-            <span v-else class="tx-1 font-medium" data-testid="usage-model-steps">{{ row.model }}</span>
-            <div
-              v-if="isAdmin && hasModelAudit(row)"
-              class="wrap-anywhere pl-3 text-[12px]"
-              :class="isLikelyModelVariant(row) ? 'text-amber-600 dark:text-amber-400' : 'text-orange-600 dark:text-orange-400'"
+        <!-- The model sent upstream (admin): the end of the mapping, or the model asked for when nothing mapped it; when
+             the upstream answered with another one, a small mark says which kind of difference (its name in the tip). -->
+        <template #cell-upstream_model="{ row }">
+          <span class="text-xs" data-testid="usage-upstream-model">
+            <BreakText :text="upstreamModel(row)" kind="slug" class="tx-2" />
+            <span
+              v-if="hasModelAudit(row)"
+              class="ut-mark"
+              :class="isLikelyModelVariant(row) ? MODEL_VARIANT_TONE : MODEL_MISMATCH_TONE"
               :title="modelAuditTitle(row, t)"
-            >
-              <span class="mr-1">↳ {{ word('usage.upstreamResponseModel') }}:</span>{{ row.upstream_response_model }}
-              <span
-                class="ml-1 inline-flex rounded px-1 py-px text-[12px] font-medium"
-                :class="isLikelyModelVariant(row)
-                  ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300'
-                  : 'bg-orange-50 text-orange-700 dark:bg-orange-500/10 dark:text-orange-300'"
-              >
-                {{ isLikelyModelVariant(row) ? word('usage.modelVariant') : word('usage.modelMismatch') }}
-              </span>
-            </div>
-          </div>
+              data-testid="usage-model-audit"
+            >{{ isLikelyModelVariant(row) ? word('usage.modelVariant') : word('usage.modelMismatch') }}</span>
+          </span>
         </template>
 
         <template #cell-reasoning_effort="{ row }">
-          <span data-testid="reasoning-effort-cell" class="whitespace-nowrap text-sm">
-            <span class="tx-1" :class="{ 'font-medium': isAdmin && hasReasoningEffortMapping(row) }">{{ formatReasoningEffort(row.reasoning_effort) }}</span>
-            <template v-if="isAdmin && hasReasoningEffortMapping(row)">
-              <span class="tx-4 mx-1" aria-hidden="true">→</span>
-              <span class="tx-3">{{ formatReasoningEffort(row.upstream_reasoning_effort) }}</span>
-            </template>
-          </span>
+          <span data-testid="reasoning-effort-cell" class="tx-1 text-sm">{{ formatReasoningEffort(row.reasoning_effort) }}</span>
         </template>
 
-        <!-- 两行“入站: … / 上游: …”（上游只有管理端有）。Round 11 D1: where the two are the same path (most rows), the path
-             once under a label naming both, not the same path twice. -->
-        <!-- Round 14 (column widths by measure): the endpoints' 90th percentile is about 220px, so the column stopped at 240px
-             and a rarer, longer path wrapped inside it (the cell says it wraps: a table cell is nowrap, and before, a path
-             longer than the cap ran over the next column). Round 17 raises the cap to 320px. -->
-        <!-- Round 17 (owner: "入\n站:" and "streamGenerateCo\nntent"): each line is a label | path grid. The label never
-             wraps or shrinks; the path breaks only after "/" or ":" (endpointParts), its next line hangs under the path,
-             not the label; the cap fits production's longest common path "入站: /v1beta/models:streamGenerateContent" on
-             one line (.ut-ep below). -->
-        <template #cell-endpoint="{ row }">
-          <div class="ut-ep text-xs" data-testid="usage-endpoint">
-            <div v-if="showUpstreamEndpoint && sameEndpoint(row)" class="ut-ep__line tx-2">
-              <span class="ut-ep__k tx-4">{{ word('usage.inbound') }} / {{ word('usage.upstream') }}:</span>
-              <span class="ut-ep__v"><template v-for="(part, i) in endpointParts(row.inbound_endpoint)" :key="i"><wbr v-if="i > 0" /><span class="ut-ep__p">{{ part }}</span></template></span>
-            </div>
-            <template v-else>
-            <div class="ut-ep__line tx-2">
-              <span class="ut-ep__k tx-4">{{ word('usage.inbound') }}:</span>
-              <span class="ut-ep__v"><template v-for="(part, i) in endpointParts(row.inbound_endpoint)" :key="i"><wbr v-if="i > 0" /><span class="ut-ep__p">{{ part }}</span></template></span>
-            </div>
-            <div v-if="showUpstreamEndpoint" class="ut-ep__line tx-2">
-              <span class="ut-ep__k tx-4">{{ word('usage.upstream') }}:</span>
-              <span class="ut-ep__v"><template v-for="(part, i) in endpointParts(row.upstream_endpoint)" :key="i"><wbr v-if="i > 0" /><span class="ut-ep__p">{{ part }}</span></template></span>
-            </div>
-            </template>
-          </div>
+        <template #cell-upstream_reasoning_effort="{ row }">
+          <span v-if="row.upstream_reasoning_effort" data-testid="upstream-reasoning-effort-cell" class="tx-2 text-sm">{{ formatReasoningEffort(row.upstream_reasoning_effort) }}</span>
+          <CellEmpty v-else />
         </template>
 
+        <!-- Round 18 (G1): one path a column, no "入站:" label; it breaks only after "/" or ":" inside 170px (BreakText). -->
+        <template #cell-inbound_endpoint="{ row }">
+          <BreakText v-if="row.inbound_endpoint?.trim()" :text="row.inbound_endpoint.trim()" kind="path" class="tx-2 text-xs" data-testid="usage-endpoint" />
+          <CellEmpty v-else />
+        </template>
+        <template #cell-upstream_endpoint="{ row }">
+          <BreakText v-if="row.upstream_endpoint?.trim()" :text="row.upstream_endpoint.trim()" kind="path" class="tx-2 text-xs" data-testid="usage-upstream-endpoint" />
+          <CellEmpty v-else />
+        </template>
+
+        <!-- The group: one capsule (its platform's mark, the name, the rate), one line (round 18: no appended second
+             line). A request another group served shows the group it asked for (its name only, the row has no more of
+             it) and a small "fallback" mark; the serving group is the optional 服务分组 column. -->
         <template #cell-group="{ row }">
-          <div class="ut-group flex items-center gap-1.5">
-            <!-- Round 11 (reference two): the group as one pill — its platform's icon, the name, the rate in its band. An
-                 original group of a fallback has its name only (the row carries no more of it). -->
+          <span v-if="groupLabel(row, showFallbackOrigin)" class="ut-pick" data-testid="usage-group">
             <GroupBadge
-              v-if="groupLabel(row, showFallbackOrigin)"
               :name="groupLabel(row, showFallbackOrigin)"
               :platform="servedGroupShown(row, showFallbackOrigin) ? row.group?.platform : undefined"
               :subscription-type="servedGroupShown(row, showFallbackOrigin) ? row.group?.subscription_type : undefined"
               :rate-multiplier="servedGroupShown(row, showFallbackOrigin) ? row.group?.rate_multiplier : undefined"
               always-show-rate
+              :second-line="false"
             />
-            <CellEmpty v-else />
+            <!-- A fallback: a small amber turn mark after the capsule (named, its tip says which group served it). -->
             <span
               v-if="crossGroup(row, showFallbackOrigin)"
+              role="img"
               data-testid="usage-fallback-marker"
-              class="text-xs text-amber-700 dark:text-amber-300"
-              :title="word('admin.resilience.usage.fallbackTitle')"
-            >
-              {{ t('admin.resilience.usage.fallback', { group: row.group?.name || `#${row.group_id}` }) }}
-            </span>
-          </div>
+              class="ut-fb"
+              :aria-label="word('admin.usage.cols.fallbackMark')"
+              :title="`${word('admin.usage.cols.fallbackMark')} · ${t('admin.resilience.usage.fallback', { group: row.group?.name || `#${row.group_id}` })}\n${word('admin.resilience.usage.fallbackTitle')}`"
+            ><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3v4.5A2.5 2.5 0 005.5 10H13m0 0l-3-3m3 3l-3 3" /></svg></span>
+            <button
+              v-if="picks?.group && !crossGroup(row, showFallbackOrigin) && pickGroupId(row) != null"
+              type="button"
+              class="ut-pick__btn"
+              :class="{ 'is-on': pickOn('group', pickGroupId(row)) }"
+              data-testid="usage-pick-group"
+              @click.stop="$emit('cellPick', 'group', row)"
+            ><svg class="ut-pick__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 5.25h16.5l-6.25 7.5v5.25l-4 1.75v-7L3.75 5.25z" /></svg>{{ pickWord('group', pickGroupId(row)) }}</button>
+          </span>
+          <CellEmpty v-else />
+        </template>
+
+        <!-- The group that served a request another group was asked for (admin; optional column): its capsule. -->
+        <!-- The list filters by the SERVING group: a fallback row's "only this group" is offered here, on the group that
+             served it (the requested group's capsule offers none — its id would not match this row), R18 fix. -->
+        <template #cell-served_group="{ row }">
+          <span v-if="crossGroup(row, showFallbackOrigin) && row.group?.name" class="ut-pick" data-testid="usage-served-group-cell">
+            <GroupBadge
+              :name="row.group.name"
+              :platform="row.group.platform"
+              :subscription-type="row.group.subscription_type"
+              :rate-multiplier="row.group.rate_multiplier"
+              always-show-rate
+              :second-line="false"
+              data-testid="usage-served-group"
+            />
+            <button
+              v-if="picks?.group && pickGroupId(row) != null"
+              type="button"
+              class="ut-pick__btn"
+              :class="{ 'is-on': pickOn('group', pickGroupId(row)) }"
+              data-testid="usage-pick-served-group"
+              @click.stop="$emit('cellPick', 'group', row)"
+            ><svg class="ut-pick__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 5.25h16.5l-6.25 7.5v5.25l-4 1.75v-7L3.75 5.25z" /></svg>{{ pickWord('group', pickGroupId(row)) }}</button>
+          </span>
+          <CellEmpty v-else />
         </template>
 
         <template #cell-stream="{ row }">
-          <div class="flex items-center gap-1">
-            <span data-testid="request-type-badge" class="cat-tag" :data-cat="categoryCat('requestType', resolveUsageRequestType(row))">
-              {{ requestTypeLabel(row, word) }}
-            </span>
-            <span
-              v-if="row.native_compaction_v2"
-              data-testid="native-compaction-badge"
-              class="cat-tag"
-              data-cat="3"
-            >
-              {{ word('usage.nativeCompactionV2') }}
-            </span>
-          </div>
+          <span data-testid="request-type-badge" class="cat-tag" :data-cat="categoryCat('requestType', resolveUsageRequestType(row))">
+            {{ requestTypeLabel(row, word) }}
+          </span>
+        </template>
+
+        <template #cell-native_compaction="{ row }">
+          <span v-if="row.native_compaction_v2" data-testid="native-compaction-badge" class="cat-tag" data-cat="3">{{ word('usage.nativeCompactionV2') }}</span>
+          <CellEmpty v-else />
         </template>
 
         <!-- Round 13 (as upstream): every billing mode in its colour, by token too (utils/categoryTone.ts). -->
@@ -222,11 +276,10 @@
         </template>
 
         <!--
-          照改版前：输入（↓）/ 输出（↑）一行，缓存读取（天蓝）/ 写入（琥珀，带 1h、TTL 已改）一行，缓存读取占比、图片 Token
-          各占一行；右侧小图标悬停看 Token 明细。数字等宽，整格靠右，各行的数字右缘对齐。
-          Round 11 D1 (the lead's C3): the in / out arrows keep their shape in the quiet ink, the figures in the body ink.
-          Round 11 review 6: the row's icons (here and the cost's ⓘ) are inline svgs, Icon.vue's paths and sizes, not Icon
-          components: a sort or a page renders 100 rows at once, and four components a row were half of their mounts.
+          Round 18 (G1/G5, the owner: rows from 99px to about 60px): Token in two lines at most — input ↓ / output ↑, then
+          cache read and its share of the input. Cache writes (5m / 1h, a TTL adjustment) and image tokens are in the
+          breakdown tip and the request drawer. The tip's mark sits left of the figures, so the figures end on the
+          column's right edge with the header (G3). Figures tabular, right-aligned.
         -->
         <template #cell-tokens="{ row }">
           <!-- 无账单请求未观测到用量：不编造 0 -->
@@ -239,54 +292,13 @@
             <span class="tx-1 font-medium tabular-nums">{{ row.image_count }}{{ word('usage.imageUnit') }}</span>
             <span class="tx-4">({{ formatImageBillingSize(row, t) }})</span>
           </div>
-          <!-- Token 请求 -->
-          <div v-else class="inline-flex items-center gap-1.5 align-middle" data-testid="usage-token-cell">
-            <div class="space-y-1 text-sm tabular-nums">
-              <div class="flex items-center justify-end gap-2">
-                <div class="inline-flex items-center gap-1">
-                  <svg class="tok-in h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" data-testid="usage-token-in-arrow" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" /></svg>
-                  <span class="tx-1">{{ row.input_tokens?.toLocaleString() || 0 }}</span>
-                </div>
-                <div class="inline-flex items-center gap-1">
-                  <svg class="tok-out h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" data-testid="usage-token-out-arrow" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18" /></svg>
-                  <span class="tx-1">{{ row.output_tokens?.toLocaleString() || 0 }}</span>
-                </div>
-              </div>
-              <div v-if="row.cache_read_tokens > 0 || row.cache_creation_tokens > 0" class="flex items-center justify-end gap-2">
-                <div v-if="row.cache_read_tokens > 0" class="inline-flex items-center gap-1" data-testid="usage-cache-read">
-                  <svg class="tok-cache h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" /></svg>
-                  <span class="tok-cache-ink">{{ formatCacheTokens(row.cache_read_tokens) }}</span>
-                </div>
-                <div v-if="row.cache_creation_tokens > 0" class="inline-flex items-center gap-1" data-testid="usage-cache-creation">
-                  <svg class="tok-cw h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
-                  <span class="tok-cw-ink">{{ formatCacheTokens(row.cache_creation_tokens) }}</span>
-                  <span v-if="row.cache_creation_1h_tokens > 0" class="inline-flex items-center rounded px-1 py-px text-[12px] font-medium leading-tight bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-400">1h</span>
-                  <span v-if="row.cache_ttl_overridden" class="inline-flex items-center whitespace-nowrap rounded px-1 py-px text-[12px] font-medium leading-tight bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-400">{{ word('usage.cacheTtlOverriddenLabel') }}</span>
-                </div>
-              </div>
-              <div v-if="props.showCacheHitRate && hasUsageTokenMetrics(row)" class="flex items-center justify-end gap-2 text-xs" :title="word('usage.cacheHitRateHint')">
-                <span data-testid="usage-cache-hit-rate" :aria-label="`${word('usage.cacheHitRate')}: ${formatCacheHitRate(row)}`" class="tok-cache-ink">{{ formatCacheHitRate(row) }}</span>
-              </div>
-              <div v-if="hasImageInputTokens(row)" class="flex items-center justify-end gap-2">
-                <div class="inline-flex items-center gap-1">
-                  <svg class="h-3.5 w-3.5 text-fuchsia-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
-                  <span class="font-medium text-fuchsia-600 dark:text-fuchsia-400">{{ row.image_input_tokens.toLocaleString() }}</span>
-                </div>
-              </div>
-              <div v-if="hasImageOutputTokens(row)" class="flex items-center justify-end gap-2">
-                <div class="inline-flex items-center gap-1">
-                  <svg class="h-3.5 w-3.5 text-pink-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
-                  <span class="font-medium text-pink-600 dark:text-pink-400">{{ row.image_output_tokens.toLocaleString() }}</span>
-                </div>
-              </div>
-            </div>
-            <!-- Token Detail Tooltip（账单明细只有 usage 行才有；触屏没有悬停，明细在抽屉里）。Round 13 review 6: a button, as
-                 the cost's ⓘ beside it, so the keyboard reaches it too: focus shows the tip, Escape and blur close it, and
-                 :focus-visible takes the hint's blue. A click (or Enter) keeps it shown and does not open the row. -->
+          <div v-else class="ut-fig" data-testid="usage-token-cell">
+            <!-- Token Detail Tooltip（账单明细只有 usage 行才有；触屏没有悬停，明细在抽屉里）: a button, so the keyboard
+                 reaches it too; focus shows the tip, Escape and blur close it; a click keeps it and does not open the row. -->
             <button
               v-if="!isUnbilled(row)"
               type="button"
-              class="hint-host relative flex cursor-help rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 [@media(hover:none)]:hidden"
+              class="hint-host relative flex flex-none cursor-help rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 [@media(hover:none)]:hidden"
               :aria-label="word('usage.tokenDetails')"
               :aria-describedby="tokenTooltipVisible && tokenTooltipData === row ? TOKEN_TIP_ID : undefined"
               data-testid="usage-token-tip"
@@ -297,35 +309,55 @@
               @keydown.esc="hideTokenTooltip"
               @click.stop="showTokenTooltip($event, row)"
             >
-              <div class="hint-disc flex h-4 w-4 items-center justify-center rounded-full">
+              <span class="hint-disc flex h-4 w-4 items-center justify-center rounded-full">
                 <svg class="hint-mark h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" /></svg>
-              </div>
+              </span>
             </button>
+            <div class="ut-fig__lines text-sm tabular-nums">
+              <div class="ut-fig__line">
+                <span class="inline-flex items-center gap-0.5">
+                  <svg class="tok-in h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" data-testid="usage-token-in-arrow" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" /></svg>
+                  <span class="tx-1">{{ row.input_tokens?.toLocaleString() || 0 }}</span>
+                </span>
+                <span class="inline-flex items-center gap-0.5">
+                  <svg class="tok-out h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" data-testid="usage-token-out-arrow" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18" /></svg>
+                  <span class="tx-1">{{ row.output_tokens?.toLocaleString() || 0 }}</span>
+                </span>
+              </div>
+              <div v-if="row.cache_read_tokens > 0 || (props.showCacheHitRate && hasUsageTokenMetrics(row))" class="ut-fig__line text-xs">
+                <span v-if="row.cache_read_tokens > 0" class="inline-flex items-center gap-1" data-testid="usage-cache-read">
+                  <svg class="tok-cache h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" /></svg>
+                  <span class="tok-cache-ink">{{ formatCacheTokens(row.cache_read_tokens) }}</span>
+                </span>
+                <span
+                  v-if="props.showCacheHitRate && hasUsageTokenMetrics(row)"
+                  data-testid="usage-cache-hit-rate"
+                  class="tok-cache-ink"
+                  :title="word('usage.cacheHitRateHint')"
+                  :aria-label="`${word('usage.cacheHitRate')}: ${formatCacheHitRate(row)}`"
+                >{{ formatCacheHitRate(row) }}</span>
+              </div>
+            </div>
           </div>
         </template>
 
         <!--
-          第一行实付（绿色，长上下文标记在前）和 16px 小图标：悬停看费用明细，点击开档位明细；主指针是触屏时可点区放大到 40px，
-          图标不变。第二行管理端的账号计费“A $…”（橙色）。金额等宽，两行右缘对齐。
+          Round 18: the amount paid (the long-context mark before it) over the admin's account cost "A $…"; the 16px mark
+          on the left shows the cost breakdown on hover and opens the tier detail on a click (a 40px target on touch).
+          Amounts tabular; both lines end on the column's right edge.
         -->
         <template #cell-cost="{ row }">
-          <!-- 无账单请求没有费用：显示 —，失败 / 取消的标上结果 -->
-          <div v-if="isUnbilled(row) && row.actual_cost == null" class="tx-empty whitespace-nowrap text-sm" data-testid="usage-unbilled">
-            —<span v-if="unbilledWord(row, t)" class="ml-1.5 text-xs">{{ unbilledWord(row, t) }}</span>
-          </div>
-          <div v-else class="inline-grid grid-cols-[auto_16px] items-center gap-x-1.5 gap-y-0.5 text-sm tabular-nums" data-testid="usage-cost-cell">
-            <span class="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
-              <span
-                v-if="row.long_context_billing_applied"
-                data-testid="long-context-billing-marker"
-                :title="word('admin.usage.longContextPricingTooltip')"
-                class="inline-flex items-center rounded px-1 py-px text-[12px] font-semibold leading-tight bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300"
-              >{{ word('admin.usage.longContext') }}</span>
-              <span class="amt-paid font-medium">{{ formatUsd(row.actual_cost, 6) }}</span>
-            </span>
+          <!-- 无账单请求没有费用：— (the result is its own column; the word stays in the tip) -->
+          <span
+            v-if="isUnbilled(row) && row.actual_cost == null"
+            class="tx-empty whitespace-nowrap text-sm"
+            data-testid="usage-unbilled"
+            :title="unbilledWord(row, t) || undefined"
+          >—</span>
+          <div v-else class="ut-fig" data-testid="usage-cost-cell">
             <button
               type="button"
-              class="hint-host hint-disc relative flex h-4 w-4 cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-3 [@media(pointer:coarse)]:before:content-['']"
+              class="hint-host hint-disc relative flex h-4 w-4 flex-none cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-3 [@media(pointer:coarse)]:before:content-['']"
               :aria-label="word('usage.tierDetails.title')"
               aria-haspopup="dialog"
               data-testid="usage-tier-details"
@@ -335,55 +367,69 @@
             >
               <svg class="hint-mark h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" /></svg>
             </button>
-            <span v-if="showAccountBilling && row.account_rate_multiplier != null" data-testid="usage-account-billed" class="amt-account whitespace-nowrap text-right text-[12px]">
-              A {{ formatUsd(accountBilled(row), 6) }}
-            </span>
-          </div>
-        </template>
-
-        <!--
-          左侧色条上端按首字分档，下端按耗时分档。管理端四行：等待（端到端首输出，灰色）、首字、耗时（末次尝试，分档着色）、
-          TPS（不着色），标签悬停说明口径；用户端：首字、总耗时、平均 TPS。列靠左（表头在色条上方），值等宽、在格内右对齐。
-        -->
-        <template #cell-latency="{ row }">
-          <div class="inline-flex items-stretch gap-2 align-middle" data-testid="usage-latency-cell">
-            <span
-              class="w-1 shrink-0 rounded-full"
-              :class="latencyBarClasses(row)"
-              aria-hidden="true"
-            ></span>
-            <div class="grid grid-cols-[max-content_max-content] items-baseline gap-x-2 gap-y-0.5 text-left text-xs [&>span:nth-child(even)]:text-right">
-              <template v-if="showEndToEnd">
-                <span class="tx-4" :title="word('usage.latencyEndToEndHint')">{{ word('usage.latencyWaitShort') }}</span>
-                <span v-if="row.end_to_end_first_output_ms != null" data-testid="usage-latency-e2e" class="tx-3 tabular-nums">{{ formatLatency(row.end_to_end_first_output_ms) }}</span>
-                <span v-else data-testid="usage-latency-e2e" class="tx-empty cursor-help" :title="word('usage.latencyEndToEndUnknownHint')">{{ word('usage.latencyUnknown') }}</span>
-                <span class="tx-4" :title="word('usage.latencyLastAttemptHint')">{{ word('usage.latencyFirstToken') }}</span>
-                <span v-if="row.first_token_ms != null" data-testid="usage-latency-last-attempt" class="font-medium tabular-nums" :class="LATENCY_TEXT_CLASSES[firstTokenSeverity(row.first_token_ms)]">{{ formatLatency(row.first_token_ms) }}</span>
-                <span v-else data-testid="usage-latency-last-attempt" class="tx-empty cursor-help" :title="word('usage.latencyLastAttemptUnknownHint')">{{ word('usage.latencyUnknown') }}</span>
-              </template>
-              <template v-else>
-                <span class="tx-4">{{ word('usage.latencyFirstToken') }}</span>
-                <span v-if="row.first_token_ms != null" data-testid="usage-latency-first-token" class="font-medium tabular-nums" :class="LATENCY_TEXT_CLASSES[firstTokenSeverity(row.first_token_ms)]">{{ formatLatency(row.first_token_ms) }}</span>
-                <span v-else data-testid="usage-latency-first-token" class="tx-empty">—</span>
-              </template>
-              <span class="tx-4" :title="showEndToEnd ? word('usage.latencyLastAttemptDurationHint') : undefined">{{ showEndToEnd ? word('usage.duration') : word('usage.latencyDuration') }}</span>
-              <span data-testid="usage-latency-duration" class="font-medium tabular-nums" :class="row.duration_ms == null ? 'tx-empty' : LATENCY_TEXT_CLASSES[durationSeverity(row.duration_ms)]">{{ formatLatency(row.duration_ms) }}</span>
-              <template v-if="props.showTokenSpeed && hasUsageTokenMetrics(row)">
-                <span class="tx-4" :title="showEndToEnd ? word('usage.outputTpsHint') : undefined">{{ showEndToEnd ? word('usage.outputTpsShort') : word('usage.outputTps') }}</span>
-                <span data-testid="usage-token-speed" class="tx-2 whitespace-nowrap tabular-nums" :title="showEndToEnd ? word('usage.outputTpsHint') : undefined">{{ formatTokenSpeed(row) }}</span>
-              </template>
+            <div class="ut-fig__lines text-sm tabular-nums">
+              <span class="ut-fig__line">
+                <!-- Round 18 (G2: the cost column as wide as its figures): long-context pricing is a small amber dot
+                     before the amount, named for screen readers; the cost tip says it in words. -->
+                <span
+                  v-if="row.long_context_billing_applied"
+                  role="img"
+                  data-testid="long-context-billing-marker"
+                  class="ut-lc"
+                  :title="`${word('admin.usage.longContext')}: ${word('admin.usage.longContextPricingTooltip')}`"
+                  :aria-label="word('admin.usage.longContext')"
+                ></span>
+                <span class="amt-paid font-medium">{{ formatUsd(row.actual_cost, 6) }}</span>
+              </span>
+              <span v-if="showAccountBilling && row.account_rate_multiplier != null" data-testid="usage-account-billed" class="amt-account ut-fig__line text-[12px]">
+                A {{ formatUsd(accountBilled(row), 6) }}
+              </span>
             </div>
           </div>
         </template>
 
         <!--
-          时间（今年省略年份）。1024 以下“明细”在右侧冻结的 44px 列里（与账号页“⋯”同一做法），不用横滑到最后一列；从 1024px 起
-          主指针是触屏（没有悬停）时时间旁一个“明细”按钮。鼠标为主的电脑（带触摸屏的也算）和改版前一样没有“明细”：四列的细项都在
-          格子和悬停里，档位明细从费用的小图标点开。点按、Enter、Space 都打开同一个明细对话框。
+          Round 18 (G1/G3): the first token over the duration, labels on the left of their figures, the whole block on the
+          column's right edge. The colour bar's top follows the first token's band, its bottom the duration's. The
+          admin's end-to-end wait (with the queue) is in the request drawer; the output speed (tokens/s, not a time) is
+          the optional 输出速度 column.
+        -->
+        <template #cell-latency="{ row }">
+          <div class="ut-lat" data-testid="usage-latency-cell">
+            <span class="w-1 shrink-0 rounded-full" :class="latencyBarClasses(row)" aria-hidden="true"></span>
+            <div class="ut-lat__grid text-xs">
+              <span class="tx-4" :title="showEndToEnd ? word('usage.latencyLastAttemptHint') : undefined">{{ word('usage.latencyFirstToken') }}</span>
+              <span v-if="row.first_token_ms != null" :data-testid="showEndToEnd ? 'usage-latency-last-attempt' : 'usage-latency-first-token'" class="font-medium tabular-nums" :class="LATENCY_TEXT_CLASSES[firstTokenSeverity(row.first_token_ms)]">{{ formatLatency(row.first_token_ms) }}</span>
+              <span
+                v-else
+                :data-testid="showEndToEnd ? 'usage-latency-last-attempt' : 'usage-latency-first-token'"
+                class="tx-empty"
+                :class="{ 'cursor-help': showEndToEnd }"
+                :title="showEndToEnd ? word('usage.latencyLastAttemptUnknownHint') : undefined"
+              >{{ showEndToEnd ? word('usage.latencyUnknown') : '—' }}</span>
+              <span class="tx-4" :title="showEndToEnd ? word('usage.latencyLastAttemptDurationHint') : undefined">{{ word('usage.duration') }}</span>
+              <span data-testid="usage-latency-duration" class="font-medium tabular-nums" :class="row.duration_ms == null ? 'tx-empty' : LATENCY_TEXT_CLASSES[durationSeverity(row.duration_ms)]">{{ formatLatency(row.duration_ms) }}</span>
+            </div>
+          </div>
+        </template>
+
+        <!-- The output speed: output tokens over the whole duration, in t/s (a rate, not a time). -->
+        <template #cell-token_speed="{ row }">
+          <span v-if="hasUsageTokenMetrics(row)" data-testid="usage-token-speed" class="tx-2 whitespace-nowrap text-sm tabular-nums" :title="word('usage.outputTpsHint')">{{ formatTokenSpeed(row) }}</span>
+          <CellEmpty v-else />
+        </template>
+
+        <!--
+          Round 18 (D10): the time over its date (今年省略年份), two short lines instead of one long one. Below 1024px the
+          detail is the frozen 44px column on the right; from 1024px a touch-first screen gets a "Details" button beside
+          the time, and a mouse-first one opens it with a row click (the keyboard gets a quiet button ringing the time).
         -->
         <template #cell-created_at="{ row, value }">
           <div class="relative flex items-center gap-3 whitespace-nowrap">
-            <span class="tx-3 text-sm tabular-nums">{{ formatListDateTime(value) }}</span>
+            <span class="ut-time tabular-nums" data-testid="usage-time">
+              <span class="tx-2 text-sm">{{ timePart(value) }}</span>
+              <span class="tx-4 text-xs">{{ datePart(value) }}</span>
+            </span>
             <button
               v-if="desktop && !mouseFirst"
               type="button"
@@ -432,11 +478,10 @@
           </div>
         </template>
 
+        <!-- The request ids: whole, breaking only after "-" or "_" inside 200px (G4), the copy button beside them. -->
         <template #cell-request_id="{ row }">
-          <div v-if="row.request_id" class="flex max-w-[200px] items-center gap-1.5">
-            <span class="tx-3 wrap-anywhere font-mono text-xs">
-              {{ row.request_id }}
-            </span>
+          <div v-if="row.request_id" class="ut-id">
+            <BreakText :text="row.request_id" kind="slug" class="tx-3 font-mono text-xs" />
             <button
               type="button"
               class="row-tool ink-tool shrink-0 rounded p-0.5"
@@ -451,10 +496,8 @@
         </template>
 
         <template #cell-upstream_request_id="{ row }">
-          <div v-if="row.upstream_request_id" class="flex max-w-[200px] items-center gap-1.5">
-            <span class="tx-3 wrap-anywhere font-mono text-xs">
-              {{ row.upstream_request_id }}
-            </span>
+          <div v-if="row.upstream_request_id" class="ut-id">
+            <BreakText :text="row.upstream_request_id" kind="slug" class="tx-3 font-mono text-xs" />
             <button
               type="button"
               class="row-tool ink-tool shrink-0 rounded p-0.5"
@@ -468,17 +511,19 @@
           <CellEmpty v-else />
         </template>
 
+        <!-- The User-Agent wraps at its spaces inside 320px (G4: before, a table cell's nowrap ran it past its cap). -->
         <template #cell-user_agent="{ row }">
-          <span v-if="row.user_agent" class="tx-3 block max-w-[320px] wrap-anywhere text-xs">{{ row.user_agent }}</span>
+          <BreakText v-if="row.user_agent" :text="row.user_agent" kind="plain" class="tx-3 text-xs" data-testid="usage-user-agent" />
           <CellEmpty v-else />
         </template>
 
-        <!-- IP 和归属地查询同一行 -->
+        <!-- The IP and its region: two columns (round 18, G1). The region looks itself up on demand (IpGeoCell). -->
         <template #cell-ip_address="{ row }">
-          <div v-if="row.ip_address" class="flex items-center gap-2">
-            <span class="tx-3 text-sm font-mono">{{ row.ip_address }}</span>
-            <IpGeoCell :ip="row.ip_address" class="!mt-0" />
-          </div>
+          <span v-if="row.ip_address" class="tx-3 font-mono text-sm" data-testid="usage-ip">{{ row.ip_address }}</span>
+          <CellEmpty v-else />
+        </template>
+        <template #cell-ip_geo="{ row }">
+          <IpGeoCell v-if="row.ip_address" :ip="row.ip_address" class="!mt-0" />
           <CellEmpty v-else />
         </template>
 
@@ -556,10 +601,13 @@ import {
   isImageUsage,
   getDisplayBillingMode,
 } from '@/utils/billingMode'
-import { formatImageBillingSize, hasImageInputTokens, hasImageOutputTokens } from '@/utils/imageUsage'
+import { formatImageBillingSize } from '@/utils/imageUsage'
 import { formatCacheTokens } from '@/utils/formatters'
 import { formatCacheHitRate, formatTokenSpeed, hasUsageTokenMetrics } from '@/utils/usageMetrics'
 import { resolveUsageRequestType } from '@/utils/usageRequestType'
+import BreakText from '@/components/common/BreakText.vue'
+import UsageHeadFilter from './UsageHeadFilter.vue'
+import type { CellPickKind, CellPicks, HeadFilterOption, HeadFilterSpec } from './headFilter'
 // The kinds' colours from the one map; spans, not CategoryTag, so a page of records adds no component per row
 import { categoryCat } from '@/utils/categoryTone'
 import DataTable from '@/components/common/DataTable.vue'
@@ -581,14 +629,15 @@ import {
   groupLabel,
   servedGroupShown,
   hasModelAudit,
-  hasReasoningEffortMapping,
   isLikelyModelVariant,
   isUnbilled,
   modelAuditTitle,
   modelSteps,
   requestTypeLabel,
+  resultTone,
   unbilledWord,
 } from './usageRow'
+import { USER_FORBIDDEN_USAGE_KEYS } from './usageColumns'
 import { fetchBatch, getEntry } from '@/utils/ipGeoLookup'
 import type { AdminUsageLog } from '@/types'
 import type { Column } from '@/components/common/types'
@@ -626,6 +675,13 @@ interface Props {
   rowOpen?: boolean
   /** A selector in the page's own list header that takes the IP lookup bar (round 10: no row of its own above the table). */
   ipToolbarTo?: string
+  /**
+   * Round 18 (owner decision 1): the filterable columns' header pickers, by column key. A column listed here gets a
+   * funnel in its header; the page hears `headPick` / `headClear` and owns the filters.
+   */
+  headFilters?: Record<string, HeadFilterSpec>
+  /** The cells that offer "only this one" (只看此用户 …), with the value each kind filters on now (or none). */
+  picks?: CellPicks
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -643,13 +699,18 @@ const props = withDefaults(defineProps<Props>(), {
   viewer: 'user',
   rowOpen: false,
   dimmed: false,
-  ipToolbarTo: undefined
+  ipToolbarTo: undefined,
+  headFilters: undefined,
+  picks: undefined
 })
 const emit = defineEmits<{
   userClick: [userID: number, email?: string]
   sort: [key: string, order: 'asc' | 'desc']
   ipGeoBatchFailed: []
   open: [row: AdminUsageLog]
+  headPick: [columnKey: string, option: HeadFilterOption]
+  headClear: [columnKey: string]
+  cellPick: [kind: CellPickKind, row: AdminUsageLog]
 }>()
 const { t } = useI18n()
 /**
@@ -681,31 +742,12 @@ function wordWith(key: string, param: string, value: string): string {
 }
 
 const { copiedKey: copiedRequestId, copyToClipboard } = useClipboard()
-const showAccountBilling = props.showAccountBilling
-const showUpstreamEndpoint = props.showUpstreamEndpoint
+// The viewer contract (R18 fix): an account's bill and the upstream endpoint are the admin's, whatever is passed.
+const showAccountBilling = props.showAccountBilling && props.viewer === 'admin'
+const showUpstreamEndpoint = props.showUpstreamEndpoint && props.viewer === 'admin'
 
-/** The request went upstream on the path it came in on (both known): the cell writes it once. */
-function sameEndpoint(row: AdminUsageLog): boolean {
-  const inbound = row.inbound_endpoint?.trim()
-  return !!inbound && inbound === row.upstream_endpoint?.trim()
-}
-/**
- * Round 17: an endpoint path in the pieces it may break between, each ending in "/" or ":" (the cell puts a <wbr>
- * between them): "/v1beta/models:streamGenerateContent" → "/v1beta/", "models:", "streamGenerateContent". The leading
- * "/" stays on its first piece, so a line never ends in a lone slash. An unknown path is "—".
- */
-function endpointParts(path: string | null | undefined): string[] {
-  const p = path?.trim()
-  if (!p) return ['—']
-  const parts = p.split(/(?<=[/:])/)
-  if (parts.length > 1 && parts[0] === '/') parts.splice(0, 2, `/${parts[1]}`)
-  return parts
-}
 const showFallbackOrigin = computed(() => props.showFallbackOrigin)
 const ipGeoBatchLoading = ref(false)
-/** An e-mail in the narrow frozen column breaks before its "@" first ("name" over "@domain"), not mid-word. */
-const emailHead = (email: string) => (email.indexOf('@') > 0 ? email.slice(0, email.indexOf('@')) : email)
-const emailAt = (email: string) => (email.indexOf('@') > 0 ? email.slice(email.indexOf('@')) : '')
 /** The row whose request detail dialog is open (a snapshot: a live refresh does not change it under the reader). */
 const detailRow = ref<AdminUsageLog | null>(null)
 const openDetail = (row: AdminUsageLog) => {
@@ -726,30 +768,96 @@ defineExpose({ isAtTop, scrollToTop })
 
 const rowKey = (row: AdminUsageLog) => `${row.source ?? 'usage'}:${row.id}`
 
-const showIpGeoToolbar = computed(() => props.columns.some((col) => col.key === 'ip_address'))
+// The region lookup fills the region column (round 18: the IP and its region are two columns).
+const showIpGeoToolbar = computed(() => props.columns.some((col) => col.key === 'ip_geo'))
 
 /**
  * Below 768px the table's first column is frozen as the identity column (the shared table layout): the admin page's
  * user, the user page's API key. Its cell becomes the two-line identity cell; from 768px the cells stay as they are.
  */
 const { phone, desktop } = useTableViewport()
-const identityKey = computed(() => (phone.value ? props.columns[0]?.key ?? null : null))
+/** The columns this viewer may see (admin-only keys dropped for the user page; see USER_FORBIDDEN_USAGE_KEYS). */
+const allowedColumns = computed<Column[]>(() =>
+  props.columns.filter(
+    (col) =>
+      (props.viewer === 'admin' || !USER_FORBIDDEN_USAGE_KEYS.has(col.key)) &&
+      (col.key !== 'upstream_endpoint' || showUpstreamEndpoint)
+  )
+)
+const identityKey = computed(() => (phone.value ? allowedColumns.value[0]?.key ?? null : null))
 /**
  * Below 1024px a 44px "Details" column frozen on the right (the table's actions column, as the accounts list's "⋯"), so
  * a row's detail is one tap away without scrolling to the time; from 1024px the button sits beside the time.
  */
-const tableColumns = computed<Column[]>(() =>
-  desktop.value
-    ? props.columns
-    : [...props.columns, { key: 'actions', label: t('usage.requestDetail.button'), class: 'w-11 min-w-11 !px-0 text-center' }]
-)
+const tableColumns = computed<Column[]>(() => {
+  // A sortable column with a header filter keeps its sort in that head (UsageHeadFilter's sort button beside the
+  // funnel, never a button inside a button): the table only says how it is sorted (aria-sort).
+  // The viewer contract (R18 fix): the user page's table never gets an admin-only column, whatever keys are passed
+  // (a dropped slot would fall back to the row's raw value), nor the upstream endpoint where the page turns it off.
+  const allowed = allowedColumns.value
+  const columns = allowed.map((col) =>
+    col.sortable && props.headFilters?.[col.key]
+      ? {
+          ...col,
+          sortable: false,
+          ariaSort: (props.sort?.key === col.key ? (props.sort.order === 'asc' ? 'ascending' : 'descending') : 'none') as Column['ariaSort'],
+        }
+      : col
+  )
+  return desktop.value
+    ? columns
+    : [...columns, { key: 'actions', label: t('usage.requestDetail.button'), class: 'w-11 min-w-11 !px-0 text-center' }]
+})
+/** The shown columns whose header holds a filter. */
+const headKeys = computed(() => allowedColumns.value.filter((col) => props.headFilters?.[col.key]).map((col) => col.key))
+const sourceColumn = (key: string) => props.columns.find((col) => col.key === key)
+const headColumn = sourceColumn
+
+/* ---- click-to-filter (只看此用户 …) ---- */
+/** Whether the page filters on this value now (the button then reads "clear"). */
+const pickOn = (kind: CellPickKind, value: unknown) => {
+  const current = props.picks?.[kind]?.value
+  return current != null && current !== '' && current === value
+}
+const PICK_WORDS: Record<CellPickKind, string> = {
+  user: 'admin.usage.pick.user',
+  api_key: 'admin.usage.pick.apiKey',
+  account: 'admin.usage.pick.account',
+  model: 'admin.usage.pick.model',
+  group: 'admin.usage.pick.group',
+}
+const pickWord = (kind: CellPickKind, value: unknown) => word(pickOn(kind, value) ? 'admin.usage.pick.clear' : PICK_WORDS[kind])
+/**
+ * The group "only this group" filters on: always the SERVING group (the admin list's group filter matches it). An
+ * ordinary row's group cell shows that group; a fallback row offers it on the 服务分组 cell only (R18 fix).
+ */
+const pickGroupId = (row: AdminUsageLog): number | null => row.group_id ?? row.group?.id ?? null
+
+/** Round 17's tones for the upstream answer's mark (colours unchanged this round, R18 fix): mismatch orange, variant amber. */
+const MODEL_MISMATCH_TONE = 'bg-orange-50 text-orange-700 dark:bg-orange-500/10 dark:text-orange-300'
+const MODEL_VARIANT_TONE = 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300'
+
+/** The model sent upstream: the mapping's last step, or the model asked for. */
+const upstreamModel = (row: AdminUsageLog) => {
+  const steps = modelSteps(row)
+  return row.upstream_model?.trim() || steps[steps.length - 1] || row.model
+}
+const RESULT_WORDS: Record<number, string> = {
+  1: 'admin.usage.resultSuccess',
+  2: 'admin.usage.resultRescued',
+  3: 'admin.usage.resultFailed',
+  4: 'admin.usage.resultCanceled',
+  5: 'admin.usage.resultLocalEnded',
+  6: 'admin.usage.resultLocalUndeliverable',
+}
+const resultWord = (result: number) => (RESULT_WORDS[result] ? word(RESULT_WORDS[result]) : String(result))
+
+/** The list's time in two parts: the time of day, then the date (this year's without the year). */
+const timePart = (value: string) => formatListDateTime(value).split(' ')[1] ?? ''
+const datePart = (value: string) => formatListDateTime(value).split(' ')[0] ?? ''
 /** A mouse-first computer (a touch screen beside the mouse included): no "Details" beside the time, as before the plan. */
 const mouseFirst = useMediaQuery('(hover: hover) and (pointer: fine)')
 const isAdmin = computed(() => props.viewer === 'admin')
-/** The model steps a page may show: the admin page the whole mapping, the user page the model asked for. */
-const shownModelSteps = (row: AdminUsageLog) => (isAdmin.value ? modelSteps(row) : [row.model])
-/** The steps come from the mapping chain (each step one more indent), not just requested and upstream. */
-const isMappingChain = (row: AdminUsageLog) => !!row.model_mapping_chain?.includes('→')
 
 const currentPageIps = computed(() =>
   Array.from(new Set(props.data.map((row) => row.ip_address).filter((ip): ip is string => Boolean(ip))))
@@ -870,50 +978,69 @@ watch(
 </script>
 
 <style>
-/* Round 11: the group pill (GroupBadge) — a long name wraps inside the pill (the cell is nowrap), the rate block keeps
-   its line, so the cell never runs into the next one. */
-.ut-group {
-  max-width: 240px;
-  white-space: normal;
+/* ---- Round 18 (G1/G3/G5): one field a column, composites in two lines at most ---- */
+/* Token, cost: the hint mark on the left, the figures in lines that end on the column's right edge (the header's). */
+/* The block spans the cell, so every row's mark sits on one left track and the figures on the column's right edge. */
+.ut-fig { display: flex; width: 100%; align-items: center; gap: 4px; }
+.ut-fig__lines { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; margin-left: auto; }
+.ut-fig__line { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; white-space: nowrap; }
+/* Latency: the band bar, then label | figure rows; the figures right-aligned in their track. */
+/* Spans the cell as the figures do: the band bars on one left track, the figures on the right edge. */
+.ut-lat { display: flex; width: 100%; align-items: stretch; gap: 8px; text-align: left; }
+.ut-lat__grid { margin-left: auto; }
+.ut-lat__grid { display: grid; grid-template-columns: max-content max-content; align-items: baseline; gap: 2px 8px; }
+.ut-lat__grid > span:nth-child(even) { text-align: right; }
+/* The time over its date. */
+.ut-time { display: inline-flex; flex-direction: column; line-height: 1.25; }
+/* A request id and its copy button: the id wraps (the column's wrap box) only after "-" or "_". */
+.ut-id { display: inline-flex; align-items: center; gap: 6px; }
+.ut-email { all: unset; cursor: pointer; position: relative; color: var(--accent-ink); font-size: var(--fs-small, 13px); font-weight: var(--fw-medium); text-decoration: underline dashed; text-underline-offset: 3px; }
+.ut-email:hover { color: var(--ink-1); }
+.ut-email:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 2px; }
+/* A 40px tall target over the address, as before. */
+.ut-email::before { content: ""; position: absolute; inset: -10px 0; }
+/* A small state word after a value (a deleted user, a fallback, a model the upstream answered differently). */
+.ut-mark { display: inline-block; margin-left: 6px; padding: 0 4px; border-radius: 4px; font-size: 12px; line-height: 18px; font-weight: var(--fw-medium); white-space: nowrap; vertical-align: 1px; }
+.ut-mark--del { color: var(--err-ink); background: color-mix(in oklab, var(--err-ink) 12%, transparent); }
+.ut-fb { display: inline-flex; width: 14px; height: 14px; margin-left: 4px; color: var(--warn-ink); vertical-align: -2px; cursor: help; }
+.ut-fb > svg { width: 14px; height: 14px; }
+.ut-lc { display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 999px; background: var(--warn-ink); }
+.ut-result { font-size: var(--fs-small, 13px); color: var(--ink-3); white-space: nowrap; }
+.ut-result[data-tone="warn"] { color: var(--warn-ink); }
+.ut-result[data-tone="err"] { color: var(--err-ink); }
+
+/* ---- Click-to-filter (owner decision 1, 点选下钻): "only this one" on a cell's hover or focus ----
+   The button lies over the row right after the value (an overlay: nothing in the row moves, G7), hidden and not
+   clickable until the cell is hovered or something in it has focus; the keyboard reaches it in its cell's order. */
+.ut-pick { position: relative; display: inline-block; max-width: 100%; vertical-align: middle; }
+.ut-pick__btn {
+  all: unset; box-sizing: border-box; position: absolute; left: 100%; top: 50%; z-index: 6; margin-left: 6px;
+  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: var(--r-ctl);
+  font-size: 12px; font-weight: var(--fw-medium); line-height: 1; white-space: nowrap; cursor: pointer;
+  color: var(--accent-ink);
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--surface-elevated);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--accent) 22%, transparent), 0 2px 6px rgb(0 0 0 / 0.08);
+  transform: translateY(-50%); opacity: 0; pointer-events: none;
 }
-.ut-group .group-badge {
-  max-width: 100%;
-}
-.ut-group .group-badge__name {
-  min-width: 0;
-}
-.ut-group .group-badge__label {
-  flex: none;
-}
-/* Round 17: the endpoint cell. One grid for its lines (each line `display: contents`), so the label column is as wide
-   as its longest label and the paths start together; a path's next line hangs under the path. The label is nowrap and
-   never shrinks; the path breaks only at its <wbr>s (after "/" or ":"), and only a single piece wider than the whole
-   column breaks inside (break-word, never `anywhere`, which would let the column shrink to a character). 320px holds
-   "入站: /v1beta/models:streamGenerateContent" (278px measured at the table's 13px, 1920 and 1440), "Inbound: …"
-   (299px) and "入站 / 上游: …" (315px) on one line. */
-.ut-ep {
-  display: grid;
-  grid-template-columns: max-content auto;
-  gap: 4px;
-  max-width: 320px;
-  min-width: min-content;
-  white-space: normal;
-}
-.ut-ep__line {
-  display: contents;
-}
-.ut-ep__k {
-  white-space: nowrap;
-}
-.ut-ep__v {
-  min-width: 0;
-}
-/* Review (round 17): each piece between the delimiters is one unbreakable run, so a line breaks only at the <wbr>s —
-   never at a hyphen inside a piece ("…-regional-|stream-…"). The cell grows past its 320px only when one piece alone is
-   longer than that (min-width: min-content on .ut-ep wins over its max-width). */
-.ut-ep__p {
-  white-space: nowrap;
-}
+/* The gap between the value and the button belongs to the button, so the pointer can cross it. */
+.ut-pick__btn::before { content: ""; position: absolute; inset: -6px -2px -6px -8px; }
+.ut-root td:hover .ut-pick__btn,
+.ut-pick:focus-within .ut-pick__btn { opacity: 1; pointer-events: auto; }
+.ut-pick__btn:hover { color: var(--ink-1); }
+.ut-pick__btn.is-on { color: var(--ink-1); }
+.ut-pick__btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.ut-pick__icon { width: 12px; height: 12px; flex: none; }
+@media (hover: none) { .ut-pick__btn { display: none; } }
+/* In a frozen cell (the identity column, clipped at its edge while the table scrolls sideways, and narrower once the
+   list is filtered) the button lies over the cell's own right end, so all of it and its pointer target stay inside
+   the cell whatever its width (R18 fix: at 1280 the "clear" button's centre landed on the next cell). The sticky cell
+   is the containing block. */
+.ut-root td.sticky-col .ut-pick { position: static; }
+.ut-root td.sticky-col .ut-pick__btn { left: auto; right: 4px; margin-left: 0; max-width: calc(100% - 8px); }
+.ut-root td.sticky-col .ut-pick__btn::before { inset: -6px -2px; }
+/* The phone's deleted mark under the address in the frozen cell. */
+.ut-mark--below { margin-left: 0; margin-top: 2px; }
+
 /* The keyboard's detail button on a mouse-first desktop (review item 16): it lies over the time cell, takes no room
    and no clicks (a row click is the mouse's way in), and when focused rings the time it opens, covering nothing. */
 .usage-detail-quiet {

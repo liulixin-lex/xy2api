@@ -4,8 +4,7 @@
     class="table-wrapper dt-layout-table"
     :class="{
       'is-scrollable': isScrollable,
-      'dt-builtin-select': selectable,
-      'dt-fill': !!flexKey
+      'dt-builtin-select': selectable
     }"
     :style="freezePadding"
     :tabindex="scrollLabel && isScrollable ? 0 : undefined"
@@ -45,6 +44,15 @@
             </label>
           </th>
           <template v-for="cell in headerRow" :key="cell.key">
+            <!-- The blank at the row's end (round 18, G2): it takes the room the columns and their gaps leave, right
+                 before the frozen actions (or after the last column). No padding, no content, hidden from readers. -->
+            <th
+              v-if="rowIndex === 0 && cell.kind === 'column' && cell.index === fillerAt"
+              :rowspan="headerRows.length"
+              class="dt-filler sticky-header-cell"
+              aria-hidden="true"
+              data-test="dt-filler"
+            ></th>
             <th
               v-if="cell.kind === 'group'"
               scope="colgroup"
@@ -60,24 +68,27 @@
               :aria-label="isStickyActions(cell.column) ? cell.column.label : undefined"
               :aria-sort="cell.column.ariaSort ?? (cell.column.sortable ? getColumnAriaSort(cell.column.key) : undefined)"
               :class="[
-                'sticky-header-cell text-left text-xs font-medium uppercase tracking-wider text-fg-secondary',
+                'sticky-header-cell text-xs font-medium uppercase tracking-wider text-fg-secondary',
+                ALIGN_TEXT[headAlign(cell.column)],
                 headerRows.length > 1 && cell.rowspan === 1 ? 'pb-3 pt-1' : 'py-3',
                 getAdaptivePaddingClass(),
                 { 'cursor-pointer hover:bg-surface-control-hover': cell.column.sortable },
                 getStickyColumnClass(cell.column, cell.index),
-                fillClass(cell.column),
+                columnClasses[cell.index],
                 cell.column.class,
                 cell.column.headerClass
               ]"
-              :style="fillWidth(cell.column)"
+              :style="widthStyle(cell.column)"
               @click="cell.column.sortable && handleSort(cell.column.key)"
             >
               <!-- A sortable header is a button across its whole cell (mobile list plan): a click anywhere on the cell, or
-                   Enter / Space on the focused button, sorts; the th keeps scope and aria-sort. -->
+                   Enter / Space on the focused button, sorts; the th keeps scope and aria-sort. Round 18 (G3): the
+                   label sits where the column's values do; a right-aligned column has its arrow on the label's left, so
+                   the label's right edge is the figures' right edge. -->
               <component
                 :is="cell.column.sortable ? 'button' : 'div'"
                 :type="cell.column.sortable ? 'button' : undefined"
-                :class="['flex items-center space-x-1', getHeaderContentAlignmentClass(cell.column), { 'dt-sort': cell.column.sortable }]"
+                :class="['flex items-center gap-1', ALIGN_JUSTIFY[headAlign(cell.column)], { 'dt-sort': cell.column.sortable, 'dt-sort-lead': cell.column.sortable && headAlign(cell.column) === 'right' }]"
                 :data-test="cell.column.sortable ? `sort-${cell.column.key}` : undefined"
                 @click.stop="cell.column.sortable && handleSort(cell.column.key)"
               >
@@ -115,6 +126,13 @@
               </component>
             </th>
           </template>
+          <th
+            v-if="rowIndex === 0 && fillerAt === columns.length"
+            :rowspan="headerRows.length"
+            class="dt-filler sticky-header-cell"
+            aria-hidden="true"
+            data-test="dt-filler"
+          ></th>
         </tr>
       </thead>
       <tbody ref="bodyRef" class="table-body bg-surface" :style="dimmed ? DIMMED_BODY : undefined">
@@ -123,11 +141,15 @@
           <td v-if="selectable" :class="['dt-select w-11 min-w-11 px-3 py-3', builtinSelectStickyClass]">
             <div class="mx-auto h-4 w-4 animate-pulse rounded bg-surface-pill"></div>
           </td>
-          <td v-for="column in columns" :key="column.key" :class="['whitespace-nowrap py-3', getAdaptivePaddingClass()]">
-            <div class="animate-pulse">
-              <div class="h-4 w-3/4 rounded bg-surface-pill"></div>
-            </div>
-          </td>
+          <template v-for="(column, ci) in columns" :key="column.key">
+            <td v-if="ci === fillerAt" class="dt-filler" aria-hidden="true"></td>
+            <td :class="['whitespace-nowrap py-3', getAdaptivePaddingClass(), columnClasses[ci]]">
+              <div class="animate-pulse">
+                <div class="h-4 w-3/4 rounded bg-surface-pill"></div>
+              </div>
+            </td>
+          </template>
+          <td v-if="fillerAt === columns.length" class="dt-filler" aria-hidden="true"></td>
         </tr>
 
         <!-- Empty state -->
@@ -168,6 +190,8 @@
               :index="item.index"
               :columns="columns"
               :cell-classes="cellClasses"
+              :wrap-boxes="wrapBoxes"
+              :filler-at="fillerAt"
               :select-class="builtinSelectStickyClass"
               :selectable="selectable"
               :selected="selectable && isRowSelected(item.row, item.index)"
@@ -255,10 +279,14 @@ const freezePadding = computed(() => ({
   scrollPaddingTop: `${freezeInsets.value.top}px`
 }))
 const measureFreeze = (wrapper: HTMLElement) => {
-  const firstRow = wrapper.querySelector<HTMLElement>(':scope > table > thead > tr')
+  // Every header row (round 18): a frozen column under a group header has its cell in the second row. Each frozen
+  // column has one header cell (its own, or one spanning both rows), so the sum is the frozen width either way.
+  const head = wrapper.querySelector<HTMLElement>(':scope > table > thead')
   const width = (el: Element) => el.getBoundingClientRect().width
-  const left = Array.from(firstRow?.querySelectorAll('.sticky-col-left, .sticky-col-left-first, .sticky-col-left-second') ?? []).reduce((sum, th) => sum + width(th), 0)
-  const rightCell = firstRow?.querySelector('.sticky-col-right')
+  // An identity that scrolls with the table (dt-id-scrolls, a phone) is not frozen.
+  const frozenLeft = wrapper.classList.contains('dt-id-scrolls') ? '.sticky-col-left-first' : '.sticky-col-left, .sticky-col-left-first, .sticky-col-left-second'
+  const left = Array.from(head?.querySelectorAll(`:scope > tr > :is(${frozenLeft})`) ?? []).reduce((sum, th) => sum + width(th), 0)
+  const rightCell = head?.querySelector(':scope > tr > .sticky-col-right')
   // A phone's touch strip on the frozen right column's left (below) covers 8px more.
   const strip = rightCell ? getComputedStyle(rightCell, '::before') : null
   const stripWidth = strip && strip.content !== 'none' && strip.position === 'absolute' ? parseFloat(strip.width) || 0 : 0
@@ -295,12 +323,52 @@ function revealFocused(event: FocusEvent) {
   else if (rect.bottom > bottom) wrapper.scrollTop += rect.bottom - bottom + REVEAL_GAP
 }
 
+/*
+ * A phone's frozen identity (round 18 fix pass, R-render #5, #11): a wrapped identity may take up to min(60vw, 260px)
+ * (the styles); where even that leaves a value on more than two lines, or a piece that cannot break makes the track
+ * wider than that, freezing it would make the rows tall or cover the other columns, so the identity scrolls with the
+ * table instead (dt-id-scrolls: the column keeps its place in the table,
+ * only its frozen offset goes). Read with the scroll check (after layout); the class moves nothing it reads.
+ */
+const measureIdentity = (wrapper: HTMLElement) => {
+  let scrolls = false
+  if (!wideLayout() && props.stickyFirstColumn) {
+    // Too wide to freeze (re-check #1: one unbreakable 62-character e-mail made a 650px frozen track that covered every
+    // other column, even at the end of the scroll): wider than its cap (the styles' min(60vw, 260px)) plus its padding.
+    const cap = Math.min((typeof window === 'undefined' ? 0 : window.innerWidth) * 0.6, 260) + 48
+    for (const cell of wrapper.querySelectorAll<HTMLElement>(':scope > table > tbody > tr > :is(td.sticky-col-left, td.sticky-col-left-second)')) {
+      if (cap > 48 && cell.getBoundingClientRect().width > cap) {
+        scrolls = true
+        break
+      }
+    }
+    const boxes = scrolls ? [] : wrapper.querySelectorAll<HTMLElement>(':scope > table > tbody > tr > :is(td.sticky-col-left, td.sticky-col-left-second) > .dt-wrap')
+    let line = 0
+    for (const box of boxes) {
+      const texts = box.querySelectorAll<HTMLElement>('.bt')
+      for (const el of texts.length ? Array.from(texts) : [box]) {
+        if (!line) {
+          const style = getComputedStyle(el)
+          line = parseFloat(style.lineHeight) || (parseFloat(style.fontSize) || 14) * 1.4
+        }
+        if (el.getBoundingClientRect().height > 2 * line + 2) {
+          scrolls = true
+          break
+        }
+      }
+      if (scrolls) break
+    }
+  }
+  if (scrolls !== wrapper.classList.contains('dt-id-scrolls')) wrapper.classList.toggle('dt-id-scrolls', scrolls)
+}
+
 // 检查是否可滚动
 const checkScrollable = () => {
   if (tableWrapperRef.value) {
     // The visible width, for the frozen identity column's cap from 1024px (see the styles).
     tableWrapperRef.value.style.setProperty('--dt-view-w', `${tableWrapperRef.value.clientWidth}px`)
     isScrollable.value = tableWrapperRef.value.scrollWidth > tableWrapperRef.value.clientWidth
+    measureIdentity(tableWrapperRef.value)
     measureFreeze(tableWrapperRef.value)
   }
 }
@@ -329,13 +397,110 @@ const measureHead = () => {
   if (wrapper && head) wrapper.style.setProperty('--table-head-h', `${head.getBoundingClientRect().height}px`)
 }
 
+/*
+ * Round 18 (G2, the owner's choice 乙): every data column is as wide as its content, header included (from 768px its
+ * header cell is 1px wide in the table's sizing, so the column is its widest cell). The room the columns leave goes to
+ * the blank before the actions (.dt-filler: the one column without a width, so the browser gives it all of the excess),
+ * except what goes first to the gaps between data columns: evenly, at most GAP_MAX each, as extra side padding on the
+ * data cells (--dt-gap-half a side; the first and last cells keep their insets). The gap is worked out from what the
+ * layout already shows — the room is the blank plus the gaps now applied — so it is the same answer however often it is
+ * read: applying it changes only the cells' padding and the blank's width, neither of which is observed, and the table
+ * keeps its width, so nothing reports back and a live table's refresh moves nothing. When the content is wider than the
+ * box there is no extra gap and no blank: the table scrolls sideways as before. A phone keeps its layout (no gap).
+ */
+const GAP_MAX = 40
+let gapExtra = 0
+const wideLayout = () => typeof window === 'undefined' || typeof window.matchMedia !== 'function' || window.matchMedia('(min-width: 768px)').matches
+const setGap = (wrapper: HTMLElement, next: number) => {
+  if (next === gapExtra) return
+  gapExtra = next
+  wrapper.style.setProperty('--dt-gap-half', `${next / 2}px`)
+}
+/*
+ * Round 18 (the owner: a column is as wide as its content; whitespace "reasonable, not exaggerated"): a column that may
+ * wrap (Column.wrap) wraps only when the table has no room for it. Before any extra gap, the room first widens the
+ * wrapped columns to their one-line width (--dt-boost-<i> on the wrap box's cap), the smallest need first and only
+ * whole (a column a little wider but still wrapped gains nothing); then the gaps, then the blank. Each column's need is
+ * read from its boxes on one line (.dt-measure: one class on, one layout, read, off, all before a paint), so it is the
+ * same answer whatever boost is applied now.
+ */
+let boostApplied: number[] = []
+const setBoosts = (wrapper: HTMLElement, next: number[]) => {
+  const count = Math.max(next.length, boostApplied.length)
+  for (let i = 0; i < count; i++) {
+    const value = next[i] ?? 0
+    if (value === (boostApplied[i] ?? 0)) continue
+    if (value > 0) wrapper.style.setProperty(`--dt-boost-${i}`, `${value}px`)
+    else wrapper.style.removeProperty(`--dt-boost-${i}`)
+  }
+  boostApplied = next
+}
+const oneLineNeeds = (wrapper: HTMLElement): Array<{ col: number; need: number }> => {
+  const caps = wrapBoxes.value.map((box) => (box ? box.cap : 0))
+  if (!caps.some((cap) => cap > 0)) return []
+  wrapper.classList.add('dt-measure')
+  const widest = new Map<number, number>()
+  wrapper.querySelectorAll<HTMLElement>(':scope > table > tbody .dt-wrap[data-wcol]').forEach((box) => {
+    const col = Number(box.dataset.wcol)
+    const width = box.getBoundingClientRect().width
+    if (width > (widest.get(col) ?? 0)) widest.set(col, width)
+  })
+  wrapper.classList.remove('dt-measure')
+  const needs: Array<{ col: number; need: number }> = []
+  widest.forEach((width, col) => {
+    const need = Math.ceil(width - caps[col])
+    if (caps[col] > 0 && need > 0) needs.push({ col, need })
+  })
+  return needs.sort((a, b) => a.need - b.need || a.col - b.col)
+}
+const fitGaps = () => {
+  const wrapper = tableWrapperRef.value
+  if (!wrapper) return
+  const gaps = dataGapCount.value
+  const table = wrapper.querySelector<HTMLElement>(':scope > table')
+  const filler = wrapper.querySelector<HTMLElement>(':scope > table > thead > tr > th.dt-filler')
+  // No rows yet (the skeleton, the empty state): no gap. Worked out from the header alone it would be the cap, and the
+  // first rows would arrive into it wider than the box for a frame (a list desk then left its page mode for good).
+  // A page that lays its table out itself (table-layout: fixed and widths of its own: the accounts page) keeps it: the
+  // blank takes nothing there (in a fixed layout it would share the room with the page's own auto column) and no gap.
+  const fixedLayout = !!table && getComputedStyle(table).tableLayout === 'fixed'
+  if (fixedLayout !== wrapper.classList.contains('dt-fixed-layout')) wrapper.classList.toggle('dt-fixed-layout', fixedLayout)
+  // A lone data column (or one beside the frozen actions) has no gap to share but still gets its one-line room.
+  if (!table || !filler || fixedLayout || !hasRows.value || !wideLayout()) {
+    setBoosts(wrapper, [])
+    return setGap(wrapper, 0)
+  }
+  const needs = oneLineNeeds(wrapper)
+  const tableWidth = table.getBoundingClientRect().width
+  // What the columns need without any extra gap or one-line room: the table less its blank, the gaps and the boosts
+  // it has now.
+  const boosted = boostApplied.reduce((sum, value) => sum + (value || 0), 0)
+  const need = tableWidth - filler.getBoundingClientRect().width - gaps * gapExtra - boosted
+  // The room: the box's width (the table's own while it fits: the box's to the fraction).
+  let spare = Math.min(tableWidth, wrapper.clientWidth) - need
+  const nextBoosts: number[] = []
+  for (const { col, need: more } of needs) {
+    if (more > spare) break
+    nextBoosts[col] = more
+    spare -= more
+  }
+  setBoosts(wrapper, nextBoosts)
+  if (!(spare > 0) || gaps <= 0) return setGap(wrapper, 0)
+  const next = Math.min(GAP_MAX, Math.floor((spare / gaps) * 2) / 2)
+  // Half a pixel either way is the same gap: a rounding in the layout does not move every column.
+  if (Math.abs(next - gapExtra) <= 0.5 && gaps * gapExtra <= spare + 0.01) return
+  setGap(wrapper, next)
+}
+
 const attachTableTracking = () => {
+  fitGaps()
   checkScrollable()
   measureHead()
   if (tableWrapperRef.value && typeof ResizeObserver !== 'undefined') {
     const wrapper = tableWrapperRef.value
     const head = wrapper.querySelector(':scope > table > thead')
     resizeObserver = new ResizeObserver((entries) => {
+      fitGaps()
       checkScrollable()
       if (head && entries.some((entry) => entry.target === head)) measureHead()
     })
@@ -345,10 +510,11 @@ const attachTableTracking = () => {
     const table = wrapper.querySelector(':scope > table')
     if (table) resizeObserver.observe(table)
     if (head) resizeObserver.observe(head)
-    observeFrozenCells()
+    observeHeaderCells()
   } else {
     // 降级方案：不支持 ResizeObserver 时使用 window resize
     resizeHandler = () => {
+      fitGaps()
       checkScrollable()
       measureHead()
     }
@@ -576,13 +742,28 @@ const getColumnAriaSort = (key: string) => {
   return sortOrder.value === 'asc' ? 'ascending' : 'descending'
 }
 
-const getHeaderContentAlignmentClass = (column: Column) => {
-  // The actions taking the room left over: its name over the buttons, at the row's right edge.
-  if (column.flex && column.key === 'actions') return 'justify-end'
-  const className = column.class || ''
-  if (className.includes('text-center')) return 'justify-center'
-  if (className.includes('text-right')) return 'justify-end'
-  return 'justify-start'
+/*
+ * Round 18 (G3): one alignment per column. `align` says it; without it the column's classes do (text-right /
+ * text-center in `class`, then in `headerClass`: until round 18 only `class` moved the header's inner row, so a column
+ * that set only headerClass had its label stuck on the left). The header cell, its inner row and the body cells follow it.
+ */
+type Align = 'left' | 'right' | 'center'
+const ALIGN_TEXT: Record<Align, string> = { left: 'text-left', right: 'text-right', center: 'text-center' }
+const ALIGN_JUSTIFY: Record<Align, string> = { left: 'justify-start', right: 'justify-end', center: 'justify-center' }
+const classAlign = (className: string | undefined): Align | null => {
+  if (!className) return null
+  if (className.includes('text-center')) return 'center'
+  if (className.includes('text-right')) return 'right'
+  return null
+}
+/** A former flex actions column (its name over its buttons at the row's end) without an alignment of its own. */
+const legacyActionsAlign = (column: Column): Align | null => (column.flex && column.key === 'actions' && !classAlign(column.class) ? 'right' : null)
+const headAlign = (column: Column): Align =>
+  column.align ?? classAlign(column.class) ?? classAlign(column.headerClass) ?? legacyActionsAlign(column) ?? 'left'
+/** The body cells' alignment class: `align` (or the former flex actions'); a column's `class` carries its own. */
+const cellAlignClass = (column: Column) => {
+  const align = column.align ?? legacyActionsAlign(column)
+  return align ? ALIGN_TEXT[align] : ''
 }
 
 const isNullishOrEmpty = (value: any) => value === null || value === undefined || value === ''
@@ -675,10 +856,27 @@ const columnsSignature = computed(() =>
   props.columns.map((column) => `${column.key}:${column.sortable ? '1' : '0'}`).join('|')
 )
 
-/** The frozen header cells: a column that changes width without the table changing size moves the frozen edges. */
-const observeFrozenCells = () => {
-  const row = tableWrapperRef.value?.querySelector(':scope > table > thead > tr')
-  row?.querySelectorAll('.sticky-col-left, .sticky-col-left-first, .sticky-col-left-second, .sticky-col-right').forEach((th) => resizeObserver?.observe(th))
+/**
+ * The header's column cells, every row of a grouped header (round 18: the frozen ones were looked for in its first row
+ * only, where a grouped frozen column has none): a column that changes width without the table changing size moves
+ * the frozen edges, and changes the room left for the gaps (fitGaps). Their content boxes are observed, which the gaps
+ * (padding) never change, so applying a gap reports nothing back. Cells no longer in the header are let go.
+ */
+const observedHeads = new Set<Element>()
+const observeHeaderCells = () => {
+  const observer = resizeObserver
+  const head = tableWrapperRef.value?.querySelector(':scope > table > thead')
+  if (!observer || !head) return
+  for (const th of observedHeads) {
+    if (th.isConnected && head.contains(th)) continue
+    observer.unobserve(th)
+    observedHeads.delete(th)
+  }
+  head.querySelectorAll(':scope > tr > th.dt-col, :scope > tr > th.dt-select').forEach((th) => {
+    if (observedHeads.has(th)) return
+    observedHeads.add(th)
+    observer.observe(th)
+  })
 }
 
 // The table's size tracking (sideways scroll, the frozen edges, the header's height), from its first render.
@@ -692,8 +890,11 @@ watch(
   [() => props.data.length, columnsSignature],
   async () => {
     await nextTick()
-    if (resizeObserver) observeFrozenCells()
-    else checkScrollable()
+    if (resizeObserver) observeHeaderCells()
+    else {
+      fitGaps()
+      checkScrollable()
+    }
   },
   { flush: 'post' }
 )
@@ -744,7 +945,8 @@ const sortedData = computed(() => {
     .map(item => item.row)
 })
 
-const tableColumnCount = computed(() => props.columns.length + (props.selectable ? 1 : 0))
+// The columns, the built-in check box column and the blank (round 18, G2).
+const tableColumnCount = computed(() => props.columns.length + (props.selectable ? 1 : 0) + 1)
 const selectedKeySet = computed(() => new Set(props.selectedKeys))
 const isRowSelectable = (row: any) => props.rowSelectable?.(row) ?? true
 const visibleRowKeys = computed(() =>
@@ -982,6 +1184,24 @@ const renderRows = computed<Array<{ index: number; row: any; measure: boolean }>
   return data.map((row, index) => ({ index, row, measure: false }))
 })
 
+/*
+ * New values in the rows (a refresh, another page, the window scrolled to other rows) can change what a wrapped column
+ * needs on one line without changing any size the observers see (a capped box stays at its cap): one fit after those
+ * rows have rendered, coalesced into a frame, and only when a column wraps (round 18 review: a value that now fits on
+ * one line stayed on two after a refresh).
+ */
+let contentFitFrame = 0
+const scheduleContentFit = () => {
+  if (contentFitFrame || typeof requestAnimationFrame === 'undefined') return
+  contentFitFrame = requestAnimationFrame(() => {
+    contentFitFrame = 0
+    fitGaps()
+  })
+}
+onUnmounted(() => {
+  if (contentFitFrame) cancelAnimationFrame(contentFitFrame)
+})
+
 /** Read by the window of rows in its own render, so only it follows the scroll (one stable function for its prop). */
 const windowSource = (): DataTableWindowState => ({ rows: renderRows.value, top: virtualPaddingTop.value, bottom: virtualPaddingBottom.value })
 
@@ -1060,17 +1280,78 @@ const getStickyColumnClass = (column: Column, index: number) => {
  */
 const getAdaptivePaddingClass = () => 'dt-px'
 
-/**
- * The flex column (round 12, Column.flex): it takes the room the other columns leave. With one, from 768px every other
- * column is 1px wide in the table's sizing, so it is as wide as its content (the table stays at least as wide as
- * every column's content, `min-w-max`, so nothing is squeezed below it), and the browser gives the whole excess to the
- * one column without a width. Without one, the browser shares it out between all the columns by their content's width:
- * at 1920 each column of a list had 60–260px of blank on its right. This is rc-table's fill rule (the columns without a
- * width take the rest, useWidthColumns.tsx:29-64) and Ant Design's advice to leave one column without a width.
+/*
+ * The columns' widths (round 18, G2; the gaps and the blank: fitGaps). From 768px every column's header cell is 1px wide
+ * in the table's sizing (.dt-col), so a column is exactly as wide as its widest cell, and the blank (.dt-filler, the one
+ * column without a width) takes the rest; the table stays at least as wide as all its content (`min-w-max`). The data
+ * columns are all but the frozen actions and an explicit check box column: their gaps take the extra (.dt-gl on the
+ * left of all but the first, .dt-gr on the right of all but the last). The blank sits right before the frozen actions,
+ * or after the last column (that column, .dt-end, keeps the row's end inset). `width` gives a column its own width.
+ * Column.flex no longer gives anyone the room: a former flex column of text wraps inside DEFAULT_WRAP instead.
  */
-const flexKey = computed(() => props.columns.find((column) => column.flex)?.key ?? null)
-const fillClass = (column: Column) => (!flexKey.value ? '' : column.key === flexKey.value ? 'dt-flex' : column.width ? 'dt-fixed' : 'dt-hug')
-const fillWidth = (column: Column) => (flexKey.value && column.width && column.key !== flexKey.value ? { '--dt-w': `${column.width}px` } : undefined)
+const DEFAULT_WRAP = 480
+const isDataColumn = (column: Column) => !isStickyActions(column) && column.key !== 'select'
+const dataIndexes = computed(() => props.columns.flatMap((column, index) => (isDataColumn(column) ? [index] : [])))
+const dataGapCount = computed(() => Math.max(0, dataIndexes.value.length - 1))
+/** Where the blank goes: before the frozen actions (when that column is not under a group header), else at the end. */
+const fillerAt = computed(() => {
+  const index = props.columns.findIndex((column) => isStickyActions(column))
+  return index < 0 || props.columns[index].group ? props.columns.length : index
+})
+const columnClasses = computed(() => {
+  const data = new Set(dataIndexes.value)
+  const first = dataIndexes.value[0]
+  const last = dataIndexes.value[dataIndexes.value.length - 1]
+  const trailing = fillerAt.value === props.columns.length
+  return props.columns.map((column, index) =>
+    normalizeClass([
+      'dt-col',
+      { 'dt-gl': data.has(index) && index !== first, 'dt-gr': data.has(index) && index !== last },
+      { 'dt-end': trailing && index === props.columns.length - 1, 'dt-fixed': !!column.width }
+    ])
+  )
+})
+const widthStyle = (column: Column) => (column.width ? { '--dt-w': `${column.width}px` } : undefined)
+/**
+ * A column whose content may wrap (Column.wrap, G4; a former flex column of text: DEFAULT_WRAP): its cells' content sits
+ * in a box as wide as the content up to the cap, never narrower than its longest unbreakable piece, on the side the
+ * column is aligned to. One object per column, shared by every row.
+ */
+const wrapBoxes = computed(() =>
+  props.columns.map((column, index) => {
+    const cap = column.wrap ?? (column.flex && column.key !== 'actions' ? DEFAULT_WRAP : undefined)
+    if (!cap) return null
+    const align = column.align ?? classAlign(column.class) ?? 'left'
+    // The cap grows by --dt-boost-<i> when the table has room to show the column's content on one line (fitGaps).
+    return {
+      col: index,
+      cap,
+      class: normalizeClass(['dt-wrap', { 'dt-wrap--end': align === 'right', 'dt-wrap--mid': align === 'center' }]),
+      style: { maxWidth: `calc(${cap}px + var(--dt-boost-${index}, 0px))` }
+    }
+  })
+)
+
+/*
+ * The content fit (scheduleContentFit) follows the rows: new data, the window scrolled to other rows, and the rendered
+ * rows' values in the wrapped columns, so a row edited in place (same array, same row object) is measured again too.
+ * Declared after wrapBoxes: the sources are read once when the watcher is set up.
+ */
+const wrappedValues = () => {
+  const keys = props.columns.filter((_, i) => wrapBoxes.value[i]).map((column) => column.key)
+  if (!keys.length) return ''
+  return renderRows.value.map(({ row }) => keys.map((key) => String(row?.[key] ?? '')).join('\u0001')).join('\u0002')
+}
+watch(
+  [() => props.data, () => {
+    const rows = renderRows.value
+    return rows.length ? `${rows[0].index}:${rows[rows.length - 1].index}` : ''
+  }, wrappedValues],
+  () => {
+    if (wrapBoxes.value.some(Boolean)) scheduleContentFit()
+  },
+  { flush: 'post' }
+)
 
 // 传给行组件的派生值保持引用稳定，避免滚动时整窗口的行因 props 变化而重渲染
 const adaptivePaddingClass = computed(() => getAdaptivePaddingClass())
@@ -1078,7 +1359,14 @@ const stickyColumnClasses = computed(() => props.columns.map((column, index) => 
 /** A body cell's classes per column, joined here once: a row renders them as they are. */
 const cellClasses = computed(() =>
   props.columns.map((column, index) =>
-    normalizeClass(['whitespace-nowrap py-3 text-sm text-fg-primary', adaptivePaddingClass.value, stickyColumnClasses.value[index], fillClass(column), column.class])
+    normalizeClass([
+      'whitespace-nowrap py-3 text-sm text-fg-primary',
+      adaptivePaddingClass.value,
+      stickyColumnClasses.value[index],
+      columnClasses.value[index],
+      cellAlignClass(column),
+      column.class
+    ])
   )
 )
 
@@ -1382,6 +1670,19 @@ defineExpose({
   padding-left: var(--dt-pad-x);
   padding-right: var(--dt-pad-x);
 }
+/* Round 18 (G2): the extra gap between data columns, half on each side of it (fitGaps sets --dt-gap-half from 768px).
+   A page that sets its own cell padding adds it the same way (desk/list/listDesk.css). The cells take a new gap at once:
+   with reduced motion every property eases for 0.01ms (styles/motion.css), and the gap read back in that frame would be
+   the old one (a cell's own transition, more specific, still wins). */
+.table-wrapper :deep(:where(.dt-gl, .dt-gr, .dt-end, .dt-filler)) {
+  transition-property: none;
+}
+.table-wrapper :deep(:where(.dt-px.dt-gl)) {
+  padding-left: calc(var(--dt-pad-x) + var(--dt-gap-half, 0px));
+}
+.table-wrapper :deep(:where(.dt-px.dt-gr)) {
+  padding-right: calc(var(--dt-pad-x) + var(--dt-gap-half, 0px));
+}
 
 /* ---- The edges (round 14) ----
    The first and last cells of a row take the surrounding content's inset (--dt-inset, default the paper's --cell-pad-x:
@@ -1393,31 +1694,99 @@ defineExpose({
 .table-wrapper :deep(:where(:is(th, td):first-child:not(.dt-select):not(.sticky-col-right))) {
   padding-left: var(--dt-inset, var(--cell-pad-x));
 }
-.table-wrapper :deep(:where(:is(th, td):last-child:not(.dt-select):not(.sticky-col-right))) {
+.table-wrapper :deep(:where(:is(th, td):last-child:not(.dt-select):not(.sticky-col-right))),
+.table-wrapper :deep(:where(:is(th, td).dt-end)) {
   padding-right: var(--dt-inset, var(--cell-pad-x));
 }
 
-/* ---- A flex column (round 12, Column.flex; see flexKey) ---- */
-/* From 768px (a phone keeps its frozen identity and "⋯" columns as they are): every other column is 1px wide in the
-   table's sizing, so it is as wide as its content, and the flex column, the only one without a width, takes the rest.
-   Their headers stay on one line (a label wider than its values would otherwise break between characters), and a
-   cell's own wrapping block (two-line cells, capped e-mails and names, the identity cell) is as wide as its content up
-   to its own cap: at 1px its column would size to the block's narrowest wrap. A column with a width (Column.width) has
-   it, padding included. */
+/* ---- The blank before the actions (round 18, G2; see fitGaps and fillerAt) ----
+   No padding whatever a page gives its cells (it is exactly the room left), no content; it carries the row's own
+   background, hover, selection and line like any cell. On a phone it is 0 wide: the browser gives the excess to the
+   columns with content first, as before. */
+.table-wrapper :deep(.dt-filler) {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+/* A table the page lays out itself (table-layout: fixed; see fitGaps): the blank is 0 wide, the page's columns as they were. */
+.table-wrapper.dt-fixed-layout :deep(.dt-filler) {
+  width: 0;
+}
+
+/* ---- Every column as wide as its content (round 18, G2; see columnClasses) ---- */
+/* From 768px (a phone keeps its frozen identity and "⋯" columns as they are): every column is 1px wide in the table's
+   sizing, so it is as wide as its widest cell, and the blank, the only column without a width, takes the rest. The
+   headers stay on one line (a label wider than its values would otherwise break between characters), and a cell's own
+   wrapping block (two-line cells, capped e-mails and names, the identity cell) is as wide as its content up to its own
+   cap: at 1px its column would size to the block's narrowest wrap. A column with a width (Column.width) has it,
+   padding included. */
 @media (min-width: 768px) {
-  .dt-fill th.dt-hug {
+  th.dt-col {
     width: 1px;
     white-space: nowrap;
   }
-  .dt-fill th.dt-fixed {
+  th.dt-col.dt-fixed {
     width: var(--dt-w);
   }
   /* The outermost such block only: an inner one as wide as its whole text would run past its parent's cap. Round 14: a
      page's own identity box (.table-identity-box: the admin error requests' user, the usage lists' key name) too — at
-     1px its column sized to the e-mail's narrowest wrap (56–69px), two characters a line, rows up to 460px tall. */
-  .dt-fill :deep(td.dt-hug :is(.ld-c, .cd-wrap, .table-identity, .table-identity-box):not(:is(.ld-c, .cd-wrap, .table-identity, .table-identity-box) *)) {
+     1px its column sized to the e-mail's narrowest wrap (56–69px), two characters a line, rows up to 460px tall.
+     Round 18: a block capped by a max-w-* class too, and it wraps inside its cap (G4: until round 18 it took the cell's
+     nowrap and ran past its cap over the next column — the redeem notes, the usage lists' agent and request ids). A
+     column with a width of its own (Column.width) is not sized by its content: its cells fill it and wrap in it. */
+  .table-wrapper :deep(td.dt-col:not(.dt-fixed) :is(.ld-c, .cd-wrap, .table-identity, .table-identity-box, [class*='max-w-']):not(:is(.ld-c, .cd-wrap, .table-identity, .table-identity-box, [class*='max-w-'], .dt-wrap) *)) {
     width: max-content;
   }
+  .table-wrapper :deep(td.dt-col:not(.dt-fixed) [class*='max-w-']:not(.truncate, .whitespace-nowrap, :is(.ld-c, .cd-wrap, .table-identity, .table-identity-box, [class*='max-w-'], .dt-wrap) *)) {
+    white-space: normal;
+  }
+  .table-wrapper :deep(td.dt-col.text-right:not(.dt-fixed) [class*='max-w-']:not(:is(.ld-c, .cd-wrap, .table-identity, .table-identity-box, [class*='max-w-'], .dt-wrap) *)) {
+    margin-left: auto;
+  }
+  /* Anything else a cell holds is at least as wide as its whole line: at 1px a column would size to its content's
+     narrowest wrap (a block of white-space: normal text, a capsule allowed to wrap), which the table's old sizing never
+     did (it gave every column its widest content). Light (one class and the scope), so a page's own rule still wins. A
+     column whose content may wrap says so (Column.wrap); a column with a width of its own (Column.width) wraps in it. */
+  .table-wrapper :deep(:where(td.dt-col:not(.dt-fixed) > :not(.ld-c, .cd-wrap, .table-identity, .table-identity-box, [class*='max-w-'], .dt-wrap))) {
+    min-width: max-content;
+  }
+  /* Chromium breaks a line at a <wbr> even under white-space: nowrap (measured): in a one-line column it would wrap
+     there and its column shrink to the longest piece. A column that may wrap (its .dt-wrap box, or a width of its own)
+     keeps them, and so does a capped block that wraps inside its cap (an e-mail before its "@"). */
+  .table-wrapper :deep(td.dt-col:not(.dt-fixed) wbr:not(:is(.dt-wrap, .ld-c, .cd-wrap, .table-identity, .table-identity-box, [class*='max-w-']) *)) {
+    display: none;
+  }
+  /* fitGaps reads each wrapped box's one-line width under this class (on and off before a paint). */
+  .table-wrapper.dt-measure :deep(.dt-wrap) {
+    white-space: nowrap;
+    max-width: none !important;
+  }
+}
+/* A column that may wrap (Column.wrap, G4), at every width: its content in a box as wide as the content up to the cap
+   (the inline max-width), never narrower than its longest unbreakable piece (so nothing spills over the next column),
+   the text inside wrapping at the points it allows (BreakText). Right- or centre-aligned columns keep the box on their
+   side. Round 18 fix pass (R-render #2): a phone keeps the box too — without it a capped column ran on one line (the
+   prompt audit's preview: 3,198px at 412px); the full text stays in the row's detail. */
+.table-wrapper :deep(.dt-wrap) {
+  width: max-content;
+  min-width: min-content;
+  white-space: normal;
+}
+.table-wrapper :deep(.dt-wrap--end) {
+  margin-left: auto;
+}
+.table-wrapper :deep(.dt-wrap--mid) {
+  margin-inline: auto;
+}
+/* A right-aligned sortable column (G3): its arrow on the label's left, so the label ends where the figures do. */
+.dt-sort-lead > .sort-indicator {
+  order: -1;
+}
+/* The header cell follows its column's alignment over the table page's own left-aligned headers (TablePageLayout). */
+.table-wrapper th.text-right {
+  text-align: right;
+}
+.table-wrapper th.text-center {
+  text-align: center;
 }
 /* ---- The table layout (mobile list plan) ---- */
 /* The built-in check box column is exactly 44px, its border box whatever padding the page gives cells (TablePageLayout
@@ -1481,9 +1850,14 @@ defineExpose({
   outline-offset: -2px;
 }
 /* Phones: the cells sit 12px from their edges whatever the column count; the frozen identity column (the first one,
-   after any check box) is clamp(120px, 36vw, 160px) wide and wraps a word too long for it (no "…"); the frozen actions
-   column is a 44px square for the row's "⋯", and grows to hold a row that keeps more than one button (round 10: a
-   44px cap pushed the second button out of the cell). */
+   after any check box) is at least clamp(120px, 36vw, 160px) wide and wraps a word too long for it (no "…"); the frozen
+   actions column is a 44px square for the row's "⋯", and grows to hold a row that keeps more than one button (round
+   10: a 44px cap pushed the second button out of the cell).
+   Round 18 fix pass (R-render #5, #11): the frozen identity is never clipped. Its column is at least as wide as its
+   longest unbreakable piece (no max-width, no clip), and a wrapped identity (Column.wrap: an e-mail, an order number,
+   a key name) may take up to min(60vw, 260px), room for two natural segments (an e-mail's name over its domain) rather
+   than four lines in the 148px track. Where freezing would still force more than two lines, the column scrolls with
+   the table (dt-id-scrolls, measureIdentity). */
 @media (max-width: 767px) {
   .dt-layout-table {
     --table-identity-width: clamp(120px, 36vw, 160px);
@@ -1496,9 +1870,19 @@ defineExpose({
   .dt-layout-table :deep(.sticky-col-left-second) {
     width: var(--table-identity-width);
     min-width: var(--table-identity-width);
-    max-width: var(--table-identity-width);
-    overflow: hidden;
     overflow-wrap: anywhere;
+    /* Round 18 (G4): a plain long identity wraps inside the column instead of running past it. */
+    white-space: normal;
+  }
+  .dt-layout-table :deep(:is(.sticky-col-left, .sticky-col-left-second) > .dt-wrap) {
+    max-width: min(60vw, 260px) !important;
+  }
+  /* Freezing would force a third line: the identity scrolls with the table (measureIdentity). */
+  .dt-layout-table.dt-id-scrolls :deep(:is(td, th):is(.sticky-col-left, .sticky-col-left-second)) {
+    left: auto;
+  }
+  .dt-layout-table.dt-id-scrolls :deep(:is(td, th):is(.sticky-col-left, .sticky-col-left-second))::after {
+    display: none;
   }
   .dt-layout-table :deep(.sticky-col-right) {
     width: 44px;

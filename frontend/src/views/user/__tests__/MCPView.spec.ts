@@ -98,6 +98,23 @@ describe('MCP OAuth connections', () => {
     expect(wrapper.get('[data-grant-id="grant-2"]').text()).toContain('managementMcp.readWrite')
   })
 
+  // Round 18 (G1): the name alone; the scope, the access, the expiry and the last use each under its own name; the ID and
+  // the authorization time in the details — no sentence joining three dates
+  it('writes each grant value in a named place of its own', async () => {
+    listGrants.mockResolvedValue([item])
+    const wrapper = render()
+    await flushPromises()
+    const grant = wrapper.get('[data-grant-id="grant-1"]')
+    expect(grant.get('[data-testid="mcp-grant-name"]').text()).toBe('Desktop assistant')
+    const fields = grant.get('[data-testid="mcp-grant-fields"]')
+    expect(fields.findAll('[data-field]').map((f) => f.attributes('data-field'))).toEqual(['scope', 'access', 'expires', 'last-used'])
+    expect(fields.get('[data-field="last-used"] dd').text()).toBe('managementMcp.neverUsed')
+    const details = grant.get('[data-testid="mcp-grant-details"]')
+    expect(details.get('[data-field="client-id"] dd').text()).toBe('client-1')
+    expect(details.find('[data-field="created"]').exists()).toBe(true)
+    expect(grant.text()).not.toContain('·')
+  })
+
   it('keeps loading failures visible and can refresh', async () => {
     listGrants.mockRejectedValueOnce({ message: 'Service unavailable' }).mockResolvedValueOnce([item])
     const wrapper = render()

@@ -87,6 +87,7 @@ describe('account tool panels in read-only mode', () => {
 
   it('TLS fingerprint profiles: no create, edit or delete', async () => {
     const readonly = await open(TLSFingerprintProfilesModal, { readonly: true })
+    expect(readonly.find('.dt-filler').exists()).toBe(true)
     expect(readonly.text()).toContain('profile')
     expect(readonly.text()).not.toContain('admin.tlsFingerprintProfiles.createProfile')
     expect(titles(readonly)).not.toContain('common.edit')

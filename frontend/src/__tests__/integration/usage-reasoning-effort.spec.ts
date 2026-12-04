@@ -261,11 +261,17 @@ describe('usage reasoning effort page display', () => {
   // Batch 4: the user page writes the reasoning effort under the model (its own column is in the column settings).
   it('user usage page only shows the requested reasoning effort', async () => {
     const wrapper = mount(UserUsageView, {
-      global: { stubs: sharedPageStubs },
+      global: { stubs: { ...sharedPageStubs, Teleport: true } },
     })
     await flushPromises()
 
-    // Round 9: the user page shows the reasoning effort column by default again (original columns).
+    // Round 18 (D4): the reasoning effort is an optional column on the user page (the default row fits 1536px); turned
+    // on, it shows the effort asked for only, and the page offers no upstream effort column.
+    expect(wrapper.find('[data-testid="reasoning-effort-cell"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="usage-column-settings"]').trigger('click')
+    expect(wrapper.find('[data-testid="usage-column-toggle-upstream_reasoning_effort"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="usage-column-toggle-reasoning_effort"]').trigger('click')
+    await flushPromises()
     const cell = reasoningCellText(wrapper)
     expect(cell).toContain('Max')
     expect(cell).not.toContain('XHigh')
@@ -298,10 +304,15 @@ describe('usage reasoning effort page display', () => {
     await wrapper.get('[data-testid="usage-column-toggle-reasoning_effort"]').trigger('click')
     await flushPromises()
 
+    // Round 18 (G1): the effort asked for in its column, the one forwarded upstream in the optional 上游推理强度 column
     const cell = reasoningCellText(wrapper)
     expect(cell).toContain('Max')
-    expect(cell).toContain('XHigh')
-    expect(cell).toContain('→')
+    expect(cell).not.toContain('XHigh')
+    expect(cell).not.toContain('→')
+    expect(wrapper.find('[data-testid="upstream-reasoning-effort-cell"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="usage-column-toggle-upstream_reasoning_effort"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="upstream-reasoning-effort-cell"]').text()).toContain('XHigh')
   })
 
   it('admin usage page shows a single value when reasoning effort was not mapped', async () => {

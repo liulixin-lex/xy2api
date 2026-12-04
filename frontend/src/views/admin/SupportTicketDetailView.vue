@@ -52,10 +52,9 @@
               <dt>{{ t('supportTickets.columns.messages') }}</dt>
               <dd class="ld-num">{{ detail.ticket.message_count }}</dd>
               <dt>{{ t('supportTickets.columns.updated') }}</dt>
-              <dd>
-                <span class="ld-num">{{ formatDateTimeToMinute(detail.ticket.last_message_at) }}</span>
-                <small class="td-small">{{ detail.ticket.last_message_role === 'user' ? t('supportTickets.admin.lastFromUser') : t('supportTickets.admin.lastFromAdmin') }}</small>
-              </dd>
+              <dd class="ld-num">{{ formatDateTimeToMinute(detail.ticket.last_message_at) }}</dd>
+              <dt>{{ t('supportTickets.columns.lastSender') }}</dt>
+              <dd>{{ detail.ticket.last_message_role === 'user' ? t('supportTickets.detail.user') : t('supportTickets.detail.staff') }}</dd>
             </dl>
           </div>
           <AdminSupportUserCard :user="user" :user-id="detail.ticket.user_id" />

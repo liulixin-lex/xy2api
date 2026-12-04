@@ -91,8 +91,29 @@
 
 /* ---- tables ---- */
 .kq-scroll { overflow-x: auto; }
-.kq-table { width: 100%; border-collapse: collapse; font-size: var(--fs-small); }
-.kq-table th, .kq-table td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+/* The empty tracks between fields grow together up to 40px. The final track takes the rest. */
+.kq-table {
+  --kq-gaps: 7;
+  display: grid;
+  grid-template-columns: repeat(var(--kq-gaps), [field] max-content minmax(0, 40px)) [field] max-content 1fr;
+  min-width: min-content;
+  width: 100%;
+  font-size: var(--fs-small);
+}
+.kq-table:has(thead th:last-child:nth-child(7)) { --kq-gaps: 6; }
+.kq-table :is(thead, tbody, tr) { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.kq-table tr { align-items: baseline; border-bottom: 1px solid var(--line); }
+.kq-table tbody tr:last-child { border: 0; }
+/* Each cell to its field track; th / td as the subject (a class-less positional subject restyles on any change: round 10 T7). */
+.kq-table tr > th:nth-child(1), .kq-table tr > td:nth-child(1) { grid-column: field 1; }
+.kq-table tr > th:nth-child(2), .kq-table tr > td:nth-child(2) { grid-column: field 2; }
+.kq-table tr > th:nth-child(3), .kq-table tr > td:nth-child(3) { grid-column: field 3; }
+.kq-table tr > th:nth-child(4), .kq-table tr > td:nth-child(4) { grid-column: field 4; }
+.kq-table tr > th:nth-child(5), .kq-table tr > td:nth-child(5) { grid-column: field 5; }
+.kq-table tr > th:nth-child(6), .kq-table tr > td:nth-child(6) { grid-column: field 6; }
+.kq-table tr > th:nth-child(7), .kq-table tr > td:nth-child(7) { grid-column: field 7; }
+.kq-table tr > th:nth-child(8), .kq-table tr > td:nth-child(8) { grid-column: field 8; }
+.kq-table th, .kq-table td { padding: 10px 12px; text-align: left; white-space: nowrap; }
 .kq-table th:first-child, .kq-table td:first-child { padding-left: var(--cell-pad-x); }
 .kq-table th:last-child, .kq-table td:last-child { padding-right: var(--cell-pad-x); }
 .kq-table thead th { height: 40px; color: var(--ink-3); font-size: var(--fs-micro); font-weight: var(--fw-medium); }
@@ -100,7 +121,7 @@
 .kq-table tbody td { color: var(--ink-2); }
 .kq-table tbody tr:last-child > * { border-bottom: 0; }
 .kq-table .is-num { text-align: right; }
-.kq-table .kq-model { white-space: normal; overflow-wrap: anywhere; min-width: 160px; }
+
 .kq-lists__scope { font-size: var(--fs-micro); color: var(--ink-3); }
 
 /* ---- foot ---- */

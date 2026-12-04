@@ -48,11 +48,11 @@
         @touchstart.passive="onBandTouchStart"
         @touchend="onBandTouchEnd"
       >
-        <template v-for="id in METRIC_ORDER" :key="`at-${id}`" #[`at-${id}`]>
-          <span v-if="hover >= 0" class="num">{{ labels.full[hover] }}{{ hoverRow ? '' : ` · ${t('admin.insight.read.noData')}` }}</span>
-        </template>
+        <!-- Round 18 (owner decision 5 「乙」): the band holds the range's figures while the chart is read; the read bucket
+             is the chart's reading row's alone (no time in the cells' heads, no "range total" qualifier). Only the
+             sparks' dot follows the cursor, drawn inside their svg. -->
         <template v-for="id in METRIC_ORDER" :key="`sub-${id}`" #[`sub-${id}`]>
-          <span v-for="p in subParts[id]" :key="p.k" :class="{ 'is-static': p.dim }">{{ p.k }} <b :data-c="p.c">{{ p.v }}</b><span v-if="p.q" class="kpi__q">{{ p.q }}</span></span>
+          <span v-for="p in subParts[id]" :key="p.k">{{ p.k }} <b :data-c="p.c">{{ p.v }}</b><span v-if="p.q" class="kpi__q">{{ p.q }}</span></span>
         </template>
         <template v-for="id in METRIC_ORDER" :key="`spark-${id}`" #[`spark-${id}`]>
           <Spark :data="sparkData(id)" :cursor="sparkCursor" :mode="sparkMode" />
@@ -70,30 +70,26 @@
         </template>
       </KpiBand>
       <div class="dash-kpisub num" data-testid="dash-kpisub">
-        <span v-for="p in subParts[d.S.metric]" :key="p.k" :class="{ 'is-static': p.dim }">{{ p.k }} <b :data-c="p.c">{{ p.v }}</b><span v-if="p.q" class="kpi__q">{{ p.q }}</span></span>
+        <span v-for="p in subParts[d.S.metric]" :key="p.k">{{ p.k }} <b :data-c="p.c">{{ p.v }}</b><span v-if="p.q" class="kpi__q">{{ p.q }}</span></span>
       </div>
 
       <div class="dash-row dash-row--mid">
         <section class="dash-cell dash-trend" :aria-label="t('admin.insight.dash.trend')">
           <header class="cell-head dash-trend__head">
-            <div class="cell-head__read dash-read" :class="{ 'is-pinned': readHow !== 'pointer' }" data-testid="dash-read">
-              <template v-if="readIdx >= 0">
-                <span class="dash-read__t num">{{ labels.full[readIdx] }}</span>
-                <span v-if="readRunning" class="dash-read__tag">{{ t('admin.insight.read.running', { time: nowText }) }}</span>
-                <span v-if="!readRow" class="dash-read__none">{{ t('admin.insight.read.noData') }}</span>
-                <template v-else>
-                  <span class="dash-read__v num" :style="{ color: m.ink }">{{ full(readRow[m.field], m.kind) }}</span>
-                  <span v-if="readCompare">{{ readRunning ? t('admin.insight.read.yesterdayWhole') : t('admin.insight.read.yesterday') }} <b class="num">{{ compact(readCompare[m.field], m.kind) }}</b></span>
-                  <InsightTokenParts v-if="m.id === 'tokens'" :row="readRow" :selected="part" @select="setPart" />
-                  <span v-else-if="m.id === 'cost'">{{ t('admin.insight.read.standard') }} <b class="num">{{ full(readRow.cost, 'money') }}</b></span>
-                  <span v-else>
-                    {{ t('admin.insight.read.perMinute') }} <b class="num">{{ full(readRow.requests / readMinutes, 'requests') }}</b>
-                    <span v-if="readRunning" class="kpi__q">{{ t('admin.insight.read.byElapsed', { n: readMinutes }) }}</span>
-                  </span>
-                </template>
-              </template>
-            </div>
-            <span class="cell-head__spacer"></span>
+            <InsightReadRow
+              prefix="dash-read"
+              :view="d.view.value"
+              :labels="labels.full"
+              :idx="readIdx"
+              :how="readHow"
+              :metric="m"
+              :compare="d.compareRows.value"
+              :now="d.now.value"
+              :part="part"
+              elapsed-note
+              data-testid="dash-read"
+              @select="setPart"
+            />
             <span v-if="compareSeries" class="dash-trend__note"><span class="dash-legend"><i class="dash-legend__ghost"></i>{{ t('admin.insight.read.compareLegend') }}</span></span>
             <UiSegmented
               :model-value="d.gran.value"
@@ -155,11 +151,13 @@
         <section class="dash-cell dash-t12" :aria-label="t('admin.insight.dash.t12.label')">
           <header class="cell-head">
             <h2 class="cell-head__title dash-t12__title">{{ t12Title }}</h2>
+            <!-- Round 18 (G7): the shared cursor reads here too; each part in a fixed slot (ReadSlot: its widest over the
+                 view), the share kept in place, invisible, on a bucket the user has no figure for. -->
             <div class="cell-head__read dash-t12__read" data-testid="dash-t12-read">
               <template v-if="t12Idx >= 0 && focusUser">
-                <span class="num">{{ labels.full[t12Idx] }}</span>
-                <span>{{ focusUser.name }} <b class="num" :style="{ color: m.ink }">{{ full(focusSeries?.values[t12Idx] ?? null, m.kind) }}</b></span>
-                <span v-if="d.top.value.mode === 'lines' && focusSeries?.values[t12Idx] != null">{{ t('admin.insight.dash.t12.ofTop') }} <b class="num">{{ ofTopShare }}</b></span>
+                <ReadSlot class="num" :ghosts="t12Ghosts.time" :text="labels.full[t12Idx] ?? ''" />
+                <span>{{ focusUser.name }} <b class="num" :style="{ color: m.ink }"><ReadSlot :ghosts="t12Ghosts.value" :text="full(focusSeries?.values[t12Idx] ?? null, m.kind)" /></b></span>
+                <span v-if="d.top.value.mode === 'lines'" :data-blank="focusSeries?.values[t12Idx] == null || undefined">{{ t('admin.insight.dash.t12.ofTop') }} <b class="num"><ReadSlot :ghosts="t12Ghosts.share" :text="ofTopShare" /></b></span>
               </template>
             </div>
           </header>
@@ -200,7 +198,7 @@
               @click="pickUser(u.id, $event)"
             >
               <span class="urow__rk num" :data-rank="k < 3 ? k + 1 : undefined">{{ String(k + 1).padStart(2, '0') }}</span>
-              <span class="urow__nm">{{ nameHead(u.name) }}<wbr /><span v-if="nameAt(u.name)" class="urow__at">{{ nameAt(u.name) }}</span></span>
+              <span class="urow__nm"><template v-for="(seg, j) in nameBreaks(u.name)" :key="j"><wbr v-if="j" />{{ seg }}</template></span>
               <Spark v-if="u.values" variant="row" :data="{ values: u.values, slots: d.view.value.times.length, color: m.color }" :cursor="t12Cursor ?? d.view.value.pin" :max="t12Max" :active="u.id === focusId" />
               <span v-else class="urow__bar"><i :style="{ width: `${((u.value ?? 0) / listMax) * 100}%` }"></i></span>
               <span class="urow__v num">{{ compact(u.value, m.kind) }}</span>
@@ -268,7 +266,8 @@
  * Admin dashboard (round-8 prototype pages/dashboard.js; wiring table §一). One paper: the KPI band (requests, Token,
  * revenue tabs and the accounts cell) runs into the main chart; the model flow list on its right; the Top 12 lines and
  * their list; the context row. The selected metric drives the chart, the model list, the Top 12 and the backdrop's
- * light; the chart's cursor drives the KPI figures (60ms after it arrives) and the Top 12's rule.
+ * light; the chart's cursor drives its reading row, the KPI sparks' dot (60ms after it arrives) and the Top 12's rule.
+ * Round 18 (owner decision 5 「乙」): the KPI figures stay the range's while the chart is read.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -286,14 +285,16 @@ import Icon from '@/components/icons/Icon.vue'
 import { AreaChart, FocusLines, Spark, FlowList, type AreaChartData, type FocusLinesData, type FlowRow, type MorphMode, type ReadHow } from '@/components/viz'
 import type { KpiCellDef, MenuItem } from '@/components/ui/types'
 import InsightRange from '@/components/admin/insight/InsightRange.vue'
-import InsightTokenParts from '@/components/admin/insight/InsightTokenParts.vue'
+import InsightReadRow from '@/components/admin/insight/InsightReadRow.vue'
+import ReadSlot from '@/components/admin/insight/ReadSlot.vue'
+import { shapesOf } from '@/components/admin/insight/readFit'
 import { partChart, partValue, type TokenPart } from '@/components/admin/insight/tokenParts'
 import { usePhone } from '@/components/admin/insight/usePhone'
 import AccountCounts, { type CountItem } from '@/components/admin/dashboard/AccountCounts.vue'
 import DashboardDrawers from '@/components/admin/dashboard/DashboardDrawers.vue'
 import { useDashboard, type ModelSource } from '@/components/admin/dashboard/useDashboard'
-import { elapsedMinutes, hhmm, layByKey, localDate, shortDay, slotLabels, type Gran, type RangeId, type DateSpan } from '@/components/admin/insight/insightTime'
-import { METRICS, METRIC_ORDER, axisFormat, compact, compactHero, duration, full, known, rankColor, rankSlot, share, sumOf, type InsightMetric } from '@/components/admin/insight/insightFormat'
+import { hhmm, layByKey, localDate, shortDay, slotLabels, type Gran, type RangeId, type DateSpan } from '@/components/admin/insight/insightTime'
+import { METRICS, METRIC_ORDER, axisFormat, compact, compactHero, duration, flowDetails, full, known, nameBreaks, rankColor, rankSlot, restNames, share, sumOf, type InsightMetric } from '@/components/admin/insight/insightFormat'
 import { useBatchImageAccess } from '@/composables/useBatchImageAccess'
 import { useAppStore } from '@/stores/app'
 import { isMotionReduced } from '@/composables/useAppearance'
@@ -328,7 +329,6 @@ const d = useDashboard(stateFromQuery())
 const m = computed(() => METRICS[d.S.metric])
 const st = computed(() => d.stats.value)
 const today = computed(() => localDate(new Date(d.now.value)))
-const nowText = computed(() => hhmm(new Date(d.now.value).toISOString()) ?? '')
 const labels = computed(() => slotLabels(d.view.value, locale.value))
 
 /* ---------------- phone ---------------- */
@@ -508,7 +508,7 @@ const cells = computed<KpiCellDef[]>(() => [
   { id: 'acct', label: t('admin.insight.dash.acct.label'), role: 'static', key: false, numberKind: 'int' }
 ])
 
-/** The cursor's bucket: −1 at rest. Arriving takes effect after 60ms, leaving at once. */
+/** The cursor's bucket, for the KPI sparks' dot only: −1 at rest. Arriving takes effect after 60ms, leaving at once. */
 const hover = ref(-1)
 let hoverT: ReturnType<typeof setTimeout> | undefined
 function onCursor(i: number | null) {
@@ -519,17 +519,14 @@ function onCursor(i: number | null) {
   }
   hoverT = setTimeout(() => (hover.value = i), 60)
 }
-const hoverRow = computed(() => (hover.value >= 0 ? (d.view.value.live[hover.value] ?? null) : null))
 
+/** The range's figures, whatever the chart's cursor reads (round 18, 「乙」). */
 const kpiValues = computed<Record<string, number | null>>(() => {
   const s = d.sums.value
-  const i = hover.value
-  const row = hoverRow.value
-  const pick = (f: 'requests' | 'total_tokens' | 'actual_cost') => (i >= 0 ? (row ? (row[f] ?? null) : null) : s[f])
   return {
-    requests: pick('requests'),
-    tokens: pick('total_tokens'),
-    cost: pick('actual_cost'),
+    requests: s.requests,
+    tokens: s.total_tokens,
+    cost: s.actual_cost,
     rpm: st.value?.rpm ?? null,
     tpm: st.value?.tpm ?? null,
     acct: st.value?.normal_accounts ?? null
@@ -542,28 +539,24 @@ const avgDur = computed(() => {
   return s.total_requests > 0 && known(s.average_duration_ms) ? duration(s.average_duration_ms) : t('admin.insight.read.noSample')
 })
 const cacheReadShare = computed(() => {
-  const src = hover.value >= 0 ? hoverRow.value : d.sums.value
-  if (!src) return '—'
+  const src = d.sums.value
   const den = (src.input_tokens ?? 0) + (src.cache_read_tokens ?? 0) + (src.cache_creation_tokens ?? 0)
   return share(src.cache_read_tokens, den)
 })
 
-/** The KPI cells' small lines: one source for the cells and the phone's row under the band. */
+/** The KPI cells' small lines: one source for the cells and the phone's row under the band. The range's, always. */
 /** c: the figure's meaning colour (round 10 token contract): request sky, token green, cache violet, account charge
  *  orange; plain figures keep the band's ink. */
-type SubPart = { k: string; v: string; q?: string; dim?: boolean; c?: 'request' | 'token' | 'cache' | 'account' }
-const subParts = computed<Record<InsightMetric, SubPart[]>>(() => {
-  const reading = hover.value >= 0
-  return {
-    // Round 17: RPM and TPM are cells of their own now (RATE_CELLS); the average duration stays here
-    requests: [{ k: t('admin.insight.kpi.avgDur'), v: avgDur.value, q: t('admin.insight.kpi.siteWide') }],
-    tokens: [{ k: t('admin.insight.kpi.cacheRead'), v: cacheReadShare.value, c: 'cache' }],
-    cost: [
-      { k: t('admin.insight.kpi.standard'), v: compact(reading ? (hoverRow.value?.cost ?? null) : d.sums.value.cost, 'money') },
-      { k: t('admin.insight.kpi.accountCost'), v: compact(d.accountCost.value, 'money'), q: reading ? t('admin.insight.kpi.rangeOnly') : dayText.value || undefined, dim: reading, c: 'account' }
-    ]
-  }
-})
+type SubPart = { k: string; v: string; q?: string; c?: 'request' | 'token' | 'cache' | 'account' }
+const subParts = computed<Record<InsightMetric, SubPart[]>>(() => ({
+  // Round 17: RPM and TPM are cells of their own now (RATE_CELLS); the average duration stays here
+  requests: [{ k: t('admin.insight.kpi.avgDur'), v: avgDur.value, q: t('admin.insight.kpi.siteWide') }],
+  tokens: [{ k: t('admin.insight.kpi.cacheRead'), v: cacheReadShare.value, c: 'cache' }],
+  cost: [
+    { k: t('admin.insight.kpi.standard'), v: compact(d.sums.value.cost, 'money') },
+    { k: t('admin.insight.kpi.accountCost'), v: compact(d.accountCost.value, 'money'), q: dayText.value || undefined, c: 'account' }
+  ]
+}))
 
 /** Phone: a sideways swipe on the band moves to the next or previous metric. */
 let bandTouch: { x: number; y: number } | null = null
@@ -665,10 +658,6 @@ function onRead(i: number, how: ReadHow) {
   readIdx.value = i
   readHow.value = how
 }
-const readRow = computed(() => (readIdx.value >= 0 ? (d.view.value.live[readIdx.value] ?? null) : null))
-const readRunning = computed(() => readIdx.value === d.view.value.limit && d.view.value.partial)
-const readCompare = computed(() => (readIdx.value >= 0 ? (d.compareRows.value?.[readIdx.value] ?? null) : null))
-const readMinutes = computed(() => elapsedMinutes(d.view.value, readIdx.value, d.now.value))
 
 /* ---------------- models ---------------- */
 const modelsCell = ref<HTMLElement | null>(null)
@@ -687,17 +676,12 @@ const modelRows = computed<FlowRow[]>(() => {
   for (const x of list.slice().sort((a, b) => b.total_tokens - a.total_tokens)) rankSlot(`dash.${d.S.source}`, x.model)
   const top = list.length > MODEL_TOP + 1 ? list.slice(0, MODEL_TOP) : list
   const rest = list.length > MODEL_TOP + 1 ? list.slice(MODEL_TOP) : []
-  const meta = (x: ModelStat) =>
-    m.value.id === 'tokens'
-      ? t('admin.insight.dash.models.metaTokens', { req: compact(x.requests, 'requests'), cost: compact(x.actual_cost, 'money') })
-      : m.value.id === 'cost'
-        ? t('admin.insight.dash.models.metaCost', { tok: compact(x.total_tokens, 'tokens'), cost: compact(x.account_cost, 'money') })
-        : t('admin.insight.dash.models.metaRequests', { tok: compact(x.total_tokens, 'tokens'), cost: compact(x.actual_cost, 'money') })
+  // Round 18 (G1): the other figures are the row's tip, each with its label, not a mixed second line
   const rows: FlowRow[] = top.map((x) => ({
     id: x.model,
     name: x.model,
     value: compact(x[f], kind),
-    meta: meta(x),
+    details: flowDetails(x, t),
     share: total > 0 ? (x[f] ?? 0) / total : 0,
     pct: share(x[f], total),
     color: rankColor(rankSlot(`dash.${d.S.source}`, x.model)),
@@ -711,8 +695,7 @@ const modelRows = computed<FlowRow[]>(() => {
       id: '__other',
       name: t('admin.insight.dash.models.other', { n: rest.length }),
       value: compact(rv, kind),
-      meta: t('admin.insight.dash.models.etc', { names: names.slice(0, 2).join('、') }),
-      metaAlts: [t('admin.insight.dash.models.etc', { names: names.slice(0, 2).join('、') }), t('admin.insight.dash.models.etc', { names: names[0] })],
+      meta: restNames(names, t),
       share: total > 0 ? rv / total : 0,
       pct: share(rv, total),
       color: 'var(--rank-other)',
@@ -791,6 +774,12 @@ const t12Data = computed<FocusLinesData>(() => {
     ariaLabel: t12Title.value
   }
 })
+/** The Top 12 reading's slots: the widest time, figure and share over the view (round 18, G7). */
+const t12Ghosts = computed(() => ({
+  time: shapesOf(labels.value.full),
+  value: shapesOf([...(focusSeries.value?.values ?? []).map((v) => full(v ?? null, m.value.kind)), full(null, m.value.kind)]),
+  share: shapesOf(['100.0%', '—'])
+}))
 const t12Max = computed(() => Math.max(0, ...d.top.value.users.flatMap((u) => (u.values ?? []).map((x) => x ?? 0))))
 const listMax = computed(() => Math.max(1, ...d.top.value.users.map((u) => u.value ?? 0)))
 const ofTopShare = computed(() => {
@@ -798,9 +787,6 @@ const ofTopShare = computed(() => {
   const all = sumOf(d.top.value.users, (u) => u.values?.[i] ?? null)
   return share(focusSeries.value?.values[i] ?? null, all)
 })
-/** An email as a name: the part before "@" and the "@domain" (kept whole), so a narrow column wraps between them. */
-const nameHead = (name: string) => (name.includes('@') ? name.slice(0, name.indexOf('@')) : name)
-const nameAt = (name: string) => (name.includes('@') ? name.slice(name.indexOf('@')) : '')
 const openUserId = ref<number | null>(null)
 function pickUser(id: number, e: MouseEvent) {
   if (focusId.value === id) openUser(id, e.currentTarget as HTMLElement)

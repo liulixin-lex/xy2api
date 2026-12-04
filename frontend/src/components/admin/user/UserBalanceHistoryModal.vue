@@ -85,59 +85,55 @@
         <p class="text-sm text-gray-500">{{ t('admin.users.noBalanceHistory') }}</p>
       </div>
 
-      <!-- History list -->
-      <div v-else class="max-h-[28rem] overflow-y-auto border-t border-[color:var(--line)]">
-        <div
-          v-for="item in history"
-          :key="item.id"
-          class="border-b border-[color:var(--line)] px-1 py-3"
-        >
-          <div class="flex items-start justify-between">
-            <!-- Left: type icon + description -->
-            <div class="flex items-start gap-3">
-              <div
-                :class="[
-                  'flex h-9 w-5 flex-shrink-0 items-center justify-center text-gray-400 dark:text-dark-400'
-                ]"
-              >
-                <Icon :name="getIconName(item)" size="sm" />
-              </div>
-              <div>
-                <p class="text-sm font-medium text-gray-900 dark:text-fg-primary">
+      <!-- History list. Round 18 (inventory /admin/users · 余额记录, G1, G4): a table, a field a column — the time, the
+           type, the change, the redeem code written whole (until round 18 its first 8 characters and "...") with a copy
+           button, the notes — instead of two stacks of three lines. -->
+      <div v-else class="max-h-[28rem] overflow-auto border-t border-[color:var(--line)]">
+        <table class="bh-table" data-test="balance-history-table">
+          <thead>
+            <tr>
+              <th scope="col">{{ t('admin.users.balanceHistoryColumns.time') }}</th>
+              <th scope="col">{{ t('admin.users.balanceHistoryColumns.type') }}</th>
+              <th scope="col" class="bh-r">{{ t('admin.users.balanceHistoryColumns.change') }}</th>
+              <th scope="col">{{ t('admin.users.balanceHistoryColumns.code') }}</th>
+              <th scope="col">{{ t('admin.users.balanceHistoryColumns.notes') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="item in history" :key="item.id">
+              <td class="bh-time">{{ formatDateTime(item.used_at || item.created_at) }}</td>
+              <td>
+                <span class="bh-type">
+                  <Icon :name="getIconName(item)" size="sm" class="bh-type__icon" />
                   {{ getItemTitle(item) }}
-                </p>
-                <!-- Notes (admin adjustment reason) -->
-                <p
-                  v-if="item.notes"
-                  class="mt-0.5 text-xs text-gray-500 wrap-anywhere dark:text-dark-400"
+                </span>
+              </td>
+              <td class="bh-r">
+                <span :class="['bh-value', getValueColor(item)]">{{ formatValue(item) }}</span>
+              </td>
+              <td>
+                <span v-if="isAdminType(item.type)" class="bh-muted">{{ t('redeem.adminAdjustment') }}</span>
+                <button
+                  v-else-if="item.code"
+                  type="button"
+                  class="bh-code"
+                  v-tip="copiedKey === item.code ? t('common.copied') : t('common.copy')"
+                  :aria-label="`${t('common.copy')} ${item.code}`"
+                  data-test="balance-history-code"
+                  @click="copyToClipboard(item.code)"
                 >
-                  {{ item.notes }}
-                </p>
-                <p class="mt-0.5 text-xs text-gray-400 dark:text-dark-500">
-                  {{ formatDateTime(item.used_at || item.created_at) }}
-                </p>
-              </div>
-            </div>
-            <!-- Right: value -->
-            <div class="text-right">
-              <p :class="['text-sm font-semibold', getValueColor(item)]">
-                {{ formatValue(item) }}
-              </p>
-              <p
-                v-if="isAdminType(item.type)"
-                class="text-xs text-gray-400 dark:text-dark-500"
-              >
-                {{ t('redeem.adminAdjustment') }}
-              </p>
-              <p
-                v-else
-                class="font-mono text-xs text-gray-400 dark:text-dark-500"
-              >
-                {{ item.code.slice(0, 8) }}...
-              </p>
-            </div>
-          </div>
-        </div>
+                  <span>{{ item.code }}</span>
+                  <Icon :name="copiedKey === item.code && copied ? 'check' : 'copy'" size="xs" class="bh-code__icon" />
+                </button>
+                <span v-else class="bh-muted">—</span>
+              </td>
+              <td class="bh-notes">
+                <span v-if="item.notes" class="bh-notes__t"><BreakText :text="item.notes" kind="plain" /></span>
+                <span v-else class="bh-muted">—</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
 
       <!-- Pagination -->
@@ -173,10 +169,14 @@ import type { AdminUser } from '@/types'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
+import BreakText from '@/components/common/BreakText.vue'
+import { useClipboard } from '@/composables/useClipboard'
+import { vTip } from '@/utils/tip'
 
 const props = defineProps<{ show: boolean; user: AdminUser | null; hideActions?: boolean }>()
 const emit = defineEmits(['close', 'deposit', 'withdraw'])
 const { t } = useI18n()
+const { copied, copiedKey, copyToClipboard } = useClipboard()
 
 const history = ref<BalanceHistoryItem[]>([])
 const loading = ref(false)
@@ -302,3 +302,84 @@ const formatValue = (item: BalanceHistoryItem) => {
   return `${sign}${item.value}`
 }
 </script>
+
+<style scoped>
+/* Round 18: the history as a table — every column as wide as its content, figures right-aligned (G3), the code whole
+   in monospace (G4), the notes wrapping at their natural points inside 240px. */
+.bh-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-small, 13px);
+}
+.bh-table th {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-3);
+  font-weight: var(--fw-medium, 500);
+  text-align: left;
+  white-space: nowrap;
+}
+.bh-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-1);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.bh-table :is(th, td).bh-r {
+  text-align: right;
+}
+.bh-table td.bh-time {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.bh-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.bh-type__icon {
+  flex: none;
+  color: var(--ink-3);
+}
+.bh-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--fw-strong, 600);
+}
+.bh-code {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  cursor: pointer;
+}
+.bh-code:hover {
+  color: var(--ink-1);
+}
+.bh-code:focus-visible {
+  border-radius: var(--r-ctl, 4px);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.bh-code__icon {
+  flex: none;
+  color: var(--ink-3);
+}
+.bh-table td.bh-notes {
+  color: var(--ink-2);
+  white-space: normal;
+}
+.bh-notes__t {
+  display: block;
+  width: max-content;
+  max-width: 240px;
+}
+.bh-muted {
+  color: var(--ink-3);
+}
+</style>

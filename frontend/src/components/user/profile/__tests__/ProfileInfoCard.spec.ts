@@ -103,6 +103,15 @@ describe('ProfileInfoCard', () => {
     expect(wrapper.get('[data-testid="profile-auth-bindings-panel"]').exists()).toBe(true)
   })
 
+  // Round 18 (G1): the name line holds the name alone; the role and the state each under its own name below
+  it('keeps the role and the state out of the name line, each a named field', () => {
+    const wrapper = mount(ProfileInfoCard, { props: { user: createUser() }, global: { stubs: { Icon: true } } })
+    expect(wrapper.get('.pf-who__name').text()).toBe('alice')
+    const fields = wrapper.get('[data-testid="profile-role-state"]')
+    expect(fields.findAll('[data-field]').map((f) => f.attributes('data-field'))).toEqual(['role', 'status'])
+    expect(fields.get('[data-field="role"] dd').text()).toBe('User')
+  })
+
   it('renders third-party source hints from profile sources', () => {
     const wrapper = mount(ProfileInfoCard, {
       props: {

@@ -29,6 +29,7 @@ export default {
     read: {
       noData: 'No data',
       running: 'In progress · to {time}',
+      runningShort: 'Running',
       yesterday: 'Yesterday',
       yesterdayWhole: 'Yesterday, whole hour',
       compareLegend: 'Same hours yesterday',

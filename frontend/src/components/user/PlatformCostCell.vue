@@ -1,15 +1,12 @@
 <template>
-  <div v-if="usage" class="text-sm">
-    <div class="flex items-center gap-1.5">
-      <span class="text-gray-500 dark:text-gray-400">{{ t('admin.users.today') }}:</span>
-      <span class="font-medium text-gray-900 dark:text-fg-primary" v-tip="exactMoneyTip(usage.today_actual_cost)">{{ formatCompactMoney(usage.today_actual_cost) }}</span>
-    </div>
-    <div class="mt-0.5 flex items-center gap-1.5">
-      <span class="text-gray-500 dark:text-gray-400">{{ t('admin.users.total') }}:</span>
-      <span class="font-medium text-gray-900 dark:text-fg-primary" v-tip="exactMoneyTip(usage.total_actual_cost)">{{ formatCompactMoney(usage.total_actual_cost) }}</span>
-    </div>
+  <!-- Round 18 (G3): right-aligned — the period's name in its own track, the amounts on one right edge. -->
+  <div v-if="usage" class="pcost" data-test="platform-cost">
+    <span class="pcost__l">{{ t('admin.users.today') }}</span>
+    <span class="pcost__v" v-tip="exactMoneyTip(usage.today_actual_cost)">{{ formatCompactMoney(usage.today_actual_cost) }}</span>
+    <span class="pcost__l">{{ t('admin.users.total') }}</span>
+    <span class="pcost__v" v-tip="exactMoneyTip(usage.total_actual_cost)">{{ formatCompactMoney(usage.total_actual_cost) }}</span>
   </div>
-  <span v-else class="text-sm text-gray-400 dark:text-gray-500">—</span>
+  <span v-else class="pcost-empty">—</span>
 </template>
 
 <script setup lang="ts">
@@ -24,3 +21,26 @@ defineProps<{
 
 const { t } = useI18n()
 </script>
+
+<style scoped>
+.pcost {
+  display: inline-grid;
+  grid-template-columns: auto auto;
+  column-gap: 6px;
+  justify-items: end;
+  font-size: var(--fs-small);
+  line-height: 18px;
+  white-space: nowrap;
+}
+.pcost__l {
+  color: var(--ink-3);
+}
+.pcost__v {
+  color: var(--ink-1);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--fw-medium, 500);
+}
+.pcost-empty {
+  color: var(--ink-3);
+}
+</style>

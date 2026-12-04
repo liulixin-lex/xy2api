@@ -121,9 +121,11 @@
 
 <script setup lang="ts">
 /**
- * Groups column (spec 4.3, prototype): a 3×3 grid of 50px pills in the groups page's order, as many rows as it needs
- * (round 10: one to three, the row as tall as they are; the column is three pills wide, accountColumns.ts). With more than nine the ninth is "+N" with the worst folded state; hovering
- * or clicking its text lists every folded group (spec 4.3, 7d-7), its dot opens the worst one. Each pill has two hit
+ * Groups column (spec 4.3, prototype): the account's pills in the groups page's order. Round 18 (G4, G5): a pill is as
+ * wide as its text — a real alias in the pill's 50px, a group without one its whole name (until round 18 a 3×3 grid of
+ * 50px pills cut a name to "Gem") — and the pills flow in at most two rows inside the column's cap (GROUPS_WRAP,
+ * accountGroups.packPills); what does not fit is "+N" with the worst folded state. Hovering or clicking its text lists
+ * every folded group (spec 4.3, 7d-7), its dot opens the worst one. Each pill has two hit
  * zones: the dot opens the quality panel on that group, the text edits the account's groups; both show the group's
  * tip card (12.7): its full name and state, and the state's data. Non-OpenAI accounts have no quality data and no dot.
  *
@@ -147,7 +149,8 @@ import { anyOverlayOpen, overlaysClosed } from '@/utils/overlayStack'
 import { DASH, kindName } from '@/utils/schedQualityFormat'
 import { hideTip, showTipNow, vTip, type TipCard, type TipCell, type TipContent, type TipTone } from '@/utils/tip'
 import { groupPillText, isLatinPillText } from '@/utils/groupAlias'
-import { groupDotState, splitPills, worstDotState, type AccountQualityView, type GroupDotState } from './accountGroups'
+import { groupDotState, packPills, pillWidth, worstDotState, type AccountQualityView, type GroupDotState } from './accountGroups'
+import { GROUPS_WRAP } from './accountColumns'
 import { formatShortTime } from './accountTime'
 
 const props = defineProps<{
@@ -178,18 +181,19 @@ const stateCell = (state: GroupDotState): TipCell => ({ text: stateLabel(state),
 
 const stateOf = (group: AdminGroup): GroupDotState | null => (props.quality ? groupDotState(props.quality, group.id) : null)
 
-const split = computed(() => splitPills(props.groups))
-const shownPills = computed(() =>
-  split.value.shown.map((group) => {
+const allPills = computed(() =>
+  props.groups.map((group) => {
     const text = groupPillText(group)
     const state = stateOf(group)
     // The pill takes its platform's wash, ink and hairline, as every group capsule (round 13, as upstream: a group is
     // its platform's colour); a dot at its left keeps the group's scheduling state (round 10: the pill was neutral
     // beside a dot).
-    return { group, text, latin: isLatinPillText(text), state, pf: group.platform || undefined }
+    return { group, text, latin: isLatinPillText(text), state, pf: group.platform || undefined, width: pillWidth(text, !!state) }
   })
 )
-const rest = computed(() => split.value.rest)
+const split = computed(() => packPills(allPills.value, (pill) => pill.width, GROUPS_WRAP))
+const shownPills = computed(() => split.value.shown)
+const rest = computed(() => split.value.rest.map((pill) => pill.group))
 
 // ---- Touch: the cell's bottom sheet ----
 const cellRef = ref<HTMLElement | null>(null)
@@ -397,24 +401,24 @@ function moreTip(): TipCard {
 @reference "../../../../style.css";
 
 /* Round 10: the pill sized for the console's larger type, here only: two Chinese characters at 13px or three letters
-   and digits at 12px beside a 14px dot zone, in 50px; rows as tall as their pills. */
+   and digits at 12px beside a 14px dot zone, in 50px. Round 18: at least 50px, as wide as its text past that (a whole
+   group name), the pills flowing in rows 4px apart (two rows at most, accountGroups.packPills). */
 .pills {
   --pill-width: 50px;
   --pill-height: 20px;
   --pill-dot-zone: 14px;
   --pill-gap-x: 4px;
   --pill-gap-y: 4px;
-  display: grid;
-  grid-template-columns: repeat(3, var(--pill-width));
-  grid-auto-rows: var(--pill-height);
-  gap: var(--pill-gap-y) var(--pill-gap-x);
+  display: flex;
+  flex-wrap: wrap;
   align-content: center;
+  gap: var(--pill-gap-y) var(--pill-gap-x);
 }
 .pill {
   display: flex;
-  width: var(--pill-width);
+  flex: none;
+  min-width: var(--pill-width);
   height: var(--pill-height);
-  overflow: hidden;
   border-radius: var(--radius-sm);
   background: var(--color-bg-pill);
   color: var(--color-text-primary);
@@ -444,7 +448,7 @@ function moreTip(): TipCard {
 .pill__text {
   flex: 1;
   min-width: 0;
-  padding-right: 3px;
+  padding-right: 6px;
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   font-size: var(--fs-small);
   text-align: left;
@@ -491,14 +495,13 @@ function moreTip(): TipCard {
   }
 }
 .pill--nodot .pill__text {
-  padding: 0;
+  padding: 0 6px;
   border-radius: var(--radius-sm);
   text-align: center;
 }
 .pill--more .pill__text {
   color: var(--color-text-secondary);
 }
-/* Touch: one button over the whole pill; the text still cuts inside it. */
 /* Touch: the cell is one button, at least 44px high, the pills inside drawn as they are. */
 .pills--touch {
   width: 100%;

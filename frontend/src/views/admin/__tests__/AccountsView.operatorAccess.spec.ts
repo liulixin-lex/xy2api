@@ -99,7 +99,7 @@ function mountView() {
         TLSFingerprintProfilesModal: { name: 'TLSFingerprintProfilesModal', props: ['show', 'readonly'], template: '<div />' },
         CreateAccountModal: true,
         EditAccountModal: { name: 'EditAccountModal', props: ['show', 'account'], template: '<div />' },
-        AccountDrawer: { name: 'AccountDrawer', props: ['canManage', 'open', 'account'], emits: ['full-edit'], template: '<div />' },
+        AccountDrawer: { name: 'AccountDrawer', props: ['canManage', 'canRevertProxy', 'open', 'account'], emits: ['full-edit'], template: '<div />' },
         BulkEditAccountModal: true,
         Icon: true,
         Teleport: true
@@ -302,14 +302,15 @@ describe('admin AccountsView for operators', () => {
     seedOperator({ accounts: 'manage' }, ['accounts.upstream_address'])
     const operatorView = mountView()
     await flushPromises()
-    expect(operatorView.get('[data-test="proxy-1"]').text()).toContain('admin.accounts.fallbackActive')
+    expect(operatorView.get('[data-test="proxy-1"]').text()).toBe('fallback-proxy')
+    expect(operatorView.getComponent({ name: 'AccountDrawer' }).props('canRevertProxy')).toBe(false)
     expect(operatorView.find('[data-testid="revert-proxy-fallback"]').exists()).toBe(false)
     operatorView.unmount()
 
     signIn('admin')
     const adminView = mountView()
     await flushPromises()
-    expect(adminView.find('[data-testid="revert-proxy-fallback"]').exists()).toBe(true)
+    expect(adminView.getComponent({ name: 'AccountDrawer' }).props('canRevertProxy')).toBe(true)
   })
 
   // Review item 4: a view-only role keeps the drawer's read tabs but never reaches the full editor.

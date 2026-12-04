@@ -53,8 +53,15 @@ function mountTable(
   }
 ) {
   return mount(PlazaModelPricingTable, {
-    props: { models, rateMultiplier, userRateMultiplier: userRateMultiplier ?? null, ...extraProps }
+    props: { models, rateMultiplier, userRateMultiplier: userRateMultiplier ?? null, ...extraProps },
+    global: { stubs: { BaseDialog: { template: '<section role="dialog"><slot /></section>' } } }
   })
+}
+
+async function openDetails(wrapper: ReturnType<typeof mountTable>) {
+  expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+  await wrapper.get('.pz-model__button[aria-haspopup="dialog"]').trigger('click')
+  return wrapper.get('[role="dialog"]')
 }
 
 describe('PlazaModelPricingTable', () => {
@@ -78,14 +85,14 @@ describe('PlazaModelPricingTable', () => {
     try {
       expect(wrapper.text()).toContain(`$${(2 * tc.expected).toFixed(2)}`)
       // 独立倍率和分组倍率不同:行里写自己的倍率;关闭时就是分组倍率,卡片头的胶囊已写,表里不画倍率列
-      if (tc.enabled) expect(wrapper.findAll('tbody tr td').at(-1)!.text()).toBe(`${tc.expected}×`)
+      if (tc.enabled) expect(wrapper.find('tbody tr .pz-td--rate').text()).toBe(`${tc.expected}×`)
       else expect(wrapper.find('.pz-td--rate').exists()).toBe(false)
     } finally {
       wrapper.unmount()
     }
   })
 
-  it('applies video independent rates to resolution tiers', () => {
+  it('applies video independent rates to resolution tiers', async () => {
     const model = tokenModel({ name: 'video-tier-test', official_pricing: null })
     model.pricing!.billing_mode = 'video'
     model.pricing!.intervals = [{
@@ -96,7 +103,7 @@ describe('PlazaModelPricingTable', () => {
     const wrapper = mountTable([model], 0.15, 0.05, {
       videoRateIndependent: true, videoRateMultiplier: 0.5
     })
-    expect(wrapper.text()).toContain('720p')
+    expect((await openDetails(wrapper)).text()).toContain('720p')
     expect(wrapper.text()).toContain('$1.00')
     wrapper.unmount()
   })
@@ -113,12 +120,14 @@ describe('PlazaModelPricingTable', () => {
     expect(wrapper.get('caption.sr-only').text()).toBe('modelPlaza.table.rateCaption')
   })
 
-  it('shows all configured reasoning multipliers in level order', () => {
+  it('shows all configured reasoning multipliers in level order', async () => {
     const model = tokenModel()
     model.pricing!.reasoning_effort_multipliers = { max: 3, none: 0.5, high: 1.5 }
     const wrapper = mountTable([model], 1)
 
-    const badges = wrapper.findAll('[data-reasoning-effort]')
+    expect(wrapper.find('[data-reasoning-effort]').exists()).toBe(false)
+    const details = await openDetails(wrapper)
+    const badges = details.findAll('[data-reasoning-effort]')
     expect(badges.map(badge => badge.attributes('data-reasoning-effort'))).toEqual(['none', 'high', 'max'])
     expect(badges.every(badge => badge.attributes('title') === 'modelPlaza.table.reasoningMultiplierHint')).toBe(true)
     expect(wrapper.text()).toContain('modelPlaza.table.reasoningMultiplierBadge')
@@ -129,11 +138,11 @@ describe('PlazaModelPricingTable', () => {
     expect(wrapper.find('[data-reasoning-effort]').exists()).toBe(false)
   })
 
-  it('omits invalid or unsupported multipliers from display', () => {
+  it('omits invalid or unsupported multipliers from display', async () => {
     const model = tokenModel()
     model.pricing!.reasoning_effort_multipliers = { max: 0, high: Infinity, unknown: 2, low: 1 }
     const wrapper = mountTable([model], 1)
-    expect(wrapper.findAll('[data-reasoning-effort]').map(badge => badge.attributes('data-reasoning-effort'))).toEqual(['low'])
+    expect((await openDetails(wrapper)).findAll('[data-reasoning-effort]').map(badge => badge.attributes('data-reasoning-effort'))).toEqual(['low'])
   })
 
   it('倍率 ≠ 1 时价格列为折后实付价,官方价列保持原价', () => {
@@ -253,14 +262,16 @@ describe('PlazaModelPricingTable', () => {
     const text = wrapper.text()
     expect(text).toContain('modelPlaza.table.paidPrice')
     expect(text).toContain('modelPlaza.table.officialPrice')
-    // token 行:模型 + 实付 3 列 + 官方 3 列(倍率是分组倍率,写在卡片头的胶囊里)
-    expect(wrapper.findAll('tbody td')).toHaveLength(7)
+    // token 行:模型 + 实付 3 列 + 官方 3 列(倍率是分组倍率,写在卡片头的胶囊里);round 18: then the blank filler cell
+    expect(wrapper.findAll('tbody td:not(.pz-fill)')).toHaveLength(7)
+    expect(wrapper.findAll('tbody td.pz-fill')).toHaveLength(1)
   })
 
-  it('官方价包含 1h 缓存写入价(单独一行);official_pricing 为 null 时官方三列显示 —', () => {
+  it('官方价包含 1h 缓存写入价(单独一行);official_pricing 为 null 时官方三列显示 —', async () => {
     const withOfficial = mountTable([tokenModel()], 1)
-    expect(withOfficial.text()).toContain('$6.00')
-    expect(withOfficial.findAll('tbody td')[6].text()).toContain('modelPlaza.table.cacheWrite1h')
+    const details = await openDetails(withOfficial)
+    expect(details.text()).toContain('$6.00')
+    expect(details.findAll('table')[1].text()).toContain('modelPlaza.table.cacheWrite1h')
 
     const withoutOfficial = mountTable([tokenModel({ official_pricing: null })], 1)
     const cells = withoutOfficial.findAll('tbody td')
@@ -270,14 +281,15 @@ describe('PlazaModelPricingTable', () => {
     expect(cells[6].text().trim()).toBe('—')
   })
 
-  it('实付价分别展示自定义 5m 与 1h 缓存写入价', () => {
+  it('实付价分别展示自定义 5m 与 1h 缓存写入价', async () => {
     const model = tokenModel()
     model.pricing!.cache_write_1h_price = 7e-6
 
     const wrapper = mountTable([model], 1)
     expect(wrapper.text()).toContain('$3.75')
-    expect(wrapper.text()).toContain('$7.00')
-    expect(wrapper.findAll('tbody td')[3].text()).toContain('modelPlaza.table.cacheWrite1h')
+    const details = await openDetails(wrapper)
+    expect(details.text()).toContain('$7.00')
+    expect(details.get('table').text()).toContain('modelPlaza.table.cacheWrite1h')
   })
 
   it('per_request 模型按单次价 × 倍率展示,官方价列显示 -', () => {
@@ -305,7 +317,7 @@ describe('PlazaModelPricingTable', () => {
     expect(text).toContain('modelPlaza.table.perUnitRequest')
   })
 
-  it('token 模型阶梯定价内联进输入/输出列,按倍率折算', () => {
+  it('token 阶梯详情按倍率折算，主行显示基础价', async () => {
     const model = tokenModel({
       pricing: {
         billing_mode: 'token',
@@ -341,7 +353,8 @@ describe('PlazaModelPricingTable', () => {
       }
     })
     const wrapper = mountTable([model], 0.5)
-    const text = wrapper.text()
+    expect(wrapper.text()).not.toContain('≤200K')
+    const text = (await openDetails(wrapper)).text()
     // 区间标签按 token 数生成
     expect(text).toContain('≤200K')
     expect(text).toContain('>200K')
@@ -351,7 +364,7 @@ describe('PlazaModelPricingTable', () => {
     expect(text).toContain('$15.00')
   })
 
-  it('仅配置区间倍率时按基础价格展示 input/output/cache 各档价格', () => {
+  it('仅配置区间倍率时按基础价格展示 input/output/cache 各档价格', async () => {
     const model = tokenModel({
       pricing: {
         billing_mode: 'token',
@@ -382,7 +395,7 @@ describe('PlazaModelPricingTable', () => {
       official_pricing: null
     })
 
-    const text = mountTable([model], 1).text()
+    const text = (await openDetails(mountTable([model], 1))).text()
     expect(text).toContain('$20.00')
     expect(text).toContain('$75.00')
     expect(text).toContain('$25.00')
@@ -391,11 +404,11 @@ describe('PlazaModelPricingTable', () => {
       ...model.pricing!.intervals[0], min_tokens: 0, max_tokens: 272000,
       tier_label: '<=272K', cache_write_multiplier: null, cache_read_multiplier: null
     })
-    const cells = mountTable([model], 1).findAll('tbody td')
-    expect(cells[3].text()).toContain('$12.50')
-    expect(cells[3].text()).toContain('$2.00')
-    expect(cells[3].text()).toContain('$25.00')
-    expect(cells[3].text()).toContain('$4.00')
+    const paid = (await openDetails(mountTable([model], 1))).get('table')
+    expect(paid.text()).toContain('$12.50')
+    expect(paid.text()).toContain('$2.00')
+    expect(paid.text()).toContain('$25.00')
+    expect(paid.text()).toContain('$4.00')
   })
 
   it('生图独立倍率开启时,按图价格 × 独立倍率,不乘分组倍率;倍率列展示独立倍率', () => {
@@ -434,7 +447,7 @@ describe('PlazaModelPricingTable', () => {
     expect(text).toContain('$0.02')
     expect(text).not.toContain('$0.002')
     // 倍率列展示独立倍率 1×,而非分组倍率 0.1×
-    const rateCell = wrapper.findAll('tbody tr td').at(-1)!
+    const rateCell = wrapper.find('tbody tr .pz-td--rate')
     expect(rateCell.text()).toBe('1×')
   })
 
@@ -461,7 +474,7 @@ describe('PlazaModelPricingTable', () => {
     expect(wrapper.find('.pz-td--rate').exists()).toBe(false)
   })
 
-  it('按图模型主行展示阶梯芯片,不把 image_output_price(每 token)当按次价', () => {
+  it('按图模型详情展示所有阶梯,不把 image_output_price(每 token)当按次价', async () => {
     const model = tokenModel({
       name: 'gpt-image-2',
       pricing: {
@@ -500,8 +513,8 @@ describe('PlazaModelPricingTable', () => {
       official_pricing: null
     })
     const wrapper = mountTable([model], 0.1)
-    const text = wrapper.text()
-    expect(text).toContain('modelPlaza.table.perImage')
+    const text = (await openDetails(wrapper)).text()
+    expect(wrapper.text()).toContain('modelPlaza.table.perImage')
     // 芯片:1K $0.001 / 2K $0.002,单位后缀内嵌(按图 → / 张)
     expect(text).toContain('1K')
     expect(text).toContain('$0.001')
@@ -525,9 +538,10 @@ describe('PlazaModelPricingTable', () => {
 
     const rows = wrapper.findAll('tbody tr')
     expect(rows).toHaveLength(2)
-    expect(rows.map((row) => row.find('td').text())).toEqual([
-      'shared-modelAnthropic',
-      'shared-modelOpenAI'
+    // Round 18 (G1): the model and its platform each in its own column
+    expect(rows.map((row) => [row.find('td').text(), row.find('td[data-col="platform"]').text()])).toEqual([
+      ['shared-model', 'Anthropic'],
+      ['shared-model', 'OpenAI']
     ])
     expect(wrapper.text()).toContain('Anthropic')
     expect(wrapper.text()).toContain('OpenAI')
@@ -587,55 +601,34 @@ describe('PlazaModelPricingTable 长上下文阶梯', () => {
     })
   }
 
-  it('实付缓存列按档分行并乘倍率,每档一行与输入/输出列对齐;档位标签只在输入列', () => {
+  it('shows each discounted input, output and cache price in its labelled tier row', async () => {
     const wrapper = mountTable([ladderModel()], 0.5)
-    const cells = wrapper.findAll('tbody td')
-    const cacheCell = cells[3]
-    const rows = cacheCell.findAll('.pz-cache__block')
-    expect(rows).toHaveLength(2)
-    // 写 6.25 × 0.5 / 读 0.5 × 0.5;高档 12.5 × 0.5 / 1 × 0.5
-    expect(rows[0].text()).toContain('modelPlaza.table.cacheWrite')
-    expect(rows[0].text()).toContain('$3.125')
-    expect(rows[0].text()).toContain('$0.25')
-    expect(rows[1].text()).toContain('$6.25')
-    expect(rows[1].text()).toContain('$0.50')
-    // 输入列带标签,输出/缓存列只按行对齐不重复标签
-    expect(cells[1].text()).toContain('≤272K')
-    expect(cells[1].text()).toContain('>272K')
-    expect(cells[2].text()).not.toContain('272K')
-    expect(cacheCell.text()).not.toContain('272K')
-    expect(cells[1].findAll('.pz-band')).toHaveLength(2)
-    expect(cells[2].findAll('.pz-band')).toHaveLength(2)
+    expect(wrapper.get('.pz-paid-cache').findAll('dt')).toHaveLength(2)
+    expect(wrapper.text()).not.toContain('>272K')
+    const rows = (await openDetails(wrapper)).get('table').findAll('tbody tr')
+    expect(rows.map(row => row.get('th').text())).toEqual(['modelPlaza.table.basePrice', '≤272K', '>272K'])
+    expect(rows[1].findAll('td').map(cell => cell.text())).toEqual(['$2.50', '$15.00', '$3.125', '$3.125', '$0.25'])
+    expect(rows[2].findAll('td').map(cell => cell.text())).toEqual(['$5.00', '$22.50', '$6.25', '$6.25', '$0.50'])
   })
 
-  it('官方三列按 official_pricing.intervals 分档且不乘倍率,不内联 1h', () => {
-    const wrapper = mountTable([ladderModel()], 0.5)
-    const cells = wrapper.findAll('tbody td')
-    expect(cells[4].text()).toContain('≤272K')
-    expect(cells[4].text()).toContain('$5.00')
-    expect(cells[4].text()).toContain('>272K')
-    expect(cells[4].text()).toContain('$10.00')
-    expect(cells[5].text()).toContain('$30.00')
-    expect(cells[5].text()).toContain('$45.00')
-    expect(cells[6].text()).toContain('$6.25')
-    expect(cells[6].text()).toContain('$12.50')
-    expect(cells[6].text()).toContain('$1.00')
-    expect(cells[6].text()).not.toContain('modelPlaza.table.cacheWrite1h')
+  it('shows official tiers at their full reference price and omits unconfigured 1h writes', async () => {
+    const details = await openDetails(mountTable([ladderModel()], 0.5))
+    const official = details.findAll('table')[1]
+    expect(official.text()).not.toContain('modelPlaza.table.cacheWrite1h')
+    const rows = official.findAll('tbody tr')
+    expect(rows[1].findAll('th, td').map(c => c.text())).toEqual(['≤272K', '$5.00', '$30.00', '$6.25', '$0.50'])
+    expect(rows[2].findAll('th, td').map(c => c.text())).toEqual(['>272K', '$10.00', '$45.00', '$12.50', '$1.00'])
   })
 
-  it('整单计价的档位标签带 tooltip;边际计价在模型名旁加徽章并换用边际说明', () => {
+  it('explains whole-request or marginal billing in the selected model’s detail', async () => {
     const whole = mountTable([ladderModel()], 1)
-    const wholeLabels = whole.findAll('tbody td span[title="modelPlaza.table.tierHint"]')
-    expect(wholeLabels.length).toBeGreaterThan(0)
-    expect(whole.text()).not.toContain('modelPlaza.table.marginalBadge')
-
     const marginal = mountTable([ladderModel({ long_context_basis: 'marginal' })], 1)
-    const marginalLabels = marginal.findAll('tbody td span[title="modelPlaza.table.tierHintMarginal"]')
-    expect(marginalLabels.length).toBeGreaterThan(0)
-    expect(marginal.findAll('tbody td')[0].text()).toContain('modelPlaza.table.marginalBadge')
+    expect(marginal.get('tbody').text()).not.toContain('modelPlaza.table.tierHintMarginal')
+    expect((await openDetails(whole)).get('.pz-detail-note').text()).toBe('modelPlaza.table.tierHint')
+    expect((await openDetails(marginal)).get('.pz-detail-note').text()).toBe('modelPlaza.table.tierHintMarginal')
   })
 
-  it('无标签的多档按区间生成统一形态(≤上限 / >下限),并按下限升序展示', () => {
+  it('无标签的多档按区间生成统一形态(≤上限 / >下限),并按下限升序展示', async () => {
     const model = ladderModel({
       pricing: {
         ...ladderModel().pricing!,
@@ -648,8 +641,8 @@ describe('PlazaModelPricingTable 长上下文阶梯', () => {
         ]
       }
     })
-    const rows = mountTable([model], 1).findAll('tbody td')[1].findAll('.pz-band')
-    expect(rows.map((r) => r.text().split(/\s+/)[0])).toEqual(['≤100K', '≤200K', '≤1M', '>1M'])
+    const rows = (await openDetails(mountTable([model], 1))).get('table').findAll('tbody th').slice(1)
+    expect(rows.map((r) => r.text())).toEqual(['≤100K', '≤200K', '≤1M', '>1M'])
   })
 
   it('官方无 intervals 字段(旧响应)时官方列保持平价,实付无阶梯时缓存列保持两行', () => {
@@ -658,7 +651,7 @@ describe('PlazaModelPricingTable 长上下文阶梯', () => {
     expect(cells[3].text()).toContain('modelPlaza.table.cacheWrite')
     expect(cells[3].text()).toContain('modelPlaza.table.cacheRead')
     expect(cells[3].findAll('.pz-cache__block')).toHaveLength(1)
-    expect(cells[6].text()).toContain('modelPlaza.table.cacheWrite1h')
+    expect(cells[6].findAll('dt')).toHaveLength(2)
   })
 })
 
@@ -683,31 +676,33 @@ describe('PlazaModelPricingTable 分时计价', () => {
     expect(trs).toHaveLength(3)
 
     // 标准行:输入 3 × 0.8
-    const baseCells = trs[0].findAll('td')
+    // Round 18 (G1): model | time window | paid ×3 | official ×3 | rate (the window its own column)
+    const baseCells = trs[0].findAll('td:not(.pz-fill)')
     expect(baseCells[0].text()).toBe('deepseek-chat')
-    expect(baseCells[1].text()).toContain('$2.40')
-    expect(baseCells[7].text()).toContain('0.8×')
+    expect(baseCells[1].text()).toBe('')
+    expect(baseCells[2].text()).toContain('$2.40')
+    expect(baseCells[8].text()).toContain('0.8×')
 
     // 夜间时段行:输入 3 × 0.8 × 0.5,倍率 0.4×,标注时段不含时区
-    const nightCells = trs[1].findAll('td')
-    expect(nightCells[0].text()).toContain('deepseek-chat')
-    expect(nightCells[0].text()).toContain('00:30–08:30')
-    expect(nightCells[0].text()).not.toContain('Asia/Shanghai')
+    const nightCells = trs[1].findAll('td:not(.pz-fill)')
+    expect(nightCells[0].text()).toBe('deepseek-chat')
+    expect(nightCells[1].text()).toContain('00:30–08:30')
+    expect(nightCells[1].text()).not.toContain('Asia/Shanghai')
     // 时区只放在 tooltip 里(i18n mock 不做插值,这里只断言挂了说明)
-    expect(nightCells[0].find('[title="modelPlaza.table.timePricingRowHint"]').exists()).toBe(true)
-    expect(nightCells[1].text()).toContain('$1.20')
-    expect(nightCells[2].text()).toContain('$6.00')
-    expect(nightCells[3].text()).toContain('$1.50')
-    expect(nightCells[7].text()).toContain('0.4×')
+    expect(nightCells[1].find('[title="modelPlaza.table.timePricingRowHint"]').exists()).toBe(true)
+    expect(nightCells[2].text()).toContain('$1.20')
+    expect(nightCells[3].text()).toContain('$6.00')
+    expect(nightCells[4].text()).toContain('$1.50')
+    expect(nightCells[8].text()).toContain('0.4×')
 
     // 晚高峰行:3 × 0.8 × 1.2 = 2.88,倍率 0.96×
-    const peakCells = trs[2].findAll('td')
-    expect(peakCells[0].text()).toContain('18:00–22:00')
-    expect(peakCells[1].text()).toContain('$2.88')
-    expect(peakCells[7].text()).toContain('0.96×')
+    const peakCells = trs[2].findAll('td:not(.pz-fill)')
+    expect(peakCells[1].text()).toContain('18:00–22:00')
+    expect(peakCells[2].text()).toContain('$2.88')
+    expect(peakCells[8].text()).toContain('0.96×')
 
     // 官方列不受时段影响
-    expect(nightCells[4].text()).toContain('$3.00')
+    expect(nightCells[5].text()).toContain('$3.00')
   })
 
   it('仅工作日生效时时段行带工作日前缀,tooltip 换用周末回落文案', () => {
@@ -717,7 +712,7 @@ describe('PlazaModelPricingTable 分时计价', () => {
     const trs = wrapper.findAll('tbody tr')
     expect(trs).toHaveLength(3)
 
-    const nightCells = trs[1].findAll('td')
+    const nightCells = trs[1].findAll('td[data-col="period"]')
     expect(nightCells[0].text()).toContain('modelPlaza.table.timePricingWeekdays')
     expect(nightCells[0].text()).toContain('00:30–08:30')
     expect(nightCells[0].find('[title="modelPlaza.table.timePricingRowHintWeekdays"]').exists()).toBe(true)
@@ -735,12 +730,12 @@ describe('PlazaModelPricingTable 分时计价', () => {
       peakWindow: '14:00-18:00 ×1.5 (UTC+08:00)',
       peakRateMultiplier: 1.5
     })
-    const nightCells = wrapper.findAll('tbody tr')[1].findAll('td')
-    const title = nightCells[0].find('[title*="modelPlaza.table.timePricingRowHint"]').attributes('title')
+    const nightCells = wrapper.findAll('tbody tr')[1].findAll('td:not(.pz-fill)')
+    const title = nightCells[1].find('[title*="modelPlaza.table.timePricingRowHint"]').attributes('title')
     expect(title).toContain('modelPlaza.table.timePricingRowHintPeak')
     // 行内数字仍是 基础倍率 × 时段倍率(0.8 × 0.5),高峰只进披露不进价格
-    expect(nightCells[1].text()).toContain('$1.20')
-    expect(nightCells[7].text()).toContain('0.4×')
+    expect(nightCells[2].text()).toContain('$1.20')
+    expect(nightCells[8].text()).toContain('0.4×')
   })
 
   it('分组未启用高峰(peakWindow 缺省)时 tooltip 不含高峰披露', () => {

@@ -36,10 +36,19 @@
       <div v-else-if="page" class="ops-erl" :class="{ 'is-loading': loading }">
         <button v-for="r in page.items" :key="r.id" type="button" class="ops-er" :data-od-id="`ops-code-error-${r.id}`" @click="emit('openError', r.id)">
           <span class="ops-er__t num">{{ hms(r.created_at) }}</span>
-          <span class="ops-er__m">{{ r.requested_model || r.model || NO }} <small>{{ [r.group_name, platformName(r.platform)].filter(Boolean).join(' · ') }}</small></span>
+          <span class="ops-er__m"><BreakText :text="r.requested_model || r.model || NO" kind="slug" /></span>
           <span class="ops-er__own">{{ ownerText(r.error_owner) }}</span>
           <span class="ops-er__msg">{{ r.message || NO }}</span>
-          <span class="ops-er__meta num">{{ [r.user_email, r.request_path, r.stream ? t('admin.ops.board.stream') : t('admin.ops.board.nonStream'), r.account_name].filter(Boolean).join(' · ') }}</span>
+          <!-- Round 18 (G1): each attribute under its own name (the old tail strung e-mail · path · stream · account
+               unnamed, and the group and platform after the model). -->
+          <span class="ops-er__meta">
+            <span v-if="r.group_name" class="ops-er__f" data-f="group"><span class="ops-er__k">{{ t('admin.ops.board.filter.group') }}</span><BreakText :text="r.group_name" kind="name" /></span>
+            <span v-if="r.platform" class="ops-er__f" data-f="platform"><span class="ops-er__k">{{ t('admin.ops.board.filter.platform') }}</span>{{ platformName(r.platform) }}</span>
+            <span v-if="r.user_email" class="ops-er__f" data-f="user"><span class="ops-er__k">{{ t('admin.resilience.undelivered.user') }}</span><BreakText :text="r.user_email" kind="email" /></span>
+            <span v-if="r.account_name" class="ops-er__f" data-f="account"><span class="ops-er__k">{{ t('admin.resilience.panel.account') }}</span><BreakText :text="r.account_name" kind="slug" /></span>
+            <span v-if="r.request_path" class="ops-er__f" data-f="path"><span class="ops-er__k">{{ t('admin.ops.systemLogs.columns.path') }}</span><span class="ops-mono"><BreakText :text="r.request_path" kind="path" /></span></span>
+            <span class="ops-er__f" data-f="stream">{{ r.stream ? t('admin.ops.board.stream') : t('admin.ops.board.nonStream') }}</span>
+          </span>
         </button>
       </div>
     </div>
@@ -66,6 +75,7 @@ import { useI18n } from 'vue-i18n'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import Icon from '@/components/icons/Icon.vue'
+import BreakText from '@/components/common/BreakText.vue'
 import { opsAPI, type OpsErrorDistributionResponse, type OpsErrorListView, type OpsErrorLogsResponse } from '@/api/admin/ops'
 import { NO, fmtInt, fmtShare, hms } from '../utils/opsBoard'
 import { NAMED_CODES, platformName } from '../utils/opsNames'

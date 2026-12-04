@@ -98,6 +98,9 @@ describe('UpstreamBillingRateCell', () => {
       }
     })
 
+    const rate = wrapper.get('[data-testid="upstream-billing-rate"]')
+    expect(rate.classes()).toContain('rate-t2')
+    expect(rate.classes()).not.toContain('ratio__v--plain')
     expect(wrapper.text()).toContain('0.6x')
     await wrapper.setProps({ now: Date.parse('2026-07-13T01:00:00Z') })
     expect(wrapper.text()).toContain('0.9x')
@@ -127,6 +130,7 @@ describe('UpstreamBillingRateCell', () => {
     // Stale (spec 4.5, 7e-10): the value by the same rule as a fresh one (the rate in force now), greyed; no "expired" word.
     expect(wrapper.get('[data-testid="upstream-billing-rate"]').text()).toBe('0.6x')
     expect(wrapper.classes()).toContain('ratio--stale')
+    expect(wrapper.get('[data-testid="upstream-billing-rate"]').classes()).toContain('ratio__v--plain')
 
     await wrapper.setProps({
       account: makeAccount({

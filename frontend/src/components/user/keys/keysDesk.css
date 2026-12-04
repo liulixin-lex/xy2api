@@ -6,11 +6,23 @@
 
 /* ---- tool row ---- */
 .kd-filter { width: 128px; }
-.kd-endpoints { flex: none; }
+/* Round 18: the group filter takes the width of its longest choice (the hidden sizer: the trigger's 44px of padding, edge,
+   gap and chevron around the text), at least 128px and at most 280px, so a group name is written whole and the
+   choice never changes the width (G7). */
+.kd-gfilter { display: inline-grid; grid-template-columns: minmax(0, 1fr); flex: none; width: max-content; min-width: 128px; max-width: 280px; }
+.kd-gfilter > * { grid-area: 1 / 1; }
+.kd-gfilter__sizer {
+  display: flex; flex-direction: column; height: 0; overflow: hidden; visibility: hidden;
+  padding: 0 44px 0 0; font-size: var(--font-size-body); white-space: nowrap;
+}
+.kd-gfilter .kd-filter--group { width: auto; min-width: 0; }
+/* The endpoints may take the row's whole width and wrap their chips inside it (round 18: they ran out of the paper). */
+.kd-endpoints { flex: 0 1 auto; min-width: 0; max-width: 100%; }
 .kd-endpoints--phone { margin: 8px 0 0; }
 
-/* ---- the name cell: name, then the masked key and its copy ---- */
-.kd-id .ld-c__p { display: inline-flex; align-items: center; gap: 6px; }
+/* ---- the name cell: the name alone (round 18) ---- */
+/* The state with the IP-restriction shield as its small mark (round 18: out of the name). */
+.kd-state { display: inline-flex; align-items: center; gap: 6px; }
 .kd-shield { flex: none; color: var(--ink-3); }
 /* Round 14: the key is one chip that copies on a click (the owner: "the key shows twice … simplify the key column, make
    the interaction smoother and quicker, the display fresher"). The masked value in the code face on a faint neutral
@@ -84,10 +96,12 @@
    shrank to ~68px and "参考 · anthropic 分组 29" broke into five lines. The icon, the name and the rate are now one
    piece that does not break (GroupBadge's __main), written whole as every text in the console is; only the peak window
    goes to a second line, inside the capsule. */
-/* A capsule with a peak window stops at 300px so the window wraps on a phone too, where the table is as wide as every
-   cell's whole line; min-width keeps a longer name and rate whole (min-width wins over max-width). */
-.kd-group .group-badge { min-width: min-content; max-width: 300px; flex-wrap: wrap; row-gap: 2px; white-space: nowrap; }
+/* Round 18 (G1): the capsule is one field — icon, name, rate pocket — on one line; the peak window it used to wrap onto a
+   second line is its own optional column (GroupBadge second-line false), so nothing here wraps. */
+.kd-group .group-badge { white-space: nowrap; }
 .kd-group .group-badge .group-badge__main { display: inline-flex; align-items: center; gap: 6px; }
+/* The peak window's own column: the amber ink the capsule's peak label had. */
+.kd-peak { color: var(--warn-ink); }
 @media (hover: hover) {
   .kd-group:hover { background: var(--surface-hover); }
 }
@@ -100,7 +114,7 @@
 /* ---- usage: charged today over 30 days, the quota's bar under them ---- */
 /* Round 15: the block hugs its lines (DataTable's fill rule) and sits at the cell's right edge, under the right-aligned
    header, so every row's amounts end on one line */
-.kd-usage { min-width: 148px; gap: 2px; margin-left: auto; }
+.kd-usage { gap: 2px; }
 /* Two labelled lines, the figures on one right edge: "Today $0.0123", "Last 30d $1.2345". */
 .kd-usage__line { display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 8px; white-space: nowrap; font-size: var(--fs-small); color: var(--ink-1); }
 .kd-usage__k { color: var(--ink-3); font-size: var(--fs-micro); }
@@ -115,20 +129,33 @@
 .ld-op.kd-op--glyph { align-content: start; padding-top: 6px; }
 @media (pointer: fine) {
   .ld-op.kd-op--glyph { min-width: 32px; }
+  /* Round 18 (G2): with a mouse the labelled buttons are as wide as their word and padding (a two-character word: 36px),
+     as "⋯" is; touch keeps the 44px target. */
+  .ld-op.kd-op:not(.kd-op--glyph) { min-width: 36px; }
 }
 .kd-bar { display: grid; grid-template-columns: minmax(48px, 1fr) auto; align-items: center; column-gap: 8px; width: 100%; margin-top: 4px; font-size: var(--fs-micro); color: var(--ink-2); }
+/* The key's quota as its own column (round 18): a 64px bar and the amounts on one line, at the cell's right edge. */
+.kd-bar.kd-quota { display: inline-grid; grid-template-columns: 64px auto; width: auto; margin-top: 0; font-size: var(--fs-small); }
 
-/* ---- rate windows ---- */
-.kd-wins { display: flex; flex-direction: column; gap: 6px; min-width: 200px; }
+/* ---- rate windows: the table's one-line summary (round 18), the drawer's rows ---- */
+.kd-wins { gap: 2px; }
+.kd-wsum { display: inline-flex; align-items: baseline; gap: 10px; font-size: var(--fs-small); color: var(--ink-1); white-space: nowrap; border-radius: var(--r-tag); }
+.kd-wsum:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.kd-wsum__w { display: inline-flex; align-items: baseline; gap: 4px; }
+.kd-wsum .kd-win__k { font-size: var(--fs-micro); }
+.kd-share--warn { color: var(--warn-ink); }
+.kd-share--err { color: var(--err-ink); }
 .kd-win { display: grid; grid-template-columns: 20px minmax(40px, 1fr) auto auto; align-items: center; column-gap: 8px; font-size: var(--fs-micro); color: var(--ink-2); }
 .kd-win__k { color: var(--ink-3); }
 .kd-win__r { color: var(--ink-3); }
-.kd-reset { align-self: flex-start; font-size: var(--fs-micro); color: var(--ink-2); }
+.kd-reset { font-size: var(--fs-micro); color: var(--ink-2); }
 @media (pointer: coarse) {
   .kd-reset { min-height: 40px; }
 }
 
 .kd-expired { color: var(--err-ink); }
+/* An expired key's day under its time keeps the error ink (the list's second line is otherwise the quiet ink). */
+.ld-c.kd-expired .kd-day { color: inherit; }
 .kd-empty { align-items: center; padding: 40px var(--cell-pad-x); }
 
 /* ---- phone sheet ---- */
