@@ -29,7 +29,12 @@ const pluralKeys = new Set([
   'usage.e2eFirstOutputSamples',
   'usage.e2eFirstOutputP50Missing',
   'admin.ops.e2eFirstOutput.samples',
-  'channelStatus.providerCount'
+  'channelStatus.providerCount',
+  // Round 18: the admin chat inbox's wait (days / hours / minutes) and the users list's platform-quota count
+  'supportChat.admin.waitDays',
+  'supportChat.admin.waitHours',
+  'supportChat.admin.waitMinutes',
+  'admin.users.platformQuota.cellPlatforms'
 ])
 
 function pipeMessages(node: unknown, prefix = ''): Array<[string, string]> {

@@ -18,7 +18,8 @@
         <img :src="methodIcon(method.type)" alt="" class="pd-method__i" />
         <span class="pd-method__t">
           <span data-testid="payment-method-label" class="pd-method__n">{{ methodLabel(method) }}</span>
-          <span v-if="method.fee_rate > 0" class="pd-method__fee">{{ t('payment.fee') }} {{ method.fee_rate }}%</span>
+          <!-- Round 18 (G1): every method has its fee line in the same place (none says so), so the methods compare. -->
+          <span class="pd-method__fee" data-testid="payment-method-fee">{{ method.fee_rate > 0 ? `${t('payment.fee')} ${method.fee_rate}%` : t('payment.feeNone') }}</span>
         </span>
       </button>
     </div>
@@ -117,6 +118,7 @@ function methodLabel(method: PaymentMethodOption): string {
 }
 .pd-method__t {
   display: flex;
+  flex: 1;
   min-width: 0;
   flex-direction: column;
   gap: 2px;
@@ -129,6 +131,7 @@ function methodLabel(method: PaymentMethodOption): string {
   overflow-wrap: anywhere;
 }
 .pd-method__fee {
+  text-align: right;
   color: var(--ink-3);
   font-size: var(--fs-micro);
   font-variant-numeric: tabular-nums;

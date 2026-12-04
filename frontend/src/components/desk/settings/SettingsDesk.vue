@@ -13,7 +13,7 @@
               :data-group="item.key"
               @click="selectGroup(item.key)"
             >
-              {{ item.label }}
+              <span class="set-nav__t" :data-label="item.label">{{ item.label }}</span>
             </button>
             <ul v-if="item.key === group && nav.sections.value.length" class="set-nav__secs">
               <li v-for="section in nav.sections.value" :key="section.id">
@@ -39,7 +39,7 @@
               :aria-current="section.id === nav.current.value ? 'location' : undefined"
               @click.prevent="nav.scrollTo(section.id)"
             >
-              {{ section.title() }}
+              <span class="set-nav__t" :data-label="section.title()">{{ section.title() }}</span>
             </a>
           </li>
         </template>
@@ -148,6 +148,20 @@ watch(
 .set-nav__group.is-current {
   color: var(--ink-1);
   font-weight: var(--fw-strong);
+}
+/* Round 18 (G7): an entry reserves its bold width (an invisible bold copy of its label stacked under it), so becoming
+   the current one — on a click or while the page scrolls — never widens it and never moves the chips after it. */
+.set-nav__t {
+  display: inline-grid;
+}
+.set-nav__t::after {
+  content: attr(data-label);
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: var(--fw-strong);
+  pointer-events: none;
+  user-select: none;
 }
 /* The current entry: the sidebar's 2px ink rule */
 .set-nav__group.is-current:not(.has-secs)::before,

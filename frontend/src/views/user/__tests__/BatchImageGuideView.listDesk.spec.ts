@@ -71,8 +71,7 @@ const DataTableStub = {
     <div data-test="columns">{{ columns.map((c) => c.key).join(',') }}</div>
     <div v-for="row in data" :key="row.id" data-test="row">
       <span data-test="open-row" @click="$emit('row-click', row)">open</span>
-      <slot name="cell-id" :row="row" /><slot name="cell-model" :row="row" /><slot name="cell-status" :row="row" />
-      <slot name="cell-counts" :row="row" /><slot name="cell-actions" :row="row" />
+      <div v-for="col in columns" :key="col.key" :data-col="col.key"><slot :name="'cell-' + col.key" :row="row" /></div>
     </div>
   </div>`,
 }
@@ -135,14 +134,20 @@ describe('批量出图任务页:列表页型', () => {
     expect(wrapper.find('[data-test="dialog"]').exists()).toBe(false)
   })
 
-  it('列:任务、模型(次行为密钥)、状态、结果、费用、下载、操作;勾选交给 DataTable', async () => {
+  it('任务、时间、模型和密钥各占一列，数值靠右，勾选交给 DataTable', async () => {
     api.listJobs.mockResolvedValue({ data: [job('b1', 'completed')], has_more: false })
     const wrapper = mountView()
     await flushPromises()
 
-    expect(wrapper.find('[data-test="columns"]').text()).toBe('id,model,status,counts,cost,downloaded,actions')
+    expect(wrapper.find('[data-test="columns"]').text()).toBe('id,created_at,model,api_key,status,counts,cost,downloaded,actions')
     expect(wrapper.findComponent(DataTableStub).props('selectable')).toBe(true)
-    expect(wrapper.find('[data-test="row"]').text()).toContain('batch key')
+    expect(wrapper.get('[data-col="model"]').text()).toBe('gemini-image')
+    expect(wrapper.get('[data-col="api_key"]').text()).toBe('batch key')
+    expect(wrapper.get('[data-col="id"]').text()).toBe('task b1')
+    expect(wrapper.getComponent(DataTableStub).props('columns')).toEqual(expect.arrayContaining([
+      expect.objectContaining({ key: 'counts', align: 'right' }),
+      expect.objectContaining({ key: 'cost', align: 'right' }),
+    ]))
   })
 
   it('按游标翻页:还有下一页时分页的总数是开放的,工具行只写本页范围', async () => {
@@ -157,19 +162,17 @@ describe('批量出图任务页:列表页型', () => {
     expect(wrapper.find('[data-test="list-tool-row"] [data-test="list-range"]').text()).toBe('1–2')
   })
 
-  // 4E: an unnamed job was named by its time in the browser's format, over the same time in the site's format.
-  it('未命名的任务只写一次时间,用站点统一的时间格式;有名字的照旧名字在上、时间在下', async () => {
+  it('未命名的任务以创建时间标识，有名字时创建时间只出现在时间列', async () => {
     api.listJobs.mockResolvedValue({ data: [job('b1', 'completed', { task_name: '' }), job('b2', 'completed')], has_more: false })
     const wrapper = mountView()
     await flushPromises()
 
     const when = formatListDateTime(1_790_000_000 * 1000)
     const [unnamed, named] = wrapper.findAll('[data-test="batch-task"]')
-    expect(unnamed.find('.ld-c__p').text()).toBe(when)
-    expect(unnamed.find('.ld-c__s').exists()).toBe(false)
-    expect(unnamed.text().split(when)).toHaveLength(2)
-    expect(named.find('.ld-c__p').text()).toBe('task b2')
-    expect(named.find('.ld-c__s').text()).toBe(when)
+    expect(unnamed.text()).toBe(when)
+    expect(named.text()).toBe('task b2')
+    const [day, time] = when.split(' ')
+    expect(wrapper.findAll('[data-test="batch-created"]').map(cell => cell.findAll('span').map(part => part.text()))).toEqual([[time, day], [time, day]])
   })
 
   it('行的「⋯」:结束且有失败的给重试和删除,进行中的没有可选项', async () => {

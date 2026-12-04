@@ -19,9 +19,10 @@ import MonitorTimeline from '../monitor/MonitorTimeline.vue'
  * the ends. The owner then asked for the record to keep counting sixty checks, the blocks thinner: every strip (card,
  * detail, admin drawer) shows all sixty, narrowing to fit.
  *
- * Round 17 (the owner's layout 「A」 and colour decision 「丙」): the cards became status rows in a panel per provider (the
- * row's strip bare, the panel's footer naming its ends); every block one height, 3px apart; the readings lost the
- * display colours: the availability plain, the response time always in its band's ink, the ping only when slow.
+ * Round 17 (the owner's layout 「A」 and colour decision 「丙」): the cards became status rows in a panel per provider; the
+ * readings lost the display colours: the availability plain, the response time always in its band's ink, the ping
+ * only when slow. Round 18 (the owner's layout 「B」): each panel is a table — a header row, then a row per channel with
+ * one cell per column (the strip bare), the blocks' heights back (ok full, slow 60%, failed 35%), 3px apart at most.
  */
 
 const mocks = vi.hoisted(() => ({ status: vi.fn(async () => ({ id: 1, name: 'x', provider: 'openai', group_name: '', models: [] })), showError: vi.fn() }))
@@ -38,8 +39,9 @@ vi.mock('vue-i18n', async () => {
 enableAutoUnmount(afterEach)
 
 const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../monitor/monitorDesk.css'), 'utf8')
+/** A top-level rule's body (from the selector at a line's start to its closing brace). */
 const rule = (selector: string) => {
-  const at = css.indexOf(`${selector} {`)
+  const at = css.indexOf(`\n${selector} {`)
   expect(at, selector).toBeGreaterThanOrEqual(0)
   return css.slice(at, css.indexOf('}', at))
 }
@@ -169,26 +171,58 @@ describe('three readings (the admin drawer’s stack): a small capital word over
   })
 })
 
-describe('status row: a header line over a bare strip', () => {
+describe('status row: one cell per column, the strip bare', () => {
   const mountRow = (props: Record<string, unknown> = {}) =>
-    mount(MonitorRow, { props: { item: item(), availabilityValue: 99.2, countdownSeconds: 30, ...props } })
+    mount(MonitorRow, { props: { item: item(), availabilityValue: 99.2, ...props } })
 
-  it('heads the row with the state, the name, the model and the readings in a line, then the strip alone', () => {
+  it('gives each field its own cell in the panel’s columns, the strip alone in its own', () => {
     const wrapper = mountRow()
-    const head = wrapper.get('.mr-head')
-    expect(head.findAll(':scope > *').map((c) => c.classes()[0])).toEqual(['mr-icon', 'mr-id', 'mf'])
-    expect(head.get('.mf').classes()).toContain('mf--row')
-    expect(head.get('.mr-more').text()).toBe('channelStatus.row.moreModels:1')
+    expect(wrapper.findAll(':scope > .mr-c').map((c) => c.classes().find((k) => k.startsWith('mr-c--')))).toEqual([
+      'mr-c--name', 'mr-c--model', 'mr-c--group', 'mr-c--strip', 'mr-c--availability', 'mr-c--response', 'mr-c--ping',
+    ])
+    // the extra model is the detail's: no "+1" beside the model
+    expect(wrapper.find('[data-testid="monitor-more-models"]').exists()).toBe(false)
     const strip = wrapper.get('.mr-strip')
     expect(strip.classes()).toContain('mc-tl--bare')
     expect(strip.find('.mc-tl__head').exists()).toBe(false)
     expect(strip.findAll('.mc-tl__bar')).toHaveLength(60)
+    // each cell in its named column of the page's grid
+    for (const col of ['name', 'model', 'group', 'rate', 'strip', 'availability', 'response', 'ping']) {
+      expect(rule(`.mr-c--${col}`), col).toMatch(new RegExp(`grid-column: ${col};`))
+      expect(rule(`.mp-h--${col}`), col).toMatch(new RegExp(`grid-column: ${col};`))
+    }
   })
 
-  it('puts the readings on a line of their own on a phone, under the name', () => {
-    const phone = css.slice(css.indexOf('@media (max-width: 640px)'))
-    expect(phone).toMatch(/\.mr-head \{\s*grid-template-columns: auto minmax\(0, 1fr\);/)
-    expect(phone).toMatch(/\.mr-figs \{\s*grid-column: 2;/)
+  it('shares the page’s columns down to every row (subgrid), the record taking what the others leave', () => {
+    const grid = rule('.mg')
+    const names = [...grid.matchAll(/\[([a-z]+)\]/g)].map((m) => m[1])
+    expect(names).toEqual(['name', 'model', 'group', 'rate', 'strip', 'availability', 'response', 'ping'])
+    expect(grid).toMatch(/\[strip\] minmax\(200px, 1fr\)/)
+    const shared = css.slice(css.indexOf('.mg-sec,\n.mp,\n.mp-head,\n.mp-rows,\n.mr {'))
+    expect(shared.slice(0, shared.indexOf('}'))).toMatch(/grid-template-columns: subgrid/)
+    // the figures right-aligned under right-aligned words
+    expect(rule('.mr-num')).toMatch(/justify-self: end/)
+    expect(rule('.mr-num')).toMatch(/text-align: right/)
+    expect(css).toMatch(/\.mp-h--rate,\n\.mp-h--availability,\n\.mp-h--response,\n\.mp-h--ping \{\n {2}text-align: right;/)
+  })
+
+  it('puts the model under the name where the eight columns do not fit (the main column under 1150px)', () => {
+    const narrow = css.slice(css.indexOf('@container maincol (max-width: 1149px)'), css.indexOf('@container maincol (max-width: 939px)'))
+    expect(narrow).toMatch(/\[name\] fit-content\(248px\)\s+\[group\]/) // no model column
+    expect(narrow).toMatch(/\.mp-h--model \{\s*display: none;/)
+    expect(narrow).toMatch(/\.mp-h__also \{\s*display: inline;/)
+    expect(narrow).toMatch(/\.mr > \.mr-c--model \{\s*grid-column: name;\s*grid-row: 2;/)
+  })
+
+  it('stacks a row under 940px: no header row, each reading with its word, nothing wider than the phone', () => {
+    const phone = css.slice(css.indexOf('@container maincol (max-width: 939px)'))
+    expect(phone).toMatch(/\.mp-head \{\s*display: none;/)
+    expect(phone).toMatch(/\.mr \{\s*display: flex;\s*flex-wrap: wrap;/)
+    expect(phone).toMatch(/\.mr > \.mr-c--name \{\s*flex: 1 1 100%;/)
+    expect(phone).toMatch(/\.mr > \.mr-c--strip \{\s*flex: 1 1 100%;/)
+    expect(phone).toMatch(/\.mr-k \{\s*position: static;/)
+    // the three readings in equal columns (word over figure), lined up from row to row
+    expect(phone).toMatch(/\.mr > :is\(\.mr-c--availability, \.mr-c--response, \.mr-c--ping\) \{\s*display: grid;\s*flex: 1 1 0;\s*max-width: 160px;/)
   })
 
   it('writes the state and the provider count as small rounded rectangles, not round capsules', () => {
@@ -199,7 +233,7 @@ describe('status row: a header line over a bare strip', () => {
 describe('provider heading: the name in capitals and how many in a small block', () => {
   it('heads each provider’s panel with its name and a count block (the count spelt out for assistive tech)', () => {
     const wrapper = mount(MonitorRows, {
-      props: { items: [item({ id: 1 }), item({ id: 2 }), item({ id: 3, provider: 'openai' })], window: '7d', countdownSeconds: 30, loading: false, detailCache: {} },
+      props: { items: [item({ id: 1 }), item({ id: 2 }), item({ id: 3, provider: 'openai' })], window: '7d', loading: false, detailCache: {} },
     })
     const heads = wrapper.findAll('.mg-head')
     expect(heads.map((h) => h.get('.mg-head__name').text())).toEqual(['monitorCommon.providers.anthropic', 'monitorCommon.providers.openai'])
@@ -226,6 +260,6 @@ describe('the detail: every check, as on the row', () => {
 
 describe('the detail table on a phone', () => {
   it('keeps the model column wide enough to read, the table scrolling sideways instead (detect-r10 collapsed at 412)', () => {
-    expect(rule('.md-model')).toMatch(/min-width: 14ch/)
+    expect(rule('.md-model')).toMatch(/min-width: 17ch/)
   })
 })

@@ -62,6 +62,7 @@
             <span>{{ t('common.table.count', { n: pagination.total.toLocaleString() }) }}</span>
           </template>
           <template #actions>
+            <ListColumnSettings :columns="toggleableColumns" :is-visible="columnVisibility.isVisible" :at-default="columnVisibility.atDefault.value" test-id="proxy-columns" @toggle="columnVisibility.toggle" @reset="columnVisibility.reset" />
             <button
               v-if="toolItems.length"
               ref="moreButtonRef"
@@ -91,8 +92,9 @@
         >
           <UiSegmented :model-value="filters.protocol" size="sm" class="seg--tone" :options="protocolSegments" :aria-label="t('admin.proxies.columns.protocol')" data-test="proxy-protocol-filter" @update:model-value="setFilter('protocol', $event)" />
           <Select :model-value="filters.status" :options="statusOptions" :placeholder="t('admin.proxies.allStatus')" :aria-label="t('admin.proxies.columns.status')" size="sm" class="ld-select" data-test="proxy-status-filter" @update:model-value="setFilter('status', String($event ?? ''))" />
-          <template v-if="toolItems.length" #tools>
-            <button ref="moreButtonRef" type="button" class="ld-tool-btn-text" aria-haspopup="menu" :aria-expanded="moreMenuOpen ? 'true' : 'false'" data-test="proxy-more-actions" @click.stop="moreMenuOpen = !moreMenuOpen">
+          <template #tools>
+            <ListColumnSettings :columns="toggleableColumns" :is-visible="columnVisibility.isVisible" :at-default="columnVisibility.atDefault.value" test-id="proxy-columns" @toggle="columnVisibility.toggle" @reset="columnVisibility.reset" />
+            <button v-if="toolItems.length" ref="moreButtonRef" type="button" class="ld-tool-btn-text" aria-haspopup="menu" :aria-expanded="moreMenuOpen ? 'true' : 'false'" data-test="proxy-more-actions" @click.stop="moreMenuOpen = !moreMenuOpen">
               {{ t('admin.listDesk.moreActions') }}<Icon name="chevronDown" size="xs" />
             </button>
           </template>
@@ -106,6 +108,7 @@
           :data="proxies"
           :loading="loading"
           row-key="id"
+          :sticky-first-column="!phone"
           selectable
           clickable-rows
           :row-class="proxyRowClass"
@@ -120,13 +123,12 @@
           @row-click="onRowClick"
           @update:selected-keys="handleSelectedKeysUpdate"
         >
-          <!-- From 768px the name whole (it wraps); a phone keeps the frozen identity, whole on a tap. -->
-          <template #cell-name="{ value, row }">
-            <div v-if="!phone" class="ld-c px-name">
-              <span class="ld-c__p ld-c__p--strong">{{ value }}</span>
-              <span class="ld-c__s ld-num">#{{ row.id }}</span>
-            </div>
-            <div v-else class="max-w-[240px]"><TableIdentityCell :primary="value" /></div>
+          <template #cell-name="{ value }">
+            <BreakText :text="value" kind="name" class="px-name" data-test="proxy-name" />
+          </template>
+
+          <template #cell-id="{ row }">
+            <span class="ld-num ld-muted" data-test="proxy-id">{{ row.id }}</span>
           </template>
 
           <template #cell-protocol="{ value }">
@@ -134,40 +136,29 @@
             <CellEmpty v-else />
           </template>
 
-          <!-- The address and its credentials: two lines; the copy button (a right click or a long press: the formats). -->
+          <!-- The address and its copy button (a right click or a long press: the formats). Round 18: the user name is a
+               column of its own (optional) and the password stays in the drawer and the edit form. -->
           <template #cell-address="{ row }">
-            <div class="ld-c">
-              <span class="px-addr">
-                <code class="ld-code px-addr__v">{{ row.host }}:{{ row.port }}</code>
-                <button
-                  type="button"
-                  class="ld-op ld-op--inline row-tool"
-                  :class="{ 'is-done': copiedKey === `url:${row.id}`, 'is-open': copyMenu?.row.id === row.id }"
-                  :aria-label="copiedKey === `url:${row.id}` ? t('common.copied') : t('admin.proxies.copyProxyUrl')"
-                  v-tip="copiedKey === `url:${row.id}` ? t('common.copied') : t('admin.proxies.copyProxyUrl')"
-                  data-test="proxy-copy"
-                  @click.stop="copyProxyUrl(row)"
-                  @contextmenu.prevent="toggleCopyMenu(row, $event)"
-                >
-                  <Icon :name="copiedKey === `url:${row.id}` ? 'check' : 'copy'" size="sm" />
-                </button>
-              </span>
-              <span v-if="row.username || row.password" class="ld-c__s px-auth">
-                <span v-if="row.username">{{ row.username }}</span>
-                <span v-if="row.username && row.password" class="ld-sep">·</span>
-                <span v-if="row.password" class="ld-code">{{ visiblePasswordIds.has(row.id) ? row.password : '••••••' }}</span>
-                <button
-                  v-if="row.password"
-                  type="button"
-                  class="ld-op ld-op--inline row-tool"
-                  :class="{ 'is-open': visiblePasswordIds.has(row.id) }"
-                  :aria-label="t(visiblePasswordIds.has(row.id) ? 'admin.proxiesDesk.hidePassword' : 'admin.proxiesDesk.showPassword')"
-                  @click.stop="visiblePasswordIds.has(row.id) ? visiblePasswordIds.delete(row.id) : visiblePasswordIds.add(row.id)"
-                >
-                  <Icon :name="visiblePasswordIds.has(row.id) ? 'eyeOff' : 'eye'" size="sm" />
-                </button>
-              </span>
-            </div>
+            <span class="px-addr">
+              <code class="ld-code px-addr__v">{{ proxyAddress(row) }}</code>
+              <button
+                type="button"
+                class="ld-op ld-op--inline row-tool"
+                :class="{ 'is-done': copiedKey === `url:${row.id}`, 'is-open': copyMenu?.row.id === row.id }"
+                :aria-label="copiedKey === `url:${row.id}` ? t('common.copied') : t('admin.proxies.copyProxyUrl')"
+                v-tip="copiedKey === `url:${row.id}` ? t('common.copied') : t('admin.proxies.copyProxyUrl')"
+                data-test="proxy-copy"
+                @click.stop="copyProxyUrl(row)"
+                @contextmenu.prevent="toggleCopyMenu(row, $event)"
+              >
+                <Icon :name="copiedKey === `url:${row.id}` ? 'check' : 'copy'" size="sm" />
+              </button>
+            </span>
+          </template>
+
+          <template #cell-username="{ row }">
+            <BreakText v-if="row.username" :text="row.username" kind="slug" class="px-user" data-test="proxy-username" />
+            <CellEmpty v-else />
           </template>
 
           <template #cell-location="{ row }">
@@ -187,16 +178,19 @@
             <span v-else class="ld-num ld-muted">0</span>
           </template>
 
-          <!-- The latency (its dot: fast, slow or failed), then the quality grade and verdict. -->
+          <!-- The latency (its dot: fast, slow or failed), right-aligned with the other figures. -->
           <template #cell-latency="{ row }">
-            <div class="ld-c">
-              <span v-if="row.latency_status === 'failed'" class="ld-state" v-tip="row.latency_message || undefined"><StatusDot tone="error" />{{ t('admin.proxies.latencyFailed') }}</span>
-              <span v-else-if="typeof row.latency_ms === 'number'" class="ld-state is-quiet ld-num"><StatusDot :tone="row.latency_ms < 200 ? 'ok' : 'back'" />{{ row.latency_ms }} ms</span>
-              <CellEmpty v-else />
-              <span v-if="typeof row.quality_checked === 'number'" class="ld-c__s" v-tip="row.quality_summary || undefined">
-                {{ t('admin.proxies.qualityInline', { grade: row.quality_grade || '-', score: row.quality_score ?? '-' }) }}<span class="ld-sep">·</span><span :class="qualityTone(row.quality_status)">{{ qualityOverallLabel(row.quality_status) }}</span>
-              </span>
-            </div>
+            <span v-if="row.latency_status === 'failed'" class="ld-state px-lat" v-tip="row.latency_message || undefined" data-test="proxy-latency"><StatusDot tone="error" />{{ t('admin.proxies.latencyFailed') }}</span>
+            <span v-else-if="typeof row.latency_ms === 'number'" class="ld-state is-quiet ld-num px-lat" data-test="proxy-latency"><StatusDot :tone="row.latency_ms < 200 ? 'ok' : 'back'" />{{ row.latency_ms }} ms</span>
+            <CellEmpty v-else />
+          </template>
+
+          <!-- The last quality check: its grade and score, then its verdict (one reading; the report has the rest). -->
+          <template #cell-quality="{ row }">
+            <span v-if="typeof row.quality_checked === 'number'" class="px-quality" v-tip="row.quality_summary || undefined" data-test="proxy-quality">
+              <span class="ld-num">{{ row.quality_grade || '-' }}/{{ row.quality_score ?? '-' }}</span><span class="ld-sep">·</span><span :class="qualityTone(row.quality_status)">{{ qualityOverallLabel(row.quality_status) }}</span>
+            </span>
+            <CellEmpty v-else />
           </template>
 
           <template #cell-expiry="{ row }">
@@ -468,7 +462,7 @@
     <ImportDataModal :show="showImportData" @close="showImportData = false" @imported="handleDataImported" />
 
     <!-- A quality check's report: the verdict, then one row per target. -->
-    <BaseDialog :show="showQualityReportDialog" :title="t('admin.proxies.qualityReportTitle')" width="normal" @close="closeQualityReportDialog">
+    <BaseDialog :show="showQualityReportDialog" :title="t('admin.proxies.qualityReportTitle')" width="wide" @close="closeQualityReportDialog">
       <div v-if="qualityReport" class="px-report" data-test="proxy-quality-report">
         <div class="px-report__head">
           <div class="px-report__verdict">
@@ -486,29 +480,26 @@
           <div><dt>{{ t('admin.proxies.qualityBaseLatency') }}</dt><dd class="ld-num">{{ typeof qualityReport.base_latency_ms === 'number' ? `${qualityReport.base_latency_ms} ms` : '-' }}</dd></div>
           <div><dt>{{ t('admin.proxies.qualityCheckedAt') }}</dt><dd class="ld-num">{{ formatListDateTime(qualityReport.checked_at * 1000) }}</dd></div>
         </dl>
-        <table class="px-report__table">
-          <thead>
-            <tr>
-              <th>{{ t('admin.proxies.qualityTableTarget') }}</th>
-              <th>{{ t('admin.proxies.qualityTableStatus') }}</th>
-              <th class="text-right">HTTP</th>
-              <th class="text-right">{{ t('admin.proxies.qualityTableLatency') }}</th>
-              <th>{{ t('admin.proxies.qualityTableMessage') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="item in qualityReport.items" :key="item.target">
-              <td>{{ qualityTargetLabel(item.target) }}</td>
-              <td><span class="ld-state" :class="{ 'is-quiet': item.status === 'pass' }"><StatusDot :tone="item.status === 'pass' ? 'ok' : item.status === 'warn' ? 'back' : 'error'" />{{ qualityStatusLabel(item.status) }}</span></td>
-              <td class="text-right ld-num">{{ item.http_status ?? '-' }}</td>
-              <td class="text-right ld-num">{{ typeof item.latency_ms === 'number' ? `${item.latency_ms} ms` : '-' }}</td>
-              <td class="px-report__msg">
-                <span>{{ item.message || '-' }}</span>
-                <span v-if="item.cf_ray" class="ld-muted"> (cf-ray: <span class="ld-code">{{ item.cf_ray }}</span>)</span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <label v-if="qualityReportHasCfRay" class="px-report__toggle">
+          <input v-model="showCfRay" type="checkbox" class="ld-check" data-test="proxy-report-toggle-ray" />
+          CF-Ray
+        </label>
+        <DataTable
+          :columns="reportColumns"
+          :data="qualityReport.items"
+          row-key="target"
+          :sticky-first-column="false"
+          :scroll-label="t('admin.proxies.qualityReportTitle')"
+        >
+          <template #cell-target="{ value }">{{ qualityTargetLabel(value) }}</template>
+          <template #cell-status="{ value }">
+            <span class="ld-state" :class="{ 'is-quiet': value === 'pass' }"><StatusDot :tone="value === 'pass' ? 'ok' : value === 'warn' ? 'back' : 'error'" />{{ qualityStatusLabel(value) }}</span>
+          </template>
+          <template #cell-http_status="{ value }"><span class="ld-num">{{ value ?? '—' }}</span></template>
+          <template #cell-latency_ms="{ value }"><span class="ld-num">{{ typeof value === 'number' ? `${value} ms` : '—' }}</span></template>
+          <template #cell-message="{ value }"><BreakText :text="value || '—'" kind="name" class="px-report__msg" /></template>
+          <template #cell-cf_ray="{ value }"><BreakText :text="value || '—'" kind="slug" class="ld-code" /></template>
+        </DataTable>
       </div>
       <template #footer>
         <div class="flex justify-end">
@@ -520,6 +511,7 @@
 </template>
 
 <script setup lang="ts">
+import { proxyAddress } from '@/components/admin/proxy/proxyAddress'
 import SwapIn from '@/components/ui/SwapIn'
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -541,6 +533,7 @@ import ImportDataModal from '@/components/admin/proxy/ImportDataModal.vue'
 import ProxyDrawer, { type ProxyDrawerTab } from '@/components/admin/proxy/drawer/ProxyDrawer.vue'
 import AccountBarChips, { type BarChip } from '@/components/desk/AccountBarChips.vue'
 import ListToolRow from '@/components/desk/list/ListToolRow.vue'
+import ListColumnSettings from '@/components/desk/list/ListColumnSettings.vue'
 import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/desk/list/formDialog.css'
@@ -556,8 +549,9 @@ import { categoryTone } from '@/utils/categoryTone'
 import UiChip from '@/components/ui/UiChip.vue'
 import Icon from '@/components/icons/Icon.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
-import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
+import BreakText from '@/components/common/BreakText.vue'
 import { useTableViewport } from '@/composables/useTableViewport'
+import { useColumnVisibility } from '@/composables/useColumnVisibility'
 import { vTip } from '@/utils/tip'
 import { useClipboard } from '@/composables/useClipboard'
 import { useSwipeSelect } from '@/composables/useSwipeSelect'
@@ -586,19 +580,32 @@ const editLoaded = reactive({ status: '', expires_at: '' })
 /** Fields of `PUT /proxies/:id` an operator without the upstream-address flag leaves out. */
 const PROXY_NETWORK_FIELDS = ['protocol', 'host', 'port', 'username', 'password', 'fallback_mode', 'backup_proxy_id'] as const
 
-// The address column carries the credentials on its second line (the old auth column); the creation time is in the
-// drawer's overview, so the table fits the paper from 1280px and the page scrolls whole (batch 3F).
-const columns = computed<Column[]>(() => [
-  { key: 'name', label: t('admin.proxies.columns.name'), sortable: true, flex: true },
+const allColumns = computed<Column[]>(() => [
+  { key: 'name', label: t('admin.proxies.columns.name'), sortable: true, wrap: 160 },
+  { key: 'id', label: t('admin.proxies.columns.id'), sortable: false },
   { key: 'protocol', label: t('admin.proxies.columns.protocol'), sortable: true },
   { key: 'address', label: t('admin.proxies.columns.address'), sortable: false },
+  { key: 'username', label: t('admin.proxies.columns.username'), sortable: false, wrap: 200 },
   { key: 'location', label: t('admin.proxies.columns.location'), sortable: false },
-  { key: 'account_count', label: t('admin.proxies.columns.accounts'), sortable: true, class: 'text-right' },
-  { key: 'latency', label: t('admin.proxies.columns.latency'), sortable: false },
+  { key: 'account_count', label: t('admin.proxies.columns.accounts'), sortable: true, align: 'right' },
+  { key: 'latency', label: t('admin.proxies.columns.latency'), sortable: false, align: 'right' },
+  { key: 'quality', label: t('admin.proxies.columns.quality'), sortable: false },
   { key: 'expiry', label: t('admin.proxies.columns.expiry'), sortable: true },
   { key: 'status', label: t('admin.proxies.columns.status'), sortable: true },
-  { key: 'actions', label: t('admin.proxies.columns.actions'), sortable: false }
+  { key: 'actions', label: t('admin.proxies.columns.actions'), sortable: false, align: 'right' }
 ])
+/** The name and the actions always show; the rest can be hidden (the id and the user name are, by default). */
+const PINNED_COLUMNS = new Set(['name', 'actions'])
+const PROXY_HIDDEN_COLUMNS_KEY = 'proxy-hidden-columns'
+const toggleableColumns = computed(() => allColumns.value.filter((column) => !PINNED_COLUMNS.has(column.key)))
+const columnVisibility = useColumnVisibility({
+  keys: computed(() => toggleableColumns.value.map((column) => column.key)),
+  wide: { storageKey: PROXY_HIDDEN_COLUMNS_KEY, defaultHidden: ['id', 'username'] },
+  narrow: { storageKey: `${PROXY_HIDDEN_COLUMNS_KEY}-narrow`, defaultHidden: ['id', 'username'] }
+})
+const columns = computed<Column[]>(() =>
+  allColumns.value.filter((column) => PINNED_COLUMNS.has(column.key) || columnVisibility.isVisible(column.key))
+)
 
 // Filter options
 const protocolOptions = computed(() => [
@@ -630,10 +637,19 @@ const editStatusOptions = computed(() => [
 ])
 
 const proxies = ref<Proxy[]>([])
-const visiblePasswordIds = reactive(new Set<number>())
 const copyMenu = ref<{ row: Proxy; button: HTMLElement } | null>(null)
 /** The row's URL in each format it has, one item each (the format is the item's key). */
-const copyMenuItems = computed<MenuItem[]>(() => (copyMenu.value ? getCopyFormats(copyMenu.value.row).map((fmt) => ({ key: fmt.value, label: fmt.label })) : []))
+const copyMenuItems = computed<MenuItem[]>(() => {
+  if (!copyMenu.value) return []
+  const row = copyMenu.value.row
+  const address = proxyAddress(row)
+  const masked = buildAuthPart(row, true) + address
+  return [
+    { key: 'url', label: `${row.protocol}://${masked}` },
+    ...(row.username || row.password ? [{ key: 'authenticated-address', label: masked }] : []),
+    { key: 'address', label: address }
+  ]
+})
 // "More actions" (the tool row's, a phone's "⋯"): the tools for every proxy. A kit menu (UiMenu): Escape closes it
 // and focus goes back to its button; a dialog it opens closes it (7p-4).
 const moreMenuOpen = ref(false)
@@ -698,6 +714,18 @@ const deletingProxy = ref<Proxy | null>(null)
 const showQualityReportDialog = ref(false)
 const qualityReportProxy = ref<Proxy | null>(null)
 const qualityReport = ref<ProxyQualityCheckResult | null>(null)
+/** The report's CF-Ray column shows only when a target answered with one. */
+const qualityReportHasCfRay = computed(() => !!qualityReport.value?.items?.some((item) => !!item.cf_ray))
+const showCfRay = ref(false)
+const reportColumns = computed<Column[]>(() => [
+  { key: 'target', label: t('admin.proxies.qualityTableTarget') },
+  { key: 'status', label: t('admin.proxies.qualityTableStatus') },
+  { key: 'http_status', label: 'HTTP', align: 'right' },
+  { key: 'latency_ms', label: t('admin.proxies.qualityTableLatency'), align: 'right' },
+  { key: 'message', label: t('admin.proxies.qualityTableMessage'), wrap: 320 },
+  ...(showCfRay.value && qualityReportHasCfRay.value ? [{ key: 'cf_ray', label: 'CF-Ray', wrap: 180 }] : [])
+])
+
 
 // Batch import state
 const createMode = ref<'standard' | 'batch'>('standard')
@@ -1377,6 +1405,7 @@ const runBatchProxyQualityChecks = async (ids: number[]) => {
 
 const closeQualityReportDialog = () => {
   showQualityReportDialog.value = false
+  showCfRay.value = false
   qualityReportProxy.value = null
   qualityReport.value = null
 }
@@ -1797,31 +1826,16 @@ const runTool = (item: MenuItem) => {
 }
 
 // ── Proxy URL copy ──
-function buildAuthPart(row: any): string {
+function buildAuthPart(row: Proxy, maskPassword = false): string {
   const user = row.username ? encodeURIComponent(row.username) : ''
   const pass = row.password ? encodeURIComponent(row.password) : ''
-  if (user && pass) return `${user}:${pass}@`
+  if (pass) return `${user}:${maskPassword ? '••••••' : pass}@`
   if (user) return `${user}@`
-  if (pass) return `:${pass}@`
   return ''
 }
 
-function buildProxyUrl(row: any): string {
-  return `${row.protocol}://${buildAuthPart(row)}${row.host}:${row.port}`
-}
-
-function getCopyFormats(row: any) {
-  const hasAuth = row.username || row.password
-  const fullUrl = buildProxyUrl(row)
-  const formats = [
-    { label: fullUrl, value: fullUrl },
-  ]
-  if (hasAuth) {
-    const withoutProtocol = fullUrl.replace(/^[^:]+:\/\//, '')
-    formats.push({ label: withoutProtocol, value: withoutProtocol })
-  }
-  formats.push({ label: `${row.host}:${row.port}`, value: `${row.host}:${row.port}` })
-  return formats
+function buildProxyUrl(row: Proxy): string {
+  return `${row.protocol}://${buildAuthPart(row)}${proxyAddress(row)}`
 }
 
 /** The address's copy button and the drawer's answer in place; the row menu's item closes, so it says so in a toast. */
@@ -1835,9 +1849,16 @@ function toggleCopyMenu(row: Proxy, event: MouseEvent) {
   copyMenu.value = copyMenu.value?.row.id === row.id ? null : { row, button }
 }
 
-function copyFormat(value: string) {
-  // A pick in the formats menu, which closes: the toast is the answer.
-  void copyToClipboard(value, { toast: t('admin.proxies.urlCopied') })
+function copyFormat(format: string) {
+  const row = copyMenu.value?.row
+  if (!row) return
+  const address = proxyAddress(row)
+  const values: Record<string, string> = {
+    url: buildProxyUrl(row),
+    'authenticated-address': buildAuthPart(row) + address,
+    address
+  }
+  void copyToClipboard(values[format], { toast: t('admin.proxies.urlCopied') })
   copyMenu.value = null
 }
 
@@ -1860,11 +1881,30 @@ onUnmounted(() => {
 
 <style scoped>
 /* ---- The cells ---- */
-/* A long name wraps (two lines at most for a usual name) rather than push the table past the page at 1440; the
-   table's cells keep to one line, so the name says it wraps. */
+/* The name: whole words, wrapping inside its column's 160px cap (Column.wrap) before a bracket, after a "-" or at a
+   space (BreakText), in the name's ink and weight. */
 .px-name {
-  max-width: 11em;
-  white-space: normal;
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-strong);
+  line-height: 18px;
+}
+@media (max-width: 767px) {
+  .px-name {
+    display: block;
+    width: max-content;
+    min-width: min-content;
+    max-width: 36vw;
+    white-space: normal;
+  }
+}
+.px-user {
+  color: var(--ink-2);
+}
+/* The latency's pill in a right-aligned column: its figure ends where the header's label does (G3), the pill's 8px
+   end padding drawn into the cell's own padding. */
+.px-lat {
+  margin-right: -8px;
 }
 /* Round 11: the protocol is a tag in its category colour (utils/categoryTone.ts), the same in the tool row's
    segments, so a column of HTTP / HTTPS / SOCKS5 reads at a glance. */
@@ -1881,12 +1921,6 @@ onUnmounted(() => {
   color: var(--ink-1);
   font-size: var(--fs-small);
   white-space: nowrap;
-}
-.px-auth {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: 2px;
 }
 .px-loc {
   display: flex;
@@ -2020,36 +2054,14 @@ onUnmounted(() => {
 .px-report__kv {
   margin-bottom: 16px;
 }
-.px-report__table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--fs-small);
-}
-.px-report__table th {
-  height: 32px;
-  padding: 0 10px;
-  border-bottom: 1px solid var(--line-strong);
-  color: var(--ink-3);
-  font-size: var(--fs-micro);
-  font-weight: var(--fw-medium);
-  text-align: left;
-  white-space: nowrap;
-}
-.px-report__table td {
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--line);
-  color: var(--ink-1);
-  vertical-align: top;
-}
-.px-report__table tr:last-child td {
-  border-bottom: 0;
-}
-.px-report__table .text-right {
-  text-align: right;
+.px-report__toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
 }
 .px-report__msg {
   color: var(--ink-2);
-  overflow-wrap: anywhere;
 }
 
 /* The copy-format menu: the kit's menu material, kept on screen by its own placement. */

@@ -29,6 +29,12 @@ export const TOKEN_PART_LABEL: Record<TokenPart, string> = {
   hit_rate: 'hitRate'
 }
 
+/**
+ * Round 18: the order a narrow reading row lets the parts go (readFit.ts `data-rp`, lowest first): the hit rate, cache
+ * write, cache read; then (at 40) yesterday's figure; output, input last.
+ */
+export const TOKEN_PART_PRIORITY: Record<TokenPart, number> = { hit_rate: 10, cache_write: 20, cache_read: 30, output: 50, input: 60 }
+
 type Row = Pick<TrendDataPoint, 'input_tokens' | 'output_tokens' | 'cache_read_tokens' | 'cache_creation_tokens'>
 
 /** A bucket's value of the part: tokens, or the hit rate in percent (null without a denominator). */

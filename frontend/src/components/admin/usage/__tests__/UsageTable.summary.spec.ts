@@ -4,8 +4,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 
 import UsageTable from '../UsageTable.vue'
+import { adminUsageColumns, userUsageColumns } from '../usageColumns'
 
 vi.mock('@/utils/ipGeoLookup', () => ({ getEntry: vi.fn(() => ({ status: 'idle' })), fetchOne: vi.fn(), fetchBatch: vi.fn() }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showSuccess: vi.fn(), showError: vi.fn() }) }))
@@ -30,7 +33,9 @@ const row = {
   group_id: 8, group: { id: 8, name: 'Backup' }, origin_group_id: 3, origin_group_name: 'Main',
 }
 
-const CELLS = ['user', 'api_key', 'account', 'model', 'endpoint', 'group', 'tokens', 'cost', 'latency', 'created_at', 'actions']
+// Round 18 (G1): one field a column (usageColumns.ts keys); the stub draws each column's cell slot.
+const CELLS = ['email', 'user_id', 'api_key', 'account', 'result', 'switches', 'model', 'upstream_model', 'inbound_endpoint', 'upstream_endpoint',
+  'group', 'served_group', 'tokens', 'cost', 'latency', 'created_at', 'actions']
 const DataTableStub = {
   props: ['data'],
   template: `<div><div v-for="row in data" :key="row.id" :data-row="row.id">
@@ -38,8 +43,8 @@ const DataTableStub = {
   </div></div>`
 }
 
-// The admin page always lists the user column (it marks the page that may show admin-only detail).
-const ADMIN = { viewer: 'admin', showEndToEnd: true, showFallbackOrigin: true, showTokenSpeed: true, showCacheHitRate: true, columns: [{ key: 'user', label: 'User' }] }
+// The admin page always lists the e-mail column (it marks the page that may show admin-only detail).
+const ADMIN = { viewer: 'admin', showEndToEnd: true, showFallbackOrigin: true, showTokenSpeed: true, showCacheHitRate: true, columns: [{ key: 'email', label: 'Email' }] }
 const USER = { viewer: 'user', showAccountBilling: false, showUpstreamEndpoint: false, showTokenSpeed: true, showCacheHitRate: true }
 
 function mountTable(props: Record<string, unknown>, data: unknown[] = [row]) {
@@ -71,22 +76,26 @@ describe('UsageTable cells', () => {
   // Round 9 (owner, 11-29): the original Token and cost cells. Input ↓ and output ↑ on one line, the cache read and write
   // on the next, then the cache share; the breakdown tip on the small icon. Round 13 (owner, 12-01): the cache read and
   // its share in the console's cache violet, the write in coral (styles/inkTiers.css).
-  it('lists input and output, then the cache read and write counts and the cache share, under each other', () => {
+  // Round 18 (G5, the owner: rows from 99px to about 60px): two lines at most — input and output, then the cache read
+  // beside its share; the cache write is the tip's and the drawer's. The tip's mark sits left of the figures (G3).
+  it('lists input and output, then the cache read and its share, in two lines; the cache write is the tip\'s', () => {
     const tokens = cell(mountTable(ADMIN), 'tokens').get('[data-testid="usage-token-cell"]')
-    const lines = tokens.findAll('.space-y-1 > div').map((line) => line.text())
-    expect(lines).toEqual(['12,345678', '1.5K40', expect.stringMatching(/%$/)])
+    const lines = tokens.findAll('.ut-fig__line').map((line) => line.text())
+    expect(lines).toEqual(['12,345678', expect.stringMatching(/^1\.5K[\d.]+%$/)])
+    expect(tokens.element.firstElementChild?.getAttribute('data-testid')).toBe('usage-token-tip')
     expect(tokens.get('[data-testid="usage-cache-read"]').text()).toBe('1.5K')
     expect(tokens.get('[data-testid="usage-cache-read"] span').classes()).toEqual(['tok-cache-ink'])
     expect(tokens.get('[data-testid="usage-cache-read"] svg').classes()).toContain('tok-cache')
     expect(tokens.get('[data-testid="usage-cache-hit-rate"]').classes()).toEqual(['tok-cache-ink'])
-    expect(tokens.get('[data-testid="usage-cache-creation"]').text()).toBe('40')
-    expect(tokens.get('[data-testid="usage-cache-creation"] span').classes()).toEqual(['tok-cw-ink'])
-    expect(tokens.get('[data-testid="usage-token-tip"] > div').classes()).toEqual(expect.arrayContaining(['h-4', 'w-4']))
+    expect(tokens.find('[data-testid="usage-cache-creation"]').exists()).toBe(false)
+    expect(tokens.get('[data-testid="usage-token-tip"] > span').classes()).toEqual(expect.arrayContaining(['h-4', 'w-4']))
   })
 
   it('writes the charged cost in green with six decimals, the account cost "A $…" in orange on its own line in 11px', () => {
     const admin = cell(mountTable(ADMIN), 'cost')
-    const charged = admin.get('[data-testid="usage-cost-cell"] > span')
+    // Round 18: two lines on the column's right edge, the tier-detail mark on their left
+    const charged = admin.get('[data-testid="usage-cost-cell"] .ut-fig__lines > .ut-fig__line:first-child')
+    expect(admin.get('[data-testid="usage-cost-cell"]').element.firstElementChild?.getAttribute('data-testid')).toBe('usage-tier-details')
     expect(charged.text()).toContain('$1,234.012345')
     // The site's paid green (styles/status.css .amt-paid → --amt-paid): -700 in light, which keeps 4.5:1 under a
     // hovered or selected row, where text-green-600 sat at exactly 4.50:1.
@@ -101,19 +110,23 @@ describe('UsageTable cells', () => {
     expect(user.text()).not.toContain('A $')
   })
 
-  it('puts the sent model under the requested one in 12px, and the endpoints on two lines where the page shows the upstream one', () => {
+  // Round 18 (G1): the requested and the upstream model a column each, 12px; the inbound and the upstream endpoint too,
+  // with no label. The user list has neither upstream column (userUsageColumns).
+  it('puts the requested and the upstream model, and the inbound and the upstream endpoint, in columns of their own', () => {
     const admin = mountTable(ADMIN)
-    const model = cell(admin, 'model').get('[data-testid="usage-model-cell"]')
-    expect(model.classes()).toContain('text-xs')
-    expect(model.get('[data-testid="usage-model-steps"]').findAll(':scope > div').map((s) => s.text())).toEqual(['gpt-6.1-sol', '↳gpt-6.1'])
+    const steps = cell(admin, 'model').get('[data-testid="usage-model-steps"]')
+    expect(steps.text()).toBe('gpt-6.1-sol')
+    expect(steps.classes()).toContain('text-xs')
+    expect(cell(admin, 'upstream_model').get('[data-testid="usage-upstream-model"]').text()).toBe('gpt-6.1')
+    expect(cell(admin, 'upstream_model').get('[data-testid="usage-upstream-model"]').classes()).toContain('text-xs')
     expect(cell(mountTable(USER), 'model').get('[data-testid="usage-model-steps"]').text()).toBe('gpt-6.1-sol')
-    const endpoint = cell(admin, 'endpoint').get('[data-testid="usage-endpoint"]')
-    expect(endpoint.findAll(':scope > div').map((d) => d.findAll(':scope > span').map((s) => s.text()))).toEqual([
-      ['usage.inbound:', '/v1/messages'],
-      ['usage.upstream:', '/v1/responses'],
-    ])
-    const user = cell(mountTable(USER), 'endpoint').get('[data-testid="usage-endpoint"]')
-    expect(user.findAll(':scope > div').map((d) => d.text())).toEqual(['usage.inbound:/v1/messages'])
+    expect(cell(admin, 'inbound_endpoint').text()).toBe('/v1/messages')
+    expect(cell(admin, 'upstream_endpoint').text()).toBe('/v1/responses')
+    expect(admin.text()).not.toContain('usage.inbound')
+    const userKeys = userUsageColumns((k) => k, { tokenSpeed: true }).map((c) => c.key)
+    expect(userKeys).toContain('inbound_endpoint')
+    expect(userKeys).not.toContain('upstream_endpoint')
+    expect(userKeys).not.toContain('upstream_model')
   })
 
   // Round 13 (as upstream): every billing mode in its colour, the default (by token, or none) green. Round 13 (owner,
@@ -141,32 +154,38 @@ describe('UsageTable cells', () => {
     }
   })
 
-  // Round 11 D1 (less noise): most requests go upstream on the path they came in on; the cell then writes the path once
-  // under a label naming both, not the same path on two lines.
-  it('writes an endpoint once when the request went upstream on the same path', () => {
+  // Round 11 D1 wrote a shared path once under a label naming both. Round 18 (G1): each endpoint is its own column, so a
+  // request that went upstream on the path it came in on reads the same path in both (trimmed); a missing one is "—".
+  it('writes each endpoint in its own column, trimmed, and "—" for a missing one', () => {
     const same = mountTable(ADMIN, [{ ...row, upstream_endpoint: ' /v1/messages ' }])
-    const endpoint = cell(same, 'endpoint').get('[data-testid="usage-endpoint"]')
-    expect(endpoint.findAll(':scope > div').map((d) => d.findAll(':scope > span').map((s) => s.text()))).toEqual([
-      ['usage.inbound / usage.upstream:', '/v1/messages'],
-    ])
+    expect(cell(same, 'inbound_endpoint').text()).toBe('/v1/messages')
+    expect(cell(same, 'upstream_endpoint').text()).toBe('/v1/messages')
     const unknown = mountTable(ADMIN, [{ ...row, upstream_endpoint: '' }])
-    expect(cell(unknown, 'endpoint').findAll('[data-testid="usage-endpoint"] > div').map((d) => d.text())).toEqual(['usage.inbound:/v1/messages', 'usage.upstream:—'])
+    expect(cell(unknown, 'upstream_endpoint').get('[data-test="cell-empty"]').text()).toBe('—')
   })
 
-  it('keeps the account and its rescue marks, and the group badge and its fallback, on one line', () => {
+  // Round 18 (G1): the account alone; the request's result and its account switches are columns of their own. The group
+  // stays one capsule (platform mark, name, rate); a fallback is a small mark after it, the serving group its own column.
+  it('keeps the account alone, the result and switches apart, and the group capsule with its fallback mark', () => {
     const wrapper = mountTable(ADMIN, [{ ...row, result: 2, switches: 1 }])
-    const account = cell(wrapper, 'account')
-    expect(account.get('[data-testid="usage-request-marks"]').classes()).toContain('inline-flex')
-    expect(account.text()).toBe('acc-1admin.usage.resultRescuedadmin.usage.switches:{"n":1}')
-    expect(cell(wrapper, 'group').get('div').classes()).toEqual(expect.arrayContaining(['flex', 'items-center']))
-    expect(cell(wrapper, 'group').text()).toContain('Main')
+    expect(cell(wrapper, 'account').text()).toBe('acc-1')
+    expect(cell(wrapper, 'account').find('[data-testid="usage-request-marks"]').exists()).toBe(false)
+    const result = cell(wrapper, 'result').get('[data-testid="usage-result"]')
+    expect(result.text()).toBe('admin.usage.resultRescued')
+    expect(result.attributes('data-tone')).toBe('warn')
+    expect(cell(wrapper, 'switches').get('[data-testid="usage-switches"]').text()).toBe('1')
+    const group = cell(wrapper, 'group').get('[data-testid="usage-group"]')
+    expect(group.text()).toContain('Main')
     // round 11 (reference two): the group is one pill — the platform's icon and colour, the name, the rate block
-    expect(cell(wrapper, 'group').get('span').classes()).toContain('group-badge')
+    expect(group.get('.group-badge').exists()).toBe(true)
+    expect(group.find('[data-testid="usage-fallback-marker"]').exists()).toBe(true)
+    expect(cell(wrapper, 'served_group').get('[data-testid="usage-served-group"]').text()).toContain('Backup')
   })
 
   it('shows this year\'s time without the year, next to the row\'s Details button on a touch-first desktop', () => {
+    // Round 18 (D10): the time over its date, two short lines
     const time = cell(mountTable(ADMIN), 'created_at')
-    expect(time.get('span').text()).toBe('11-20 06:54:11')
+    expect(time.get('[data-testid="usage-time"]').findAll(':scope > span').map((el) => el.text())).toEqual(['06:54:11', '11-20'])
     expect(time.text()).not.toContain('#9')
     expect(time.get('button').text()).toBe('usage.requestDetail.button')
   })
@@ -178,7 +197,7 @@ describe('UsageTable cells', () => {
     vi.restoreAllMocks()
     setMedia(width, true)
     const wrapper = mountTable(ADMIN)
-    expect(cell(wrapper, 'created_at').text()).toBe('11-20 06:54:11')
+    expect(cell(wrapper, 'created_at').get('[data-testid="usage-time"]').findAll(':scope > span').map((el) => el.text())).toEqual(['06:54:11', '11-20'])
     const buttons = cell(wrapper, 'created_at').findAll('button')
     expect(buttons).toHaveLength(1)
     expect(buttons[0]!.classes()).toEqual(['usage-detail-quiet'])
@@ -189,23 +208,25 @@ describe('UsageTable cells', () => {
     expect(wrapper.find('[data-testid="usage-request-detail"]').exists()).toBe(true)
   })
 
-  // The 240px cap is the tablet's (768–1023px): from 1024px the email and the key name show whole, as before the plan.
-  it('caps the user and API key cells at 240px below 1024px only', () => {
-    const userCell = cell(mountTable(ADMIN), 'user').get('[data-testid="usage-user-cell"]')
-    const keyCell = cell(mountTable(USER), 'api_key').get('span')
-    for (const el of [userCell, keyCell]) {
-      expect(el.classes()).toContain('max-lg:max-w-[240px]')
-      expect(el.classes()).not.toContain('max-w-[240px]')
-    }
+  // Round 18 (G4): the e-mail and the key name wrap inside their column's cap (Column.wrap: 180 / 150px, DataTable's box)
+  // at their natural points only (BreakText), at every width from 768px; no 240px class of their own any more.
+  it('wraps the e-mail and the API key inside their column caps, at natural points only', () => {
+    const t = (k: string) => k
+    expect(adminUsageColumns(t, { tokenSpeed: false }).find((c) => c.key === 'email')!.wrap).toBe(180)
+    expect(userUsageColumns(t, { tokenSpeed: false }).find((c) => c.key === 'api_key')!.wrap).toBe(150)
+    const userCell = cell(mountTable(ADMIN), 'email').get('[data-testid="usage-user-cell"]')
+    const keyCell = cell(mountTable(USER), 'api_key').get('[data-testid="usage-key-name"]')
+    expect(userCell.get('.bt').classes()).toContain('bt--email')
+    expect(keyCell.get('.bt').classes()).toContain('bt--slug')
+    for (const el of [userCell, keyCell]) expect(el.html()).not.toMatch(/max-lg:max-w-\[240px\]|anywhere/)
   })
 
-  // The shared empty cell (mobile list plan, copy): one light "—"; an unknown endpoint keeps its label.
-  it('shows the shared light dash for an empty account and group, and "—" after an unknown endpoint\'s label', () => {
+  // The shared empty cell (mobile list plan, copy): one light "—", the unknown endpoint's too (round 18: no label).
+  it('shows the shared light dash for an empty account, group and endpoint', () => {
     const wrapper = mountTable(USER, [{ ...row, account: null, inbound_endpoint: '', group: null, group_id: null, origin_group_id: null }])
-    for (const key of ['account', 'group']) {
+    for (const key of ['account', 'group', 'inbound_endpoint']) {
       expect(cell(wrapper, key).get('[data-test="cell-empty"]').text()).toBe('—')
     }
-    expect(cell(wrapper, 'endpoint').text()).toBe('usage.inbound:—')
   })
 })
 
@@ -322,15 +343,17 @@ describe('UsageTable on the shared table layout (B)', () => {
   // Review: the email is a 40px-high target (a pseudo-element), and the detail opens from the frozen right column.
   it('makes the admin page\'s first column a one-line identity cell on a phone, the email still opening the balance', async () => {
     setPhone(true)
-    const wrapper = mountTable({ ...ADMIN, columns: [{ key: 'user', label: 'User' }, { key: 'account', label: 'Account' }, { key: 'created_at', label: 'Time' }] })
-    const email = cell(wrapper, 'user').get('[data-testid="usage-identity-user"]')
+    const wrapper = mountTable({ ...ADMIN, columns: [{ key: 'email', label: 'Email' }, { key: 'account', label: 'Account' }, { key: 'created_at', label: 'Time' }] })
+    const email = cell(wrapper, 'email').get('[data-testid="usage-identity-user"]')
     expect(email.text()).toBe('alice@example.com')
     expect(email.classes()).toEqual(expect.arrayContaining(['relative', 'before:absolute', 'before:-inset-y-3']))
-    // Text is never cut (redesign): the whole email wraps in the frozen column, before its "@" first.
-    expect(email.get('span').classes()).toContain('[overflow-wrap:anywhere]')
-    expect(email.get('span').html()).toMatch(/alice<wbr>@example\.com/)
-    expect(email.get('span').classes()).not.toContain('truncate')
-    expect(cell(wrapper, 'user').text()).not.toContain('#12')
+    // Text is never cut (redesign): the whole email wraps in the frozen column, before its "@" first, then at a "."
+    // (round 18: BreakText, never anywhere).
+    const text = email.get('.bt')
+    expect(text.classes()).toContain('bt--email')
+    expect(text.findAll('.bt-part').map((p) => p.text())).toEqual(['alice', '@example.com'])
+    expect(text.html()).not.toMatch(/anywhere|truncate/)
+    expect(cell(wrapper, 'email').text()).not.toContain('#12')
     await email.trigger('click')
     expect(wrapper.emitted('userClick')).toEqual([[12, 'alice@example.com']])
     // Only the frozen first column: the API key is a plain cell here.
@@ -378,9 +401,9 @@ describe('UsageTable on the shared table layout (B)', () => {
     expect(cell(phone, 'api_key').get('[data-test="table-identity"]').text()).toBe('prod-key')
     vi.restoreAllMocks()
     setPhone(false)
-    const wide = mountTable({ ...ADMIN, columns: [{ key: 'user', label: 'User' }] })
-    expect(cell(wide, 'user').find('[data-test="table-identity"]').exists()).toBe(false)
-    expect(cell(wide, 'user').text()).toContain('alice@example.com')
+    const wide = mountTable({ ...ADMIN, columns: [{ key: 'email', label: 'Email' }] })
+    expect(cell(wide, 'email').find('[data-test="table-identity"]').exists()).toBe(false)
+    expect(cell(wide, 'email').text()).toContain('alice@example.com')
   })
 })
 
@@ -413,10 +436,10 @@ describe('UsageTable after review', () => {
       global: { stubs: { DataTable: ColumnsStub, Icon: true, Teleport: true } },
     })
     setWidth(834)
-    expect(mountWith().findComponent(ColumnsStub).props('columns').map((c: { key: string }) => c.key)).toEqual(['user', 'actions'])
+    expect(mountWith().findComponent(ColumnsStub).props('columns').map((c: { key: string }) => c.key)).toEqual(['email', 'actions'])
     vi.restoreAllMocks()
     setWidth(1280)
-    expect(mountWith().findComponent(ColumnsStub).props('columns').map((c: { key: string }) => c.key)).toEqual(['user'])
+    expect(mountWith().findComponent(ColumnsStub).props('columns').map((c: { key: string }) => c.key)).toEqual(['email'])
   })
 
   it('flips a hover tip to the left of its icon, and keeps it inside the viewport, when it would leave on the right', async () => {
@@ -579,8 +602,10 @@ describe('UsageTable after the re-review', () => {
   it('gives the tablet\'s email a 40px-high target too', () => {
     media.install()
     media.set(834)
-    const email = cell(mountTable(ADMIN), 'user').get('[data-testid="usage-user-email"]')
-    expect(email.classes()).toEqual(expect.arrayContaining(['relative', 'before:absolute', 'before:-inset-y-3']))
+    const email = cell(mountTable(ADMIN), 'email').get('[data-testid="usage-user-email"]')
+    // Round 18: the .ut-email button's ::before reaches 10px above and below the address (a 40px-high target)
+    expect(email.classes()).toContain('ut-email')
+    expect(readFileSync(resolve(__dirname, '../UsageTable.vue'), 'utf8')).toMatch(/\.ut-email::before \{ content: ""; position: absolute; inset: -10px 0; \}/)
     // Written in full (redesign): the email wraps where it must, never an ellipsis.
     expect(email.text()).toBe('alice@example.com')
     expect(email.classes()).not.toContain('truncate')
@@ -596,7 +621,7 @@ describe('UsageTable after the re-review', () => {
     }
     const rows = [row, { ...row, id: 10 }, { ...row, id: 11 }]
     const wrapper = mount(UsageTable, {
-      props: { data: rows as never, ...ADMIN, columns: [{ key: 'user', label: 'User' }, { key: 'created_at', label: 'Time' }] },
+      props: { data: rows as never, ...ADMIN, columns: [{ key: 'email', label: 'Email' }, { key: 'created_at', label: 'Time' }] },
       global: { stubs: { DataTable: ColumnsStub, Icon: true, Teleport: true } },
       attachTo: document.body,
     })
@@ -620,7 +645,7 @@ describe('UsageTable after the re-review', () => {
 // losing its padding there so the row keeps its 40px (as the errors tables' toolbar).
 describe('UsageTable IP lookup bar on touch', () => {
   it('gives the batch button 40px on a coarse pointer', () => {
-    const wrapper = mountTable({ ...ADMIN, columns: [{ key: 'user', label: 'User' }, { key: 'ip_address', label: 'IP' }] }, [{ ...row, ip_address: '203.0.113.7' }])
+    const wrapper = mountTable({ ...ADMIN, columns: [{ key: 'email', label: 'Email' }, { key: 'ip_address', label: 'IP' }, { key: 'ip_geo', label: 'Region' }] }, [{ ...row, ip_address: '203.0.113.7' }])
     expect(wrapper.get('[data-testid="usage-ip-geo-toolbar"]').classes()).toEqual(expect.arrayContaining(['py-2', '[@media(pointer:coarse)]:py-0']))
     expect(wrapper.get('[data-testid="usage-ip-geo-batch"]').classes()).toContain('[@media(pointer:coarse)]:min-h-10')
   })

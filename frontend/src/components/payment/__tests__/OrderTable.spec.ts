@@ -37,6 +37,15 @@ function order(extra: Record<string, unknown>) {
 const mountTable = (orders: unknown[]) => mount(OrderTable, { props: { orders: orders as never, loading: false }, global: { stubs: { DataTable: DataTableStub } } })
 
 describe('OrderTable 实付下的说明', () => {
+  it('pins the merchant number and keeps the optional internal ID independent of type', async () => {
+    const wrapper = mountTable([order({})])
+    const columns = () => wrapper.getComponent(DataTableStub).props('columns') as { key: string; align?: string }[]
+    expect(columns().map(c => c.key)).toEqual(['out_trade_no', 'order_type', 'pay_amount', 'payment_type', 'status', 'created_at', 'actions'])
+    expect(columns().find(c => c.key === 'pay_amount')?.align).toBe('right')
+    await wrapper.setProps({ isVisible: key => key === 'id' })
+    expect(columns().map(c => c.key).slice(0, 3)).toEqual(['out_trade_no', 'id', 'pay_amount'])
+  })
+
   it('订阅写方案价格,不写到账金额', () => {
     const note = mountTable([order({})]).find('[data-test="order-paid-note"]').text()
     expect(note).toBe('payment.orders.planPrice $10.00')
@@ -52,7 +61,7 @@ describe('OrderTable 实付下的说明', () => {
 const TagStub = {
   name: 'DataTable',
   props: { data: Array, columns: Array },
-  template: '<div><div v-for="row in data" :key="row.id" data-test="row"><slot name="cell-id" :row="row" :value="row.id" /><slot name="cell-payment_type" :row="row" :value="row.payment_type" /></div></div>',
+  template: '<div><div v-for="row in data" :key="row.id" data-test="row"><slot name="cell-order_type" :row="row" /><slot name="cell-payment_type" :row="row" :value="row.payment_type" /></div></div>',
 }
 describe('OrderTable category colours (round 11)', () => {
   it('colours the method by family and the type by kind, the same tone for the same value', () => {

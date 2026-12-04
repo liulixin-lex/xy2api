@@ -16,16 +16,6 @@
         <UiChip v-for="c in filterTags" :key="c.key" :label="c.label" :value="c.text" tone="accent" @remove="removeFilterTag(c.key)" />
       </template>
       <template #actions>
-        <UiButton
-          v-if="!toolbarSheet"
-          ref="filterBtn"
-          variant="secondary"
-          icon="filter"
-          :label="t('admin.insight.usage.actions.filter')"
-          data-testid="usage-filter-open"
-          aria-haspopup="dialog"
-          @click="filterOpen = !filterOpen"
-        />
         <UiButton ref="barMoreBtn" variant="ghost" icon="more" icon-only :label="t('admin.insight.usage.actions.more')" data-testid="usage-bar-more" aria-haspopup="menu" @click="barMoreOpen = !barMoreOpen" />
         <UiMenu v-model:open="barMoreOpen" :anchor="barMoreAnchor" :items="barMoreItems" @select="onBarMore" />
       </template>
@@ -94,31 +84,31 @@
           </div>
         </template>
         <template v-else>
-          <div data-filter="api_key_id">
+          <div v-if="showsField('api_key_id')" data-filter="api_key_id">
             <label class="input-label">{{ t('usage.apiKeyFilter') }}</label>
             <Select v-model="filters.api_key_id" :options="apiKeyOptions" @change="applyFilters" />
           </div>
-          <div data-filter="model">
+          <div v-if="showsField('model')" data-filter="model">
             <label class="input-label">{{ t('usage.model') }}</label>
             <Select v-model="filters.model" :options="modelOptions" searchable @change="applyFilters" />
           </div>
-          <div data-filter="group_id">
+          <div v-if="showsField('group_id')" data-filter="group_id">
             <label class="input-label">{{ t('admin.usage.group') }}</label>
             <Select v-model="filters.group_id" :options="groupOptions" searchable @change="applyFilters" />
           </div>
-          <div data-filter="request_type">
+          <div v-if="showsField('request_type')" data-filter="request_type">
             <label class="input-label">{{ t('usage.type') }}</label>
             <Select v-model="filters.request_type" :options="requestTypeOptions" @change="applyFilters" />
           </div>
-          <div data-filter="native_compaction_v2">
+          <div v-if="showsField('native_compaction_v2')" data-filter="native_compaction_v2">
             <label class="input-label">{{ t('usage.compactionFilter') }}</label>
             <Select v-model="filters.native_compaction_v2" :options="compactionOptions" @change="applyFilters" />
           </div>
-          <div data-filter="billing_type" v-if="subscriptionFeatureEnabled">
+          <div data-filter="billing_type" v-if="subscriptionFeatureEnabled && showsField('billing_type')">
             <label class="input-label">{{ t('admin.usage.billingType') }}</label>
             <Select v-model="filters.billing_type" :options="billingTypeOptions" @change="applyFilters" />
           </div>
-          <div data-filter="billing_mode">
+          <div v-if="showsField('billing_mode')" data-filter="billing_mode">
             <label class="input-label">{{ t('admin.usage.billingMode') }}</label>
             <Select v-model="filters.billing_mode" :options="billingModeOptions" @change="applyFilters" />
           </div>
@@ -143,6 +133,18 @@
           <TableSortHint :label="hiddenSort.label" :order="hiddenSort.order" />
         </span>
         <span v-if="!toolbarSheet" class="ux-list__tools">
+          <!-- Round 18 (owner decision 1): the filters without a shown column, in a popover that opens over the list (it
+               was in the page bar and opened over the KPI band and the chart); the others are in the columns' headers. -->
+          <UiButton
+            v-if="popHasFields"
+            ref="filterBtn"
+            variant="secondary"
+            icon="filter"
+            :label="t('admin.insight.usage.actions.filter')"
+            data-testid="usage-filter-open"
+            aria-haspopup="dialog"
+            @click="filterOpen = !filterOpen"
+          />
           <UsageColumnSettings
             :columns="currentToggleableColumns"
             :is-visible="isCurrentColumnVisible"
@@ -221,7 +223,12 @@
           :show-token-speed="appStore.cachedPublicSettings?.user_usage_token_speed_enabled === true"
           :sort="tableSort"
           :scroll-label="t('usage.tabs.usage')"
+          :head-filters="headFilters"
+          :picks="cellPicks"
           @sort="handleSort"
+          @head-pick="onHeadPick"
+          @head-clear="onHeadClear"
+          @cell-pick="onCellPick"
           @ipGeoBatchFailed="handleIpGeoBatchFailed"
           @open="openRequest"
         />
@@ -278,6 +285,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
+import { useQuerySync } from '@/components/admin/usage/useQuerySync'
 import { useAppStore } from '@/stores/app'
 import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
 import { keysAPI, usageAPI, userGroupsAPI } from '@/api'
@@ -304,6 +312,14 @@ import { usePhoneViewport, useTableViewport } from '@/composables/useTableViewpo
 import { createReusableTemplate } from '@vueuse/core'
 import { useColumnVisibility } from '@/composables/useColumnVisibility'
 import UsageTable from '@/components/admin/usage/UsageTable.vue'
+import {
+  USER_ERROR_DEFAULT_HIDDEN, USER_ERROR_NARROW_DEFAULT_HIDDEN, USER_ERROR_NARROW_STORAGE_KEY, USER_ERROR_NARROW_VERSION_KEY,
+  USER_ERROR_STORAGE_KEY, USER_ERROR_VERSION, USER_ERROR_VERSION_KEY, USER_USAGE_ALWAYS_VISIBLE_WIDE, USER_USAGE_DEFAULT_VISIBLE,
+  USER_USAGE_NARROW_DEFAULT_VISIBLE, USER_USAGE_NARROW_STORAGE_KEY, USER_USAGE_NARROW_VERSION_KEY, USER_USAGE_STORAGE_KEY,
+  USER_USAGE_VERSION, USER_USAGE_VERSION_KEY, migrateUserErrorHidden, migrateUserUsageHidden, userErrorColumns, userUsageColumns,
+  versionedColumnMigration,
+} from '@/components/admin/usage/usageColumns'
+import type { CellPickKind, CellPicks, HeadFilterOption, HeadFilterSpec } from '@/components/admin/usage/headFilter'
 import UsageExportTasks from '@/components/usage/UsageExportTasks.vue'
 import UserErrorRequestsTable from '@/components/user/UserErrorRequestsTable.vue'
 import UserUsageInsight from '@/components/user/usage/UserUsageInsight.vue'
@@ -518,6 +534,8 @@ const filters = ref<UsageQueryParams>({
   billing_type: null,
   billing_mode: null,
 })
+// The link-settable filter (?model=, the dashboard's) keeps the URL in step (R18 fix: a cleared one came back on reload).
+useQuerySync(() => ({ model: filters.value.model }))
 
 const pagination = reactive({
   page: 1,
@@ -910,34 +928,28 @@ const usageRowClass = (row: UsageLog) => (openRow.value && openRow.value.id === 
 // Below 768px the first column is frozen as the row's identity: the API key (and the errors tab's key name) cannot be
 // hidden there; from 768px they follow the saved preference as before.
 const phone = usePhoneViewport()
-const ALWAYS_VISIBLE_WIDE = ['created_at']
+const ALWAYS_VISIBLE_WIDE: readonly string[] = USER_USAGE_ALWAYS_VISIBLE_WIDE
 const alwaysVisible = computed(() => (phone.value ? ['api_key', ...ALWAYS_VISIBLE_WIDE] : ALWAYS_VISIBLE_WIDE))
-const DEFAULT_HIDDEN_COLUMNS = ['user_agent']
-// Below 768px (mobile list plan): API key (frozen), model, tokens, cost, latency and time; the rest in the settings.
-const NARROW_DEFAULT_HIDDEN_COLUMNS = ['reasoning_effort', 'endpoint', 'ip_address', 'group', 'stream', 'billing_mode', 'user_agent']
-const HIDDEN_COLUMNS_KEY = 'user-usage-hidden-columns'
 
-const allColumns = computed<Column[]>(() => [
-  { key: 'api_key', label: t('usage.apiKeyFilter'), sortable: false },
-  { key: 'model', label: t('usage.model'), sortable: true },
-  { key: 'reasoning_effort', label: t('usage.reasoningEffort'), sortable: false },
-  { key: 'endpoint', label: t('usage.endpoint'), sortable: false },
-  { key: 'ip_address', label: 'IP', sortable: false },
-  { key: 'group', label: t('admin.usage.group'), sortable: false },
-  { key: 'stream', label: t('usage.type'), sortable: false },
-  { key: 'billing_mode', label: t('admin.usage.billingMode'), sortable: false },
-  { key: 'tokens', label: t('usage.tokens'), sortable: false, class: 'text-right' },
-  { key: 'cost', label: t('usage.cost'), sortable: false, class: 'text-right' },
-  { key: 'latency', label: t('usage.latency'), sortable: false },
-  { key: 'created_at', label: t('usage.time'), sortable: true },
-  { key: 'user_agent', label: t('usage.userAgent'), sortable: false },
-])
+// Round 18 (G1, D4): one field a column — API 密钥 | 模型 | 入站端点 | 分组 | 类型 | Token | 费用 | 延迟 | 时间 by default, the
+// rest optional. A choice saved before round 18 moves to the new keys once (usageColumns.ts).
+const allColumns = computed<Column[]>(() =>
+  userUsageColumns(t, { tokenSpeed: appStore.cachedPublicSettings?.user_usage_token_speed_enabled === true })
+)
 
 const toggleableColumns = computed(() => allColumns.value.filter((col) => !alwaysVisible.value.includes(col.key)))
 const usageColumns = useColumnVisibility({
   keys: computed(() => toggleableColumns.value.map((col) => col.key)),
-  wide: { storageKey: HIDDEN_COLUMNS_KEY, defaultHidden: DEFAULT_HIDDEN_COLUMNS },
-  narrow: { storageKey: `${HIDDEN_COLUMNS_KEY}-narrow`, defaultHidden: NARROW_DEFAULT_HIDDEN_COLUMNS },
+  wide: {
+    storageKey: USER_USAGE_STORAGE_KEY,
+    defaultVisible: USER_USAGE_DEFAULT_VISIBLE,
+    migrate: versionedColumnMigration(USER_USAGE_STORAGE_KEY, USER_USAGE_VERSION_KEY, USER_USAGE_VERSION, migrateUserUsageHidden),
+  },
+  narrow: {
+    storageKey: USER_USAGE_NARROW_STORAGE_KEY,
+    defaultVisible: USER_USAGE_NARROW_DEFAULT_VISIBLE,
+    migrate: versionedColumnMigration(USER_USAGE_NARROW_STORAGE_KEY, USER_USAGE_NARROW_VERSION_KEY, USER_USAGE_VERSION, migrateUserUsageHidden),
+  },
 })
 const visibleColumns = computed(() =>
   allColumns.value.filter((col) => alwaysVisible.value.includes(col.key) || usageColumns.isVisible(col.key))
@@ -946,28 +958,9 @@ const visibleColumns = computed(() =>
 // 错误请求 tab 独立列设置(机制同用量列设置,存储互不影响)
 const ERR_ALWAYS_VISIBLE_WIDE = ['status', 'created_at']
 const errAlwaysVisible = computed(() => (phone.value ? ['key_name', ...ERR_ALWAYS_VISIBLE_WIDE] : ERR_ALWAYS_VISIBLE_WIDE))
-// Round 14: the platform column starts hidden — the group capsule beside it already carries the platform's mark and
-// colour, and the 112px it took pushed the message and the time out of sight at 1440px.
-const ERR_DEFAULT_HIDDEN_COLUMNS = ['user_agent', 'platform']
-// Below 768px: key name (frozen), category, status and time, then the details button; the rest in the settings.
-const ERR_NARROW_DEFAULT_HIDDEN_COLUMNS = ['model', 'endpoint', 'client_ip', 'group', 'type', 'platform', 'message', 'user_agent']
-const ERR_HIDDEN_COLUMNS_KEY = 'user-usage-error-hidden-columns'
-
-// key 须与 UserErrorRequestsTable 的 allColumns 一致
-const errAllColumns = computed<Column[]>(() => [
-  { key: 'key_name', label: t('usage.errors.keyName') },
-  { key: 'model', label: t('usage.errors.model') },
-  { key: 'endpoint', label: t('usage.errors.endpoint') },
-  { key: 'client_ip', label: 'IP' },
-  { key: 'group', label: t('admin.usage.group') },
-  { key: 'type', label: t('usage.type') },
-  { key: 'platform', label: t('usage.errors.platform') },
-  { key: 'category', label: t('usage.errors.category') },
-  { key: 'status', label: t('usage.errors.status') },
-  { key: 'message', label: t('usage.errors.message') },
-  { key: 'created_at', label: t('usage.errors.time') },
-  { key: 'user_agent', label: t('usage.userAgent') },
-])
+// Round 14 hid the platform (the group capsule carries its mark); round 18 the IP's region is a column of its own.
+// key 与 UserErrorRequestsTable 的列一致（同一份定义，usageColumns.ts）
+const errAllColumns = computed<Column[]>(() => userErrorColumns(t))
 
 const errToggleableColumns = computed(() =>
   errAllColumns.value.filter((col) => !errAlwaysVisible.value.includes(col.key))
@@ -975,8 +968,16 @@ const errToggleableColumns = computed(() =>
 // The errors tab keeps its own two memories; phones start from their own defaults.
 const errorColumns = useColumnVisibility({
   keys: computed(() => errToggleableColumns.value.map((col) => col.key)),
-  wide: { storageKey: ERR_HIDDEN_COLUMNS_KEY, defaultHidden: ERR_DEFAULT_HIDDEN_COLUMNS },
-  narrow: { storageKey: `${ERR_HIDDEN_COLUMNS_KEY}-narrow`, defaultHidden: ERR_NARROW_DEFAULT_HIDDEN_COLUMNS },
+  wide: {
+    storageKey: USER_ERROR_STORAGE_KEY,
+    defaultHidden: USER_ERROR_DEFAULT_HIDDEN,
+    migrate: versionedColumnMigration(USER_ERROR_STORAGE_KEY, USER_ERROR_VERSION_KEY, USER_ERROR_VERSION, migrateUserErrorHidden),
+  },
+  narrow: {
+    storageKey: USER_ERROR_NARROW_STORAGE_KEY,
+    defaultHidden: USER_ERROR_NARROW_DEFAULT_HIDDEN,
+    migrate: versionedColumnMigration(USER_ERROR_NARROW_STORAGE_KEY, USER_ERROR_NARROW_VERSION_KEY, USER_ERROR_VERSION, migrateUserErrorHidden),
+  },
 })
 const errVisibleColumnKeys = computed(() =>
   errAllColumns.value
@@ -1062,6 +1063,87 @@ const removeFilterTag = (key: string) => {
   clearFilterTag(key)
   applyCurrentFilters()
 }
+/*
+ * Round 18 (owner decision 1, 表头筛选 + 点选下钻): from 1024px every shown column whose filter exists carries a funnel in
+ * its header; the 筛选 popover in the list's head keeps only the filters without a shown column (and the errors tab's);
+ * the chips in the bar still show every filter set.
+ */
+const HEAD_FIELDS: Record<string, string> = {
+  api_key: 'api_key_id',
+  model: 'model',
+  group: 'group_id',
+  stream: 'request_type',
+  native_compaction: 'native_compaction_v2',
+  billing_mode: 'billing_mode',
+}
+const headFields = computed(() =>
+  activeTab.value === 'usage' && !toolbarSheet.value
+    ? visibleColumns.value.map((col) => HEAD_FIELDS[col.key]).filter((f): f is string => !!f)
+    : []
+)
+/** A field shows in the sheet always, in the popover unless its column's header carries it. */
+const showsField = (field: string) => toolbarSheet.value || !headFields.value.includes(field)
+const popHasFields = computed(() => {
+  if (activeTab.value !== 'usage') return true
+  const fields = [...Object.values(HEAD_FIELDS), ...(subscriptionFeatureEnabled.value ? ['billing_type'] : [])]
+  return fields.some((f) => !headFields.value.includes(f))
+})
+const HEAD_OPTIONS: Record<string, () => SelectOption[]> = {
+  api_key_id: () => apiKeyOptions.value,
+  model: () => modelOptions.value,
+  group_id: () => groupOptions.value,
+  request_type: () => requestTypeOptions.value,
+  native_compaction_v2: () => compactionOptions.value,
+  billing_mode: () => billingModeOptions.value,
+}
+const headFilters = computed<Record<string, HeadFilterSpec> | undefined>(() => {
+  if (activeTab.value !== 'usage' || toolbarSheet.value) return undefined
+  const out: Record<string, HeadFilterSpec> = {}
+  for (const col of visibleColumns.value) {
+    const field = HEAD_FIELDS[col.key]
+    if (!field) continue
+    const value = (filters.value as Record<string, unknown>)[field]
+    const options = HEAD_OPTIONS[field]()
+    out[col.key] = {
+      active: chosen(value),
+      value,
+      activeText: chosen(value) ? optionLabel(options, value) : undefined,
+      options: options.filter((o) => chosen(o.value)).map((o) => ({ value: o.value as string | number | boolean, label: o.label })),
+    }
+  }
+  return out
+})
+const setFilter = (field: string, value: unknown) => {
+  filters.value = { ...filters.value, [field]: value }
+  applyFilters()
+}
+const onHeadPick = (columnKey: string, option: HeadFilterOption) => {
+  const field = HEAD_FIELDS[columnKey]
+  if (field) setFilter(field, option.value)
+}
+const onHeadClear = (columnKey: string) => {
+  const field = HEAD_FIELDS[columnKey]
+  if (field) removeFilterTag(field)
+}
+/** "Only this key / model / group" on the cells (from 1024px), with the value each filters on now. */
+const cellPicks = computed<CellPicks | undefined>(() =>
+  toolbarSheet.value
+    ? undefined
+    : { api_key: { value: filters.value.api_key_id }, model: { value: filters.value.model }, group: { value: filters.value.group_id } }
+)
+const PICK_FIELDS: Partial<Record<CellPickKind, { field: string; of: (row: UsageLog) => unknown }>> = {
+  api_key: { field: 'api_key_id', of: (row) => row.api_key_id },
+  model: { field: 'model', of: (row) => row.model },
+  group: { field: 'group_id', of: (row) => row.group_id ?? row.group?.id },
+}
+const onCellPick = (kind: CellPickKind, row: UsageLog) => {
+  const pick = PICK_FIELDS[kind]
+  const value = pick?.of(row)
+  if (!pick || !chosen(value)) return
+  if ((filters.value as Record<string, unknown>)[pick.field] === value) removeFilterTag(pick.field)
+  else setFilter(pick.field, value)
+}
+
 /** "Clear all" in the sheet: the tab's chosen filters, applied once; the date range stays. */
 const clearAllFilters = () => {
   for (const tag of filterTags.value) clearFilterTag(tag.key)

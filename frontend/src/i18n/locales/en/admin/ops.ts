@@ -69,7 +69,23 @@ export default {
         cleanupNeedsSearch: 'Search first so the list shows the current filters, then clean up',
         cleanupSuccess: 'Cleanup complete. Deleted {count} log entries.',
         cleanupFilterRequired: 'Cleanup requires at least one filter condition (start/end time or another field)',
-        cleanupFailed: 'Failed to clean up system logs'
+        cleanupFailed: 'Failed to clean up system logs',
+        copyLine: 'Copy the raw log line',
+        columns: {
+          method: 'Method',
+          path: 'Path',
+          status: 'HTTP code',
+          latency: 'Time (ms)',
+          message: 'Message',
+          error: 'Error',
+          requestId: 'Request ID',
+          clientRequestId: 'Client request ID',
+          userId: 'User ID',
+          keyId: 'Key ID',
+          accountId: 'Account ID',
+          clientIp: 'Client IP',
+          protocol: 'Protocol'
+        }
       },
       latencyDuration: 'Request Duration',
       e2eFirstOutput: {
@@ -298,11 +314,12 @@ export default {
         },
         table: {
           time: 'Time',
-          kind: 'Kind',
+          kind: 'Result',
           model: 'Model',
           duration: 'Duration',
           requestId: 'Request ID',
-          actions: 'Actions'
+          actions: 'Actions',
+          statusCode: 'HTTP code'
         }
       },
       alertEvents: {
@@ -403,6 +420,15 @@ export default {
           recommended: 'Recommended: operator {operator}, threshold {threshold}{unit}',
           groupRequired: 'This is a group-level metric; selecting a group (group_id) is required.',
           groupOptional: 'Optional: limit the rule to a specific group via group_id.'
+        },
+        columns: {
+          condition: 'Condition',
+          window: 'Window (min)',
+          sustained: 'Sustained',
+          cooldown: 'Cool-down (min)',
+          state: 'State',
+          notify: 'Mail',
+          updatedAt: 'Last changed'
         },
         form: {
           name: 'Name',
@@ -693,6 +719,7 @@ export default {
         heartbeatsAt: 'Heartbeats as of {t} · stale after 15 minutes without a success',
         ago: '{d} ago',
         lastRun: 'Last run',
+        lastDuration: 'Last duration',
         errorText: 'Error',
         queryMode: 'Query mode',
         outputSpeed: 'Output speed',
@@ -742,7 +769,9 @@ export default {
           distSla: 'Distribution · in SLA',
           distBiz: 'Distribution · business-limited',
           distShare: 'Share of distribution',
-          noneOfKind: 'No error requests of this kind'
+          noneOfKind: 'No error requests of this kind',
+          impact: 'Impact',
+          action: 'Suggested action'
         },
         conc: {
           title: 'Concurrency and availability',

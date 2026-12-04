@@ -2,14 +2,21 @@
   <div class="relative inline-block">
     <!-- Round 13 (P): a model takes its platform's colour (upstream SupportedModelChip: platformBadgeClass), a capsule
          like every other (styles/capsule.css). -->
+    <!-- Round 18 (G6): the pricing shows on hover or focus and stays while the pointer is on it; a click (a tap) holds it
+         until a press elsewhere or Escape; it is never taller than the viewport and scrolls inside (the wheel, or the
+         arrow keys from the chip). -->
     <span
       ref="triggerEl"
       class="ac-chip capsule capsule--code capsule--hover"
       :data-pf="effectivePlatform || undefined"
+      :aria-describedby="show ? popId : undefined"
+      :aria-expanded="show ? 'true' : 'false'"
       @mouseenter="onEnter"
       @mouseleave="onLeave"
       @focusin="onEnter"
       @focusout="onLeave"
+      @click="onClick"
+      @keydown="onKeydown"
       tabindex="0"
     >
       <PlatformIcon
@@ -32,10 +39,15 @@
     <Teleport to="body">
       <div
         v-show="show"
+        :id="popId"
         ref="popoverEl"
         role="tooltip"
-        class="ac-pop pointer-events-none fixed z-[99999] w-80 max-w-[min(22rem,calc(100vw-1rem))]"
+        data-popover-keep
+        class="ac-pop fixed z-[99999] w-80 max-w-[min(22rem,calc(100vw-1rem))]"
         :style="popoverStyle"
+        data-testid="model-pricing-pop"
+        @mouseenter="onPopEnter"
+        @mouseleave="onPopLeave"
       >
         <!-- Header：平台主题色背景，含模型名 + 平台徽章 -->
         <div class="ac-pop__head">
@@ -137,26 +149,37 @@
               :scale="1"
             />
 
+            <!-- Round 18 (G1): a token tier's input and output prices in two columns under their names (they were one
+                 "A / B"); the unit once, beside the title. Other modes: one price per tier. -->
             <div
               v-if="model.pricing.intervals && model.pricing.intervals.length > 0"
               class="ac-pop__iv"
             >
               <div class="ac-pop__ivt">
-                {{ t(prefixKey('intervals')) }}
+                {{ t(prefixKey('intervals')) }}<span v-if="tokenTiers" class="ac-pop__ivu">{{ t(prefixKey('unitPerMillion')) }}</span>
               </div>
-              <div class="space-y-1">
-                <div
-                  v-for="(iv, idx) in model.pricing.intervals"
-                  :key="idx"
-                  class="ac-pop__row"
-                >
-                  <span class="ac-pop__k">
-                    <template v-if="iv.tier_label">{{ iv.tier_label }}</template>
-                    <template v-else>{{ formatRange(iv.min_tokens, iv.max_tokens) }}</template>
-                  </span>
-                  <span class="num">{{ formatInterval(iv, model.pricing) }}</span>
-                </div>
-              </div>
+              <table class="ac-pop__ivtab" data-testid="pricing-intervals">
+                <thead v-if="tokenTiers">
+                  <tr>
+                    <th scope="col"><span class="sr-only">{{ t(prefixKey('intervals')) }}</span></th>
+                    <th scope="col">{{ t(prefixKey('inputPrice')) }}</th>
+                    <th scope="col">{{ t(prefixKey('outputPrice')) }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(iv, idx) in model.pricing.intervals" :key="idx">
+                    <th scope="row" class="ac-pop__k">
+                      <template v-if="iv.tier_label">{{ iv.tier_label }}</template>
+                      <template v-else>{{ formatRange(iv.min_tokens, iv.max_tokens) }}</template>
+                    </th>
+                    <template v-if="tokenTiers">
+                      <td class="num" data-testid="interval-input">{{ intervalPrices(iv, model.pricing).input }}</td>
+                      <td class="num" data-testid="interval-output">{{ intervalPrices(iv, model.pricing).output }}</td>
+                    </template>
+                    <td v-else class="num">{{ formatInterval(iv, model.pricing) }}</td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </div>
         </div>
@@ -166,7 +189,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import PricingRow from './PricingRow.vue'
 import { formatScaled, resolveIntervalPrices } from '@/utils/pricing'
@@ -237,6 +260,20 @@ function formatRange(min: number, max: number | null): string {
   return `(${min}, ${maxLabel}]`
 }
 
+/** Token tiers (input and output prices in two columns), as opposed to one price per tier. */
+const tokenTiers = computed(() => {
+  const mode = props.model.pricing?.billing_mode
+  return mode !== BILLING_MODE_VIDEO && mode !== BILLING_MODE_PER_REQUEST && mode !== BILLING_MODE_IMAGE
+})
+
+function intervalPrices(iv: UserPricingInterval, pricing: UserSupportedModelPricing): { input: string; output: string } {
+  const resolved = resolveIntervalPrices(iv, pricing)
+  return {
+    input: formatScaled(resolved.input_price, perMillionScale),
+    output: formatScaled(resolved.output_price, perMillionScale)
+  }
+}
+
 function formatInterval(iv: UserPricingInterval, pricing: UserSupportedModelPricing): string {
   if (pricing.billing_mode === BILLING_MODE_VIDEO) {
     return `${formatScaled(iv.per_request_price, 1)} ${t(prefixKey('unitPerSecond'))}`
@@ -251,15 +288,28 @@ function formatInterval(iv: UserPricingInterval, pricing: UserSupportedModelPric
 }
 
 // ── Popover positioning ─────────────────────────────────────────────
-// Teleport-to-body + fixed positioning avoids being clipped by
-// overflow-hidden ancestors (the parent table card). We re-measure on
-// hover enter, scroll, and resize. Pinning to the trigger's top-center
-// with a flip when the viewport edge is near keeps it aligned without a
-// full-blown positioning lib.
+// Teleport-to-body + fixed positioning avoids being clipped by overflow-hidden ancestors (the parent table card).
+// Round 18 (G6): below the chip; above it when there is no room below and room between the page's sticky bars and the
+// chip; else against the viewport's bottom edge. Never taller than the viewport less 8px each side (CSS), scrolling
+// inside; it takes the pointer, so it can be scrolled, and stays while the pointer is on it.
 const show = ref(false)
+const pinned = ref(false)
+const popId = `ac-pop-${useId()}`
 const triggerEl = ref<HTMLElement | null>(null)
 const popoverEl = ref<HTMLElement | null>(null)
 const popoverStyle = ref<Record<string, string>>({ top: '0px', left: '0px' })
+const LEAVE_MS = 120
+let hideTimer: ReturnType<typeof setTimeout> | undefined
+
+/** The bottom of the sticky bars over the page (shell .bars) above the chip. */
+function barsBottom(top: number, margin: number): number {
+  let bottom = margin
+  for (const bar of document.querySelectorAll<HTMLElement>('.bars')) {
+    const r = bar.getBoundingClientRect()
+    if (r.height > 0 && r.bottom <= top + 1) bottom = Math.max(bottom, r.bottom + margin)
+  }
+  return bottom
+}
 
 function updatePosition() {
   const trigger = triggerEl.value
@@ -273,9 +323,9 @@ function updatePosition() {
   const vh = window.innerHeight
 
   let top = rect.bottom + margin
-  // Flip upward if it would overflow below.
   if (top + popHeight > vh - margin) {
-    top = Math.max(margin, rect.top - popHeight - margin)
+    const above = rect.top - popHeight - margin
+    top = above >= barsBottom(rect.top, margin) ? above : Math.max(margin, vh - margin - popHeight)
   }
 
   let left = rect.left + rect.width / 2 - popWidth / 2
@@ -284,27 +334,105 @@ function updatePosition() {
 
   popoverStyle.value = {
     top: `${Math.round(top)}px`,
-    left: `${Math.round(left)}px`,
+    left: `${Math.round(Math.max(margin, left))}px`,
   }
 }
 
-function onEnter() {
+function listen(on: boolean) {
+  const method = on ? 'addEventListener' : 'removeEventListener'
+  window[method]('scroll', onScroll, true)
+  window[method]('resize', updatePosition)
+  document[method]('pointerdown', onPressOutside, true)
+}
+
+/** A scroll of the page moves it with the chip; its own scrolling does not. */
+function onScroll(event: Event) {
+  if (event.target instanceof Node && popoverEl.value?.contains(event.target)) return
+  updatePosition()
+}
+
+function onPressOutside(event: Event) {
+  const target = event.target instanceof Node ? event.target : null
+  if (target && (triggerEl.value?.contains(target) || popoverEl.value?.contains(target))) return
+  close()
+}
+
+function open() {
+  clearTimeout(hideTimer)
+  if (show.value) return
   show.value = true
   nextTick(() => {
+    if (popoverEl.value) popoverEl.value.scrollTop = 0
     updatePosition()
-    window.addEventListener('scroll', updatePosition, true)
-    window.addEventListener('resize', updatePosition)
+    listen(true)
   })
 }
 
-function onLeave() {
+function close() {
+  clearTimeout(hideTimer)
+  pinned.value = false
+  if (!show.value) return
   show.value = false
-  window.removeEventListener('scroll', updatePosition, true)
-  window.removeEventListener('resize', updatePosition)
+  listen(false)
+}
+
+function onEnter() {
+  open()
+}
+
+/** Leaving the chip for the popover (or focus moving into it) keeps it; otherwise it goes a moment later. */
+function onLeave(event?: Event) {
+  if (pinned.value) return
+  const to = event && 'relatedTarget' in event ? ((event as MouseEvent | FocusEvent).relatedTarget as Node | null) : null
+  if (to && popoverEl.value?.contains(to)) return
+  clearTimeout(hideTimer)
+  hideTimer = setTimeout(close, LEAVE_MS)
+}
+
+function onPopEnter() {
+  clearTimeout(hideTimer)
+}
+
+function onPopLeave(event: MouseEvent) {
+  if (pinned.value) return
+  const to = event.relatedTarget as Node | null
+  if (to && triggerEl.value?.contains(to)) return
+  clearTimeout(hideTimer)
+  hideTimer = setTimeout(close, LEAVE_MS)
+}
+
+/** A click or a tap holds it open; a second one closes it. */
+function onClick() {
+  if (pinned.value) {
+    close()
+    return
+  }
+  pinned.value = true
+  open()
+}
+
+const SCROLL_KEYS: Record<string, number> = { ArrowDown: 40, ArrowUp: -40, PageDown: 240, PageUp: -240 }
+function onKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && show.value) {
+    event.stopPropagation()
+    close()
+    return
+  }
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    onClick()
+    return
+  }
+  const step = SCROLL_KEYS[event.key]
+  const pop = popoverEl.value
+  if (step && show.value && pop && pop.scrollHeight > pop.clientHeight) {
+    event.preventDefault()
+    pop.scrollTop += step
+  }
 }
 
 onBeforeUnmount(() => {
-  window.removeEventListener('scroll', updatePosition, true)
-  window.removeEventListener('resize', updatePosition)
+  clearTimeout(hideTimer)
+  listen(false)
 })
 </script>

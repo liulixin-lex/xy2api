@@ -19,6 +19,7 @@ export default {
       keywordPlaceholder: '搜索编号、标题、用户邮箱',
     },
     columns: {
+      id: '工单号', unread: '未读', lastSender: '最后回复方',
       ticket: '工单',
       category: '分类',
       status: '状态',

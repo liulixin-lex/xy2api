@@ -83,6 +83,20 @@ describe('AdminAffiliateRecordsTable', () => {
     localStorage.clear()
   })
 
+  it.each([
+    ['invites', ['inviter', 'inviter_id', 'invitee', 'invitee_id', 'aff_code', 'total_rebate', 'created_at'], ['total_rebate']],
+    ['rebates', ['order', 'out_trade_no', 'inviter', 'invitee', 'order_amount', 'pay_amount', 'rebate_amount', 'payment_type', 'order_status', 'created_at'], ['order_amount', 'pay_amount', 'rebate_amount']],
+    ['transfers', ['user', 'user_id', 'action', 'amount', 'balance_after', 'available_quota_after', 'frozen_quota_after', 'history_quota_after', 'created_at'], ['amount', 'balance_after', 'available_quota_after', 'frozen_quota_after', 'history_quota_after']]
+  ] as const)('uses the approved default columns and amount alignment for %s', async (type, keys, amounts) => {
+    for (const list of [listInviteRecords, listRebateRecords, listTransferRecords]) list.mockResolvedValue(page([]))
+    const wrapper = mountTable(type)
+    await flushPromises()
+    const columns = wrapper.getComponent(DataTableStub).props('columns') as { key: string; align?: string }[]
+    expect(columns.map(c => c.key)).toEqual(keys)
+    expect(columns.filter(c => c.align === 'right').map(c => c.key)).toEqual(amounts)
+    wrapper.unmount()
+  })
+
   it('renders non-order rebate accruals with empty order fields', async () => {
     listRebateRecords.mockResolvedValue(page([
       {

@@ -129,7 +129,7 @@ describe('GroupSelector category tabs', () => {
     const plain = await mountPicker()
     expect(plain.find('[data-test="group-category-tabs"]').exists()).toBe(false)
     expect(plain.find('input[type="text"]').exists()).toBe(false)
-    expect(groupList(plain).classes()).toEqual(expect.arrayContaining(['grid', 'max-h-32', 'grid-cols-2', 'rounded-lg']))
+    expect(groupList(plain).classes()).toEqual(expect.arrayContaining(['grid', 'gs-list', 'max-h-32', 'rounded-lg']))
     expect(categoriesApi.list).not.toHaveBeenCalled()
 
     categoriesApi.list.mockResolvedValue([])
@@ -193,5 +193,17 @@ describe('GroupSelector category tabs', () => {
     const list = groupList(wrapper)
     expect(list.classes()).toContain('!max-h-80')
     expect(list.classes()).toContain('max-h-32')
+  })
+})
+
+// Round 18 (G4): one column in a narrow container, two in a wide one, so a group's name keeps its whole words.
+describe('GroupSelector columns (round 18)', () => {
+  it('fits as many 18rem columns as the container holds, and never squeezes a capsule under its longest word', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { resolve } = await import('node:path')
+    const sfc = readFileSync(resolve(__dirname, '../GroupSelector.vue'), 'utf8')
+    expect(sfc).toMatch(/\.gs-list \{\s*grid-template-columns: repeat\(auto-fill, minmax\(min\(100%, 18rem\), 1fr\)\);\s*\}/)
+    expect(sfc).toMatch(/\.gs-badge \{\s*min-width: min-content;\s*\}/)
+    expect(sfc).not.toMatch(/grid-cols-2|col-span-2|min-w-0 flex-1/)
   })
 })

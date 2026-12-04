@@ -21,22 +21,27 @@ const rule = (selector: string) => {
 }
 
 describe('API keys: the group column (round 15)', () => {
-  it('keeps the capsule on its line: no wrapping anywhere, only between its main piece and a peak window', () => {
+  // Round 18 (G1): the capsule is one field on one line — icon, name, rate pocket; the peak window it appended on a
+  // second line is its own optional column (second-line false), so the cell never wraps and has no 300px cap.
+  it('keeps the capsule on one line, without the peak window it used to append', () => {
     const capsule = rule('.kd-group .group-badge')
     expect(capsule).toMatch(/white-space:\s*nowrap/)
     expect(capsule).not.toMatch(/white-space:\s*normal/)
-    expect(capsule).toMatch(/flex-wrap:\s*wrap/)
-    // a long name stays whole: min-width wins over the 300px cap that wraps a peak window on a phone
-    expect(capsule).toMatch(/min-width:\s*min-content/)
+    expect(capsule).not.toMatch(/flex-wrap:\s*wrap/)
+    expect(capsule).not.toMatch(/max-width/)
     expect(rule('.kd-group .group-badge .group-badge__main')).toMatch(/display:\s*inline-flex/)
+    // (fix pass, R-rules F7: and the rate in the pocket for a subscription group too — always-show-rate)
+    expect(view).toMatch(/:peak-rate-multiplier="row\.group\.peak_rate_multiplier"\s*always-show-rate\s*:second-line="false"/)
+    expect(view).toMatch(/<template #cell-peak="\{ row \}">/)
   })
 
   it('groups the icon, the name and the rate in one piece, laid out as before everywhere else (display: contents)', () => {
-    expect(badge).toMatch(/<span class="group-badge__main">[\s\S]*group-badge__icon[\s\S]*group-badge__name[\s\S]*group-badge__label[\s\S]*<\/span>\s*<span v-if="hasPeakRate"/)
+    expect(badge).toMatch(/<span class="group-badge__main">[\s\S]*group-badge__icon[\s\S]*group-badge__name[\s\S]*group-badge__label[\s\S]*<\/span>\s*<span v-if="showsPeak"/)
     expect(badge).toMatch(/\.group-badge__main \{\s*display: contents;\s*\}/)
   })
 
-  it('right-aligns the usage header over its right-aligned amounts', () => {
-    expect(view).toMatch(/\{ key: 'usage', label: t\('keys\.usage'\), sortable: false, class: 'text-right' \}/)
+  it('right-aligns the usage header over its right-aligned amounts (Column.align, round 18)', () => {
+    expect(view).toMatch(/\{ key: 'usage', label: t\('keys\.usage'\), sortable: false, align: 'right' \}/)
+    expect(view).toMatch(/\{ key: 'current_concurrency', label: t\('keys\.currentConcurrency'\), sortable: true, align: 'right' \}/)
   })
 })

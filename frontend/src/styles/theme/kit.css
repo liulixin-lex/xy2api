@@ -329,7 +329,6 @@
 }
 .kpi__name { font-weight: var(--fw-medium); }
 .kpi__at { margin-left: auto; color: var(--ink-3); font-size: var(--fs-micro); }
-.kpi.is-reading .kpi__at { color: var(--ink-1); }
 .kpi__val { display: flex; align-items: baseline; margin-top: 10px; min-height: 1.1em; white-space: nowrap; color: var(--ink-1); transition: color var(--motion-base) var(--ease-out); }
 .kpi[aria-selected="false"] .kpi__val { color: var(--ink-2); }
 .kpi__val[data-tone="err"] { color: var(--err-ink); }
@@ -350,11 +349,6 @@
 .kpi__sub > span { white-space: normal; }
 .kpi__sub > span > b, .kpi__q { white-space: nowrap; }
 .kpi__sub b { color: var(--ink-2); font-weight: var(--fw-medium); }
-/* A reading that does not follow the cursor (the range's own figure while the chart is read): quieter ink, not
-   opacity, so its text and any coloured figure in it stay at 4.5:1. */
-.kpi__sub .is-static,
-.kpi__sub .is-static b,
-.kpi__sub .is-static [class] { color: var(--ink-3); }
 .kpi__q { color: var(--ink-3); margin-left: 4px; font-size: var(--fs-micro); font-family: var(--font-ui); letter-spacing: 0; }
 .kpi__spark { display: block; height: 44px; width: calc(100% + 2 * var(--cell-pad-x)); margin: auto calc(-1 * var(--cell-pad-x)) 0; padding-top: 10px; box-sizing: content-box; transition: opacity var(--motion-base) var(--ease-out); }
 .kpi[aria-selected="false"] .kpi__spark { opacity: .6; }

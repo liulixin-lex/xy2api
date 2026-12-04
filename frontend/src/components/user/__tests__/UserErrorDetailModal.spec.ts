@@ -70,17 +70,22 @@ describe('user error detail requests', () => {
 })
 
 describe('user error detail key', () => {
-  // Second re-review: the table cuts the key name at 240px; the detail (a tap on the row) has it whole, wrapped.
-  it('shows the whole key name, wrapping, with the deleted mark', async () => {
+  // Second re-review: the detail (a tap on the row) has the key name whole, wrapped. Round 18 (G1): the key's state is
+  // an item of its own; the grid is one column on a narrow dialog, and the endpoint spans the row, breaking at "/" ":".
+  it('shows the whole key name, wrapping, and the key state as its own item', async () => {
     const name = 'production-key-for-the-billing-and-analytics-pipeline-with-a-very-long-name-xyz'
-    getDetail.mockResolvedValueOnce({ ...detail('gpt-6.1-sol'), key_name: name, key_deleted: true })
+    getDetail.mockResolvedValueOnce({ ...detail('gpt-6.1-sol'), key_name: name, key_deleted: true, inbound_endpoint: '/v1beta/models:streamGenerateContent' })
     const wrapper = await open(); await flushPromises()
     const key = wrapper.get('[data-testid="error-detail-key"]')
-    expect(key.classes()).toContain('col-span-2')
+    expect(key.classes()).toContain('sm:col-span-2')
+    expect(key.element.parentElement!.className).toMatch(/grid-cols-1 .*sm:grid-cols-2/)
     const text = key.get('p')
-    expect(text.text()).toBe(`${name}usage.errors.keyDeleted`)
-    expect(text.classes()).toContain('[overflow-wrap:anywhere]')
-    expect(text.classes()).not.toContain('truncate')
+    expect(text.text()).toBe(name)
+    expect(text.html()).not.toContain('truncate')
+    expect(wrapper.get('[data-testid="error-detail-key-status"] p').text()).toBe('usage.errors.keyDeleted')
+    const endpoint = wrapper.get('[data-testid="error-detail-endpoint"]')
+    expect(endpoint.classes()).toContain('sm:col-span-2')
+    expect(endpoint.get('p').text()).toBe('/v1beta/models:streamGenerateContent')
   })
 
   it('shows a dash for an error without a key name', async () => {

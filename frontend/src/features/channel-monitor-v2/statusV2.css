@@ -75,13 +75,14 @@
   width: 148px;
 }
 
-/* The KPI band: cells on one row between hairlines */
+/* The KPI band: cells on one row between hairlines, one track per cell it shows (round 18: 3 without throughput, so no
+   quarter stands empty; 5 with it) */
 .v2-kpis {
   display: grid;
   border-bottom: 1px solid var(--line);
 }
-.v2-kpis--4 {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+.v2-kpis--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .v2-kpis--5 {
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -198,7 +199,9 @@
 .v2-series > i.is-ttft {
   background: var(--m-request);
 }
-/* The trend's reading: the bucket, then each series' ink, name and value; the two charts under it on one cursor */
+/* The trend's reading: the bucket, then each series' ink, name and value; the two charts under it on one cursor. Round
+   18: each value keeps the room of its longest form ("100.0%", "123.4s"), so a value read under the cursor never
+   widens its item, and the line never wraps differently (the charts under it never move). */
 .v2-read {
   display: flex;
   flex-wrap: wrap;
@@ -216,9 +219,15 @@
   align-self: center;
 }
 .v2-read .v2-series b {
+  display: inline-block;
+  min-width: 6.5ch;
   margin-left: 2px;
   color: var(--ink-1);
   font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+.v2-read__t {
+  white-space: nowrap;
 }
 .v2-trend {
   display: grid;
@@ -282,7 +291,10 @@
   font-size: var(--fs-small);
 }
 
-/* The breakdown paper: the switch, then a table (or the error list) scrolling inside the paper */
+/* The breakdown paper: the switch, then a table (or the error list) scrolling inside the paper. The tab's body is the
+   one scroll area, both ways (round 18: the header was sticky to an inner box that never scrolled down, so it left with
+   the rows); its tables' columns are as wide as their content, the room they leave going to the gaps (at most 40px
+   more each, --v2-gap-half: fitTableGaps.ts) and then to the blank at the row's end (G2, as DataTable). */
 .v2-tabbar {
   display: flex;
   min-height: 52px;
@@ -295,19 +307,25 @@
   overflow: auto;
 }
 .v2-scroll {
-  overflow-x: auto;
+  min-width: max-content;
 }
 .v2-table {
   width: 100%;
-  min-width: 640px;
+  min-width: max-content;
   border-collapse: collapse;
   font-size: var(--fs-ui);
+}
+.v2-table th,
+.v2-table td {
+  padding: 10px calc(16px + var(--v2-gap-half, 0px));
+  /* the gap applies at once: with reduced motion every property eases for 0.01ms (theme), and a fit reading the
+     columns in that frame would see the old widths and undo its own gap */
+  transition: none;
 }
 .v2-table thead th {
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 10px 16px;
   border-bottom: 1px solid var(--line);
   background: var(--surface-base);
   color: var(--ink-3);
@@ -316,23 +334,37 @@
   text-align: left;
   white-space: nowrap;
 }
+/* A data column is its widest cell (its header 1px in the table's sizing); the blank, without a width, takes the rest */
+.v2-table thead th:not(.v2-fill) {
+  width: 1px;
+}
 .v2-table th.is-num,
 .v2-table td.is-num {
   text-align: right;
 }
 .v2-table td {
-  padding: 10px 16px;
   border-bottom: 1px solid var(--line);
   color: var(--ink-1);
   vertical-align: middle;
+  white-space: nowrap;
 }
-.v2-table th:first-child,
-.v2-table td:first-child {
+/* A two-line reading (a rate over its error rate, the P50 over AVG · P90) keeps each line whole: the column is as wide
+   as its longest line, never squeezed into a third */
+.v2-table td .ld-c {
+  white-space: nowrap;
+}
+.v2-table :is(th, td):first-child {
   padding-left: 20px;
 }
-.v2-table th:last-child,
-.v2-table td:last-child {
+.v2-table :is(th, td):nth-last-child(2) {
   padding-right: 20px;
+}
+.v2-table .v2-fill {
+  padding: 0;
+}
+/* The model's header starts where the model's name does: past the health mark (7px) and its 10px gap */
+.v2-table th.v2-th-mark {
+  padding-left: calc(16px + 17px + var(--v2-gap-half, 0px));
 }
 .v2-table tbody tr:last-child td {
   border-bottom: 0;
@@ -350,10 +382,17 @@
 .v2-table tr.is-self > td {
   background: color-mix(in oklab, var(--surface-base) 92%, var(--accent));
 }
+.v2-plat {
+  color: var(--ink-2);
+}
 .v2-model {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 10px;
+}
+.v2-model__name {
+  color: var(--ink-1);
+  font-weight: var(--fw-medium);
 }
 /* A health dot in its band's fill (the KPI band, a model row) */
 .v2-dot {
@@ -366,9 +405,6 @@
 .v2-mono {
   font-family: var(--tp-code, var(--font-mono));
   overflow-wrap: anywhere;
-}
-.v2-rank {
-  width: 72px;
 }
 .v2-rankn {
   font-size: var(--fs-small);
@@ -385,7 +421,8 @@
   overflow-wrap: anywhere;
 }
 
-/* Error categories: the name, a 4px bar of its rate, the rate, the details under it */
+/* Error categories: the name, a 4px bar of its rate, the rate, the details under it (round 18: only a category with
+   details opens; without any, the list has no chevron column) */
 .v2-errs {
   margin: 0;
   padding: 6px 20px 12px;
@@ -410,6 +447,12 @@
   cursor: pointer;
   font-size: var(--fs-ui);
   text-align: left;
+}
+.v2-errs--static .v2-err__row {
+  grid-template-columns: minmax(120px, 220px) minmax(0, 1fr) 64px;
+}
+div.v2-err__row {
+  cursor: default;
 }
 .v2-err__row:focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -450,29 +493,39 @@
 .v2-err__chev.is-open {
   transform: rotate(180deg);
 }
+/* An admin's details: each field in its own column, the same columns for every detail of the category (subgrid):
+   platform | model | HTTP status | upstream status | count, the message under them across the box */
 .v2-err__more {
   display: grid;
-  gap: 8px;
+  grid-template-columns: max-content minmax(0, 1fr) max-content max-content max-content;
+  gap: 8px 0;
   padding: 0 0 14px;
 }
 .v2-err__detail {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  gap: 4px 14px;
   padding: 10px 12px;
   border-radius: var(--r-struct);
   background: var(--surface-recessed);
+  color: var(--ink-3);
   font-size: var(--fs-small);
 }
-.v2-err__meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-  margin-bottom: 4px;
-  color: var(--ink-3);
+.v2-err__model {
+  min-width: 0;
+  color: var(--ink-2);
+}
+.v2-err__code {
+  white-space: nowrap;
 }
 .v2-err__count {
-  margin-left: auto;
+  justify-self: end;
+  white-space: nowrap;
 }
 .v2-err__msg {
+  grid-column: 1 / -1;
   margin: 0;
   color: var(--ink-1);
   line-height: 1.6;
@@ -505,12 +558,13 @@
   color: var(--ink-1);
   font-size: var(--fs-small);
   font-weight: var(--fw-medium);
-  overflow-wrap: anywhere;
 }
 .summary-value {
   color: var(--ink-2);
   font-size: var(--fs-small);
   font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
 }
 
 @media (max-width: 1279px) {
@@ -519,9 +573,13 @@
   }
 }
 @media (max-width: 767px) {
-  .v2-kpis--4,
   .v2-kpis--5 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .v2-kpis--3 .v2-kpi,
+  .v2-kpis--3 .v2-kpi-skel {
+    padding-left: 14px;
+    padding-right: 14px;
   }
   .v2-tools,
   .v2-tabbar,
@@ -536,8 +594,28 @@
   .v2-err__row {
     grid-template-columns: minmax(0, 1fr) 56px 20px;
   }
+  .v2-errs--static .v2-err__row {
+    grid-template-columns: minmax(0, 1fr) 56px;
+  }
   .v2-err__bar {
     grid-column: 1 / -1;
     grid-row: 2;
+  }
+  /* a phone: the platform, model and count on a line, the status codes after them, the message under */
+  .v2-err__more {
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+  }
+  .v2-err__detail .v2-err__code {
+    grid-row: 2;
+  }
+  .v2-err__detail .v2-err__code:nth-of-type(3) {
+    grid-column: 1;
+  }
+  .v2-err__detail .v2-err__code:nth-of-type(4) {
+    grid-column: 2 / -1;
+  }
+  .v2-err__detail .v2-err__count {
+    grid-column: 3;
+    grid-row: 1;
   }
 }

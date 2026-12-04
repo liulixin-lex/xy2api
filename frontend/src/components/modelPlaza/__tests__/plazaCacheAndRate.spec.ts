@@ -35,23 +35,21 @@ function cacheLines(td: ReturnType<ReturnType<typeof mount>['find']>) {
 }
 
 describe('模型广场缓存列', () => {
-  it('同一区内每行同一写法:有一行带 1h,其余行也留 1h 一行并写 —', () => {
+  it('keeps write and read in the two-line summary and opens the model’s 1h tariff', async () => {
     const wrapper = mount(PlazaModelPricingTable, {
       props: {
         models: [model('with-1h', { write: 3.75e-6, write1h: 6e-6, read: 3e-7 }), model('no-1h', { write: 3.75e-6, read: 3e-7 })],
         rateMultiplier: 1
-      }
+      },
+      global: { stubs: { BaseDialog: { template: '<div role="dialog"><slot /></div>' } } }
     })
-    const rows = wrapper.findAll('tbody tr')
-    for (const row of rows) {
-      expect(cacheLines(row.findAll('td')[3])).toEqual([
-        'modelPlaza.table.cacheWrite',
-        'modelPlaza.table.cacheWrite1h',
-        'modelPlaza.table.cacheRead'
-      ])
+    for (const row of wrapper.findAll('tbody tr')) {
+      expect(cacheLines(row.findAll('td')[3])).toEqual(['modelPlaza.table.cacheWrite', 'modelPlaza.table.cacheRead'])
     }
-    const noOneHour = rows.find((r) => r.text().includes('no-1h'))!
-    expect(noOneHour.findAll('td')[3].findAll('dd').map((dd) => dd.text())).toEqual(['$3.75', '—', '$0.30'])
+    expect(wrapper.findAll('.pz-model__button')).toHaveLength(1)
+    await wrapper.get('.pz-model__button').trigger('click')
+    expect(wrapper.get('[role="dialog"] thead').text()).toContain('modelPlaza.table.cacheWrite1h')
+    expect(wrapper.get('[role="dialog"] tbody').text()).toContain('$6.00')
   })
 
   it('区内都没有 1h 时只写写入、读取两行;缺的值写 —', () => {
@@ -75,20 +73,24 @@ describe('模型广场缓存列', () => {
     expect(widths[0]).toContain('--pz-cnum: 7ch') // "$2.4375"
   })
 
-  it('有按档缓存时,输入/输出列每档与缓存块等高(行数一致)', () => {
+  it('each cache interval aligns its input, output and cache prices on the same detail row', async () => {
     const m = model('tiered', { write: 6.25e-6, read: 5e-7 })
     m.pricing!.intervals = [
       { min_tokens: 0, max_tokens: 272000, tier_label: '', input_price: 5e-6, output_price: 3e-5, cache_write_price: 6.25e-6, cache_read_price: 5e-7, per_request_price: null },
       { min_tokens: 272000, max_tokens: null, tier_label: '', input_price: 1e-5, output_price: 4.5e-5, cache_write_price: 1.25e-5, cache_read_price: 1e-6, per_request_price: null }
     ]
-    const cells = mount(PlazaModelPricingTable, { props: { models: [m], rateMultiplier: 1 } }).findAll('tbody td')
-    const blocks = cells[3].findAll('.pz-cache__block')
-    expect(blocks).toHaveLength(2)
-    // 档内缓存价的 1h 写入沿用写入价(resolveIntervalPrices),所以每块三行
-    const lines = blocks[0].findAll('dt').length
-    expect(lines).toBe(3)
-    for (const band of [...cells[1].findAll('.pz-band'), ...cells[2].findAll('.pz-band')]) {
-      expect(band.attributes('style')).toContain(`--pz-lines: ${lines}`)
+    const wrapper = mount(PlazaModelPricingTable, {
+      props: { models: [m], rateMultiplier: 1 },
+      global: { stubs: { BaseDialog: { template: '<div role="dialog"><slot /></div>' } } }
+    })
+    expect(wrapper.get('.pz-paid-cache').findAll('.pz-cache__block')).toHaveLength(1)
+    await wrapper.get('.pz-model__button').trigger('click')
+    const table = wrapper.get('[role="dialog"] table')
+    expect(table.findAll('thead th')).toHaveLength(6)
+    for (const row of table.findAll('tbody tr').slice(1)) {
+      const prices = row.findAll('td')
+      expect(prices).toHaveLength(5)
+      expect(prices[3].text()).toBe(prices[2].text())
     }
   })
 })
@@ -98,7 +100,7 @@ describe('模型广场倍率写法', () => {
     // 有时段行,各行倍率不同,倍率列每行照写(都是分组倍率时不画这一列,倍率在分组胶囊里)
     const timed = { ...model('m', {}), time_pricing: { timezone: 'UTC', periods: [{ start_time: '00:00', end_time: '08:00', multiplier: 0.5 }] } }
     const wrapper = mount(PlazaModelPricingTable, { props: { models: [timed], rateMultiplier: 0.65 } })
-    expect(wrapper.findAll('tbody tr').map((tr) => tr.findAll('td').at(-1)!.text())).toEqual(['0.65×', '0.325×'])
+    expect(wrapper.findAll('tbody tr').map((tr) => tr.find('.pz-td--rate').text())).toEqual(['0.65×', '0.325×'])
   })
 
   // 第九轮:徽章取平台色(data-pf);第十一轮:倍率按五档着色(冷到暖)。

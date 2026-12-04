@@ -1,17 +1,18 @@
 /**
- * Round 12: a flex column (Column.flex). The owner's 1920 screenshots had blank columns: a list's table is wider than
- * its content there, and the browser shares the excess out between every column by its content's width, so each
- * column ends in 60–260px of nothing. With a flex column, from 768px every other column is 1px wide in the table's
- * sizing (as wide as its content; the table stays at least as wide as all of it, `min-w-max`), so the one column
- * without a width takes the whole excess (rc-table's fill rule, useWidthColumns.tsx:29-64). A column whose cells wrap
- * in a width of their own takes `width`. The widths themselves are measured in a browser on the production build
- * (设计规划/开发/R12C/报告.md); this guards the markup and the production stylesheet that produce them.
+ * The table's widths. Round 12 gave one column (Column.flex) the room the others left; round 18 (G2, the owner's choice
+ * 乙) retires that: every column is as wide as its content (from 768px its header cell is 1px wide in the table's
+ * sizing, so the column is its widest cell), and the table's spare width goes first to the gaps between data columns
+ * (evenly, at most 40px each, as extra side padding) and then to a blank cell before the frozen actions (or after the
+ * last column), the one column without a width. `flex` gives no one width any more; a former flex column of text wraps
+ * inside 480px. `width` still gives a column its width. The widths themselves are measured in a browser (the round-18
+ * table audit); this guards the markup, the gap arithmetic and the production stylesheet that produce them.
  */
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { mount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 
 import DataTable from '../DataTable.vue'
 import type { Column } from '../types'
@@ -40,68 +41,349 @@ function productionCss(): string {
     })
     .join('\n')
 }
+/** The minified 768px block that holds the given text. */
+function wideBlock(css: string, marker: string): string {
+  const at = [...css.matchAll(/@media\((?:min-width:768px|width>=768px)\)\{/g)].map((m) => m.index!).find((i) => css.slice(i, css.indexOf('}}', i)).includes(marker)) ?? -1
+  expect(at, `a 768px block with ${marker}`).toBeGreaterThanOrEqual(0)
+  return css.slice(at, css.indexOf('}}', at) + 2)
+}
 
 const rows = [
-  { id: 1, name: 'alpha', status: 'on', notes: 'a note that wraps' },
-  { id: 2, name: 'beta', status: 'off', notes: '' }
+  { id: 1, name: 'alpha', status: 'on', notes: 'a note that wraps', amount: 12 },
+  { id: 2, name: 'beta', status: 'off', notes: '', amount: 3 }
 ]
-const table = (columns: Column[]) => mount(DataTable, { props: { columns, data: rows, rowKey: 'id' } })
-const fillOf = (el: Element) => (el.className.match(/\bdt-(flex|hug|fixed)\b/g) ?? []).join(' ')
+const table = (columns: Column[], extra: Record<string, unknown> = {}) => mount(DataTable, { props: { columns, data: rows, rowKey: 'id', ...extra } })
+const cellsOf = (tr: { findAll: (s: string) => Array<{ element: Element }> }, selector: string) => tr.findAll(selector).map((c) => c.element as HTMLElement)
+const kinds = (cells: HTMLElement[]) => cells.map((c) => (c.classList.contains('dt-filler') ? 'blank' : c.classList.contains('sticky-col-right') ? 'actions' : c.textContent?.trim() || '·'))
 
-describe('DataTable flex column (round 12)', () => {
-  it('marks the flex column, the columns sized to their content and a column with its own width, header and body alike', () => {
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+describe('DataTable widths (round 18, G2)', () => {
+  it('gives no column the room: every column is sized to its content, flex or not, and no fill classes remain', () => {
     const wrapper = table([
       { key: 'name', label: 'Name', flex: true },
       { key: 'status', label: 'Status' },
       { key: 'notes', label: 'Notes', width: 240 },
       { key: 'actions', label: 'Actions' }
     ])
-    expect(wrapper.get('.table-wrapper').classes()).toContain('dt-fill')
+    expect(wrapper.get('.table-wrapper').classes()).not.toContain('dt-fill')
     // The table stays at least as wide as all its content: a column sized to it is never squeezed below it.
     expect(wrapper.get('table').classes()).toEqual(expect.arrayContaining(['w-full', 'min-w-max']))
-    const heads = wrapper.findAll('thead th')
-    expect(heads.map((th) => fillOf(th.element))).toEqual(['dt-flex', 'dt-hug', 'dt-fixed', 'dt-hug'])
-    expect(heads[2].attributes('style')).toContain('--dt-w: 240px')
-    expect(heads[0].attributes('style') ?? '').not.toContain('--dt-w')
-    for (const tr of wrapper.findAll('tbody tr')) expect(tr.findAll('td').map((td) => fillOf(td.element))).toEqual(['dt-flex', 'dt-hug', 'dt-fixed', 'dt-hug'])
+    const heads = cellsOf(wrapper, 'thead th').filter((th) => !th.classList.contains('dt-filler'))
+    for (const th of heads) {
+      expect(th.classList.contains('dt-col')).toBe(true)
+      expect(th.className).not.toMatch(/\bdt-(flex|hug)\b/)
+    }
+    // `width` keeps working, flex table or not.
+    expect(heads[2].classList.contains('dt-fixed')).toBe(true)
+    expect(heads[2].getAttribute('style')).toContain('--dt-w: 240px')
+    expect(heads[0].getAttribute('style') ?? '').not.toContain('--dt-w')
+    const plain = table([{ key: 'name', label: 'Name' }, { key: 'notes', label: 'Notes', width: 240 }])
+    expect(plain.findAll('thead th')[1].attributes('style')).toContain('--dt-w: 240px')
   })
 
-  it('leaves a table without a flex column as it was: no fill, no column classes, `width` ignored', () => {
+  it('puts the blank right before the frozen actions, header, rows, skeleton and empty row alike', async () => {
+    const columns: Column[] = [
+      { key: 'name', label: 'Name' },
+      { key: 'status', label: 'Status' },
+      { key: 'actions', label: 'Actions' }
+    ]
+    const wrapper = table(columns, { selectable: true })
+    const head = cellsOf(wrapper, 'thead th')
+    expect(head.map((th) => th.classList.contains('dt-filler'))).toEqual([false, false, false, true, false])
+    const blank = head[3]
+    expect(blank.getAttribute('aria-hidden')).toBe('true')
+    expect(blank.textContent).toBe('')
+    expect(head[4].classList.contains('sticky-col-right')).toBe(true)
+    for (const tr of wrapper.findAll('tbody tr')) expect(kinds(cellsOf(tr, 'td')).slice(3)).toEqual(['blank', 'actions'])
+    // The empty row spans every column: the check boxes, the three columns and the blank.
+    await wrapper.setProps({ data: [] })
+    expect(wrapper.get('tbody td').attributes('colspan')).toBe('5')
+    // The skeleton keeps the same grid.
+    await wrapper.setProps({ loading: true })
+    expect(cellsOf(wrapper.get('tbody tr'), 'td').map((td) => td.classList.contains('dt-filler'))).toEqual([false, false, false, true, false])
+  })
+
+  it('puts the blank after the last column when the actions are not frozen, and that column keeps the row-end inset', () => {
+    const wrapper = table([{ key: 'name', label: 'Name' }, { key: 'actions', label: 'Actions' }], { stickyActionsColumn: false })
+    const head = cellsOf(wrapper, 'thead th')
+    expect(head.map((th) => th.classList.contains('dt-filler'))).toEqual([false, false, true])
+    expect(head[1].classList.contains('dt-end')).toBe(true)
+    for (const tr of wrapper.findAll('tbody tr')) {
+      const tds = cellsOf(tr, 'td')
+      expect(tds[2].classList.contains('dt-filler')).toBe(true)
+      expect(tds[1].classList.contains('dt-end')).toBe(true)
+    }
+  })
+
+  it('puts the blank of a grouped header in its first row across both rows', () => {
     const wrapper = table([
       { key: 'name', label: 'Name' },
-      { key: 'notes', label: 'Notes', width: 240 }
+      { key: 'in', label: 'In', group: 'tokens' },
+      { key: 'out', label: 'Out', group: 'tokens' },
+      { key: 'actions', label: 'Actions' }
     ])
-    expect(wrapper.get('.table-wrapper').classes()).not.toContain('dt-fill')
-    for (const cell of wrapper.findAll('th, td')) expect(fillOf(cell.element)).toBe('')
-    expect(wrapper.findAll('thead th')[1].attributes('style') ?? '').not.toContain('--dt-w')
+    const [top, bottom] = wrapper.findAll('thead tr')
+    const blank = top.get('th.dt-filler')
+    expect(blank.attributes('rowspan')).toBe('2')
+    expect(blank.element.nextElementSibling?.classList.contains('sticky-col-right')).toBe(true)
+    expect(bottom.findAll('th.dt-filler')).toHaveLength(0)
   })
 
-  it('puts the actions’ name over their buttons at the row’s end when the actions take the room left over', () => {
+  it('marks the gaps between data columns only: the actions and an explicit check box column take none', () => {
     const wrapper = table([
+      { key: 'select', label: '' },
       { key: 'name', label: 'Name' },
+      { key: 'status', label: 'Status' },
+      { key: 'amount', label: 'Amount', align: 'right' },
+      { key: 'actions', label: 'Actions' }
+    ])
+    const gaps = (el: HTMLElement) => `${el.classList.contains('dt-gl') ? 'L' : '-'}${el.classList.contains('dt-gr') ? 'R' : '-'}`
+    const head = cellsOf(wrapper, 'thead th').filter((th) => !th.classList.contains('dt-filler'))
+    expect(head.map(gaps)).toEqual(['--', '-R', 'LR', 'L-', '--'])
+    for (const tr of wrapper.findAll('tbody tr')) expect(cellsOf(tr, 'td').filter((td) => !td.classList.contains('dt-filler')).map(gaps)).toEqual(['--', '-R', 'LR', 'L-', '--'])
+  })
+
+  it('wraps a former flex column of text inside 480px and a `wrap` column inside its cap, on its aligned side', () => {
+    const wrapper = table([
+      { key: 'name', label: 'Name', flex: true },
+      { key: 'notes', label: 'Notes', wrap: 200 },
+      { key: 'amount', label: 'Amount', align: 'right', wrap: 120 },
+      { key: 'status', label: 'Status' },
       { key: 'actions', label: 'Actions', flex: true }
     ])
-    const head = wrapper.findAll('thead th')[1]
-    expect(fillOf(head.element)).toBe('dt-flex')
-    expect(head.get('div').classes()).toContain('justify-end')
+    const tr = wrapper.get('tbody tr')
+    const tds = cellsOf(tr, 'td')
+    const box = (td: HTMLElement) => td.querySelector<HTMLElement>(':scope > .dt-wrap')
+    // The cap, plus the one-line room fitGaps may give the column (--dt-boost-<column index>).
+    expect(box(tds[0])?.style.maxWidth).toBe('calc(480px + var(--dt-boost-0, 0px))')
+    expect(box(tds[0])?.dataset.wcol).toBe('0')
+    expect(box(tds[0])?.textContent).toBe('alpha')
+    expect(box(tds[1])?.style.maxWidth).toBe('calc(200px + var(--dt-boost-1, 0px))')
+    expect(box(tds[2])?.classList.contains('dt-wrap--end')).toBe(true)
+    expect(box(tds[2])?.style.maxWidth).toBe('calc(120px + var(--dt-boost-2, 0px))')
+    // A column without `wrap` (and the actions, flex or not) stays one line, its content straight in the cell.
+    expect(box(tds[3])).toBeNull()
+    expect(tds[3].classList.contains('whitespace-nowrap')).toBe(true)
+    expect(box(tds[5])).toBeNull()
   })
 
-  it('sizes the other columns to their content from 768px only, their headers on one line, wrapping blocks whole', () => {
+  it('gives a wrapped column its one-line width before any extra gap, smallest need first and only whole', async () => {
+    const callbacks: ResizeObserverCallback[] = []
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(cb: ResizeObserverCallback) {
+        callbacks.push(cb)
+      }
+      observe = vi.fn()
+      unobserve = vi.fn()
+      disconnect = vi.fn()
+    })
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('min-width: 768px'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+    const wrapper = mount(DataTable, {
+      attachTo: document.body,
+      props: {
+        rowKey: 'id',
+        data: [{ id: 1, name: 'Claude Code - MacBook Pro', notes: 'a long note that wraps', amount: 3 }],
+        columns: [
+          { key: 'name', label: 'Name', wrap: 130 },
+          { key: 'notes', label: 'Notes', wrap: 200 },
+          { key: 'amount', label: 'Amount', align: 'right' },
+          { key: 'actions', label: 'Actions' }
+        ]
+      }
+    })
+    await nextTick()
+    const box = wrapper.get('.table-wrapper').element as HTMLElement
+    const tableEl = box.querySelector('table')!
+    const blank = box.querySelector<HTMLElement>('thead th.dt-filler')!
+    const [nameBox, notesBox] = [...box.querySelectorAll<HTMLElement>('tbody .dt-wrap')]
+    // One line: the name 180px (50 over its 130 cap), the notes 290px (90 over its 200).
+    nameBox.getBoundingClientRect = () => ({ width: box.classList.contains('dt-measure') ? 180 : 130 }) as DOMRect
+    notesBox.getBoundingClientRect = () => ({ width: box.classList.contains('dt-measure') ? 290 : 200 }) as DOMRect
+    let view = 1000
+    let tableWidth = 1000
+    let blankWidth = 300
+    Object.defineProperty(box, 'clientWidth', { configurable: true, get: () => view })
+    tableEl.getBoundingClientRect = () => ({ width: tableWidth }) as DOMRect
+    blank.getBoundingClientRect = () => ({ width: blankWidth }) as DOMRect
+    const report = () => callbacks.forEach((cb) => cb([{ target: box } as ResizeObserverEntry], {} as ResizeObserver))
+    const boost = (i: number) => box.style.getPropertyValue(`--dt-boost-${i}`)
+    const gap = () => box.style.getPropertyValue('--dt-gap-half')
+    // 300px of room: 50 to the name, 90 to the notes (both whole), the 160 left → two gaps of 40 (the cap), the rest blank.
+    report()
+    expect(boost(0)).toBe('50px')
+    expect(boost(1)).toBe('90px')
+    expect(gap()).toBe('20px')
+    expect(box.classList.contains('dt-measure')).toBe(false)
+    // The layout now shows the boosts and the gaps taken from the blank: the same answer.
+    blankWidth = 300 - 50 - 90 - 2 * 40
+    report()
+    expect(boost(0)).toBe('50px')
+    expect(boost(1)).toBe('90px')
+    expect(gap()).toBe('20px')
+    // 100px of room in all: the name's 50 first (the smallest need), the notes' 90 no longer fits whole (it stays
+    // wrapped, no boost), the 50 left go to the gaps (25 each).
+    view = 900
+    tableWidth = 1000 // the content (with its boosts and gaps) is wider than the box now
+    blankWidth = 80
+    report()
+    // need = 1000 − 80 − 2×40 − 140 = 700; room = 900 − 700 = 200: 50 + 90 whole, 60 left → 30 a gap.
+    expect(boost(0)).toBe('50px')
+    expect(boost(1)).toBe('90px')
+    expect(gap()).toBe('15px')
+    view = 760
+    tableWidth = 900
+    blankWidth = 0
+    report()
+    // need = 900 − 0 − 2×30 − 140 = 700; room = 60: the name's 50 fits whole, the notes' 90 does not; 10 left → 5 a gap.
+    expect(boost(0)).toBe('50px')
+    expect(boost(1)).toBe('')
+    expect(gap()).toBe('2.5px')
+    // No room at all: no boost, no gap.
+    view = 600
+    tableWidth = 800
+    report()
+    expect(boost(0)).toBe('')
+    expect(gap()).toBe('0px')
+    wrapper.unmount()
+  })
+
+  it('works the extra gap out of what the layout shows: the blank plus the gaps applied, evenly, at most 40px', async () => {
+    const callbacks: ResizeObserverCallback[] = []
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(cb: ResizeObserverCallback) {
+        callbacks.push(cb)
+      }
+      observe = vi.fn()
+      unobserve = vi.fn()
+      disconnect = vi.fn()
+    })
+    let wide = true
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: wide && query.includes('min-width: 768px'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+    const wrapper = mount(DataTable, {
+      attachTo: document.body,
+      props: {
+        rowKey: 'id',
+        data: rows,
+        columns: [
+          { key: 'name', label: 'Name' },
+          { key: 'status', label: 'Status' },
+          { key: 'notes', label: 'Notes' },
+          { key: 'amount', label: 'Amount' },
+          { key: 'actions', label: 'Actions' }
+        ]
+      }
+    })
+    const box = wrapper.get('.table-wrapper').element as HTMLElement
+    const tableEl = box.querySelector('table')!
+    const blank = box.querySelector<HTMLElement>('thead th.dt-filler')!
+    let view = 1000
+    let tableWidth = 1000
+    let blankWidth = 300
+    Object.defineProperty(box, 'clientWidth', { configurable: true, get: () => view })
+    tableEl.getBoundingClientRect = () => ({ width: tableWidth }) as DOMRect
+    blank.getBoundingClientRect = () => ({ width: blankWidth }) as DOMRect
+    const report = () => callbacks.forEach((cb) => cb([{ target: box } as ResizeObserverEntry], {} as ResizeObserver))
+    const gap = () => box.style.getPropertyValue('--dt-gap-half')
+    // Four data columns, three gaps; 300px of room: 40px each (the cap), the rest stays the blank.
+    report()
+    expect(gap()).toBe('20px')
+    // The layout now shows the blank less the three gaps: the same answer, nothing moves.
+    blankWidth = 300 - 3 * 40
+    report()
+    expect(gap()).toBe('20px')
+    // A narrower box: 60px of room in all (the blank 0 + the gaps applied 120 - 60 lost): 20px a gap.
+    view = 940
+    tableWidth = 940
+    blankWidth = 0
+    report()
+    // need = 940 - 0 - 120 = 820; spare = 120 → 40 each: still fits exactly.
+    expect(gap()).toBe('20px')
+    view = 880
+    tableWidth = 940 // the content (with its gaps) is wider than the box now
+    report()
+    // need = 940 - 0 - 120 = 820; spare = 880 - 820 = 60 → 20px a gap (10px a side).
+    expect(gap()).toBe('10px')
+    // Content wider than the box even without gaps: no gap, the table scrolls as before.
+    view = 700
+    tableWidth = 880
+    report()
+    expect(gap()).toBe('0px')
+    // A phone keeps its layout: no gap.
+    view = 1000
+    tableWidth = 1000
+    blankWidth = 400
+    report()
+    expect(gap()).toBe('20px')
+    wide = false
+    report()
+    expect(gap()).toBe('0px')
+    // A table the page lays out itself (table-layout: fixed): no gap, and the blank takes nothing.
+    wide = true
+    const realStyle = window.getComputedStyle
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => (el === tableEl ? ({ ...realStyle(el, pseudo), tableLayout: 'fixed' } as CSSStyleDeclaration) : realStyle(el, pseudo)))
+    report()
+    expect(gap()).toBe('0px')
+    expect(box.classList.contains('dt-fixed-layout')).toBe(true)
+    vi.mocked(window.getComputedStyle).mockRestore()
+    report()
+    expect(box.classList.contains('dt-fixed-layout')).toBe(false)
+    expect(gap()).toBe('20px')
+    // No rows (the skeleton, the empty state): no gap, so the first rows never arrive into a gap worked out from the
+    // header alone.
+    report()
+    expect(gap()).toBe('20px')
+    await wrapper.setProps({ data: [], loading: true })
+    report()
+    expect(gap()).toBe('0px')
+    wrapper.unmount()
+    await nextTick()
+  })
+
+  it('sizes every column to its content from 768px only, headers on one line, wrapping blocks whole', () => {
     const css = productionCss().replace(/\s+/g, '')
     const S = `[${ID}]`
-    // The rules sit in the 768px query (lightningcss may write it in range syntax); a phone keeps its frozen columns.
-    // (The minifier merges it with the frozen two-line cell's cap, the review fix below, in one 768px block.)
-    const at = [...css.matchAll(/@media\((?:min-width:768px|width>=768px)\)\{/g)].map((m) => m.index!).find((i) => css.slice(i, css.indexOf('}}', i)).includes('.dt-fillth.dt-hug')) ?? -1
-    expect(at).toBeGreaterThanOrEqual(0)
-    const block = css.slice(at, css.indexOf('}}', at) + 2)
-    expect(block).toContain(`.dt-fillth.dt-hug${S}{white-space:nowrap;width:1px}`)
-    expect(block).toContain(`.dt-fillth.dt-fixed${S}{width:var(--dt-w)}`)
-    // Round 14: a page's own identity box (.table-identity-box: the admin error requests' user, the usage lists' key
-    // name) is one of the wrapping blocks too — at 1px its column sized to an e-mail's narrowest wrap, two characters a line
-    expect(block).toMatch(/td\.dt-hug:is\(\.ld-c,\.cd-wrap,\.table-identity,\.table-identity-box\):not\(:is\(\.ld-c,\.cd-wrap,\.table-identity,\.table-identity-box\)\*\)\{width:max-content\}/)
-    // Nothing of it outside that query.
-    expect(css.slice(0, at)).not.toMatch(/dt-hug|dt-fixed|dt-fill/)
-    expect(css.slice(at + block.length)).not.toMatch(/dt-hug|dt-fixed|dt-fill/)
+    const block = wideBlock(css, 'th.dt-col')
+    expect(block).toContain(`th.dt-col${S}{white-space:nowrap;width:1px}`)
+    expect(block).toContain(`th.dt-col.dt-fixed${S}{width:var(--dt-w)}`)
+    // The outermost wrapping block of a cell (two-line cells, capped e-mails, identity boxes) is as wide as its content,
+    // up to its own cap: at 1px its column would size to the block's narrowest wrap. Not inside a wrap box, which caps it.
+    expect(block).toMatch(/td\.dt-col:not\(\.dt-fixed\):is\(\.ld-c,\.cd-wrap,\.table-identity,\.table-identity-box,\[class\*=max-w-\]\):not\(:is\(\.ld-c,\.cd-wrap,\.table-identity,\.table-identity-box,\[class\*=max-w-\],\.dt-wrap\)\*\)\{width:max-content\}/)
+    // A block capped by a max-w-* class wraps inside its cap instead of running past it over the next column (G4).
+    expect(block).toMatch(/td\.dt-col:not\(\.dt-fixed\)\[class\*=max-w-\]:not\(\.truncate,\.whitespace-nowrap,[^{]*\{white-space:normal\}/)
+    // Anything else directly in a cell is at least as wide as its whole line (no collapse to its narrowest wrap), light.
+    expect(block).toMatch(/:where\(td\.dt-col:not\(\.dt-fixed\)>:not\(\.ld-c,\.cd-wrap,\.table-identity,\.table-identity-box,\[class\*=max-w-\],\.dt-wrap\)\)\{min-width:max-content\}/)
+    // A <wbr> (Chromium breaks there even under nowrap) does nothing in a one-line column; a wrap box keeps it.
+    expect(block).toMatch(/td\.dt-col:not\(\.dt-fixed\)wbr:not\(:is\(\.dt-wrap,\.ld-c,\.cd-wrap,\.table-identity,\.table-identity-box,\[class\*=max-w-\]\)\*\)\{display:none\}/)
+    // fitGaps measures the one-line widths from 768px only.
+    expect(block).toMatch(/\.table-wrapper\.dt-measure[^{]*\.dt-wrap\{(?=[^}]*white-space:nowrap)(?=[^}]*max-width:none!important)[^}]*\}/)
+    // Nothing of the column sizing outside that query: a phone keeps its frozen columns as they are.
+    const rest = css.replace(block, '')
+    expect(rest).not.toMatch(/th\.dt-col[^{]*\{[^}]*width:1px/)
+    expect(rest).not.toMatch(/\bdt-(hug|fill|flex)\b/)
+    // A wrap column's box, at every width (fix pass, R-render #2: a phone keeps the cap — with display: contents the
+    // prompt audit's capped preview ran on one line, 3,198px at 412px): its content's width up to the cap, never
+    // narrower than its longest piece, wrapping inside.
+    expect(rest).toMatch(/\.dt-wrap\{(?=[^}]*width:max-content)(?=[^}]*min-width:min-content)(?=[^}]*white-space:normal)[^}]*\}/)
+    expect(rest).toMatch(/\.dt-wrap--end\{margin-left:auto\}/)
+    expect(css).not.toMatch(/\.dt-wrap\{display:contents\}/)
+  })
+
+  it('gives the blank no padding, whatever padding a page gives its cells, and the gaps their extra padding', () => {
+    const css = productionCss().replace(/\s+/g, '')
+    expect(css).toMatch(/\.dt-filler\{padding-left:0!important;padding-right:0!important\}/)
+    // A new gap applies at once, reduced motion or not (a 0.01ms transition would leave the old one in the frame read).
+    expect(css).toMatch(/:where\(\.dt-gl,\.dt-gr,\.dt-end,\.dt-filler\)\{transition-property:none\}/)
+    expect(css).toMatch(/\.table-wrapper\.dt-fixed-layout\[[^\]]+\]\.dt-filler\{width:0\}/)
+    expect(css).toMatch(/\.dt-px\.dt-gl\)\{padding-left:calc\(var\(--dt-pad-x\)\+var\(--dt-gap-half,0px\)\)\}/)
+    expect(css).toMatch(/\.dt-px\.dt-gr\)\{padding-right:calc\(var\(--dt-pad-x\)\+var\(--dt-gap-half,0px\)\)\}/)
+    // The list desk adds the gap on its own cell padding too.
+    const desk = readFileSync(resolve(root, 'src/components/desk/list/listDesk.css'), 'utf8').replace(/\s+/g, '')
+    expect(desk).toContain('.ld-layout.ld-tabletheadth.dt-gl,.ld-layout.ld-tabletbodytd.dt-gl{padding-left:calc(var(--dt-pad-x,12px)+var(--dt-gap-half,0px));}')
+    expect(desk).toContain('.ld-layout.ld-tabletheadth.dt-gr,.ld-layout.ld-tabletbodytd.dt-gr{padding-right:calc(var(--dt-pad-x,12px)+var(--dt-gap-half,0px));}')
   })
 
   // Round 12 review (Astra must-fix 1): a promo code's note of 185 characters without a break made its frozen column

@@ -7,17 +7,26 @@
         <span v-else>{{ avatarInitial }}</span>
       </span>
       <div class="pf-who__text">
+        <!-- Round 18 (G1): the name and the e-mail are the identity lines; the role and the state each under its own name
+             below them (they shared the name's line, which a long name or another state pushed onto a new line). -->
         <p class="pf-who__name">
           <span data-testid="profile-display-name">{{ displayName }}</span>
-          <span class="pf-who__role">{{ roleLabel }}</span>
-          <span class="ld-state pf-who__state" :class="{ 'is-quiet': user?.status === 'active' }">
-            <StatusDot :tone="user?.status === 'active' ? 'ok' : 'off'" />{{ user?.status === 'active' ? t('common.active') : t('common.disabled') }}
-          </span>
         </p>
         <p v-if="primaryEmailDisplay" class="pf-who__mail">{{ primaryEmailDisplay }}</p>
         <p v-for="hint in sourceHints" :key="hint.key" class="pf-who__src">
           <Icon name="link" size="xs" />{{ hint.text }}
         </p>
+        <dl class="pf-fields pf-who__fields" data-testid="profile-role-state">
+          <div class="pf-field-kv" data-field="role"><dt>{{ t('profile.roleLabel') }}</dt><dd class="pf-who__role">{{ roleLabel }}</dd></div>
+          <div class="pf-field-kv" data-field="status">
+            <dt>{{ t('common.status') }}</dt>
+            <dd>
+              <span class="ld-state pf-who__state" :class="{ 'is-quiet': user?.status === 'active' }">
+                <StatusDot :tone="user?.status === 'active' ? 'ok' : 'off'" />{{ user?.status === 'active' ? t('common.active') : t('common.disabled') }}
+              </span>
+            </dd>
+          </div>
+        </dl>
       </div>
     </div>
     <dl class="pf-figs">

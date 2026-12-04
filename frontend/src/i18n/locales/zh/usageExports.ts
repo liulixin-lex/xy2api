@@ -7,6 +7,7 @@ export default {
   "download": "下载文件",
   "previous": "上一页",
   "next": "下一页",
+  "cols": { "format": "格式", "created": "创建时间", "status": "状态", "rows": "记录数", "snapshot": "数据快照" },
   "states": {
     "queued": "排队中",
     "reading": "正在读取",

@@ -16,7 +16,7 @@ vi.mock('vue-i18n', async (importOriginal) => {
 const TooltipStub = { template: '<div><slot /></div>' }
 const PaginationStub = { template: '<div class="pagination-stub" />' }
 
-function mountTable(row: Partial<OpsErrorLog>) {
+function mountTable(row: Partial<OpsErrorLog>, visibleColumnKeys?: string[]) {
   const base = {
     id: 1,
     created_at: '2026-06-05T23:59:50Z',
@@ -39,15 +39,16 @@ function mountTable(row: Partial<OpsErrorLog>) {
   } as OpsErrorLog
 
   return mount(OpsErrorLogTable, {
-    props: { rows: [base], total: 1, loading: false, page: 1, pageSize: 20 },
+    props: { rows: [base], total: 1, loading: false, page: 1, pageSize: 20, ...(visibleColumnKeys ? { visibleColumnKeys } : {}) },
     global: { stubs: { 'el-tooltip': TooltipStub, Pagination: PaginationStub } },
   })
 }
+const ALL_KEYS = ['email', 'user_id', 'api_key', 'account', 'platform', 'model', 'upstream_model', 'inbound_endpoint', 'upstream_endpoint', 'group', 'type', 'category', 'severity', 'status', 'request_type', 'message', 'created_at', 'user_agent', 'client_ip', 'ip_geo', 'actions']
 
 describe('OpsErrorLogTable user/api-key/account columns', () => {
-  // 回归:上游错误行(phase=upstream, owner=provider)以前在单一「用户」列里只显示账号、
-  // 丢失用户;现在用户/API Key/账号各占独立列,三者同时可见。
-  it('renders user, api key and account in separate columns for an upstream row', () => {
+  // 回归:上游错误行(phase=upstream, owner=provider)以前在单一「用户」列里只显示账号、丢失用户。Round 18 (G1): the
+  // e-mail, the user id, the key and the account are a column each, all visible together when chosen.
+  it('renders the e-mail, user id, api key and account in separate columns for an upstream row', () => {
     const wrapper = mountTable({
       user_id: 2,
       user_email: 'alice@test.com',
@@ -55,21 +56,27 @@ describe('OpsErrorLogTable user/api-key/account columns', () => {
       api_key_name: 'my-key',
       account_id: 9,
       account_name: 'acct-A',
-    })
+    }, ['email', 'user_id', 'api_key', 'account'])
 
-    const text = wrapper.text()
-    expect(text).toContain('alice@test.com') // 用户列(上游行也显示用户)
-    expect(text).toContain('my-key') // API Key 列
-    expect(text).toContain('acct-A') // 账号列
+    const cells = wrapper.findAll('tbody td:not(.dt-filler)').map((td) => td.text())
+    expect(cells).toEqual(['alice@test.com', '2', 'my-key', 'acct-A'])
   })
 
-  // No ellipsis on the ops page: a long message, plain or JSON, is written whole and wraps.
-  it('writes a long message whole, plain or JSON', () => {
+  // No ellipsis (G4) and two lines at most (G5): a message that fits two lines of the 280px column is written whole; a
+  // longer one is read whole in the detail, the cell's button opening it.
+  it('writes a short message whole, plain or JSON, and sends a long one to the detail', async () => {
+    expect(mountTable({ message: 'upstream said: overloaded' }).get('[data-testid="error-message"]').text()).toBe('upstream said: overloaded')
+    const json = JSON.stringify({ error: { message: 'quota exceeded for this key' } })
+    expect(mountTable({ message: json }).get('[data-testid="error-message"]').text()).toBe('quota exceeded for this key')
     const plain = `upstream said: ${'x'.repeat(260)} end`
-    expect(mountTable({ message: plain }).text()).toContain(plain)
-    const json = JSON.stringify({ code: 'E_UPSTREAM', hint: 'y'.repeat(200), tail: 'last' })
-    expect(mountTable({ message: json }).text()).toContain('"tail":"last"')
-    expect(mountTable({ message: plain }).text()).not.toContain('...')
+    const long = mountTable({ message: plain })
+    expect(long.find('[data-testid="error-message"]').exists()).toBe(false)
+    expect(long.text()).not.toContain('...')
+    const more = long.get('[data-testid="error-message-long"]')
+    expect(more.text()).toBe('admin.usage.cols.longMessage')
+    await more.trigger('click')
+    expect(long.emitted('openErrorDetail')).toEqual([[1]])
+    expect(long.emitted('rowClick')).toBeUndefined()
   })
 
   it('shows the deleted badge for a soft-deleted api key', () => {
@@ -77,7 +84,7 @@ describe('OpsErrorLogTable user/api-key/account columns', () => {
       api_key_id: 5,
       api_key_name: 'old-key',
       api_key_deleted: true,
-    })
+    }, ['api_key'])
 
     expect(wrapper.text()).toContain('old-key')
     expect(wrapper.text()).toContain('admin.ops.errorLog.keyDeletedBadge')
@@ -93,7 +100,7 @@ describe('OpsErrorLogTable column order', () => {
     expect(headers.slice(0, 3).map((header) => header.text())).toEqual([
       'admin.ops.errorLog.time',
       'admin.ops.errorLog.message',
-      'admin.ops.errorLog.user',
+      'admin.usage.cols.email',
     ])
     expect(wrapper.findAll('tbody td')[1].text()).toBe('boom')
 
@@ -104,14 +111,53 @@ describe('OpsErrorLogTable column order', () => {
 
   it('preserves the usage column order and visibility by default', async () => {
     const wrapper = mountTable({})
-    await wrapper.setProps({ visibleColumnKeys: ['created_at', 'user', 'message'] })
+    await wrapper.setProps({ visibleColumnKeys: ['created_at', 'email', 'message'] })
 
-    expect(wrapper.findAll('thead th').map((header) => header.text())).toEqual([
-      'admin.ops.errorLog.user',
+    // Round 18 (G2): the table's blank at the row's end is not a column of its own.
+    expect(wrapper.findAll('thead th:not(.dt-filler)').map((header) => header.text())).toEqual([
+      'admin.usage.cols.email',
       'admin.ops.errorLog.message',
       'admin.ops.errorLog.time',
     ])
     wrapper.unmount()
+  })
+
+  // Round 18 (G1, decision on the errors tab): one field a column — the default row fits 1536px; the rest is optional.
+  it('shows one field a column by default, the optional ones hidden, the HTTP code right-aligned', () => {
+    const wrapper = mountTable({})
+    expect(wrapper.findAll('thead th:not(.dt-filler)').map((th) => th.text())).toEqual([
+      'admin.usage.cols.email', 'admin.ops.errorLog.account', 'admin.ops.errorLog.model', 'admin.ops.errorLog.type',
+      'usage.errors.category', 'admin.usage.cols.severity', 'admin.ops.errorLog.status', 'admin.ops.errorLog.message',
+      'admin.ops.errorLog.time', '',
+    ])
+    const status = wrapper.findAll('thead th').find((th) => th.text() === 'admin.ops.errorLog.status')!
+    expect(status.classes().join(' ')).toMatch(/text-right/)
+  })
+
+  it('writes the level, the HTTP code and the request type in three columns', () => {
+    const wrapper = mountTable({ severity: 'P1', status_code: 502, request_type: 2 }, ['severity', 'status', 'request_type'])
+    expect(wrapper.get('[data-testid="error-severity"]').text()).toBe('P1')
+    expect(wrapper.get('[data-testid="error-status-code"]').text()).toBe('502')
+    expect(wrapper.get('[data-testid="error-request-type"]').text()).toBe('admin.ops.errorLog.requestTypeStream')
+  })
+
+  it('writes the request and the upstream model, the two endpoints, the IP and its region apart', () => {
+    const wrapper = mountTable(
+      { requested_model: 'gpt-5', upstream_model: 'gpt-5-2025', inbound_endpoint: '/v1/chat/completions', upstream_endpoint: '/v1/responses', client_ip: '1.2.3.4' },
+      ['model', 'upstream_model', 'inbound_endpoint', 'upstream_endpoint', 'client_ip', 'ip_geo']
+    )
+    expect(wrapper.get('[data-testid="error-model"]').text()).toBe('gpt-5')
+    expect(wrapper.get('[data-testid="error-upstream-model"]').text()).toBe('gpt-5-2025')
+    expect(wrapper.get('[data-testid="error-inbound-endpoint"]').text()).toBe('/v1/chat/completions')
+    expect(wrapper.get('[data-testid="error-upstream-endpoint"]').text()).toBe('/v1/responses')
+    const tds = wrapper.findAll('tbody td:not(.dt-filler)')
+    expect(tds[4].text()).toBe('1.2.3.4')
+    expect(tds[5].text()).not.toContain('1.2.3.4')
+  })
+
+  it('offers every column of the shared definition (the usage page\'s column settings use the same keys)', async () => {
+    const wrapper = mountTable({}, ALL_KEYS)
+    expect(wrapper.findAll('thead th:not(.dt-filler)')).toHaveLength(ALL_KEYS.length)
   })
 })
 
@@ -133,18 +179,20 @@ describe('OpsErrorLogTable i18n keys exist in the errorLog namespace', () => {
 })
 
 // Re-review item 1: the user is the frozen first column on tablets and phones; a long email must not cover the table.
+// Round 18 (G4): the e-mail column wraps inside 180px, before its "@" first (BreakText), never cut.
 describe('OpsErrorLogTable user cell width', () => {
-  it('caps the user cell at 240px, the email written in full (wrapping) with the balance entry kept', async () => {
+  it('wraps the e-mail inside the 180px column at its natural breaks, written in full, the balance entry kept', async () => {
     const email = `${'very-long-mailbox-'.repeat(4)}@example.com`
     const wrapper = mount(OpsErrorLogTable, {
       props: { rows: [{ id: 1, created_at: '2026-06-05T23:59:50Z', user_id: 12, user_email: email } as OpsErrorLog], total: 1, loading: false, page: 1, pageSize: 20, userClickable: true },
       global: { stubs: { 'el-tooltip': TooltipStub, Pagination: PaginationStub } },
     })
-    const cell = wrapper.get('[data-testid="error-user-cell"]')
-    expect(cell.classes()).toContain('max-lg:max-w-[240px]')
-    const button = cell.get('button')
-    expect(button.get('span').classes()).toContain('wrap-anywhere')
-    expect(button.get('span').classes()).not.toContain('truncate')
+    const button = wrapper.get('button[data-testid="error-user-cell"]')
+    expect(button.classes()).toContain('oel-email')
+    expect(button.text()).toBe(email)
+    expect(button.html()).not.toContain('truncate')
+    const emailHead = wrapper.findAll('thead th').find((th) => th.text() === 'admin.usage.cols.email')!
+    expect(emailHead.exists()).toBe(true)
     expect(button.attributes('title')).toContain(email)
     await button.trigger('click')
     expect(wrapper.emitted('userClick')).toEqual([[12, email]])
@@ -178,9 +226,9 @@ describe('OpsErrorLogTable details column', () => {
 
 // Round 9: the level, the type and the platform are tags in their own hue again (.hue-tag, 12px); the deleted key 12px.
 describe('OpsErrorLogTable badges', () => {
-  const mountRow = (row: Partial<OpsErrorLog>) =>
+  const mountRow = (row: Partial<OpsErrorLog>, visibleColumnKeys?: string[]) =>
     mount(OpsErrorLogTable, {
-      props: { rows: [{ id: 1, created_at: '2026-06-05T23:59:50Z', status_code: 502, ...row } as OpsErrorLog], total: 1, loading: false, page: 1, pageSize: 20 },
+      props: { rows: [{ id: 1, created_at: '2026-06-05T23:59:50Z', status_code: 502, ...row } as OpsErrorLog], total: 1, loading: false, page: 1, pageSize: 20, ...(visibleColumnKeys ? { visibleColumnKeys } : {}) },
       global: { stubs: { 'el-tooltip': TooltipStub, Pagination: PaginationStub, Icon: true } },
     })
   const tag = (wrapper: ReturnType<typeof mountRow>, text: string) => wrapper.findAll('span.hue-tag').find((el) => el.text() === text)
@@ -192,7 +240,7 @@ describe('OpsErrorLogTable badges', () => {
   })
 
   it('draws the type in its hue and the platform, by its display name, in the platform colour', () => {
-    const wrapper = mountRow({ phase: 'upstream', error_owner: 'provider', platform: 'anthropic' })
+    const wrapper = mountRow({ phase: 'upstream', error_owner: 'provider', platform: 'anthropic' }, ['type', 'platform'])
     expect(tag(wrapper, 'admin.ops.errorLog.typeUpstream')!.classes()).toContain('hue-tag--red')
     expect(tag(wrapper, 'Anthropic')!.attributes('data-pf')).toBe('anthropic')
     // Round 14 ("some capsules are coloured, some still are not"): internal is coloured too, violet
@@ -219,9 +267,10 @@ describe('OpsErrorLogTable badges', () => {
     expect(cat.attributes('data-cat')).toBeTruthy()
   })
 
-  it('writes the deleted key at 12px', () => {
-    const wrapper = mountRow({ api_key_id: 3, api_key_deleted: true })
+  it('writes the deleted key as a small mark after its id, the id once', () => {
+    const wrapper = mountRow({ api_key_id: 3, api_key_deleted: true }, ['api_key'])
     const deleted = wrapper.findAll('span').find((el) => el.text() === 'admin.ops.errorLog.keyDeletedBadge')!
-    expect(deleted.classes()).toContain('text-xs')
+    expect(deleted.classes()).toContain('oel-mark')
+    expect(wrapper.get('[data-testid="error-api-key"]').text()).toBe('#3admin.ops.errorLog.keyDeletedBadge')
   })
 })

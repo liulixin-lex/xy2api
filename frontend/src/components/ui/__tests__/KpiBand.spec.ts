@@ -279,6 +279,58 @@ describe('KpiBand · fitting the figures', () => {
   })
 })
 
+// Round 18 (owner decision 5, G7): the figures' size is fitted when the figures or the band's width change — never by a
+// change of the band's height alone (a neighbouring cell's line, a chart's reading beside it).
+describe('KpiBand · fitting only on a width change', () => {
+  function rect(width: number): DOMRect {
+    return { width, height: 0, left: 0, right: width, top: 0, bottom: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect
+  }
+  it('refits when its width changes, not when only its height does', async () => {
+    let observed: ((entries: { contentRect: { width: number; height: number } }[]) => void) | null = null
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: typeof observed) {
+          observed = cb
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    )
+    const natural: Record<string, number> = { tokens: 90 }
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('kpi__val') ? 100 : 0
+    })
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (!this.classList.contains('kpi__num')) return rect(0)
+      const val = this.parentElement as HTMLElement
+      const id = (this.closest('[data-kpi]') as HTMLElement).dataset.kpi as string
+      return rect((natural[id] ?? 0) * (parseFloat(val.style.fontSize) / 16 || 1))
+    })
+    try {
+      const w = band()
+      await nextTick()
+      observed!([{ contentRect: { width: 900, height: 170 } }])
+      await nextTick()
+      expect(w.findAll('.is-fit')).toHaveLength(0)
+      // the figure would no longer fit, but only the band's height changed: no refit
+      natural.tokens = 130
+      observed!([{ contentRect: { width: 900, height: 191 } }])
+      await nextTick()
+      await nextTick()
+      expect(w.findAll('.is-fit')).toHaveLength(0)
+      // its width changed: refit
+      observed!([{ contentRect: { width: 880, height: 191 } }])
+      await nextTick()
+      await nextTick()
+      expect(w.findAll('.kpi.is-fit')).toHaveLength(CELLS.length)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})
+
 describe('KpiBand · keyboard reach', () => {
   it('keeps one tab stop on the first tab while none is selected', () => {
     const w = band({ modelValue: null })

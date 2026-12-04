@@ -34,14 +34,39 @@ afterEach(() => {
 })
 
 describe('UsageRequestDrawer', () => {
-  it('draws the model chain in order to the account, and marks the subtotal when a token kind is missing', async () => {
+  // Round 18 (G1): the chain is the model's stages only; the account, its group and rate, the endpoints are key-values
+  // of their own, and the identifiers list the e-mail, the user id and the user's state as three rows.
+  it('draws the model chain in order, the account apart, and marks the subtotal when a token kind is missing', async () => {
     api.get.mockResolvedValue({ data: [] })
     mountDrawer()
     await flushPromises()
     const nodes = Array.from(document.querySelectorAll('.uq-node .uq-node__v')).map((n) => n.textContent)
-    expect(nodes).toEqual(['claude-x', 'claude-x-stable', 'claude-x-2026', 'acc-2'])
+    expect(nodes).toEqual(['claude-x', 'claude-x-stable', 'claude-x-2026'])
+    expect(document.querySelector('[data-testid="usage-detail-account"] dd')?.textContent).toBe('acc-2')
+    expect(document.querySelector('[data-testid="usage-detail-group"] dt')?.textContent).toBe('admin.insight.usage.drawer.group')
+    expect(document.querySelector('.uq-node__s')).toBeNull()
+    expect(document.querySelector('[data-testid="usage-detail-user-id"] .uq-id__v')?.textContent).toBe(String(row.user_id))
+    expect(document.querySelector('[data-testid="usage-detail-user-status"]')).not.toBeNull()
     expect(document.body.textContent).toContain('admin.insight.usage.drawer.subtotal:{"n":"170"}')
     expect(document.querySelector('.drawer__pos')?.textContent).toBe('2 / 3')
+  })
+
+  // R18 fix (R-logic #3): the user's real state — deleted when recorded, else the status the row carries (active,
+  // disabled, any other value as it is), the empty mark when there is none; never "active" for everyone.
+  it.each([
+    [{ id: 5, email: 'a@example.com', status: 'active', deleted_at: null }, 'admin.usage.cols.userActive', false],
+    [{ id: 5, email: 'a@example.com', status: 'disabled', deleted_at: null }, 'admin.usage.cols.userDisabled', true],
+    [{ id: 5, email: 'a@example.com', status: 'disabled', deleted_at: '2026-11-01T00:00:00Z' }, 'admin.usage.userDeletedBadge', true],
+    [{ id: 5, email: 'a@example.com', status: 'suspended' }, 'suspended', true],
+    [{ id: 5, email: 'a@example.com' }, '—', false],
+    [undefined, '—', false],
+  ])('reads the user state of %o as %s', async (user, text, warn) => {
+    api.get.mockResolvedValue({ data: [] })
+    mountDrawer({ ...row, user })
+    await flushPromises()
+    const value = document.querySelector('[data-testid="usage-detail-user-status-value"]')!
+    expect(value.textContent).toBe(text)
+    expect(value.classList.contains('uq-warn')).toBe(warn)
   })
 
   it('looks the attempt chain up for a request that has one, at the row\'s time, and orders it by start', async () => {
@@ -54,9 +79,13 @@ describe('UsageRequestDrawer', () => {
     mountDrawer()
     await flushPromises()
     expect(api.get).toHaveBeenCalledWith('/admin/usage/attempts', { params: { gateway_request_id: row.gateway_request_id, at: row.created_at } })
-    const who = Array.from(document.querySelectorAll('.uq-wf__who b')).map((n) => n.textContent)
+    const who = Array.from(document.querySelectorAll('[data-testid="attempt-account"]')).map((n) => n.textContent)
     expect(who).toEqual(['acc-1', 'acc-2'])
     expect(document.querySelector('.uq-wf__row[data-tone="err"]')).not.toBeNull()
+    // the result a track of its own; its error class is its tip (G1: not appended to the account)
+    const failed = document.querySelector('[data-testid="attempt-result"]') as HTMLElement
+    expect(failed.getAttribute('title')).toBe('rate_limit')
+    expect(failed.textContent).not.toContain('rate_limit')
   })
 
   it('asks for no attempts when the request has none, and says an unbilled request is unbilled', async () => {
@@ -95,7 +124,7 @@ describe('UsageRequestDrawer', () => {
       ;(document.querySelector('[data-testid="usage-attempts-retry"]') as HTMLButtonElement).click()
       await flushPromises()
       expect(api.get).toHaveBeenCalledTimes(2)
-      expect(document.querySelector('.uq-wf__who b')?.textContent).toBe('acc-1')
+      expect(document.querySelector('[data-testid="attempt-account"]')?.textContent).toBe('acc-1')
     })
 
     it('says a recent request has no samples, and an old one is past retention', async () => {

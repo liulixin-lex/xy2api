@@ -8,6 +8,8 @@ export default {
     },
     plugins: {
       identity: 'Identity',
+      version: 'Version',
+      author: 'Author',
       rules: 'How plugins run',
       scope: 'Scope',
       package: 'Package',

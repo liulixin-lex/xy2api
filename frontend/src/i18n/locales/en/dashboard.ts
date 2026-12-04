@@ -67,7 +67,8 @@ export default {
       apply: 'Apply to {count} keys',
       success: 'Updated {count} keys',
       partialFailure: 'Updated {success} keys; {failed} failed',
-      failureHint: 'These keys could not be updated. Adjust the settings and retry. Only failed keys will be retried.'
+      failureHint: 'These keys could not be updated. Adjust the settings and retry. Only failed keys will be retried.',
+      failureReason: 'Reason'
     },
     deleteKey: 'Delete API Key',
     deleteConfirmMessage: "Are you sure you want to delete '{name}'? This action cannot be undone.",
@@ -75,6 +76,10 @@ export default {
     apiKey: 'API Key',
     group: 'Group',
     currentConcurrency: 'Current Concurrency',
+    // Round 18: the list's narrow header (the full name in its tip) and the columns that left the group and usage cells
+    concurrencyShort: 'Conc.',
+    peakColumn: 'Peak',
+    quotaColumn: 'Key Quota',
     noGroup: 'No group',
     searchGroup: 'Search groups...',
     noGroupFound: 'No groups found',
@@ -514,6 +519,7 @@ export default {
         title: 'Error Request Detail',
         responseBody: 'Response Body',
         upstreamStatus: 'Upstream Status',
+        keyStatus: 'Key status', keyActive: 'Active',
         loadFailed: 'Failed to load detail, please try again',
       },
     },
@@ -589,14 +595,16 @@ export default {
   channelStatus: {
     providerCount: '{n} channel | {n} channels',
     userRate: 'Rate',
-    // Round 17 (the owner's layout 「A」): a status row's readings, its extra models and its panel's footer
-    row: {
-      availability: 'uptime',
-      response: 'response',
-      ping: 'ping',
-      moreModels: '+{n} more',
-      ago: '{n} checks ago',
-      now: 'Now'
+    // Round 18 (the owner's layout 「B」): a provider panel's header row (the record's word is monitorCommon.history60pts)
+    columns: {
+      channel: 'Channel',
+      alsoModel: ' · Model',
+      model: 'Model',
+      group: 'Group',
+      rate: 'Rate',
+      availability: 'Availability',
+      response: 'Response',
+      ping: 'PING'
     },
     loadError: 'Failed to load channel status',
     detailLoadError: 'Failed to load channel detail',
@@ -634,12 +642,16 @@ export default {
     public: 'Public',
     exclusiveTooltip: 'Exclusive groups granted to you by an admin',
     publicTooltip: 'Groups open to all users',
+    moreModels: 'Show {count} more models',
     columns: {
       name: 'Channel',
       description: 'Description',
       platform: 'Platform',
       groups: 'Your Accessible Groups',
-      supportedModels: 'Supported Models'
+      supportedModels: 'Supported Models',
+      // Round 18: a group's visibility and its peak window, each its own column
+      visibility: 'Visibility',
+      peak: 'Peak'
     },
     pricing: {
       billingMode: 'Billing Mode',
@@ -718,7 +730,17 @@ export default {
       perUnitRequest: '/ request',
       perUnitImage: '/ image',
       perRequest: 'Per request',
-      perImage: 'Per image'
+      perImage: 'Per image',
+      // Round 18: the model's attributes, each a column of its own (drawn when a row has it)
+      platform: 'Platform',
+      billingMode: 'Billing',
+      perToken: 'Per token',
+      timeWindow: 'Time window',
+      priceDetails: 'Pricing details for {model}',
+      basePrice: 'Base price',
+      tier: 'Tier',
+      reasoningColumn: 'Reasoning ×',
+      tierBasisColumn: 'Tier basis'
     },
     nav: {
       login: 'Sign In',
@@ -755,6 +777,7 @@ export default {
       empty: 'No invited users yet',
       columns: {
         email: 'Email',
+        username: 'User name',
         rebate: 'Rebate',
         joinedAt: 'Joined At'
       }
@@ -819,6 +842,7 @@ export default {
     memberSince: 'Member Since',
     basicsTitle: 'Profile & Avatar',
     administrator: 'Administrator',
+    roleLabel: 'Role',
     operator: 'Operator',
     user: 'User',
     username: 'Username',
@@ -891,6 +915,10 @@ export default {
       passwordPlaceholder: 'Enter your current password to confirm',
       empty: 'No passkeys are registered yet.',
       synced: 'Synced',
+      // Round 18: a passkey's values, each under its own name
+      createdLabel: 'Created',
+      lastUsedLabel: 'Last used',
+      syncLabel: 'Sync',
       createdAt: 'Created {date}',
       lastUsed: 'Last used {date}',
       featureDisabled: 'Passkeys have not been configured by the administrator.',
@@ -964,6 +992,12 @@ export default {
       unbindAction: 'Unbind',
       unbindSuccess: '{providerName} unbound',
       boundCount: '{count} linked records',
+      // Round 18: a linked sign-in's values, each under its own name
+      fields: {
+        displayName: 'Account name',
+        subject: 'Sign-in ID',
+        records: 'Linked records'
+      },
       status: {
         bound: 'Bound',
         notBound: 'Not bound',

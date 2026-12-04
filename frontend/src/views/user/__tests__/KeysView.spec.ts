@@ -174,7 +174,7 @@ const DataTableStub = {
   template: `
     <div>
       <div data-test="columns">{{ columns.map((col) => col.key).join(',') }}</div>
-      <div data-test="columns-meta">{{ JSON.stringify(columns.map((col) => ({ key: col.key, sortable: !!col.sortable }))) }}</div>
+      <div data-test="columns-meta">{{ JSON.stringify(columns.map((col) => ({ key: col.key, sortable: !!col.sortable, align: col.align, flex: col.flex, wrap: col.wrap }))) }}</div>
       <button data-test="sort-current-concurrency" @click="$emit('sort', 'current_concurrency', 'asc')">
         Sort Current Concurrency
       </button>
@@ -504,9 +504,9 @@ describe('user KeysView column settings', () => {
 
     expect(visibleColumnKeys(wrapper)).toContain('rate_limit')
     expect(localStorage.getItem('api-key-hidden-columns')).toBe(
-      JSON.stringify(['id', 'last_used_at', 'last_used_ip'])
+      JSON.stringify(['id', 'peak', 'quota', 'last_used_at', 'last_used_ip'])
     )
-    expect(localStorage.getItem('api-key-column-settings-version')).toBe('5')
+    expect(localStorage.getItem('api-key-column-settings-version')).toBe('6')
   })
 
   it('shows the API key ID column when toggled', async () => {
@@ -557,10 +557,11 @@ describe('user KeysView column settings', () => {
       'last_used_at',
       'actions',
     ])
+    // version 6 (round 18): the peak window and the key quota, new optional columns, start hidden
     expect(localStorage.getItem('api-key-hidden-columns')).toBe(
-      JSON.stringify(['group', 'created_at', 'last_used_ip', 'id'])
+      JSON.stringify(['group', 'created_at', 'last_used_ip', 'id', 'peak', 'quota'])
     )
-    expect(localStorage.getItem('api-key-column-settings-version')).toBe('5')
+    expect(localStorage.getItem('api-key-column-settings-version')).toBe('6')
   })
 
   // Round 14: everyone whose key column was hidden by batch 4's default (version 4) sees it once more on upgrade
@@ -572,21 +573,52 @@ describe('user KeysView column settings', () => {
 
     expect(visibleColumnKeys(wrapper)).toContain('key')
     expect(localStorage.getItem('api-key-hidden-columns')).toBe(
-      JSON.stringify(['id', 'rate_limit', 'last_used_at', 'last_used_ip'])
+      JSON.stringify(['id', 'rate_limit', 'last_used_at', 'last_used_ip', 'peak', 'quota'])
     )
-    expect(localStorage.getItem('api-key-column-settings-version')).toBe('5')
+    expect(localStorage.getItem('api-key-column-settings-version')).toBe('6')
     wrapper.unmount()
   })
 
   // ... and the column can still be hidden: a version-5 preference that hides it is kept
   it('keeps the key column hidden when a current preference hides it', async () => {
     localStorage.setItem('api-key-hidden-columns', JSON.stringify(['id', 'key']))
-    localStorage.setItem('api-key-column-settings-version', '5')
+    localStorage.setItem('api-key-column-settings-version', '6')
 
     const wrapper = await mountView()
 
     expect(visibleColumnKeys(wrapper)).not.toContain('key')
     expect(localStorage.getItem('api-key-hidden-columns')).toBe(JSON.stringify(['id', 'key']))
+    wrapper.unmount()
+  })
+
+  // Round 18 (G1): the group's peak window and the key's quota left the group and usage cells for optional columns of
+  // their own. A version-5 preference keeps every column it showed (the group is its capsule, the usage today over 30
+  // days); the two new columns start hidden; nothing else is reset.
+  it('migrates a version-5 preference: what was shown stays shown, the new peak and quota columns start hidden', async () => {
+    localStorage.setItem('api-key-hidden-columns', JSON.stringify(['id', 'last_used_ip']))
+    localStorage.setItem('api-key-column-settings-version', '5')
+
+    const wrapper = await mountView()
+
+    expect(visibleColumnKeys(wrapper)).toEqual([
+      'name', 'key', 'group', 'current_concurrency', 'usage', 'rate_limit', 'expires_at', 'status', 'last_used_at', 'created_at', 'actions'
+    ])
+    expect(localStorage.getItem('api-key-hidden-columns')).toBe(JSON.stringify(['id', 'last_used_ip', 'peak', 'quota']))
+    expect(localStorage.getItem('api-key-column-settings-version')).toBe('6')
+    wrapper.unmount()
+  })
+
+  // Round 18 (the owner's decision 9): 名称 | API 密钥 | 分组 | 并发 | 用量 | 过期时间 | 状态 | 创建时间 | 操作 by default
+  it('shows the default columns in order, figures right-aligned and no column taking the spare width', async () => {
+    const wrapper = await mountView()
+    expect(visibleColumnKeys(wrapper)).toEqual([
+      'name', 'key', 'group', 'current_concurrency', 'usage', 'expires_at', 'status', 'created_at', 'actions'
+    ])
+    const meta = visibleColumnMeta(wrapper) as Array<{ key: string; align?: string; flex?: boolean; wrap?: number }>
+    expect(meta.find((c) => c.key === 'current_concurrency')?.align).toBe('right')
+    expect(meta.find((c) => c.key === 'usage')?.align).toBe('right')
+    expect(meta.filter((c) => c.key !== 'actions').some((c) => c.flex)).toBe(false)
+    expect(meta.find((c) => c.key === 'name')?.wrap).toBeGreaterThan(0)
     wrapper.unmount()
   })
 

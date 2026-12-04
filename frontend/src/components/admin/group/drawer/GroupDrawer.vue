@@ -13,7 +13,8 @@
     @next="go(1)"
   >
     <template #title>
-      <GroupAliasPill v-if="group" :group="group" class="gdr-pill" />{{ group?.name ?? '' }}
+      <!-- A real alias's pill before the name; without one the pill would print the name again (round 18). -->
+      <GroupAliasPill v-if="group && hasGroupAlias(group)" :group="group" decorative class="gdr-pill" />{{ group?.name ?? '' }}
     </template>
     <template #sub>
       <span v-if="group" class="ld-muted">{{ subline }}</span>
@@ -67,6 +68,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import GroupAliasPill from '@/components/common/GroupAliasPill.vue'
+import { hasGroupAlias } from '@/utils/groupAlias'
 import StatusDot from '@/components/common/StatusDot.vue'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'

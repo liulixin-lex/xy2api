@@ -41,6 +41,14 @@
         </div>
       </dl>
       <p v-if="overLine" class="ad-over" data-test="drawer-over-line"><i aria-hidden="true"></i><span>{{ overLine }}</span></p>
+      <div v-if="account.proxy || account.proxy_fallback_origin_id" class="ad-proxy" data-test="drawer-proxy">
+        <span>{{ t('admin.accounts.columns.proxy') }}</span>
+        <span v-if="account.proxy">{{ account.proxy.name }} <template v-if="account.proxy.country_code">({{ account.proxy.country_code }})</template></span>
+        <template v-if="account.proxy_fallback_origin_id">
+          <span class="text-amber-700 dark:text-amber-300" :title="t('admin.accounts.fallbackActiveTip', { origin: account.proxy_fallback_origin_name })">{{ t('admin.accounts.fallbackActive') }}</span>
+          <button v-if="canRevertProxy" type="button" class="ad-link" data-testid="revert-proxy-fallback" @click="emit('revert-proxy', account)">{{ t('admin.accounts.revertProxy') }}</button>
+        </template>
+      </div>
       <p v-if="account.notes" class="ad-note">{{ account.notes }}</p>
     </template>
     <template #tabs>
@@ -113,6 +121,7 @@ const props = defineProps<{
   ids: number[]
   groups: AdminGroup[]
   qualityMeta: { global_enabled: boolean; stale: boolean } | null
+  canRevertProxy?: boolean
   canManage: boolean
 }>()
 const emit = defineEmits<{
@@ -120,6 +129,7 @@ const emit = defineEmits<{
   'update:tab': [tab: DrawerTab]
   navigate: [id: number]
   saved: [account: Account]
+  'revert-proxy': [account: Account]
   'full-edit': [account: Account]
   'full-stats': [account: Account]
   'open-quality': [account: Account, groupId: number]
@@ -164,6 +174,14 @@ const overLine = computed(() => {
 </script>
 
 <style scoped>
+.ad-proxy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
 .ad-sub {
   color: var(--ink-3);
 }

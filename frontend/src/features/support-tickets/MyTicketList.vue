@@ -5,6 +5,7 @@
       <div class="mt-tools" data-testid="my-ticket-tools">
         <UiSegmented v-model="status" size="sm" :options="statusOptions" :aria-label="t('supportTickets.columns.status')" data-testid="ticket-filter" />
         <span class="mt-tools__sp"></span>
+        <ListColumnSettings :columns="optional" :is-visible="visibility.isVisible" :at-default="visibility.atDefault.value" test-id="ticket-columns" @toggle="visibility.toggle" @reset="visibility.reset" />
         <span v-if="summary" class="mt-open" data-testid="ticket-open-count">
           {{ t('ticketDesk.openOf') }} <span class="num">{{ summary.open_count }} / {{ summary.max_open }}</span>
         </span>
@@ -20,37 +21,27 @@
           :data="tickets"
           :loading="loading"
           row-key="id"
+          :sticky-first-column="false"
           clickable-rows
           @row-click="openTicket"
         >
-          <!-- Two lines: the title (whole, wrapping), then the number and the category. A new reply leads with a dot. -->
-          <template #cell-title="{ row }">
-            <TableIdentityCell v-if="phone" :primary="row.title" :secondary="`#${row.id} · ${row.category || t('supportTickets.noCategory')}`">
-              <template #primary>
-                <span v-if="row.user_unread" class="tk-unread" :title="t('supportTickets.unread')" :aria-label="t('supportTickets.unread')" data-testid="ticket-unread"></span>
-                <router-link :to="`/support-tickets/${row.id}`" class="tk-link" data-testid="ticket-row" @click.stop>{{ row.title }}</router-link>
-              </template>
-            </TableIdentityCell>
-            <div v-else class="ld-c tk-title">
-              <span class="ld-c__p ld-c__p--strong tk-title__p">
-                <span v-if="row.user_unread" class="tk-unread" :title="t('supportTickets.unread')" :aria-label="t('supportTickets.unread')" data-testid="ticket-unread"></span>
-                <router-link :to="`/support-tickets/${row.id}`" class="tk-link" data-testid="ticket-row" @click.stop>{{ row.title }}</router-link>
-              </span>
-              <span class="ld-c__s"><span class="ld-num">#{{ row.id }}</span><span class="ld-sep">·</span>{{ row.category || t('supportTickets.noCategory') }}</span>
-            </div>
+          <template #header-unread><span class="sr-only">{{ t('supportTickets.columns.unread') }}</span></template>
+          <template #cell-unread="{ row }">
+            <span v-if="row.user_unread" class="tk-unread" role="img" :aria-label="t('supportTickets.unread')" data-testid="ticket-unread"></span>
           </template>
+          <template #cell-id="{ value }"><span class="ld-num">#{{ value }}</span></template>
+          <template #cell-title="{ row }">
+            <router-link :to="`/support-tickets/${row.id}`" class="tk-link" data-testid="ticket-row" @click.stop>{{ row.title }}</router-link>
+          </template>
+          <template #cell-category="{ row }">{{ row.category || t('supportTickets.noCategory') }}</template>
           <template #cell-status="{ row }">
             <TicketStatusBadge :status="row.status" />
           </template>
           <template #cell-message_count="{ value }">
             <span class="ld-num">{{ value }}</span>
           </template>
-          <template #cell-last_message_at="{ row }">
-            <div class="ld-c">
-              <span class="ld-c__p">{{ formatRelativeTime(row.last_message_at) }}</span>
-              <span class="ld-c__s">{{ row.last_message_role === 'user' ? t('ticketDesk.lastFromYou') : t('ticketDesk.lastFromSupport') }}</span>
-            </div>
-          </template>
+          <template #cell-last_message_at="{ value }">{{ formatRelativeTime(value) }}</template>
+          <template #cell-last_message_role="{ row }">{{ row.last_message_role === 'user' ? t('supportTickets.detail.you') : t('supportTickets.detail.staff') }}</template>
           <template #empty>
             <div data-testid="ticket-empty"><EmptyState :title="t('supportTickets.empty')" /></div>
           </template>
@@ -81,9 +72,9 @@ import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import DataTable from '@/components/common/DataTable.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import Pagination from '@/components/common/Pagination.vue'
-import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
+import ListColumnSettings from '@/components/desk/list/ListColumnSettings.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
-import type { Column } from '@/components/common/types'
+import { useTicketColumns } from './useTicketColumns'
 import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import './ticketDesk.css'
@@ -106,7 +97,7 @@ import { formatRelativeTime } from '@/utils/format'
 const emit = defineEmits<{ synced: [at: Date]; 'update:loading': [loading: boolean] }>()
 const { t } = useI18n()
 const router = useRouter()
-const { phone, desktop } = useTableViewport()
+const { desktop } = useTableViewport()
 const ticketStore = useSupportTicketStore()
 
 const pageSize = 20
@@ -126,12 +117,7 @@ const requests = useSupportTicketRequests(() => `${status.value}:${page.value}`,
 })
 const { loading } = requests
 
-const columns = computed<Column[]>(() => [
-  { key: 'title', label: t('supportTickets.columns.ticket') },
-  { key: 'status', label: t('supportTickets.columns.status') },
-  { key: 'message_count', label: t('supportTickets.columns.messages'), class: 'text-right', headerClass: 'text-right' },
-  { key: 'last_message_at', label: t('supportTickets.columns.updated') },
-])
+const { columns, optional, visibility } = useTicketColumns(false)
 
 const statusOptions = computed<Array<{ value: SupportTicketStatusFilter; label: string }>>(() => [
   { value: '', label: t('supportTickets.filters.all') },

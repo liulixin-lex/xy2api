@@ -1,10 +1,10 @@
 <template>
   <article class="pd-plan" :data-platform="platform || undefined">
-    <!-- Name and platform on the left, the price and its period on the right; both wrap whole, neither is cut. -->
+    <!-- The name on the left, the price and its period on the right; both wrap whole, neither is cut. The platform is
+         a term of its own (round 18, G1), in the same place on every card. -->
     <header class="pd-plan__head">
       <div class="pd-plan__id">
-        <h3 class="pd-plan__name">{{ plan.name }}</h3>
-        <span class="pd-plan__plat" :data-pf="platform || undefined" data-testid="plan-platform">{{ pLabel }}</span>
+        <h3 class="pd-plan__name"><BreakText :text="plan.name" kind="name" /></h3>
       </div>
       <div class="pd-plan__price" data-testid="plan-price">
         <span class="pd-plan__fig"><span class="t-num2"><span class="u">{{ planCurrencySymbol }}</span>{{ plan.price }}</span><span v-if="plan.currency" class="pd-plan__cur">{{ plan.currency }}</span></span>
@@ -18,8 +18,10 @@
 
     <p v-if="plan.description" class="pd-plan__desc">{{ plan.description }}</p>
 
-    <!-- The group's terms: rate, peak rate, the limits (or unlimited), Antigravity's model scopes. -->
+    <!-- The group's terms: platform, rate, peak rate, the limits (or unlimited), Antigravity's model scopes. -->
     <dl class="pd-kv pd-kv--tight pd-plan__terms">
+      <dt>{{ t('payment.planCard.platform') }}</dt>
+      <dd><span class="pd-plan__plat" :data-pf="platform || undefined" data-testid="plan-platform">{{ pLabel }}</span></dd>
       <dt>{{ t('payment.planCard.rate') }}</dt>
       <dd class="pd-num">{{ rateDisplay }}</dd>
       <template v-if="hasPeakRate">
@@ -62,6 +64,7 @@
 </template>
 
 <script setup lang="ts">
+import BreakText from '@/components/common/BreakText.vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { SubscriptionPlan } from '@/types/payment'
@@ -160,7 +163,7 @@ const validitySuffix = computed(() => planValiditySuffix(props.plan, t))
 }
 /* The plan's platform as the group badge writes it (round 11): a small tag in its platform's wash and ink */
 .pd-plan__plat[data-pf] {
-  align-self: flex-start;
+  display: inline-block;
   padding: 1px 7px;
   border-radius: var(--r-tag);
   background: var(--pf-fill);
@@ -250,5 +253,19 @@ const validitySuffix = computed(() => planValiditySuffix(props.plan, t))
   width: 100%;
   min-height: 40px;
   margin-top: auto;
+}
+/* Cards on the same desktop row share their header, description, terms, features and action tracks. */
+@media (min-width: 1024px) {
+  :is(.pd-plans--2, .pd-plans--3) > .pd-plan {
+    display: grid;
+    grid-row: span 5;
+    grid-template-rows: subgrid;
+    align-items: start;
+  }
+  .pd-plan__head { grid-row: 1; }
+  .pd-plan__desc { grid-row: 2; }
+  .pd-plan__terms { grid-row: 3; }
+  .pd-plan__feats { grid-row: 4; }
+  .pd-plan__go { grid-row: 5; align-self: end; }
 }
 </style>

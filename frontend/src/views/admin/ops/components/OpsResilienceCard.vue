@@ -18,29 +18,32 @@
       <p v-if="statsError" role="alert" class="ops-empty ops-empty--err">{{ statsError }}</p>
       <p v-else-if="!counters.length && !loading" class="ops-empty" data-testid="resilience-empty">{{ t('admin.resilience.panel.empty') }}</p>
       <p v-else-if="!rows.length && !loading" class="ops-empty">{{ t('admin.ops.board.res.noneInScope') }}</p>
-      <table v-else class="ops-res__grid" data-testid="resilience-matrix">
-        <colgroup>
-          <col class="ops-res__c-nm" />
-          <col v-for="c in cols" :key="c" />
-        </colgroup>
-        <thead>
-          <tr>
-            <th scope="col" class="ops-res__h">{{ t('admin.resilience.panel.group') }}</th>
-            <th v-for="c in cols" :key="c" scope="col" class="ops-res__h">{{ metricLabel(c) }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="r in rows" :key="r.id" class="ops-res__tr" tabindex="0" :data-od-id="`ops-resilience-group-${r.id}`" @click="openDrawer(r.id, 'counts')" @keydown.enter="openDrawer(r.id, 'counts')">
-            <th scope="row" class="ops-res__nm">
-              <span>{{ r.name }}</span><small v-if="r.platform">{{ platformName(r.platform) }}</small>
-            </th>
-            <td v-for="c in cols" :key="c" class="ops-res__v">
-              <span class="num">{{ fmtInt(r.v[c] ?? 0) }}</span>
-              <HBar :value="r.v[c] ? Math.max(2, (r.v[c] / colMax[c]) * 100) : 0" :tone="TONE[c] ?? 'neutral'" />
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <!-- Round 18: the group and its platform in columns of their own (G1); every column as wide as its content, the
+           room left after the gaps at the row's end (G2); a counter's column is headed by its short name (the full name
+           and what it means in the tip) and its figures right-aligned under it (G3). -->
+      <div v-else ref="tableBox" class="ops-res__box">
+        <table class="ops-res__grid ops-tbl--fit" data-testid="resilience-matrix">
+          <thead>
+            <tr>
+              <th scope="col" class="ops-res__h">{{ t('admin.resilience.panel.group') }}</th>
+              <th scope="col" class="ops-res__h">{{ t('admin.ops.board.filter.platform') }}</th>
+              <th v-for="c in cols" :key="c" scope="col" class="ops-res__h is-num" :aria-label="metricLabel(c)" v-tip="metricTip(c)" tabindex="0">{{ metricShort(c) }}</th>
+              <th class="ops-fill" aria-hidden="true"></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="r in rows" :key="r.id" class="ops-res__tr" tabindex="0" :data-od-id="`ops-resilience-group-${r.id}`" @click="openDrawer(r.id, 'counts')" @keydown.enter="openDrawer(r.id, 'counts')">
+              <th scope="row" class="ops-res__nm"><span class="ops-wrap" style="--ops-wrap: 150px"><BreakText :text="r.name" kind="name" /></span></th>
+              <td class="ops-res__pf" :class="{ 'ops-dim': !r.platform }">{{ platformName(r.platform) || NO }}</td>
+              <td v-for="c in cols" :key="c" class="ops-res__v">
+                <span class="num">{{ fmtInt(r.v[c] ?? 0) }}</span>
+                <HBar :value="r.v[c] ? Math.max(2, (r.v[c] / colMax[c]) * 100) : 0" :tone="TONE[c] ?? 'neutral'" />
+              </td>
+              <td class="ops-fill" aria-hidden="true"></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <button v-if="restCols > 0" type="button" class="ops-conc__more" data-od-id="ops-resilience-rest" @click="openDrawer(null, 'counts')">
         {{ t('admin.ops.board.res.restMetrics', { n: restCols }) }}
       </button>
@@ -75,8 +78,11 @@ import OpsResilienceDrawer, { type ResilienceTab } from './OpsResilienceDrawer.v
 import { adminAPI } from '@/api/admin'
 import type { ResilienceMetricRow, ResilienceStats } from '@/api/admin/resilience'
 import { extractApiErrorMessage } from '@/utils/apiError'
-import { fmtInt } from '../utils/opsBoard'
+import BreakText from '@/components/common/BreakText.vue'
+import { vTip } from '@/utils/tip'
+import { NO, fmtInt } from '../utils/opsBoard'
 import { platformName } from '../utils/opsNames'
+import { useOpsTableFit } from '../utils/opsTableFit'
 import type { OpsGroupOption } from './OpsFilterPopover.vue'
 
 const props = withDefaults(
@@ -143,6 +149,8 @@ const rows = computed(() => {
   }
   return [...by.values()].sort((a, b) => b.sum - a.sum || a.id - b.id)
 })
+const tableBox = ref<HTMLElement | null>(null)
+useOpsTableFit(tableBox, [rows, cols])
 const colMax = computed(() => {
   const m: Record<string, number> = {}
   for (const c of cols.value) m[c] = Math.max(1, ...rows.value.map((r) => r.v[c] ?? 0))
@@ -165,6 +173,16 @@ const scopeTag = computed(() => {
 function metricLabel(name: string): string {
   const key = `admin.resilience.panel.metrics.${name}`
   return te(key) ? t(key) : name
+}
+/** A column's header: the counter's short name (a long one made a header many lines tall over a few digits). */
+function metricShort(name: string): string {
+  const key = `admin.resilience.panel.metricShort.${name}`
+  return te(key) ? t(key) : metricLabel(name)
+}
+/** The header's tip: the full name, and what it does not say on its own. */
+function metricTip(name: string): string {
+  const hint = metricHint(name)
+  return hint ? `${metricLabel(name)}\n${hint}` : metricLabel(name)
 }
 /** What a counter does not say on its own (session_rebind is the request's avoidance, not a committed switch). */
 function metricHint(name: string): string | undefined {

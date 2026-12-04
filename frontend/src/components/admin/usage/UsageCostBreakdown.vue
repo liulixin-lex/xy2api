@@ -3,6 +3,10 @@
     <!-- Cost Breakdown -->
     <div class="mb-2 border-b pb-1.5" :class="tone.divider">
       <div v-if="variant === 'tooltip'" class="mb-1 text-xs font-semibold text-gray-300">{{ t('usage.costDetails') }}</div>
+      <!-- Round 18: the list marks long-context pricing with a dot only; the tip says it. -->
+      <div v-if="variant === 'tooltip' && row.long_context_billing_applied" class="mb-1 text-xs font-medium text-amber-300" data-testid="cost-long-context">
+        {{ t('admin.usage.longContext') }} · {{ t('admin.usage.longContextPricingTooltip') }}
+      </div>
       <div v-if="row.input_cost > 0" class="flex items-center justify-between gap-4">
         <span :class="tone.label">{{ t('admin.usage.inputCost') }}</span>
         <span :class="tone.value">{{ formatUsd(row.input_cost, 6) }}</span>

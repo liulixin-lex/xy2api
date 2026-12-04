@@ -100,20 +100,20 @@ vi.mock('vue-i18n', async () => {
   }
 })
 
+// Round 18: one field a column; the stub draws every column's cell slot a row has (usageColumns.ts keys).
+const SLOT_KEYS = [
+  'email', 'user_id', 'api_key', 'account', 'result', 'switches', 'model', 'upstream_model', 'reasoning_effort',
+  'upstream_reasoning_effort', 'inbound_endpoint', 'upstream_endpoint', 'group', 'served_group', 'stream',
+  'native_compaction', 'billing_mode', 'tokens', 'cost', 'latency', 'token_speed', 'created_at', 'ip_address', 'ip_geo',
+  'request_id', 'upstream_request_id', 'user_agent',
+]
 const DataTableStub = {
   props: ['data'],
+  setup: () => ({ keys: SLOT_KEYS }),
   template: `
     <div>
       <div v-for="row in data" :key="row.request_id" :data-request-id="row.request_id">
-        <slot name="cell-model" :row="row" :value="row.model" />
-        <slot name="cell-reasoning_effort" :row="row" :value="row.reasoning_effort" />
-        <slot name="cell-billing_mode" :row="row" />
-        <slot name="cell-tokens" :row="row" />
-        <slot name="cell-latency" :row="row" />
-        <slot name="cell-cost" :row="row" />
-        <slot name="cell-request_id" :row="row" />
-        <slot name="cell-upstream_request_id" :row="row" />
-        <slot name="cell-created_at" :row="row" :value="row.created_at" />
+        <div v-for="k in keys" :key="k" :data-cell="k"><slot :name="'cell-' + k" :row="row" :value="row[k]" /></div>
       </div>
     </div>
   `,
@@ -235,50 +235,44 @@ describe('admin UsageTable tooltip', () => {
     wrapper.unmount()
   })
 
-  it('shows the billing adjustment badge without a hover explanation', () => {
+  // Round 18 (G5): the Token cell is two lines at most (in/out, then the cache read and its share); the cache writes,
+  // their 1h part and the TTL override are the breakdown tip's (and the request drawer's), not a third line.
+  it('shows the billing adjustment badge in the Token tip, not in the two-line cell, and without a hover explanation', async () => {
     const row = { ...baseImageRow, image_count: 0, billing_mode: 'token', model: 'claude-sonnet-5-5', cache_creation_tokens: 100, cache_ttl_overridden: true }
     const wrapper = mount(UsageTable, {
       props: { data: [row], loading: false, columns: [] },
       global: { stubs: { DataTable: DataTableStub, Icon: true, Teleport: true } },
     })
-    const badge = wrapper.findAll('span').find((span) => span.text() === 'usage.cacheTtlOverriddenLabel')
+    const cell = wrapper.get('[data-testid="usage-token-cell"]')
+    expect(cell.findAll('.ut-fig__line').length).toBeLessThanOrEqual(2)
+    expect(cell.text()).not.toContain('usage.cacheTtlOverriddenLabel')
+    await wrapper.get('[data-testid="usage-token-tip"]').trigger('mouseenter')
+    const badge = wrapper.get('.fixed').findAll('span').find((span) => span.text() === 'usage.cacheTtlOverriddenLabel')
     expect(badge).toBeDefined()
     expect(badge!.attributes('title')).toBeUndefined()
     expect(badge!.classes()).not.toContain('cursor-help')
   })
 
-  // Round 15 (the colour review): the small cache tags are a -700 word on a -100 wash, as upstream writes them; the -600
-  // words read 3.1:1 (orange) and 4.0:1 (rose) on their washes
-  // Round 15: the owner's band for a coloured word on its wash, 3.3–4.8:1 — clear, never deep. The 1h tag's -600 word
-  // was 3.1:1, so it takes -700 (4.5); the override's -600 (4.0) is already in the band (its -700 was 5.3, too deep).
-  it('writes the 1h and the TTL-override tags on a -100 wash in the owner\'s band, 3.3–4.8:1', () => {
+  // Round 15 put the 1h and TTL-override tags on the row in the owner's 3.3–4.8:1 band. Round 18 (G5, rows ≈ 60px): the
+  // cache writes left the cell for the tip and the drawer, so the row carries no such tag at all.
+  it('keeps the 1h and the TTL-override tags out of the row (the tip has them)', async () => {
     const row = { ...baseImageRow, image_count: 0, billing_mode: 'token', model: 'claude-sonnet-5-5', cache_creation_tokens: 100, cache_creation_1h_tokens: 40, cache_ttl_overridden: true }
     const wrapper = mount(UsageTable, {
       props: { data: [row], loading: false, columns: [] },
       global: { stubs: { DataTable: DataTableStub, Icon: true, Teleport: true } },
     })
-    const tag = (text: string) => wrapper.findAll('span').find((span) => span.text() === text)!
-    const accents = readFileSync(resolve(process.cwd(), 'src/styles/theme/accents.css'), 'utf8')
-    const step = (name: string) => {
-      const [L, C, H] = new RegExp(`--color-${name}: oklch\\(([\\d.]+)% ([\\d.]+) ([\\d.]+)\\)`).exec(accents)!.slice(1).map(Number)
-      const [A, B] = [C * Math.cos((H * Math.PI) / 180), C * Math.sin((H * Math.PI) / 180)]
-      const l = (L / 100 + 0.3963377774 * A + 0.2158037573 * B) ** 3, m = (L / 100 - 0.1055613458 * A - 0.0638541728 * B) ** 3, s = (L / 100 - 0.0894841775 * A - 1.291485548 * B) ** 3
-      const [r, g, b] = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s].map((x) => Math.min(1, Math.max(0, x)))
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b
-    }
-    const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
-    for (const [text, hue, word] of [['1h', 'orange', 700], ['usage.cacheTtlOverriddenLabel', 'rose', 600]] as const) {
-      const classes = tag(text).classes()
-      expect(classes, text).toEqual(expect.arrayContaining([`bg-${hue}-100`, `text-${hue}-${word}`]))
-      const ratio = contrast(step(`${hue}-${word}`), step(`${hue}-100`))
-      expect(ratio, `${text} word on its wash`).toBeGreaterThanOrEqual(3.3)
-      expect(ratio, `${text} word on its wash`).toBeLessThanOrEqual(4.8)
-    }
+    const rowEl = wrapper.get('[data-request-id="req-admin-image"]')
+    expect(rowEl.findAll('span').some((span) => span.text() === '1h' || span.text() === 'usage.cacheTtlOverriddenLabel')).toBe(false)
+    expect(rowEl.html()).not.toMatch(/bg-(orange|rose)-100/)
+    await wrapper.get('[data-testid="usage-token-tip"]').trigger('mouseenter')
+    const tip = wrapper.get('.fixed')
+    expect(tip.find('[data-testid="usage-cache-creation-1h"]').exists()).toBe(true)
+    expect(tip.text()).toContain('usage.cacheTtlOverriddenLabel')
   })
 
   it('puts the above-table slot right above the table, under the IP lookup bar (7j-4)', () => {
     const wrapper = mount(UsageTable, {
-      props: { data: [], loading: false, columns: [{ key: 'ip_address', label: 'IP' }] },
+      props: { data: [], loading: false, columns: [{ key: 'ip_address', label: 'IP' }, { key: 'ip_geo', label: 'Region' }] },
       slots: { 'above-table': '<div data-test="anchor" />' },
       global: { stubs: { DataTable: DataTableStub, Icon: true, Teleport: true } },
     })
@@ -295,13 +289,15 @@ describe('admin UsageTable tooltip', () => {
         data: [row, { ...row, request_id: 'no-duration', duration_ms: null }, { ...row, request_id: 'image', image_count: 1 }],
         loading: false,
         showTokenSpeed: true,
-        columns: [{ key: 'latency', label: 'Latency' }],
+        columns: [{ key: 'latency', label: 'Latency' }, { key: 'token_speed', label: 'Output speed' }],
       },
       global: { stubs: { DataTable: DataTableStub, Icon: true, Teleport: true } },
     })
-    // The latency cell's fourth line and the request detail show the same rate.
+    // Round 18 (G1): the output speed is a column of its own (a rate, not a time), not the latency cell's fourth line;
+    // it and the request detail show the same rate.
     expect(wrapper.findAll('[data-testid="usage-token-speed"]').map(cell => cell.text())).toEqual(['50.0 t/s', '—'])
-    expect(wrapper.text()).toContain('Avg TPS')
+    expect(wrapper.get('[data-testid="usage-token-speed"]').attributes('title')).toBe('usage.outputTpsHint')
+    expect(wrapper.findAll('[data-testid="usage-latency-cell"]').every((c) => !c.text().includes('t/s'))).toBe(true)
     const speeds: (string | null)[] = []
     for (const id of ['req-admin-image', 'no-duration', 'image']) {
       const detail = await openDetail(wrapper, `[data-request-id="${id}"]`)
@@ -363,9 +359,13 @@ describe('admin UsageTable tooltip', () => {
     })
 
     expect(wrapper.findAll('[data-testid="long-context-billing-marker"]')).toHaveLength(1)
+    // Round 18 (G2): a 7px amber dot before the amount, named for screen readers; its tip says it in words
     const marker = wrapper.get('[data-request-id="req-long-context-enabled"] [data-testid="long-context-billing-marker"]')
-    expect(marker.text()).toBe(label)
-    expect(marker.attributes('title')).toBe(tooltip)
+    expect(marker.classes()).toContain('ut-lc')
+    expect(marker.attributes('role')).toBe('img')
+    expect(marker.text()).toBe('')
+    expect(marker.attributes('aria-label')).toBe(label)
+    expect(marker.attributes('title')).toBe(`${label}: ${tooltip}`)
     expect(wrapper.find('[data-request-id="req-long-context-disabled"] [data-testid="long-context-billing-marker"]').exists()).toBe(false)
     expect(wrapper.find('[data-request-id="req-long-context-absent"] [data-testid="long-context-billing-marker"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('x2')
@@ -378,6 +378,7 @@ describe('admin UsageTable tooltip', () => {
         <div>
           <div v-for="row in data" :key="row.request_id">
             <slot name="cell-stream" :row="row" />
+            <slot name="cell-native_compaction" :row="row" />
           </div>
         </div>
       `,
@@ -416,8 +417,10 @@ describe('admin UsageTable tooltip', () => {
     expect(requestBadges).toHaveLength(2)
     expect(requestBadges[0].text()).toBe('Stream')
     expect(requestBadges[1].text()).toBe('Sync')
+    // Round 18 (G1): the native compaction is a column of its own, beside the type (no longer appended to it)
     expect(wrapper.findAll('[data-testid="native-compaction-badge"]')).toHaveLength(1)
     expect(wrapper.get('[data-testid="native-compaction-badge"]').text()).toBe('Compaction')
+    expect(requestBadges[0].element.contains(wrapper.get('[data-testid="native-compaction-badge"]').element)).toBe(false)
   })
 
   it.each([
@@ -496,7 +499,7 @@ describe('admin UsageTable tooltip', () => {
       props: {
         data: [row],
         loading: false,
-        columns: [],
+        columns: [], viewer: 'admin',
       },
       global: {
         stubs: {
@@ -545,7 +548,7 @@ describe('admin UsageTable tooltip', () => {
       account_rate_multiplier: 1.5,
     }
     const wrapper = mount(UsageTable, {
-      props: { data: [row], loading: false, columns: [] },
+      props: { data: [row], loading: false, columns: [], viewer: 'admin' },
       global: { stubs: { DataTable: DataTableStub, Icon: true, Teleport: true } },
     })
     const triggers = wrapper.findAll('.hint-host.relative')
@@ -565,7 +568,7 @@ describe('admin UsageTable tooltip', () => {
       props: {
         data: [{ ...baseImageRow, billing_mode: 'per_request', image_count: 0, total_cost: undefined, actual_cost: undefined }],
         loading: false,
-        columns: [],
+        columns: [], viewer: 'admin',
       },
       global: { stubs: { DataTable: DataTableStub, Icon: true, Teleport: true } },
     })
@@ -636,10 +639,10 @@ describe('admin UsageTable tooltip', () => {
       },
     })
 
-    const text = wrapper.text()
-    expect(text).toContain('Max')
-    expect(text).toContain('XHigh')
-    expect(text).toContain('→')
+    // Round 18 (G1): the requested effort in its column, the forwarded one in the 上游推理强度 column (no "→" pair)
+    expect(wrapper.get('[data-testid="reasoning-effort-cell"]').text()).toBe('Max')
+    expect(wrapper.get('[data-testid="upstream-reasoning-effort-cell"]').text()).toBe('XHigh')
+    expect(wrapper.text()).not.toContain('→')
   })
 
   it('shows a single reasoning effort when requested matches forwarded', () => {
@@ -651,7 +654,7 @@ describe('admin UsageTable tooltip', () => {
           reasoning_effort: 'max',
         }],
         loading: false,
-        columns: [],
+        columns: [], viewer: 'admin',
       },
       global: {
         stubs: {
@@ -676,7 +679,7 @@ describe('admin UsageTable tooltip', () => {
           reasoning_effort: 'max',
         }],
         loading: false,
-        columns: [],
+        columns: [], viewer: 'admin',
       },
       global: {
         stubs: {
@@ -928,10 +931,13 @@ describe('admin UsageTable IP geolocation batch toolbar', () => {
       <div>
         <div v-for="row in data" :key="row.request_id">
           <slot name="cell-ip_address" :row="row" />
+          <slot name="cell-ip_geo" :row="row" />
         </div>
       </div>
     `,
   }
+  // Round 18 (G1): the IP and its region are two columns; the lookup bar comes with the region column (it fills it).
+  const IP_COLUMNS = [{ key: 'ip_address', label: 'IP' }, { key: 'ip_geo', label: 'Region' }]
 
   beforeEach(() => {
     ipGeoMocks.getEntry.mockReset()
@@ -940,7 +946,7 @@ describe('admin UsageTable IP geolocation batch toolbar', () => {
     ipGeoMocks.getEntry.mockReturnValue({ status: 'idle' })
   })
 
-  it('does not render the batch toolbar when the ip_address column is not visible', () => {
+  it('does not render the batch toolbar when the region column is not visible', () => {
     const wrapper = mount(UsageTable, {
       props: {
         data: [{ request_id: 'r1', ip_address: '8.8.8.8' }],
@@ -952,7 +958,7 @@ describe('admin UsageTable IP geolocation batch toolbar', () => {
     expect(wrapper.text()).not.toContain('usage.ipGeo.batchFetch')
   })
 
-  it('renders the batch toolbar with a pending count when the ip_address column is visible', () => {
+  it('renders the batch toolbar with a pending count when the region column is visible', () => {
     const wrapper = mount(UsageTable, {
       props: {
         data: [
@@ -961,7 +967,7 @@ describe('admin UsageTable IP geolocation batch toolbar', () => {
           { request_id: 'r3', ip_address: '1.1.1.1' },
         ],
         loading: false,
-        columns: [{ key: 'ip_address', label: 'IP' }],
+        columns: IP_COLUMNS,
       },
       global: { stubs: { DataTable: DataTableStubWithIp, Teleport: true } },
     })
@@ -981,7 +987,7 @@ describe('admin UsageTable IP geolocation batch toolbar', () => {
           { request_id: 'r3', ip_address: '1.1.1.1' },
         ],
         loading: false,
-        columns: [{ key: 'ip_address', label: 'IP' }],
+        columns: IP_COLUMNS,
       },
       global: { stubs: { DataTable: DataTableStubWithIp, Teleport: true } },
     })
@@ -996,7 +1002,7 @@ describe('admin UsageTable IP geolocation batch toolbar', () => {
       props: {
         data: [{ request_id: 'r1', ip_address: '8.8.8.8' }],
         loading: false,
-        columns: [{ key: 'ip_address', label: 'IP' }],
+        columns: IP_COLUMNS,
       },
       global: { stubs: { DataTable: DataTableStubWithIp, Teleport: true } },
     })
@@ -1004,28 +1010,30 @@ describe('admin UsageTable IP geolocation batch toolbar', () => {
     expect(wrapper.emitted('ipGeoBatchFailed')).toHaveLength(1)
   })
 
-  it('renders IpGeoCell content for ip_address cells', () => {
+  it('renders the address and its IpGeoCell region in two cells', () => {
     ipGeoMocks.getEntry.mockReturnValue({ status: 'success', label: 'CN · Guangdong · Shenzhen', detail: {} })
     const wrapper = mount(UsageTable, {
       props: {
         data: [{ request_id: 'r1', ip_address: '121.35.47.43' }],
         loading: false,
-        columns: [{ key: 'ip_address', label: 'IP' }],
+        columns: IP_COLUMNS,
       },
       global: { stubs: { DataTable: DataTableStubWithIp, Teleport: true } },
     })
-    expect(wrapper.text()).toContain('121.35.47.43')
+    // the address in its column, the region in the next one
+    expect(wrapper.get('[data-testid="usage-ip"]').text()).toBe('121.35.47.43')
     expect(wrapper.text()).toContain('CN · Guangdong · Shenzhen')
+    expect(wrapper.get('[data-testid="usage-ip"]').text()).not.toContain('Shenzhen')
   })
 })
 
-// A DataTable stub that also renders cell-user, so the deleted badge can be asserted.
+// A DataTable stub that also renders cell-email (round 18: the e-mail column), so the deleted badge can be asserted.
 const DataTableStubWithUser = {
   props: ['data'],
   template: `
     <div>
       <div v-for="row in data" :key="row.request_id">
-        <slot name="cell-user" :row="row" />
+        <slot name="cell-email" :row="row" />
         <slot name="cell-model" :row="row" :value="row.model" />
         <slot name="cell-reasoning_effort" :row="row" :value="row.reasoning_effort" />
         <slot name="cell-billing_mode" :row="row" />
@@ -1056,7 +1064,7 @@ describe('admin UsageTable deleted-user badge', () => {
       props: {
         data: [row],
         loading: false,
-        columns: [{ key: 'user', label: 'User' }],
+        columns: [{ key: 'email', label: 'Email' }],
       },
       global: {
         stubs: {
@@ -1067,8 +1075,10 @@ describe('admin UsageTable deleted-user badge', () => {
       },
     })
 
-    expect(wrapper.text()).toContain('Deleted')
-    expect(wrapper.text()).toContain('d@test.com')
+    // a small mark after the e-mail (round 18: the user id is a column of its own, not written here)
+    expect(wrapper.get('[data-testid="usage-user-deleted"]').text()).toBe('Deleted')
+    expect(wrapper.get('[data-testid="usage-user-email"]').text()).toBe('d@test.com')
+    expect(wrapper.get('[data-testid="usage-user-cell"]').text()).not.toContain('#2')
   })
 
   it('does NOT render deleted badge for an active user row', () => {
@@ -1090,7 +1100,7 @@ describe('admin UsageTable deleted-user badge', () => {
       props: {
         data: [row],
         loading: false,
-        columns: [{ key: 'user', label: 'User' }],
+        columns: [{ key: 'email', label: 'Email' }],
       },
       global: {
         stubs: {
@@ -1113,8 +1123,8 @@ describe('admin usage metric visibility', () => {
     props: { data, columns: [], ...props },
     global: { stubs: { DataTable: { props: ['data'], template: '<div><template v-for="row in data"><slot name="cell-tokens" :row="row"/><slot name="cell-latency" :row="row"/><slot name="cell-created_at" :row="row" :value="row.created_at"/></template></div>' }, Icon: true, Teleport: true } },
   })
-  // Both metrics show in the cells (cache share under the tokens, rate as the latency's last line) and in the request
-  // detail; the settings decide them.
+  // Both metrics show in the request detail; the cache share in the Token cell's second line beside the cache read, the
+  // rate in its own optional 输出速度 column (round 18, G1: never inside the latency cell); the settings decide them.
   it('hides both metrics by default for shared user rendering', async () => {
     const wrapper = mountMetrics()
     const detail = await openDetail(wrapper)
@@ -1126,9 +1136,17 @@ describe('admin usage metric visibility', () => {
   it.each([[true,true],[true,false],[false,true],[false,false]])('obeys independent flags %s / %s', async (showCacheHitRate, showTokenSpeed) => {
     const wrapper = mountMetrics({ showCacheHitRate, showTokenSpeed })
     expect(wrapper.find('[data-testid="usage-cache-hit-rate"]').exists()).toBe(showCacheHitRate)
-    expect(wrapper.find('[data-testid="usage-token-speed"]').exists()).toBe(showTokenSpeed)
-    if (showCacheHitRate) expect(wrapper.get('[data-testid="usage-cache-hit-rate"]').element.parentElement?.textContent?.trim()).toBe('75.0%')
-    if (showTokenSpeed) expect(wrapper.get('[data-testid="usage-token-speed"]').text()).toBe('33.3 t/s')
+    // the latency cell never carries the rate (the 输出速度 column does, where the page adds it)
+    expect(wrapper.find('[data-testid="usage-token-speed"]').exists()).toBe(false)
+    if (showCacheHitRate) {
+      const share = wrapper.get('[data-testid="usage-cache-hit-rate"]')
+      expect(share.text()).toBe('75.0%')
+      // one line with the cache read it is the share of: the cell's second (last) line
+      const line = share.element.parentElement!
+      expect(line.classList.contains('ut-fig__line')).toBe(true)
+      expect(line.querySelector('[data-testid="usage-cache-read"]')).not.toBeNull()
+      expect(wrapper.findAll('[data-testid="usage-token-cell"] .ut-fig__line')).toHaveLength(2)
+    }
     const detail = await openDetail(wrapper)
     expect(detail.find('[data-testid="usage-cache-hit-rate"]').exists()).toBe(showCacheHitRate)
     expect(detail.find('[data-testid="usage-token-speed"]').exists()).toBe(showTokenSpeed)
@@ -1148,6 +1166,7 @@ describe('admin usage metric visibility', () => {
     const wrapper = mountMetrics({ showCacheHitRate: true, showTokenSpeed: true })
     const detail = await openDetail(wrapper)
     expect(detail.find('[data-testid="usage-token-speed"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="usage-cache-hit-rate"]').exists()).toBe(true)
     await wrapper.setProps({ showCacheHitRate: false, showTokenSpeed: false })
     expect(wrapper.find('[data-testid="usage-cache-hit-rate"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="usage-token-speed"]').exists()).toBe(false)
@@ -1174,26 +1193,29 @@ describe('admin usage latency: the user wait first', () => {
     global: { stubs: { DataTable: { props: ['data'], template: '<div><template v-for="row in data"><div data-test="latency"><slot name="cell-latency" :row="row"/></div><slot name="cell-created_at" :row="row" :value="row.created_at"/></template></div>' }, Icon: true, Teleport: true } },
   })
   const cell = (w: ReturnType<typeof mountLatency>) => w.get('[data-test="latency"]')
-  // The grid's labels and values in reading order (two per line).
+  // The grid's labels and values in reading order (two per line; round 18: two lines, first token then duration).
   const parts = (w: ReturnType<typeof mountLatency>) => cell(w).findAll('[data-testid="usage-latency-cell"] > div > span').map((el) => el.text())
 
-  // Owner, 2026-11-21: the original four lines with short labels. "Wait" and its value in gray; the last attempt's first
-  // token and duration graded; the labels' tips still say they are the last attempt's.
-  it('shows user wait in neutral text and colors the last first token and upper bar by its severity', () => {
+  // Owner, 2026-11-21: the original lines with short labels. Round 18 (G5, rows ≈ 60px; G3, one right edge): two lines,
+  // the last attempt's first token and its duration, each graded; the user wait (end to end) is the request drawer's.
+  // The labels' tips still say they are the last attempt's.
+  it('shows the last first token and the duration graded in two lines; the user wait is the detail\'s', async () => {
     const wrapper = mountLatency({ showEndToEnd: true })
-    const e2e = wrapper.get('[data-testid="usage-latency-e2e"]')
-    expect(e2e.text()).toBe('51.00s')
-    expect(e2e.classes()).toContain('tx-3')
-    expect(e2e.classes().some((c) => /--lat-/.test(c))).toBe(false)
+    expect(wrapper.find('[data-testid="usage-latency-e2e"]').exists()).toBe(false)
     const last = wrapper.get('[data-testid="usage-latency-last-attempt"]')
     expect(last.text()).toBe('800ms')
     expect(last.classes()).toContain('text-(--lat-good)')
     expect(wrapper.get('[data-testid="usage-latency-duration"]').classes()).toContain('text-(--lat-warn)')
-    expect(parts(wrapper)).toEqual(['usage.latencyWaitShort', '51.00s', 'usage.latencyFirstToken', '800ms', 'usage.duration', '1m 10s'])
+    expect(parts(wrapper)).toEqual(['usage.latencyFirstToken', '800ms', 'usage.duration', '1m 10s'])
     expect(cell(wrapper).text()).not.toContain('usage.latencyLastAttempt')
+    expect(cell(wrapper).text()).not.toContain('51.00s')
     const labels = cell(wrapper).findAll('[data-testid="usage-latency-cell"] > div > span:nth-child(odd)')
-    expect(labels.map((l) => l.attributes('title'))).toEqual(['usage.latencyEndToEndHint', 'usage.latencyLastAttemptHint', 'usage.latencyLastAttemptDurationHint'])
+    expect(labels.map((l) => l.attributes('title'))).toEqual(['usage.latencyLastAttemptHint', 'usage.latencyLastAttemptDurationHint'])
     expect(wrapper.get('span[aria-hidden="true"]').classes()).toEqual(expect.arrayContaining(['from-(--lat-good-bar)', 'to-(--lat-warn-bar)']))
+    // the block spans the cell: the bar on its left, the figures on the column's right edge
+    expect(readFileSync(resolve(__dirname, '../UsageTable.vue'), 'utf8')).toMatch(/\.ut-lat__grid \{ margin-left: auto; \}/)
+    const detail = await openDetail(wrapper)
+    expect(detail.get('[data-testid="usage-detail-e2e"]').text()).toBe('51.00s')
   })
 
   it.each([
@@ -1219,12 +1241,14 @@ describe('admin usage latency: the user wait first', () => {
     const wrapper = mountLatency({ showEndToEnd: true }, [{ ...row, ...patch }])
     const rowCell = cell(wrapper)
     const detail = await openDetail(wrapper)
+    // Round 18: the end-to-end value is the detail's alone (the row has two lines); the last attempt's is in both.
+    expect(rowCell.find('[data-testid="usage-latency-e2e"]').exists()).toBe(false)
     const pairs = [
-      [rowCell.get('[data-testid="usage-latency-e2e"]'), detail.get('[data-testid="usage-detail-e2e"]'), expected.e2e, 'usage.latencyEndToEndUnknownHint'],
-      [rowCell.get('[data-testid="usage-latency-last-attempt"]'), detail.get('[data-testid="usage-detail-first-token"]'), expected.last, 'usage.latencyLastAttemptUnknownHint'],
+      [[detail.get('[data-testid="usage-detail-e2e"]')], expected.e2e, 'usage.latencyEndToEndUnknownHint'],
+      [[rowCell.get('[data-testid="usage-latency-last-attempt"]'), detail.get('[data-testid="usage-detail-first-token"]')], expected.last, 'usage.latencyLastAttemptUnknownHint'],
     ] as const
-    for (const [inRow, inDetail, value, hint] of pairs) {
-      for (const el of [inRow, inDetail]) {
+    for (const [els, value, hint] of pairs) {
+      for (const el of els) {
         if (value) {
           expect(el.text()).toBe(value)
           expect(el.attributes('title')).toBeUndefined()
@@ -1251,13 +1275,14 @@ describe('admin usage latency: the user wait first', () => {
     expect(userLabel.hasAttribute('title')).toBe(false)
   })
 
-  // The cell has every line itself (no hover tip); the admin page's short labels, the detail's full names.
+  // The cell has its two lines itself (no hover tip), the same short labels on both pages (round 18: "duration" for the
+  // user page too, so the column fits its budget); the detail keeps every line with its full name.
   it.each([
     ['admin', { showEndToEnd: true, showTokenSpeed: true },
-      ['usage.latencyWaitShort', '51.00s', 'usage.latencyFirstToken', '800ms', 'usage.duration', '1m 10s', 'usage.outputTpsShort', '—'],
+      ['usage.latencyFirstToken', '800ms', 'usage.duration', '1m 10s'],
       ['usage.latencyEndToEnd', '51.00s', 'usage.latencyLastAttempt', '800ms', 'usage.latencyLastAttemptDuration', '1m 10s', 'Avg TPS', '—']],
     ['user', { showTokenSpeed: true },
-      ['usage.latencyFirstToken', '800ms', 'usage.latencyDuration', '1m 10s', 'Avg TPS', '—'],
+      ['usage.latencyFirstToken', '800ms', 'usage.duration', '1m 10s'],
       ['usage.latencyFirstToken', '800ms', 'usage.latencyDuration', '1m 10s', 'Avg TPS', '—']],
   ] as const)('lists the %s page\'s latency lines in the cell, with the full names in the detail', async (_, props, inCell, inDetail) => {
     const wrapper = mountLatency(props)
@@ -1271,7 +1296,7 @@ describe('admin usage latency: the user wait first', () => {
   it('keeps the first token on the shared user page, whose answer has no end-to-end value', async () => {
     const wrapper = mountLatency({ showTokenSpeed: true })
     expect(wrapper.find('[data-testid="usage-latency-e2e"]').exists()).toBe(false)
-    expect(parts(wrapper)).toEqual(['usage.latencyFirstToken', '800ms', 'usage.latencyDuration', '1m 10s', 'Avg TPS', '—'])
+    expect(parts(wrapper)).toEqual(['usage.latencyFirstToken', '800ms', 'usage.duration', '1m 10s'])
     expect(wrapper.get('[data-testid="usage-latency-first-token"]').classes()).toContain('text-(--lat-good)')
     expect(wrapper.get('[data-testid="usage-latency-duration"]').classes()).toContain('text-(--lat-warn)')
     expect(cell(wrapper).find('[title]').exists()).toBe(false)

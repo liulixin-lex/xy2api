@@ -21,7 +21,7 @@ const orders = [
 ]
 const DataTable = {
   props: ['data'],
-  template: '<div><div v-for="row in data" :key="row.id" data-test="row"><slot name="cell-id" :row="row" /><slot name="cell-payment_type" :row="row" /></div></div>'
+  template: '<div><div v-for="row in data" :key="row.id" data-test="row"><slot name="cell-order_type" :row="row" /><slot name="cell-payment_type" :row="row" /></div></div>'
 }
 
 // Review 11 (P3-06, F0): the payment method is a tag in its hue, the order's type a word in its hue, both from the one

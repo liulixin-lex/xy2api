@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 
@@ -128,21 +130,45 @@ describe('admin AccountsView list defaults and column order', () => {
     expect(listAccounts.mock.calls[0][2]).toEqual(expect.objectContaining({ sort_by: 'priority', sort_order: 'asc' }))
   })
 
-  // Today's figures moved to the account drawer's overview; the column stays in the column settings (2C).
-  it('shows the prototype\'s ten columns by default, today\'s stats in the column settings (2C)', async () => {
+  // Today's figures moved to the account drawer's overview; the column stays in the column settings (2C). Round 18 (G1):
+  // the platform and the type are default columns (until round 18 the name's second line).
+  it('shows the prototype\'s columns by default with the platform and the type, today\'s stats in the column settings (2C)', async () => {
     const wrapper = mountView()
     await flushPromises()
     expect(tableColumns(wrapper)).toEqual([
-      'select', 'name', 'status', 'schedulable', 'groups', 'sq_recent', 'iq_check', 'capacity', 'upstream_billing_rate', 'actions'
+      'select', 'name', 'platform', 'type', 'status', 'schedulable', 'groups', 'sq_recent', 'iq_check', 'capacity', 'upstream_billing_rate', 'actions'
     ])
     expect(localStorage.getItem('account-hidden-columns-v2')).toBeNull()
   })
 
-  it('fits the default columns in at most 1286px: 1302px less a 15px scrollbar does not scroll sideways (7m-1)', async () => {
+  // Round 18 (G2): no preset widths and no fixed layout — every column is as wide as its content (DataTable); the
+  // measured table at 1536 has no sideways scroll with the default columns (harness tableaudit).
+  it('sets no preset column widths and no fixed table layout', async () => {
     const wrapper = mountView()
     await flushPromises()
-    const min = parseFloat(wrapper.get<HTMLElement>('.account-table').element.style.getPropertyValue('--acc-min'))
-    expect(min).toBeLessThanOrEqual(1286)
+    const style = wrapper.get<HTMLElement>('.account-table').element.style
+    expect(style.getPropertyValue('--acc-min')).toBe('')
+    expect(style.getPropertyValue('--acc-w-actions')).toBe('')
+    const source = readFileSync(resolve(__dirname, '../AccountsView.vue'), 'utf8')
+    expect(source).not.toMatch(/table-layout: fixed/)
+    expect(source).not.toMatch(/accountColumnLayout/)
+  })
+
+  // Round 18: a set saved before the split keeps the user's choices; the platform and the type show (they were always on
+  // screen), the new optional columns stay hidden, and the order puts the two where "platform / type" stood.
+  it('migrates columns saved before round 18 without resetting them', async () => {
+    // A shown "platform / type" column (not in the hidden set), placed after the status.
+    localStorage.setItem('account-hidden-columns-v2', JSON.stringify(['today_stats', 'iq_check', 'usage', 'proxy', 'notes']))
+    localStorage.setItem('account-column-order-v2', JSON.stringify(['status', 'platform_type', 'schedulable']))
+    const wrapper = mountView()
+    await flushPromises()
+    const columns = tableColumns(wrapper)
+    expect(columns).toEqual(expect.arrayContaining(['platform', 'type', 'capacity', 'groups']))
+    expect(columns).not.toContain('iq_check')
+    expect(columns).not.toContain('today_stats')
+    for (const key of ['plan', 'privacy', 'plan_expires', 'compact', 'capability', 'proxy_expires', 'auto_pause_on_expired']) expect(columns).not.toContain(key)
+    expect(columns.indexOf('platform')).toBe(columns.indexOf('status') + 1)
+    expect(localStorage.getItem('account-column-settings-version')).toBe('19')
   })
 
   it('starts over from the defaults when only the old column settings are saved', async () => {
@@ -150,7 +176,7 @@ describe('admin AccountsView list defaults and column order', () => {
     localStorage.setItem('account-column-order', JSON.stringify(['notes', 'status']))
     const wrapper = mountView()
     await flushPromises()
-    expect(tableColumns(wrapper).slice(0, 4)).toEqual(['select', 'name', 'status', 'schedulable'])
+    expect(tableColumns(wrapper).slice(0, 4)).toEqual(['select', 'name', 'platform', 'type'])
     expect(tableColumns(wrapper)).not.toContain('today_stats')
   })
 
@@ -175,8 +201,8 @@ describe('admin AccountsView list defaults and column order', () => {
     await wrapper.get('[data-test="account-tools"]').trigger('click')
     await wrapper.get('[data-test="swap-first-two"]').trigger('click')
 
-    expect(tableColumns(wrapper).slice(0, 4)).toEqual(['select', 'name', 'schedulable', 'status'])
-    expect(JSON.parse(localStorage.getItem('account-column-order-v2') || '[]').slice(0, 2)).toEqual(['schedulable', 'status'])
+    expect(tableColumns(wrapper).slice(0, 4)).toEqual(['select', 'name', 'type', 'platform'])
+    expect(JSON.parse(localStorage.getItem('account-column-order-v2') || '[]').slice(0, 2)).toEqual(['type', 'platform'])
   })
 
   // Mobile list plan: "restore default columns" restores this width's shown columns only; the order, shared by both
@@ -195,11 +221,11 @@ describe('admin AccountsView list defaults and column order', () => {
 
     await wrapper.get('[data-test="reset-columns"]').trigger('click')
     expect(localStorage.getItem('account-hidden-columns-v2')).toBeNull()
-    expect(tableColumns(wrapper).slice(0, 4)).toEqual(['select', 'name', 'schedulable', 'status'])
+    expect(tableColumns(wrapper).slice(0, 4)).toEqual(['select', 'name', 'type', 'platform'])
     expect(wrapper.find('[data-test="reset-columns"]').exists()).toBe(false)
 
     await wrapper.get('[data-test="reset-column-order"]').trigger('click')
-    expect(tableColumns(wrapper).slice(0, 4)).toEqual(['select', 'name', 'status', 'schedulable'])
+    expect(tableColumns(wrapper).slice(0, 4)).toEqual(['select', 'name', 'platform', 'type'])
     expect(localStorage.getItem('account-column-order-v2')).toBeNull()
     expect(wrapper.find('[data-test="reset-column-order"]').exists()).toBe(false)
   })

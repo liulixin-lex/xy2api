@@ -96,7 +96,7 @@ describe('MonitorDetailDialog: the readings coloured as on the row', () => {
     const row = mount(MonitorRow, {
       props: {
         item: { id: 1, name: 'Claude', provider: 'anthropic', group_name: '', primary_model: 'm', primary_status: 'degraded', primary_latency_ms: reading.latency, primary_ping_latency_ms: 20, availability_7d: reading.availability, extra_models: [], timeline: [] },
-        availabilityValue: reading.availability, countdownSeconds: 30,
+        availabilityValue: reading.availability,
       },
     })
     const rowLatency = row.get('[data-testid="monitor-latency"]')

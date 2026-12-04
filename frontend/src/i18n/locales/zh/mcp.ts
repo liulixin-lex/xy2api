@@ -29,6 +29,7 @@ export default {
   copyFailed: '自动复制失败，请选中上方地址后手动复制。',
   noConnections: '暂无 MCP 连接。在外部客户端添加服务地址即可开始授权。',
   createdAt: '授权时间',
+  clientId: '客户端 ID',
   expiresAt: '到期时间',
   toolCount: '查看允许的查询（{count} 项）',
   revoke: '撤销连接',

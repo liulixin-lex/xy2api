@@ -18,7 +18,8 @@ import UiSwitch from '@/components/ui/UiSwitch.vue'
 import FormIssueText from '@/components/desk/list/FormIssueText.vue'
 import { useFormIssues } from '@/composables/useFormIssues'
 import SettingsSection from '@/components/desk/settings/SettingsSection.vue'
-import SettingsRow from '@/components/desk/settings/SettingsRow.vue'
+import BreakText from '@/components/common/BreakText.vue'
+import { useOpsTableFit } from '../utils/opsTableFit'
 import '@/components/desk/settings/desk.css'
 import '@/components/desk/list/listDesk.css'
 import '@/components/desk/list/formDialog.css'
@@ -52,11 +53,15 @@ onMounted(() => {
 const sortedRules = computed(() => {
   return [...rules.value].sort((a, b) => (b.id || 0) - (a.id || 0))
 })
+const tableBox = ref<HTMLElement | null>(null)
+useOpsTableFit(tableBox, [sortedRules])
 
 const showEditor = ref(false)
 const saving = ref(false)
 const editingId = ref<number | null>(null)
 const draft = ref<AlertRule | null>(null)
+/** The rule's last change, read in the editor (round 18: the list keeps one field a column). */
+const editingUpdatedAt = computed(() => (editingId.value == null ? '' : rules.value.find((r) => r.id === editingId.value)?.updated_at || ''))
 
 type MetricGroup = 'system' | 'group' | 'account'
 
@@ -440,35 +445,55 @@ function cancelDelete() {
 
       <p v-if="loading && !sortedRules.length" class="ar-empty">{{ t('admin.ops.alertRules.loading') }}</p>
       <p v-else-if="sortedRules.length === 0" class="set-empty">{{ t('admin.ops.alertRules.empty') }}</p>
-      <SettingsRow v-for="row in sortedRules" v-else :key="row.id" class="ar-row" :data-rule="row.id">
-        <template #label>
-          <span class="ar-name">
-            <span class="ar-name__p">{{ row.name }}</span>
-            <span v-if="row.description" class="ar-name__s">{{ row.description }}</span>
-            <span v-if="row.updated_at" class="ar-name__s ld-num">{{ formatDateTime(row.updated_at) }}</span>
-          </span>
-        </template>
-        <div class="ar-line">
-          <div class="ar-cond">
-            <span class="ar-cond__p"><b>{{ metricLabel(row.metric_type) }}</b><span class="ar-op">{{ row.operator }}</span><span class="ld-num">{{ row.threshold }}</span></span>
-            <span class="ar-cond__s">
-              <span class="ar-sev" :data-sev="row.severity">{{ row.severity }}</span><span class="ld-sep">·</span>
-              <span>{{ t('admin.ops.alertRules.form.window') }} {{ row.window_minutes }}m</span><span class="ld-sep">·</span>
-              <span>{{ t('admin.ops.alertRules.form.sustained') }} {{ row.sustained_minutes }}m</span><span class="ld-sep">·</span>
-              <span>{{ t('admin.ops.alertRules.form.cooldown') }} {{ row.cooldown_minutes }}m</span>
-              <template v-if="row.filters?.group_id"><span class="ld-sep">·</span><span>{{ groupLabel(row.filters.group_id) }}</span></template>
-            </span>
-          </div>
-          <span class="ld-state" :class="{ 'is-quiet': row.enabled }"><StatusDot :tone="row.enabled ? 'ok' : 'off'" />{{ row.enabled ? t('common.enabled') : t('common.disabled') }}</span>
-          <span class="ar-mail" :class="{ 'is-off': !row.notify_email }" v-tip="t('admin.ops.alertRules.form.notifyEmail')" :aria-label="`${t('admin.ops.alertRules.form.notifyEmail')} ${row.notify_email ? t('common.enabled') : t('common.disabled')}`" role="img">
-            <Icon name="mail" size="sm" />
-          </span>
-          <div class="ld-ops">
-            <button type="button" class="ld-op" :aria-label="t('common.edit')" v-tip="t('common.edit')" @click="openEdit(row)"><Icon name="edit" size="sm" /></button>
-            <button type="button" class="ld-op ar-del" :aria-label="t('common.delete')" v-tip="t('common.delete')" @click="requestDelete(row)"><Icon name="trash" size="sm" /></button>
-          </div>
-        </div>
-      </SettingsRow>
+      <!-- Round 18 (G1): a table, one field a column — the name, level, condition (metric, comparison and threshold as one
+           expression), group, window, sustained samples, cool-down, state and mail; the description and the last
+           change are read in the editor. Every column as wide as its content, the room left before the actions (G2). -->
+      <div v-else ref="tableBox" class="ops-tbl-wrap ar-tbl">
+        <table class="ops-tbl ops-tbl--fit" data-test="ops-alert-rules-table">
+          <thead>
+            <tr>
+              <th scope="col" data-col="name">{{ t('admin.ops.alertRules.form.name') }}</th>
+              <th scope="col" data-col="severity">{{ t('admin.ops.alertRules.form.severity') }}</th>
+              <th scope="col" data-col="condition">{{ t('admin.ops.alertRules.columns.condition') }}</th>
+              <th scope="col" data-col="group">{{ t('admin.ops.board.filter.group') }}</th>
+              <th scope="col" data-col="window" class="is-num">{{ t('admin.ops.alertRules.columns.window') }}</th>
+              <th scope="col" data-col="sustained" class="is-num">{{ t('admin.ops.alertRules.columns.sustained') }}</th>
+              <th scope="col" data-col="cooldown" class="is-num">{{ t('admin.ops.alertRules.columns.cooldown') }}</th>
+              <th scope="col" data-col="state">{{ t('admin.ops.alertRules.columns.state') }}</th>
+              <th scope="col" data-col="notify">{{ t('admin.ops.alertRules.columns.notify') }}</th>
+              <th class="ops-fill" aria-hidden="true"></th>
+              <th scope="col" class="ops-act"><span class="sr-only">{{ t('common.actions') }}</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in sortedRules" :key="row.id" class="ar-row" :data-rule="row.id">
+              <td data-col="name" class="ar-name"><span class="ops-wrap" style="--ops-wrap: 240px"><BreakText :text="row.name" kind="plain" /></span></td>
+              <td data-col="severity"><span class="ar-sev" :data-sev="row.severity">{{ row.severity }}</span></td>
+              <td data-col="condition" class="ar-cond"><b>{{ metricLabel(row.metric_type) }}</b><span class="ar-op">{{ row.operator }}</span><span class="ld-num">{{ row.threshold }}</span></td>
+              <td data-col="group" :class="{ 'ops-dim': !row.filters?.group_id }">
+                <span v-if="row.filters?.group_id" class="ops-wrap" style="--ops-wrap: 170px"><BreakText :text="groupLabel(row.filters.group_id)" kind="name" /></span>
+                <template v-else>{{ t('admin.ops.alertRules.form.allGroups') }}</template>
+              </td>
+              <td data-col="window" class="is-num ld-num">{{ row.window_minutes }}</td>
+              <td data-col="sustained" class="is-num ld-num">{{ row.sustained_minutes }}</td>
+              <td data-col="cooldown" class="is-num ld-num">{{ row.cooldown_minutes }}</td>
+              <td data-col="state"><span class="ld-state" :class="{ 'is-quiet': row.enabled }"><StatusDot :tone="row.enabled ? 'ok' : 'off'" />{{ row.enabled ? t('common.enabled') : t('common.disabled') }}</span></td>
+              <td data-col="notify">
+                <span class="ar-mail" :class="{ 'is-off': !row.notify_email }" v-tip="t('admin.ops.alertRules.form.notifyEmail')" :aria-label="`${t('admin.ops.alertRules.form.notifyEmail')} ${row.notify_email ? t('common.enabled') : t('common.disabled')}`" role="img">
+                  <Icon name="mail" size="sm" />
+                </span>
+              </td>
+              <td class="ops-fill" aria-hidden="true"></td>
+              <td class="ops-act">
+                <div class="ld-ops">
+                  <button type="button" class="ld-op" :aria-label="t('common.edit')" v-tip="t('common.edit')" @click="openEdit(row)"><Icon name="edit" size="sm" /></button>
+                  <button type="button" class="ld-op ar-del" :aria-label="t('common.delete')" v-tip="t('common.delete')" @click="requestDelete(row)"><Icon name="trash" size="sm" /></button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </SettingsSection>
 
     <BaseDialog
@@ -486,6 +511,7 @@ function cancelDelete() {
         <div class="fd-row">
           <label class="input-label" for="ar-f-desc">{{ t('admin.ops.alertRules.form.description') }}</label>
           <input id="ar-f-desc" v-model="draft.description" class="input" type="text" />
+          <p v-if="editingUpdatedAt" class="input-hint" data-test="ar-updated-at">{{ t('admin.ops.alertRules.columns.updatedAt') }} <span class="ld-num">{{ formatDateTime(editingUpdatedAt) }}</span></p>
         </div>
         <div class="fd-row">
           <label class="input-label">{{ t('admin.ops.alertRules.form.metric') }}</label>
@@ -578,41 +604,18 @@ function cancelDelete() {
   font-size: var(--fs-small);
   text-align: center;
 }
-.ar-name {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.ar-tbl {
+  margin: 0 calc(-1 * var(--set-pad-x, 0px));
 }
-.ar-name__p {
+.ar-name {
   color: var(--ink-1);
   font-weight: var(--fw-medium);
-  overflow-wrap: anywhere;
-}
-.ar-name__s {
-  color: var(--ink-3);
-  font-size: var(--fs-micro);
-  line-height: 16px;
-  overflow-wrap: anywhere;
-}
-.ar-line {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
 }
 .ar-cond {
-  display: flex;
-  min-width: 0;
-  flex: 1 1 260px;
-  flex-direction: column;
-  gap: 2px;
-}
-.ar-cond__p {
   color: var(--ink-1);
-  overflow-wrap: anywhere;
+  white-space: nowrap; /* a reading (metric, operator, threshold) never breaks inside itself */
 }
-.ar-cond__p b {
+.ar-cond b {
   font-weight: var(--fw-medium);
 }
 .ar-op {
@@ -620,14 +623,13 @@ function cancelDelete() {
   color: var(--ink-3);
   font-family: var(--tp-code, var(--font-mono));
 }
-.ar-cond__s {
-  color: var(--ink-3);
-  font-size: var(--fs-micro);
-  line-height: 16px;
+.ar-tbl .ops-act {
+  padding-top: 3px;
+  padding-bottom: 3px;
+  vertical-align: middle;
 }
-/* Round 10: a reading never breaks inside itself ("cool" / "down"); the line breaks after a separator. */
-.ar-cond__s > span {
-  white-space: nowrap;
+.ar-tbl td {
+  vertical-align: middle;
 }
 /* The severity by weight of meaning: P0 red, P1 amber, the rest stay quiet */
 .ar-sev[data-sev='P0'] {

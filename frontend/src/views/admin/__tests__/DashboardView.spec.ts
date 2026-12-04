@@ -183,6 +183,41 @@ describe('admin DashboardView', () => {
     expect(w.find('[data-kpi="requests"] .kpi__val').text()).not.toContain('999')
   })
 
+  // Round 18 (owner decision 5 「乙」, G7): the trend's cursor leaves the KPI band exactly as it is — the range's figures,
+  // no read time in the cells' heads, no "range total" qualifier; the read bucket is the chart's reading row's alone.
+  // Only the sparks' dot follows (drawn inside their svg, which is left out of the comparison).
+  it('keeps the KPI band identical while the trend is read, for every metric', async () => {
+    const noon = new Date()
+    noon.setHours(12, 0, 0, 0)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(noon)
+    const w = mount(DashboardView, bar())
+    await flushPromises()
+    const band = () => w.get('.dash-kpis').html().replace(/<svg[\s\S]*?<\/svg>/g, '')
+    const wait = () => new Promise((r) => setTimeout(r, 90))
+    for (const metric of ['tokens', 'cost', 'requests'] as const) {
+      if (metric !== 'tokens') {
+        await w.get(`[data-kpi="${metric}"]`).trigger('click')
+        await flushPromises()
+      }
+      const rest = band()
+      const chart = w.findAllComponents(AreaChart)[0]
+      for (const i of [0, 1, 5]) {
+        chart.vm.$emit('cursor', i)
+        await wait()
+        expect(band()).toBe(rest)
+      }
+      expect(w.get('[data-kpi="tokens"] .kpi__val').text()).toContain('2,550')
+      for (const id of ['requests', 'tokens', 'cost']) expect(w.get(`[data-kpi="${id}"] .kpi__at`).text()).toBe('')
+      expect(w.get('.dash-kpis').text()).not.toContain('admin.insight.kpi.rangeOnly')
+      chart.vm.$emit('cursor', null)
+      await wait()
+      expect(band()).toBe(rest)
+    }
+    // the reading row is the shared fixed-slot row
+    expect(w.find('[data-testid="dash-read"]').classes()).toContain('rd')
+  })
+
   it('keeps group pricing as a bar action and batch images behind its permission', async () => {
     const w = mount(DashboardView, bar())
     await flushPromises()

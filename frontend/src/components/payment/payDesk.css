@@ -556,6 +556,17 @@
   min-width: 76px;
   flex: none;
 }
+/* Round 18 (G7): the button's word and "copied" share one place, the wider of the two setting the button's width, so
+   saying "copied" moves nothing (the link beside it kept rewrapping as the button narrowed). */
+.pd-copy__w {
+  display: inline-grid;
+}
+.pd-copy__w > span {
+  grid-area: 1 / 1;
+}
+.pd-copy__w > .is-off {
+  visibility: hidden;
+}
 .pd-copy__b.is-done {
   color: var(--ok-ink);
 }
@@ -574,6 +585,3 @@
 :where(:root[data-fx~='space']) .pd-sum {
   border-image: var(--sp-fade-h) 1;
 }
-
-/* ---- An order's number and its type tag on one line (round 11: the type in its category colour) ---- */
-.pd-order-id { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }

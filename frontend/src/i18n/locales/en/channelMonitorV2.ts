@@ -49,7 +49,7 @@ export default {
       durationValue: 'Duration {value}',
       cacheRateValue: 'Cache read share {value}',
     },
-    table: { platformModel: 'Platform / Model', rank: 'Rank', user: 'User' },
+    table: { platform: 'Platform', model: 'Model', rank: 'Rank', user: 'User' },
     empty: { title: 'No data to display', description: 'Try changing the time range or filters' },
     bucket: { minutes: '{count}-minute buckets', hours: '{count}-hour buckets', days: '{count}-day buckets' },
     matrix: {

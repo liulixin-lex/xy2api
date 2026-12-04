@@ -1,10 +1,12 @@
 <template>
-  <span class="group-badge capsule" :class="{ 'group-badge--tagged': showLabel || hasPeakRate }" :data-platform="platform || undefined" :data-pf="platform || undefined">
+  <span class="group-badge capsule" :class="{ 'group-badge--tagged': showLabel || showsPeak }" :data-platform="platform || undefined" :data-pf="platform || undefined" :title="subscriptionTip || undefined">
     <!-- The icon, the name and the rate: one piece where a cell needs them kept together (the keys table: display
          contents everywhere else, so the capsule lays them out as before) -->
     <span class="group-badge__main">
       <PlatformIcon v-if="platform && showPlatformIcon" :platform="platform" size="sm" class="group-badge__icon" />
-      <span class="group-badge__name wrap-anywhere">{{ name }}</span>
+      <!-- Round 18 (G4): the name breaks only before a bracket, after a '-' or at a space, never inside a word or a
+           bracket (「GPT-企业专线（不降智）」), and only where the cell lets it wrap at all. -->
+      <BreakText :text="name" kind="name" class="group-badge__name" />
       <span v-if="showLabel" class="group-badge__label" :class="labelTone">
         <template v-if="hasCustomRate">
           <!-- 原倍率删除线 + 专属倍率 -->
@@ -15,8 +17,10 @@
           {{ labelText }}
         </template>
       </span>
+      <!-- A subscription whose pocket shows the rate: the subscription (and its days) as the capsule's tip, and read. -->
+      <span v-if="subscriptionTip" class="sr-only">{{ subscriptionTip }}</span>
     </span>
-    <span v-if="hasPeakRate" class="group-badge__label group-badge__label--warn" :title="peakRateTitle">
+    <span v-if="showsPeak" class="group-badge__label group-badge__label--warn" :title="peakRateTitle">
       {{ peakRateText }}
     </span>
   </span>
@@ -32,6 +36,7 @@ import type { SubscriptionType, GroupPlatform } from '@/types'
 import { useAppStore } from '@/stores/app'
 import { formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
 import PlatformIcon from './PlatformIcon.vue'
+import BreakText from './BreakText.vue'
 
 interface Props {
   name: string
@@ -49,10 +54,19 @@ interface Props {
    * 订阅分组默认在右侧 label 展示"订阅"或剩余天数；
    * 开启后订阅分组也改为显示倍率（配合可用渠道这类
    * 只关心费率、不关心有效期的场景）。
+   * Round 18 (G1, the rate pocket): every list uses it — the pocket shows the rate (the personal rate when there is one)
+   * for a subscription group too, and the subscription and its days become the capsule's tip (title and read text).
+   * Without a rate the pocket falls back to the subscription label.
    */
   alwaysShowRate?: boolean
   /** 平台图标；所在位置已表明平台时（如账号自己的分组）可关闭 */
   showPlatformIcon?: boolean
+  /**
+   * Round 18 (G1): what the capsule appends after itself — the peak window and its rate, which a narrow cell wraps onto
+   * a second line. A list sets it false and shows the peak window in its own column or the detail view; the capsule
+   * itself (icon, name, rate pocket) stays one piece.
+   */
+  secondLine?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -62,7 +76,8 @@ const props = withDefaults(defineProps<Props>(), {
   userRateMultiplier: null,
   peakRateEnabled: false,
   alwaysShowRate: false,
-  showPlatformIcon: true
+  showPlatformIcon: true,
+  secondLine: true
 })
 
 const { t } = useI18n()
@@ -84,6 +99,8 @@ const appStore = useAppStore()
 const hasPeakRate = computed(() => {
   return Boolean(props.showRate && props.peakRateEnabled && props.peakStart && props.peakEnd)
 })
+/** The peak window is written after the capsule unless the list shows it elsewhere (secondLine: false). */
+const showsPeak = computed(() => hasPeakRate.value && props.secondLine)
 
 const peakRateText = computed(() => {
   return formatPeakRateWindow(
@@ -111,23 +128,26 @@ const showLabel = computed(() => {
 })
 
 // Label text
+/** What a subscription's pocket says when it does not show the rate: its days left, or that it is a subscription. */
+const subscriptionText = computed(() => {
+  if (props.daysRemaining !== null && props.daysRemaining !== undefined) {
+    return props.daysRemaining <= 0 ? t('admin.users.expired') : t('admin.users.daysRemaining', { days: props.daysRemaining })
+  }
+  return t('groups.subscription')
+})
+/** The rate pocket mode can show a rate: a rate or a personal one is known. */
+const rateKnown = computed(() => props.rateMultiplier !== undefined || hasCustomRate.value)
 const labelText = computed(() => {
   const rateLabel = props.rateMultiplier !== undefined ? `${props.rateMultiplier}x` : ''
-  if (isSubscription.value && !props.alwaysShowRate) {
-    // 如果有剩余天数，显示天数
-    if (props.daysRemaining !== null && props.daysRemaining !== undefined) {
-      if (props.daysRemaining <= 0) {
-        return t('admin.users.expired')
-      }
-      return t('admin.users.daysRemaining', { days: props.daysRemaining })
-    }
-    // 否则显示"订阅"
-    return t('groups.subscription')
-  }
+  if (isSubscription.value && !(props.alwaysShowRate && rateKnown.value)) return subscriptionText.value
   return rateLabel
 })
 
-const showsRate = computed(() => !isSubscription.value || props.alwaysShowRate)
+const showsRate = computed(() => !isSubscription.value || (props.alwaysShowRate && rateKnown.value))
+/** A subscription group whose pocket shows its rate keeps the subscription details as its tip (and read text). */
+const subscriptionTip = computed(() =>
+  props.showRate && isSubscription.value && (showsRate.value || hasCustomRate.value) ? subscriptionText.value : ''
+)
 
 // A subscription close to its end (or past it) takes a status ink; a rate keeps the capsule's own ink (round 14).
 const labelTone = computed(() => {
@@ -155,6 +175,11 @@ const labelTone = computed(() => {
 .group-badge__main {
   display: contents;
 }
+/* Round 18 (G4): the name may shrink to its longest unbreakable piece, never below it (a piece would run over the
+   rate pocket), and the pocket never shrinks (.group-badge__label): the capsule stays one piece. */
+.group-badge .group-badge__name {
+  min-width: min-content;
+}
 .group-badge__icon {
   flex: none;
   color: var(--ink-2);
@@ -170,6 +195,7 @@ const labelTone = computed(() => {
 }
 .group-badge__label {
   display: inline-flex;
+  flex: none;
   align-items: baseline;
   gap: 3px;
   padding: 1px 5px;

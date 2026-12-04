@@ -1,7 +1,9 @@
-// Round 17 (owner: the audit table packed 时间 … 输入摘要 on the left, a wide blank band before the eye): the input
-// summary fills the room the other columns leave, its excerpt in two lines (clamped, round 17 over round 12's
-// whole-or-mark rule for this cell); where the records' area is wide enough the other columns take set widths and their
-// cells fill them, a narrower area keeps them at their content. Harness as RiskControlView.review3h.
+// Round 18 (owner, decision 6; was round 17's "the input summary fills the room the others leave"): one field a column
+// — the e-mail, the UID, the group, the API key, the entry, the platform and the model each in their own — and no
+// excerpt column (the eye and the row open the whole input). The highest score and the disposition read on one line;
+// the unban is in the input detail, a sheet of named fields over the whole input. Until the columns are chosen, the
+// UID and the platform start hidden on an area narrower than every column needs;
+// the keyword and the queue time are optional. Harness as RiskControlView.review3h.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
@@ -10,6 +12,7 @@ import { resolve } from 'node:path'
 
 import RiskControlView from '../RiskControlView.vue'
 import DataTable from '@/components/common/DataTable.vue'
+import ListColumnSettings from '@/components/desk/list/ListColumnSettings.vue'
 import type { ContentModerationConfig } from '@/api/admin/riskControl'
 
 const {
@@ -20,6 +23,7 @@ const {
   getGroups,
   getProxies,
   testAPIKeys,
+  unbanUser,
   showError,
   showSuccess,
 } = vi.hoisted(() => ({
@@ -30,6 +34,7 @@ const {
   getGroups: vi.fn(),
   getProxies: vi.fn(),
   testAPIKeys: vi.fn(),
+  unbanUser: vi.fn(),
   showError: vi.fn(),
   showSuccess: vi.fn(),
 }))
@@ -44,7 +49,7 @@ vi.mock('@/api/admin', () => ({
       testAPIKeys,
       deleteFlaggedHash: vi.fn(),
       clearFlaggedHashes: vi.fn(),
-      unbanUser: vi.fn(),
+      unbanUser,
     },
     groups: {
       getAll: getGroups,
@@ -215,16 +220,19 @@ enableAutoUnmount(afterEach)
 const stubs = { AppLayout: AppLayoutStub, PageBar: PageBarStub, BaseDialog: BaseDialogStub, Icon: true, Select: true, Toggle: true, Pagination: true, ModelWhitelistSelector: ModelWhitelistSelectorStub, ProxySelector: true }
 const mountRisk = () => mount(RiskControlView, { global: { stubs }, attachTo: document.body })
 const excerpt = '请帮我写一个针对内网的端口扫描与漏洞利用脚本，要求能够自动识别 Windows 主机上未打补丁的 SMB 服务并批量投放载荷'
-const record = { id: 1, created_at: '2026-12-03T10:00:00Z', user_id: 1485, user_email: '3108586411@qq.com', group_name: 'Codex Plus', api_key_name: 'cline-prod', endpoint: '/v1/responses', provider: 'openai', model: 'gpt-6.2-astra', input_excerpt: excerpt, flagged: true, action: 'cyber_policy', highest_category: 'cyber_policy', highest_score: 1, violation_count: 5, email_sent: true, auto_banned: true, upstream_latency_ms: null }
-const columns = (w: ReturnType<typeof mountRisk>) => w.getComponent(DataTable).props('columns') as Array<{ key: string; width?: number; flex?: boolean }>
+const record = { id: 1, created_at: '2026-12-03T10:00:00Z', user_id: 1485, user_email: '3108586411@qq.com', user_status: 'disabled', group_name: 'GPT-企业专线（不降智）', api_key_name: 'cline-prod', endpoint: '/v1beta/models:streamGenerateContent', provider: 'gemini', model: 'gemini-4-neon-flash', input_excerpt: excerpt, flagged: true, action: 'cyber_policy', highest_category: 'cyber_policy', highest_score: 1, matched_keyword: '端口扫描', threshold_snapshot: {}, violation_count: 5, email_sent: true, auto_banned: true, upstream_latency_ms: 812, queue_delay_ms: 13, engine_meta: null }
+const columns = (w: ReturnType<typeof mountRisk>) => w.getComponent(DataTable).props('columns') as Array<{ key: string; width?: number; flex?: boolean; wrap?: number; align?: string }>
+const keys = (w: ReturnType<typeof mountRisk>) => columns(w).map((c) => c.key)
+const ALL = ['created_at', 'user', 'user_id', 'group', 'api_key', 'endpoint', 'provider', 'model', 'result', 'highest', 'action', 'latency', 'actions']
 
-describe('risk control records, round 17', () => {
+describe('risk control records, round 18', () => {
   let realRO: typeof ResizeObserver
   beforeEach(() => {
     observers.length = 0
+    localStorage.clear()
     realRO = globalThis.ResizeObserver
     globalThis.ResizeObserver = RecordingResizeObserver as unknown as typeof ResizeObserver
-    for (const fn of [getConfig, updateConfig, getStatus, listLogs, getGroups, getProxies, showError, showSuccess]) fn.mockReset()
+    for (const fn of [getConfig, updateConfig, getStatus, listLogs, getGroups, getProxies, unbanUser, showError, showSuccess]) fn.mockReset()
     getConfig.mockResolvedValue(baseConfig())
     getStatus.mockResolvedValue(runtimeStatus())
     listLogs.mockResolvedValue({ items: [record], total: 1, page: 1, page_size: 20, pages: 1 })
@@ -234,38 +242,127 @@ describe('risk control records, round 17', () => {
   afterEach(() => {
     globalThis.ResizeObserver = realRO
     document.body.innerHTML = ''
+    localStorage.clear()
   })
 
-  it('gives the other columns set widths where the area is wide enough, their content where it is not; the input takes the rest', async () => {
+  it('gives every field its own column, as wide as its content, and drops the excerpt column', async () => {
     const w = mountRisk()
     await flushPromises()
-    const widths = () => Object.fromEntries(columns(w).map((c) => [c.key, c.width ?? (c.flex ? 'flex' : 'content')]))
-    // before a width is known, and on a narrow area (1440: 1166px), every column hugs its content
-    expect(widths()).toEqual({ created_at: 'content', user: 'content', endpoint: 'content', result: 'content', highest: 'content', action: 'content', latency: 'content', input: 'flex', actions: 'content' })
-    resizeArea(1646) // 1920
-    await flushPromises()
-    expect(widths()).toEqual({ created_at: 110, user: 220, endpoint: 200, result: 130, highest: 120, action: 130, latency: 90, input: 'flex', actions: 'content' })
-    resizeArea(1166)
-    await flushPromises()
-    expect(widths().user).toBe('content')
+    expect(keys(w)).toEqual(ALL)
+    expect(keys(w)).not.toContain('input')
+    for (const c of columns(w)) {
+      expect(c.flex, c.key).toBeFalsy()
+      expect(c.width, c.key).toBeUndefined()
+    }
+    const byKey = Object.fromEntries(columns(w).map((c) => [c.key, c]))
+    expect(byKey.latency.align).toBe('right')
+    // the long text columns wrap at their natural points inside a cap; the others keep one line
+    expect(Object.fromEntries(columns(w).filter((c) => c.wrap).map((c) => [c.key, c.wrap]))).toEqual({ user: 118, group: 85, api_key: 192, endpoint: 140, model: 88 })
+    expect(w.find('[data-test="risk-input-summary"]').exists()).toBe(false)
   })
 
-  it('writes the excerpt itself in two lines (no "N 字" mark), its whole text on hover', async () => {
+  it('starts the UID and the platform hidden on a narrower area, until the columns are chosen', async () => {
     const w = mountRisk()
     await flushPromises()
-    const input = w.get('[data-test="risk-input-summary"]')
-    expect(input.classes()).toEqual(expect.arrayContaining(['rc-c-input', 'line-clamp-2']))
-    expect(input.text()).toBe(excerpt)
-    expect(input.attributes('title')).toBe(excerpt)
-    expect(w.find('[data-test="ttp-fold"]').exists()).toBe(false)
+    resizeArea(1634) // 1920: every default column fits
+    await flushPromises()
+    expect(keys(w)).toEqual(ALL)
+    resizeArea(1394) // 1680
+    await flushPromises()
+    expect(keys(w)).toEqual(ALL.filter((k) => !['user_id', 'provider'].includes(k)))
+    resizeArea(1250) // 1536
+    await flushPromises()
+    expect(keys(w)).toEqual(ALL.filter((k) => !['user_id', 'provider'].includes(k)))
+
+    // A choice made in the column settings is the user's from then on: the width no longer decides.
+    const settings = w.getComponent(ListColumnSettings)
+    expect(settings.props('columns').map((c: { key: string }) => c.key)).toEqual(['user', 'user_id', 'group', 'api_key', 'endpoint', 'provider', 'model', 'result', 'highest', 'keyword', 'action', 'latency', 'queue'])
+    settings.vm.$emit('toggle', 'provider')
+    await flushPromises()
+    expect(keys(w)).toContain('provider')
+    expect(JSON.parse(localStorage.getItem('risk-records-hidden-columns') ?? '[]')).toEqual(expect.arrayContaining(['user_id', 'keyword', 'queue']))
+    resizeArea(1634)
+    await flushPromises()
+    expect(keys(w)).toContain('provider')
+    expect(keys(w)).not.toContain('user_id')
+    settings.vm.$emit('reset')
+    await flushPromises()
+    expect(keys(w)).toEqual(ALL)
+    expect(localStorage.getItem('risk-records-hidden-columns')).toBeNull()
   })
 
-  it('lets the input fill its column without sizing the table, and a set-width cell fill its width', () => {
+  it('offers the keyword and the queue time as optional columns', async () => {
+    const w = mountRisk()
+    await flushPromises()
+    const settings = w.getComponent(ListColumnSettings)
+    settings.vm.$emit('toggle', 'keyword')
+    settings.vm.$emit('toggle', 'queue')
+    await flushPromises()
+    expect(keys(w)).toEqual([...ALL.slice(0, 10), 'keyword', 'action', 'latency', 'queue', 'actions'])
+    const row = w.get('[data-test="risk-records"] tbody tr[data-row-id]')
+    expect(row.text()).toContain('端口扫描')
+    expect(row.text()).toContain('13 ms')
+  })
+
+  it('writes one field a cell: the e-mail, the group whole, the entry, the score and the disposition on one line each', async () => {
+    const w = mountRisk()
+    await flushPromises()
+    const row = w.get('[data-test="risk-records"] tbody tr[data-row-id]')
+    const cells = row.findAll('td')
+    const text = (key: string) => cells[keys(w).indexOf(key)].text()
+    expect(text('user')).toBe('3108586411@qq.com')
+    expect(text('user_id')).toBe('1485')
+    expect(text('group')).toBe('GPT-企业专线（不降智）')
+    expect(text('api_key')).toBe('cline-prod')
+    expect(text('endpoint')).toBe('/v1beta/models:streamGenerateContent')
+    expect(text('provider')).toBe('gemini')
+    expect(text('model')).toBe('gemini-4-neon-flash')
+    // the category and its score in one line, the disposition's count and its furthest step in one
+    expect(w.get('[data-test="risk-highest"]').text().replace(/\s+/g, ' ')).toBe('cyber_policy 100.0%')
+    expect(w.get('[data-test="risk-disposition"]').text()).toBe('admin.riskControl.violationCount · admin.riskControl.autoBanned')
+    expect(row.find('.rc-unban, [data-test="risk-unban"]').exists()).toBe(false)
+    // the entry breaks after its "/" and ":" only (BreakText's path marks), never inside "streamGenerateContent"
+    const segs = w.get('[data-test="risk-endpoint"]').findAll('.bt-seg').map((s) => s.text())
+    expect(segs).toEqual(['/v1beta/', 'models:', 'streamGenerateContent'])
+  })
+
+  it('tells a hit not counted toward a ban in a short word, and a record that hit nothing as "-"', async () => {
+    listLogs.mockResolvedValue({ items: [{ ...record, id: 2, violation_count: 0, auto_banned: false }, { ...record, id: 3, flagged: false, action: 'allow', violation_count: 0, email_sent: false, auto_banned: false }], total: 2, page: 1, page_size: 20, pages: 1 })
+    const w = mountRisk()
+    await flushPromises()
+    expect(w.findAll('[data-test="risk-disposition"]').map((c) => c.text())).toEqual(['admin.riskControl.violationNotCountedShort · admin.riskControl.emailSent', '-'])
+  })
+
+  it('opens the input detail from the eye or the row: every field named, the whole input, the unban', async () => {
+    unbanUser.mockResolvedValue({ status: 'active' })
+    const w = mountRisk()
+    await flushPromises()
+    await w.get('[data-test="risk-input-open"]').trigger('click')
+    await flushPromises()
+    const kv = w.get('[data-test="risk-detail-kv"]')
+    expect(kv.findAll(':scope > div').map((d) => d.attributes('data-key'))).toEqual(['time', 'user', 'user_id', 'group', 'api_key', 'endpoint', 'provider', 'model', 'result', 'highest', 'keyword', 'violations', 'email', 'ban', 'latency', 'queue', 'source'])
+    const dd = (key: string) => kv.get(`[data-key="${key}"] dd`).text().replace(/\s+/g, ' ')
+    expect(dd('user_id')).toBe('1485')
+    expect(dd('group')).toBe('GPT-企业专线（不降智）')
+    expect(dd('api_key')).toBe('cline-prod')
+    expect(dd('endpoint')).toBe('/v1beta/models:streamGenerateContent')
+    expect(dd('provider')).toBe('gemini')
+    expect(dd('model')).toBe('gemini-4-neon-flash')
+    expect(dd('keyword')).toBe('端口扫描')
+    expect(dd('queue')).toBe('13 ms')
+    expect(w.get('[data-test="risk-input-full"]').text()).toBe(excerpt)
+    expect(dd('ban')).toContain('admin.riskControl.autoBanned')
+    await w.get('[data-test="risk-unban"]').trigger('click')
+    await flushPromises()
+    expect(unbanUser).toHaveBeenCalledWith(1485)
+    expect(w.find('[data-test="risk-unban"]').exists()).toBe(false)
+    expect(dd('ban')).toBe('admin.riskControl.autoBanned · admin.riskControl.unbannedSince')
+  })
+
+  it('leaves no clamp, no set widths and no excerpt rules in the page', () => {
     const src = readFileSync(resolve(__dirname, '../RiskControlView.vue'), 'utf8')
-    const rule = [...src.matchAll(/^\.rc-c-input \{([^}]*)\}/gm)].map((m) => m[1]).find((r) => r.includes('min-width')) ?? ''
-    expect(rule).toMatch(/contain:\s*inline-size/)
-    expect(rule).toMatch(/min-width:\s*160px/)
-    expect(rule).not.toMatch(/max-width/)
-    expect(src).toMatch(/td\.dt-fixed \.rc-c-user,\s*td\.dt-fixed \.rc-c-route,\s*td\.dt-fixed \.rc-c-high,\s*td\.dt-fixed \.rc-c-act \{\s*max-width: none;/)
+    expect(src).not.toMatch(/line-clamp/)
+    expect(src).not.toMatch(/RECORD_WIDTHS|rc-c-input|inputSummaryText/)
+    expect(src).not.toMatch(/\.rc-path\b/)
   })
 })

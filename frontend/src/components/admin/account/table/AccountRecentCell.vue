@@ -13,8 +13,7 @@
 
 <script setup lang="ts">
 /**
- * Recent status: first token, errors and cache on three lines, each its short name and its value (v0.7.0's layout, back
- * in round 12 at the owner's word: round 10 had put the names into the header over one line of values), from the
+ * Recent status: first token, errors and cache in three columns, each value under its short name, from the
  * account's quality summary: the whole account's values over the last hour. First token is the median first output with
  * timeouts counted last ("超时" when more than half timed out), cache the continuation turns. Each value takes the
  * latency colours on the owner's bands (recentTone, judged on the value as shown); "—" without data reads muted. Which
@@ -57,7 +56,7 @@ const lines = computed(() => {
 /**
  * No first token, error rate or cache at all (no summary, or one without samples): the cell is one faint "—", the
  * empty cell's (CellEmpty's look, written in place: a component more in every row was the row budget's, round 10 T9;
- * round 12: three labelled dashes a row were most of a screen's "—"); a value or two keep the three lines, the missing
+ * round 12: three labelled dashes a row were most of a screen's "—"); a value or two keep all three readings, the missing
  * one a faint "—".
  */
 const empty = computed(() => lines.value.every((line) => !line.tone && line.text === '—'))
@@ -76,17 +75,15 @@ function tipCard(): TipCard | '' {
 </script>
 
 <style scoped>
-/* Three lines, each a short name and its value (v0.7.0), 18px apiece (centred: baselines of the 12px name and the 13px
-   value would add a pixel a line, half a pixel apart in an 18px line): the names in the third ink, the values
-   right-aligned at one edge (each at least 38px, the widest value: "59.9s", "100%", "超时"), each in its band's colour
-   on the owner's bands (accountRecent.ts), good green, warn amber, critical red; "—" faint (round 10). The column is
-   sized for the widest line (accountColumns.ts). */
+/* A short label above each reading, on two shared baselines. */
 .recent {
   display: grid;
-  grid-template-columns: auto auto;
+  grid-template-rows: repeat(2, 18px);
+  grid-auto-flow: column;
   justify-content: start;
   align-items: center;
-  column-gap: 10px;
+  column-gap: 8px;
+  justify-items: end;
   margin: -3px -6px;
   padding: 3px 6px;
   border-radius: var(--r-ctl);
@@ -114,7 +111,6 @@ function tipCard(): TipCard | '' {
   white-space: nowrap;
 }
 .recent__v {
-  min-width: 38px;
   color: var(--ink-1);
   font-size: var(--fs-small);
   line-height: 18px;

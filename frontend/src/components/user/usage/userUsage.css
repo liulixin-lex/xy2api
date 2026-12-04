@@ -91,12 +91,8 @@
   .uu .ux-kpis > .kpi[data-kpi="requests"] .kpi__sub,
   .uu .ux-kpis > .kpi[data-kpi="tokens"] .kpi__sub { min-height: calc(2lh + 2px); }
 }
-/* The trend's reading: with Token chosen it runs to two lines on a column this wide (time, figure, yesterday, input,
-   output, cache read and write, hit rate); its head keeps that height from the start instead of growing when the
-   reading arrives. From 1061px: narrower, the shared head (admin/usage/usage.css, round 11 P2) holds three lines. */
-@container maincol (min-width: 1061px) and (max-width: 1499px) {
-  .uu[data-metric="token"] .ux-trend__head { min-height: 82px; }
-}
+/* Round 18 (owner decision 5, G7): the trend's reading is one fixed line (InsightReadRow.vue), so its head no longer
+   holds two lines for the Token metric (it was 82px from 1061px to 1499px); it is the shared 50px. */
 
 
 /* Round 14: the error requests list. The platform's mark and name in the platform's own ink; the message in the second

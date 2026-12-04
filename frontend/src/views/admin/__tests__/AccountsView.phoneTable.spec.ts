@@ -84,7 +84,8 @@ function mountView() {
   })
 }
 const row = (id: number) => document.querySelector<HTMLElement>(`tbody tr[data-row-id="${id}"]`)!
-const headerKeys = () => Array.from(document.querySelectorAll<HTMLElement>('thead th')).map((th) => [...th.classList].find((cls) => cls.startsWith('acol-'))!.slice(5))
+// Round 18 (G2): the table's blank before the frozen actions is not a column of its own.
+const headerKeys = () => Array.from(document.querySelectorAll<HTMLElement>('thead th:not(.dt-filler)')).map((th) => [...th.classList].find((cls) => cls.startsWith('acol-'))!.slice(5))
 
 const matchMedia = window.matchMedia
 beforeEach(() => {
@@ -118,7 +119,8 @@ describe('AccountsView on a phone (mobile list plan)', () => {
     const wrapper = mountView()
     await flushPromises()
     expect(document.querySelector('[data-test="account-card"]')).toBeNull()
-    expect(headerKeys()).toEqual(['select', 'name', 'status', 'schedulable', 'groups', 'sq_recent', 'actions'])
+    // Round 18 (G1): the platform and the type are columns of their own (until round 18 the name's second line).
+    expect(headerKeys()).toEqual(['select', 'name', 'platform', 'type', 'status', 'schedulable', 'groups', 'sq_recent', 'actions'])
     expect(row(2).querySelector('[data-test="row-edit"]')).toBeNull()
     expect(row(2).querySelector('td.acol-actions [data-test="row-more"]')).not.toBeNull()
     expect(row(2).querySelector('td.acol-actions')!.classList).toContain('sticky-col-right')
@@ -252,8 +254,9 @@ describe('AccountsView on a phone (mobile list plan)', () => {
   it('makes the whole today cell, its padding included, the tap target', () => {
     const source = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../AccountsView.vue'), 'utf8')
     expect(source).toMatch(/:deep\(td\.acol-today_stats\) \{\s*padding: 0;\s*\}/)
-    // Round 10: the cell's padding (6px 10px, as every cell's) moves inside it, the cell as tall as its row.
-    expect(source).toMatch(/:deep\(td\.acol-today_stats \.today\) \{\s*flex: 1 1 auto;\s*align-content: center;\s*padding: 6px 10px;/)
+    // Round 10: the cell's padding (6px 10px, as every cell's) moves inside it, the cell as tall as its row; round 18 adds
+    // the gap between columns (DataTable's --dt-gap-half) to its sides, as every cell's.
+    expect(source).toMatch(/:deep\(td\.acol-today_stats \.today\) \{\s*flex: 1 1 auto;\s*align-content: center;\s*padding: 6px calc\(var\(--acc-pad\) \+ var\(--dt-gap-half, 0px\)\);/)
     expect(source).toMatch(/:deep\(td\.acol-today_stats \.acell\) \{\s*min-height: calc\(var\(--row-height\) - 1px\);/)
   })
 })

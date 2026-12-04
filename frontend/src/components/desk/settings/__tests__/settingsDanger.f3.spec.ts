@@ -130,12 +130,14 @@ describe('the pages’ destructive words use the suite’s quiet button (round 1
     'src/views/user/ProfileView.vue',
     'src/components/common/ImageUpload.vue'
   ])('%s: every destructive word button is .set-danger-btn with no resting Tailwind red', (file) => {
-    const words = buttons(read(file)).filter((b) => DESTROY.test(b) && !/icon-btn/.test(b))
-    expect(words.length).toBeGreaterThan(0)
-    for (const b of words) {
+    // Round 18: a list's row actions may be icon buttons (the backup records' .ld-op trash, its label as screen-reader
+    // text and tip); an icon never rests red either, and a destructive action written in words is the suite's button.
+    const destructive = buttons(read(file)).filter((b) => DESTROY.test(b))
+    expect(destructive.length).toBeGreaterThan(0)
+    for (const b of destructive) {
       const cls = /\bclass="([^"]*)"/.exec(b)?.[1] ?? ''
-      expect(cls, b.slice(0, 200)).toContain('set-danger-btn')
       expect(cls, b.slice(0, 200)).not.toMatch(/(?:^|\s)(?:dark:)?text-(?:red|rose)-\d/)
+      if (!/icon-btn|\bld-op\b/.test(b)) expect(cls, b.slice(0, 200)).toContain('set-danger-btn')
     }
   })
 

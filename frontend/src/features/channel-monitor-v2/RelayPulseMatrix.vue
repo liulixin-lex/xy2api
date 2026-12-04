@@ -26,16 +26,17 @@
         class="matrix-scroll max-h-[min(42vh,420px)] max-w-full overflow-auto"
         @wheel="onMatrixWheel"
       >
-        <div class="matrix-table w-full" :style="tableStyle">
-          <div
-            class="matrix-header matrix-row sticky top-0 z-[3]"
-            :class="showThroughput ? 'matrix-row--with-tps' : ''"
-          >
-            <span>{{ t('channelMonitorV2.matrix.dimension') }}</span>
-            <span>{{ t('channelMonitorV2.metrics.successRate') }}</span>
-            <span>{{ t('channelMonitorV2.metrics.ttft') }}</span>
-            <span v-if="showThroughput">{{ t('channelMonitorV2.metrics.tps') }}</span>
-            <span>{{ t('channelMonitorV2.metrics.cacheRate') }}</span>
+        <!-- Round 18: one grid for the header and every row (subgrid), so each column is as wide as its content and
+             the pulse takes the rest; the channel's dimensions in columns of their own (platform, then the group and
+             the model when the view has them), the figures right-aligned under right-aligned words. When the columns
+             do not fit (a phone, a zoomed pulse) the whole matrix scrolls sideways. -->
+        <div class="matrix-table" :style="tableStyle" data-testid="pulse-matrix-table">
+          <div class="matrix-header matrix-row sticky top-0 z-[3]">
+            <span v-for="(dim, di) in dims" :key="dim" class="matrix-dim-h" :class="{ 'matrix-dim-h--mark': di === 0 }">{{ dimLabel(dim) }}</span>
+            <span class="matrix-num-h">{{ t('channelMonitorV2.metrics.successRate') }}</span>
+            <span class="matrix-num-h">{{ t('channelMonitorV2.metrics.ttft') }}</span>
+            <span v-if="showThroughput" class="matrix-num-h">{{ t('channelMonitorV2.metrics.tps') }}</span>
+            <span class="matrix-num-h">{{ t('channelMonitorV2.metrics.cacheRate') }}</span>
             <span class="pulse-axis flex justify-between gap-3">
               <i class="not-italic">{{ axisStart }}</i>
               <i class="not-italic">{{ axisEnd }}</i>
@@ -45,11 +46,17 @@
             v-for="entry in alignedRows"
             :key="rowKey(entry.row)"
             class="matrix-row matrix-row--body"
-            :class="showThroughput ? 'matrix-row--with-tps' : ''"
           >
-            <div class="dimension-cell flex min-w-0 items-center gap-2" :title="rowLabel(entry.row)">
+            <!-- the health mark before the first dimension (the header's first word starts where the name does) -->
+            <div class="dimension-cell flex min-w-0 items-center gap-2" :data-dim="dims[0]">
               <span :class="['pulse-dot', cellClass(entry.row.health, entry.row.metrics.request_count), healthFillClass(cellClass(entry.row.health, entry.row.metrics.request_count))]"></span>
-              <strong class="dimension-name">{{ rowLabel(entry.row) }}</strong>
+              <strong class="dimension-name">{{ entry.row.platform }}</strong>
+            </div>
+            <div v-if="dims.includes('group')" class="dimension-cell flex min-w-0 items-center" data-dim="group">
+              <span class="dimension-name"><BreakText :text="groupLabel(entry.row)" kind="name" /></span>
+            </div>
+            <div v-if="dims.includes('model')" class="dimension-cell flex min-w-0 items-center" data-dim="model">
+              <span class="dimension-name dimension-name--model"><BreakText :text="modelLabel(entry.row)" kind="slug" /></span>
             </div>
             <strong class="summary-value">
               {{ successRate(entry.row.metrics) }}
@@ -123,12 +130,16 @@
 
     </div>
 
+    <!-- The bucket's card, on the page's top layer: placed after it is measured (round 18): above the pointer (or the
+         focused block), centred and shifted to stay inside the window, below it when there is no room above. -->
     <Teleport to="body">
       <div
         v-if="floatingTooltip.visible"
+        ref="tooltipRef"
         class="matrix-floating-tooltip"
-        :style="{ left: `${floatingTooltip.x}px`, top: `${floatingTooltip.y}px` }"
+        :style="{ left: `${floatingTooltip.x}px`, top: `${floatingTooltip.y}px`, visibility: floatingTooltip.placed ? undefined : 'hidden' }"
         role="tooltip"
+        data-testid="pulse-tooltip"
       >
         <span
           v-for="(line, index) in floatingTooltip.lines"
@@ -145,9 +156,10 @@
 
 <script setup lang="ts">
 import UiHint from '@/components/ui/UiHint.vue'
+import BreakText from '@/components/common/BreakText.vue'
 import './statusV2.css'
 import { useI18n } from 'vue-i18n'
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import type {
   LatencyMetric,
   MonitorCoverage,
@@ -196,12 +208,34 @@ type AlignedSlot = { start: string; bucket?: MonitorMatrixBucket }
 
 const floatingTooltip = reactive({
   visible: false,
+  /** Whether x/y are the measured place yet (the card is hidden for the one frame before). */
+  placed: false,
   x: 0,
   y: 0,
   lines: [] as string[],
 })
 
+/** The channel's dimensions the rows carry, each a column: the platform always, the group and the model when present. */
+type Dim = 'platform' | 'group' | 'model'
+const dims = computed<Dim[]>(() => {
+  const out: Dim[] = ['platform']
+  if (props.rows.some((row) => row.group_name || row.group_id)) out.push('group')
+  if (props.rows.some((row) => row.model)) out.push('model')
+  return out
+})
+function dimLabel(dim: Dim): string {
+  return t(`channelMonitorV2.filters.${dim}`)
+}
+function groupLabel(row: MonitorMatrixRow): string {
+  return row.group_name || (row.group_id ? `#${row.group_id}` : '')
+}
+function modelLabel(row: MonitorMatrixRow): string {
+  if (!row.model) return ''
+  return row.model === '__other__' ? t('channelMonitorV2.otherModels') : row.model
+}
+
 const scrollRef = ref<HTMLElement | null>(null)
+const tooltipRef = ref<HTMLElement | null>(null)
 const zoom = ref<ZoomState>(resetZoom())
 const zoomed = computed(() => isZoomed(zoom.value))
 
@@ -227,10 +261,20 @@ const allBucketStarts = computed(() => {
 })
 /** Visible bucket window after X zoom (cursor-centered), not always the tail. */
 const bucketStarts = computed(() => sliceByZoom(allBucketStarts.value, zoom.value))
-const tableStyle = computed(() => ({
-  '--bucket-count': String(Math.max(1, bucketStarts.value.length)),
-  minWidth: zoomed.value ? `calc(260px + ${pulseMinWidth.value})` : '0',
-}))
+/**
+ * The columns: the dimensions as wide as their content (a group up to 15 characters, a model up to 27, wrapping at their
+ * natural points past that), the figures as wide as theirs, the pulse the rest — never under 160px, and as wide as a
+ * zoomed pulse needs (the table then scrolls sideways).
+ */
+const tableStyle = computed(() => {
+  const dimTracks = dims.value.map((dim) => (dim === 'platform' ? 'auto' : dim === 'group' ? 'fit-content(176px)' : 'fit-content(216px)'))
+  const numTracks = Array.from({ length: props.showThroughput ? 4 : 3 }, () => 'auto')
+  const pulseMin = zoomed.value ? `max(160px, ${pulseMinWidth.value})` : '160px'
+  return {
+    '--bucket-count': String(Math.max(1, bucketStarts.value.length)),
+    gridTemplateColumns: [...dimTracks, ...numTracks, `minmax(${pulseMin}, 1fr)`].join(' '),
+  }
+})
 const pulseMinWidth = computed(() => {
   const count = Math.max(1, bucketStarts.value.length)
   if (!zoomed.value) return '0px'
@@ -328,13 +372,6 @@ function cellClass(health: MonitorHealth, requestCount: number): string {
   return healthScoreClass(health, props.healthMode, requestCount)
 }
 
-function rowLabel(row: MonitorMatrixRow): string {
-  const parts = [row.platform]
-  if (row.group_name || row.group_id) parts.push(row.group_name || `#${row.group_id}`)
-  if (row.model) parts.push(row.model === '__other__' ? t('channelMonitorV2.otherModels') : row.model)
-  return parts.join(' / ')
-}
-
 function rowKey(row: MonitorMatrixRow): string {
   return [row.platform, row.group_id || 0, row.model || ''].join(':')
 }
@@ -383,32 +420,55 @@ function emptyTooltipLines(start: string): string[] {
   return [formatBucketRange(start), t('channelMonitorV2.matrix.noTraffic')]
 }
 
+/** What the card points at: the pointer (a hover) or the focused block, in window coordinates. */
+type Anchor = { x: number; top: number; bottom: number }
+let anchor: Anchor | null = null
+
 function showTooltip(event: MouseEvent | FocusEvent, slot: AlignedSlot) {
-  floatingTooltip.lines = slot.bucket ? bucketTooltipLines(slot.bucket) : emptyTooltipLines(slot.start)
+  const lines = slot.bucket ? bucketTooltipLines(slot.bucket) : emptyTooltipLines(slot.start)
+  const changed = !floatingTooltip.visible || lines.join('\n') !== floatingTooltip.lines.join('\n')
+  floatingTooltip.lines = lines
   floatingTooltip.visible = true
-  positionTooltip(event)
+  anchor = anchorOf(event)
+  if (changed) floatingTooltip.placed = false
+  void nextTick(placeTooltip)
 }
 
 function moveTooltip(event: MouseEvent) {
   if (!floatingTooltip.visible) return
-  positionTooltip(event)
+  anchor = anchorOf(event)
+  placeTooltip()
 }
 
 function hideTooltip() {
   floatingTooltip.visible = false
+  floatingTooltip.placed = false
+  anchor = null
 }
 
-function positionTooltip(event: MouseEvent | FocusEvent) {
-  if ('clientX' in event) {
-    floatingTooltip.x = Math.min(window.innerWidth - 12, Math.max(12, event.clientX))
-    floatingTooltip.y = Math.min(window.innerHeight - 12, Math.max(12, event.clientY)) - 12
-    return
-  }
-  const target = event.target as HTMLElement | null
-  const rect = target?.getBoundingClientRect()
-  if (!rect) return
-  floatingTooltip.x = rect.left + rect.width / 2
-  floatingTooltip.y = rect.top - 10
+function anchorOf(event: MouseEvent | FocusEvent): Anchor | null {
+  if ('clientX' in event) return { x: event.clientX, top: event.clientY - 12, bottom: event.clientY + 16 }
+  const rect = (event.target as HTMLElement | null)?.getBoundingClientRect()
+  return rect ? { x: rect.left + rect.width / 2, top: rect.top - 8, bottom: rect.bottom + 8 } : null
+}
+
+/**
+ * The card's place (G6): centred over the anchor and shifted to stay 8px inside the window; above it, or below when the
+ * room above is short and the room below is larger; never past the window's top or bottom edge.
+ */
+function placeTooltip() {
+  const card = tooltipRef.value
+  if (!card || !anchor) return
+  const pad = 8
+  const { width, height } = card.getBoundingClientRect()
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  floatingTooltip.x = Math.round(Math.min(Math.max(pad, anchor.x - width / 2), Math.max(pad, vw - pad - width)))
+  const above = anchor.top - height
+  const roomBelow = vh - pad - anchor.bottom
+  const y = above >= pad || anchor.top - pad >= roomBelow ? above : anchor.bottom
+  floatingTooltip.y = Math.round(Math.min(Math.max(pad, y), Math.max(pad, vh - pad - height)))
+  floatingTooltip.placed = true
 }
 
 function latencyPrivacy(metric: LatencyMetric) {
@@ -453,30 +513,39 @@ function formatBucketRange(value: string) {
 </script>
 
 <style scoped>
-/* dimension | success | ttft | cache | pulse */
+/* The matrix (round 18): one grid (tableStyle: the dimensions | the figures | the pulse) shared by the header and every
+   row (subgrid). It is at least the box's width and as wide as its columns need: past the box it scrolls sideways
+   (.matrix-scroll), on a phone and with a zoomed pulse alike. */
+.matrix-table {
+  display: grid;
+  width: max-content;
+  min-width: 100%;
+  column-gap: 16px;
+}
 .matrix-row {
   display: grid;
-  grid-template-columns:
-    minmax(120px, 1.2fr)
-    minmax(52px, 0.34fr)
-    minmax(58px, 0.36fr)
-    minmax(52px, 0.34fr)
-    minmax(120px, 2.8fr);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 0.5rem clamp(0.25rem, 0.8vw, 0.625rem);
   min-height: 2.25rem;
+  padding: 4px 0;
 }
-/* + tokens/s column when throughput visible */
-.matrix-row--with-tps {
-  grid-template-columns:
-    minmax(110px, 1.15fr)
-    minmax(48px, 0.3fr)
-    minmax(54px, 0.32fr)
-    minmax(58px, 0.36fr)
-    minmax(48px, 0.3fr)
-    minmax(120px, 2.6fr);
+.matrix-header {
+  align-items: end;
+  padding: 6px 0;
+  white-space: nowrap;
 }
-.matrix-table,
+/* The figures' words over their right edge; the first dimension's word past the health mark (8px) and its 8px gap */
+.matrix-num-h {
+  text-align: right;
+}
+.matrix-dim-h--mark {
+  padding-left: 16px;
+}
+.dimension-name--model {
+  font-family: var(--tp-code, var(--font-mono));
+  font-weight: var(--fw-regular, 400);
+}
 .pulse-track {
   min-width: 0;
 }
@@ -570,8 +639,7 @@ function formatBucketRange(value: string) {
   position: fixed;
   z-index: 9999;
   min-width: 11.5rem;
-  max-width: min(18rem, calc(100vw - 1.5rem));
-  transform: translate(-50%, -100%);
+  max-width: min(18rem, calc(100vw - 1rem));
   border-radius: var(--r-ctl);
   border: 0;
   background: var(--surface-elevated);
@@ -591,16 +659,4 @@ function formatBucketRange(value: string) {
   color: var(--ink-1);
 }
 
-@media (max-width: 640px) {
-  .matrix-row {
-    grid-template-columns: minmax(88px, 1fr) minmax(48px, 0.45fr) minmax(54px, 0.5fr) minmax(96px, 2.6fr);
-    gap: 0.35rem;
-  }
-  .matrix-row > :nth-child(2) {
-    left: 0;
-  }
-  .matrix-row > :nth-child(3) {
-    left: 0;
-  }
-}
 </style>

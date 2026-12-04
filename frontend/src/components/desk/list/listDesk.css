@@ -82,13 +82,25 @@
 .ld-layout .ld-table tbody tr[data-row-id] {
   cursor: pointer;
 }
-/* The first and last columns keep the paper's 20px. */
+/* Round 18 (G2): the table's extra gap between data columns (DataTable fitGaps: --dt-gap-half a side, at most 20px),
+   on this sheet's cell padding as on the table's own. */
+.ld-layout .ld-table thead th.dt-gl,
+.ld-layout .ld-table tbody td.dt-gl {
+  padding-left: calc(var(--dt-pad-x, 12px) + var(--dt-gap-half, 0px));
+}
+.ld-layout .ld-table thead th.dt-gr,
+.ld-layout .ld-table tbody td.dt-gr {
+  padding-right: calc(var(--dt-pad-x, 12px) + var(--dt-gap-half, 0px));
+}
+/* The first and last columns keep the paper's 20px (the last: the cell before a blank that ends the row, too). */
 .ld-layout .ld-table thead th:first-child,
 .ld-layout .ld-table tbody td:first-child {
   padding-left: 20px;
 }
 .ld-layout .ld-table thead th:last-child,
-.ld-layout .ld-table tbody td:last-child {
+.ld-layout .ld-table tbody td:last-child,
+.ld-layout .ld-table thead th.dt-end,
+.ld-layout .ld-table tbody td.dt-end {
   padding-right: 16px;
 }
 .ld-layout .ld-table .dt-select {
@@ -125,8 +137,12 @@
   justify-content: center;
   gap: 2px;
 }
+/* Round 18 (G3): a right-aligned cell's lines end at the cell's right edge, whatever the block's width (from 768px the
+   table makes a cell's outermost block as wide as its content: without the auto margin a narrower value sat at the
+   cell's left, so a column's figures had no common right edge; /orders 实付 was 200px off its header). */
 .ld-c--end {
   align-items: flex-end;
+  margin-left: auto;
   text-align: right;
 }
 .ld-c__p {

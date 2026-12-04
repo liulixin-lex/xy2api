@@ -121,13 +121,28 @@
       <p v-if="validationError" role="alert" class="text-sm text-red-600 dark:text-red-400">
         {{ validationError }}
       </p>
+      <!-- Round 18 (G1): each failed key as three columns — its ID, its name, the reason — under their names, so the
+           names and reasons start on one line (they ran together as "#2 Second: …"). -->
       <div v-if="failures.length" role="alert" class="space-y-2 text-sm text-red-600 dark:text-red-400">
         <p>{{ t('keys.bulkEdit.failureHint') }}</p>
-        <ul class="max-h-40 space-y-1 overflow-y-auto">
-          <li v-for="failure in failures" :key="failure.id" class="break-words">
-            #{{ failure.id }} {{ failure.name }}: {{ failure.message }}
-          </li>
-        </ul>
+        <div class="bk-fail max-h-40 overflow-y-auto">
+          <table class="bk-fail__t" data-test="bulk-failures">
+            <thead>
+              <tr>
+                <th scope="col">{{ t('keys.id') }}</th>
+                <th scope="col">{{ t('common.name') }}</th>
+                <th scope="col">{{ t('keys.bulkEdit.failureReason') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="failure in failures" :key="failure.id">
+                <td class="bk-fail__id">#{{ failure.id }}</td>
+                <td class="bk-fail__name">{{ failure.name }}</td>
+                <td class="bk-fail__msg">{{ failure.message }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </form>
 
@@ -296,3 +311,40 @@ const submit = async () => {
   }
 }
 </script>
+
+<style scoped>
+/* The failed keys (round 18): a compact table — the ID and the name as wide as their widest entry, the reason wrapping in
+   the rest; each column starts on one line. */
+.bk-fail__t {
+  width: 100%;
+  border-collapse: collapse;
+}
+.bk-fail__t th {
+  padding: 0 12px 4px 0;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  text-align: left;
+  white-space: nowrap;
+}
+.bk-fail__t td {
+  padding: 2px 12px 2px 0;
+  vertical-align: top;
+}
+.bk-fail__t th:last-child,
+.bk-fail__t td:last-child {
+  padding-right: 0;
+}
+.bk-fail__id {
+  width: 1px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bk-fail__name {
+  width: 1px;
+  white-space: nowrap;
+}
+.bk-fail__msg {
+  overflow-wrap: anywhere;
+}
+</style>

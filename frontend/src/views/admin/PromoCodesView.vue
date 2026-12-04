@@ -34,6 +34,9 @@
           <template #info>
             <span>{{ t('common.table.count', { n: pagination.total.toLocaleString() }) }}</span>
           </template>
+          <template #actions>
+            <ListColumnSettings :columns="toggleableColumns" :is-visible="columnVisibility.isVisible" :at-default="columnVisibility.atDefault.value" test-id="promo-columns" @toggle="columnVisibility.toggle" @reset="columnVisibility.reset" />
+          </template>
         </TableToolbar>
       </template>
 
@@ -49,6 +52,9 @@
           @update:search="onSearchInput"
         >
           <UiSegmented size="sm" :model-value="filters.status" :options="statusSegments" :aria-label="t('admin.promo.columns.status')" data-test="promo-status-seg" @update:model-value="setStatus($event)" />
+          <template #tools>
+            <ListColumnSettings :columns="toggleableColumns" :is-visible="columnVisibility.isVisible" :at-default="columnVisibility.atDefault.value" test-id="promo-columns" @toggle="columnVisibility.toggle" @reset="columnVisibility.reset" />
+          </template>
         </ListToolRow>
 
         <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
@@ -62,37 +68,38 @@
             :row-class="rowClass"
             clickable-rows
             :server-side-sort="true"
+            :sticky-first-column="!phone"
             :sticky-actions-column="!phone"
             default-sort-key="created_at"
             default-sort-order="desc"
             @sort="handleSort"
             @row-click="onRowClick"
           >
-            <!-- Two lines: the code (whole, mono) with its copy button, then the id and the notes. -->
             <template #cell-code="{ row }">
-              <div v-if="phone" class="cd-ident">
-                <TableIdentityCell class="font-mono" :primary="row.code" :secondary="row.notes ? `#${row.id} · ${row.notes}` : `#${row.id}`" />
-                <button type="button" class="cd-copy" :class="{ 'is-done': copiedCode === row.code }" :aria-label="copiedCode === row.code ? t('admin.promo.copied') : t('keys.copyToClipboard')" @click="copyToClipboard(row.code)">
+              <span class="cd-code cd-code--pill promo-code" data-test="promo-code">
+                <span class="cd-code__t ld-c__p--strong">{{ row.code }}</span>
+                <button
+                  type="button"
+                  class="cd-copy row-tool"
+                  :class="{ 'is-done': copiedCode === row.code }"
+                  :aria-label="copiedCode === row.code ? t('admin.promo.copied') : t('keys.copyToClipboard')"
+                  v-tip="copiedCode === row.code ? t('admin.commerceDesk.copied') : t('admin.commerceDesk.copy')"
+                  data-test="promo-copy"
+                  @click="copyToClipboard(row.code)"
+                >
                   <Icon :name="copiedCode === row.code ? 'check' : 'copy'" size="sm" />
                 </button>
-              </div>
-              <div v-else class="ld-c">
-                <span class="cd-code cd-code--pill">
-                  <span class="cd-code__t ld-c__p--strong">{{ row.code }}</span>
-                  <button
-                    type="button"
-                    class="cd-copy row-tool"
-                    :class="{ 'is-done': copiedCode === row.code }"
-                    :aria-label="copiedCode === row.code ? t('admin.promo.copied') : t('keys.copyToClipboard')"
-                    v-tip="copiedCode === row.code ? t('admin.commerceDesk.copied') : t('admin.commerceDesk.copy')"
-                    data-test="promo-copy"
-                    @click="copyToClipboard(row.code)"
-                  >
-                    <Icon :name="copiedCode === row.code ? 'check' : 'copy'" size="sm" />
-                  </button>
-                </span>
-                <span class="ld-c__s"><span class="ld-num">#{{ row.id }}</span><template v-if="row.notes"><span class="ld-sep">·</span>{{ row.notes }}</template></span>
-              </div>
+              </span>
+            </template>
+
+            <template #cell-id="{ row }">
+              <span class="ld-num ld-muted" data-test="promo-id">{{ row.id }}</span>
+            </template>
+
+            <!-- The notes: whole words, wrapping inside the column's cap at their natural points only. -->
+            <template #cell-notes="{ row }">
+              <BreakText v-if="row.notes" :text="row.notes" kind="name" class="promo-notes" data-test="promo-notes" />
+              <CellEmpty v-else />
             </template>
 
             <!-- The bonus a sign-up is credited: the paid green. -->
@@ -286,6 +293,7 @@ import { useAppStore } from '@/stores/app'
 import { useClipboard } from '@/composables/useClipboard'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { useTableViewport } from '@/composables/useTableViewport'
+import { useColumnVisibility } from '@/composables/useColumnVisibility'
 import { useFormIssues } from '@/composables/useFormIssues'
 import FormIssueText from '@/components/desk/list/FormIssueText.vue'
 import { adminAPI } from '@/api/admin'
@@ -304,7 +312,8 @@ import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
-import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
+import BreakText from '@/components/common/BreakText.vue'
+import CellEmpty from '@/components/common/CellEmpty.vue'
 import Icon from '@/components/icons/Icon.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiChip from '@/components/ui/UiChip.vue'
@@ -312,6 +321,7 @@ import UiMenu from '@/components/ui/UiMenu.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import AccountBarChips, { type BarChip } from '@/components/desk/AccountBarChips.vue'
 import ListToolRow from '@/components/desk/list/ListToolRow.vue'
+import ListColumnSettings from '@/components/desk/list/ListColumnSettings.vue'
 import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/desk/list/formDialog.css'
@@ -396,15 +406,29 @@ const statusOptions = computed<SegmentedOption<'active' | 'disabled'>[]>(() => [
   { value: 'disabled', label: t('admin.promo.statusDisabled') }
 ])
 
-const columns = computed<Column[]>(() => [
+const allColumns = computed<Column[]>(() => [
   { key: 'code', label: t('admin.promo.columns.code') },
-  { key: 'bonus_amount', label: t('admin.promo.columns.bonusAmount'), sortable: true, class: 'text-right' },
-  { key: 'usage', label: t('admin.promo.columns.usage'), class: 'text-right' },
+  { key: 'id', label: t('admin.promo.columns.id') },
+  { key: 'notes', label: t('admin.promo.columns.notes'), wrap: 200 },
+  { key: 'bonus_amount', label: t('admin.promo.columns.bonusAmount'), sortable: true, align: 'right' },
+  { key: 'usage', label: t('admin.promo.columns.usage'), align: 'right' },
   { key: 'status', label: t('admin.promo.columns.status'), sortable: true },
   { key: 'expires_at', label: t('admin.promo.columns.expiresAt'), sortable: true },
   { key: 'created_at', label: t('admin.promo.columns.createdAt'), sortable: true },
-  { key: 'actions', label: t('admin.promo.columns.actions'), class: 'text-right', flex: true }
+  { key: 'actions', label: t('admin.promo.columns.actions'), align: 'right' }
 ])
+/** The code and the actions always show; the rest can be hidden (the id is, by default). */
+const PINNED_COLUMNS = new Set(['code', 'actions'])
+const PROMO_HIDDEN_COLUMNS_KEY = 'promo-hidden-columns'
+const toggleableColumns = computed(() => allColumns.value.filter((column) => !PINNED_COLUMNS.has(column.key)))
+const columnVisibility = useColumnVisibility({
+  keys: computed(() => toggleableColumns.value.map((column) => column.key)),
+  wide: { storageKey: PROMO_HIDDEN_COLUMNS_KEY, defaultHidden: ['id'] },
+  narrow: { storageKey: `${PROMO_HIDDEN_COLUMNS_KEY}-narrow`, defaultHidden: ['id'] }
+})
+const columns = computed<Column[]>(() =>
+  allColumns.value.filter((column) => PINNED_COLUMNS.has(column.key) || columnVisibility.isVisible(column.key))
+)
 
 // API calls
 let abortController: AbortController | null = null
@@ -699,6 +723,12 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.promo-code {
+  white-space: nowrap;
+}
+.promo-notes {
+  color: var(--ink-2);
+}
 /* Without the right to issue codes there is no search (as before): the tool row starts with the status. */
 .cd-no-search :deep(.ld-search) {
   display: none;

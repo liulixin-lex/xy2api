@@ -116,9 +116,10 @@
             <!-- Each ID row is 40px high, 8px from the row before, and its copy button a 40×40 box ending at the row's
                  edge (the icon at its right): the two buttons are 8px apart, and nothing reaches past the body's edge. -->
             <div v-for="id in requestIds" :key="id.key" class="flex min-h-10 items-center justify-between gap-4 !mt-2" :data-testid="`usage-detail-${id.key}`">
-              <dt class="shrink-0 text-gray-500 dark:text-gray-400">{{ id.label }}</dt>
-              <dd class="flex min-w-0 items-center justify-end">
-                <span class="min-w-0 wrap-anywhere text-right font-mono text-xs" :class="id.value ? 'text-gray-900 dark:text-fg-primary' : 'font-sans text-gray-400 dark:text-gray-500'">{{ id.value || '—' }}</span>
+              <dt class="w-28 shrink-0 text-gray-500 dark:text-gray-400">{{ id.label }}</dt>
+              <!-- Round 18 (G3): the id from the value track's start (left), the copy button in a fixed slot at its end. -->
+              <dd class="flex min-w-0 flex-1 items-center justify-between gap-2">
+                <span class="min-w-0 wrap-anywhere text-left font-mono text-xs" :class="id.value ? 'text-gray-900 dark:text-fg-primary' : 'font-sans text-gray-400 dark:text-gray-500'">{{ id.value || '—' }}</span>
                 <button
                   v-if="id.value"
                   type="button"
@@ -134,8 +135,8 @@
             </div>
           </template>
           <div class="flex items-baseline justify-between gap-4" data-testid="usage-detail-user-agent">
-            <dt class="shrink-0 text-gray-500 dark:text-gray-400">{{ t('usage.userAgent') }}</dt>
-            <dd class="min-w-0 wrap-anywhere text-right text-xs" :class="row.user_agent ? 'text-gray-900 dark:text-fg-primary' : 'text-gray-400 dark:text-gray-500'">{{ row.user_agent || '—' }}</dd>
+            <dt class="w-28 shrink-0 text-gray-500 dark:text-gray-400">{{ t('usage.userAgent') }}</dt>
+            <dd class="min-w-0 flex-1 wrap-anywhere text-left text-xs" :class="row.user_agent ? 'text-gray-900 dark:text-fg-primary' : 'text-gray-400 dark:text-gray-500'">{{ row.user_agent || '—' }}</dd>
           </div>
         </dl>
       </section>

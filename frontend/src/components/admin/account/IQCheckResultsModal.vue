@@ -96,13 +96,13 @@
                       <thead>
                         <tr :title="t('admin.accounts.iqChallengeCaption')" class="cursor-help">
                           <th class="px-2 py-1"><span class="sr-only">{{ t('admin.accounts.iqShape') }}</span></th>
-                          <th v-for="flavor in iqChallengeTable(attempt.challenge).flavors" :key="flavor" scope="col" class="px-3 py-1 text-xs font-medium text-gray-500 dark:text-dark-400">{{ t('admin.accounts.iqFlavors.' + IQ_FLAVORS[flavor]) }}</th>
+                          <th v-for="flavor in iqChallengeTable(attempt.challenge).flavors" :key="flavor" scope="col" class="px-3 py-1 text-right text-xs font-medium text-gray-500 dark:text-dark-400">{{ t('admin.accounts.iqFlavors.' + IQ_FLAVORS[flavor]) }}</th>
                         </tr>
                       </thead>
                       <tbody>
                         <tr v-for="row in iqChallengeTable(attempt.challenge).rows" :key="row.shape" class="border-t border-gray-200 dark:border-dark-600">
                           <th scope="row" class="px-2 py-1.5 text-left text-xs font-medium text-gray-500 dark:text-dark-400">{{ t('admin.accounts.iqShapes.' + IQ_SHAPES[row.shape]) }}</th>
-                          <td v-for="(count, index) in row.counts" :key="index" class="px-3 py-1.5 text-center text-gray-900 dark:text-fg-primary">{{ count }}</td>
+                          <td v-for="(count, index) in row.counts" :key="index" class="px-3 py-1.5 text-right text-gray-900 dark:text-fg-primary">{{ count }}</td>
                         </tr>
                       </tbody>
                     </table>

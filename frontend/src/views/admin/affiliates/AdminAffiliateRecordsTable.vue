@@ -43,6 +43,9 @@
           <template #tags>
             <UiChip v-for="chip in barChips" :key="chip.key" :label="chip.label" :value="chip.value" tone="accent" @remove="clearDates" />
           </template>
+          <template #actions>
+            <ListColumnSettings test-id="commerce-columns" :columns="optional.columns.value" :is-visible="optional.isVisible" :at-default="optional.atDefault.value" @toggle="optional.toggle" @reset="optional.reset" />
+          </template>
           <template #info>
             <span>{{ t('common.table.count', { n: pagination.total.toLocaleString() }) }}</span>
           </template>
@@ -57,6 +60,9 @@
             <span class="ld-muted" aria-hidden="true">–</span>
             <input v-model="filters.end_at" type="date" class="input cd-date" :aria-label="t('admin.affDesk.to')" v-tip="t('admin.affDesk.to')" data-test="affiliate-end" @change="reloadFromFirstPage" />
           </span>
+          <template #tools>
+            <ListColumnSettings test-id="commerce-columns" :columns="optional.columns.value" :is-visible="optional.isVisible" :at-default="optional.atDefault.value" @toggle="optional.toggle" @reset="optional.reset" />
+          </template>
         </ListToolRow>
 
         <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
@@ -76,31 +82,48 @@
             @row-click="onRowClick"
           >
             <template #cell-inviter="{ row }">
-              <TableIdentityCell v-if="phone && props.type === 'invites'" :primary="row.inviter_email || `#${row.inviter_id}`" :secondary="[row.inviter_username, `#${row.inviter_id}`].filter(Boolean).join(' · ')" />
-              <AffiliateUserCell
-                v-else :id="row.inviter_id" :email="row.inviter_email" :username="row.inviter_username" :clickable="props.type !== 'transfers'" @open="(id: number) => openUser(row, id)" />
+              <AffiliateUserCell :id="row.inviter_id" :email="row.inviter_email" @open="openUser(row, $event)" />
+            </template>
+            <template #cell-inviter_username="{ row }">
+              <span v-if="row.inviter_username">{{ row.inviter_username }}</span>
+              <CellEmpty v-else />
+            </template>
+            <template #cell-inviter_id="{ row }">
+              <span class="ld-num">{{ row.inviter_id }}</span>
             </template>
             <template #cell-invitee="{ row }">
               <CellEmpty v-if="row.invitee_id == null" />
-              <AffiliateUserCell v-else :id="row.invitee_id" :email="row.invitee_email" :username="row.invitee_username" :clickable="props.type !== 'transfers'" @open="(id: number) => openUser(row, id)" />
+              <AffiliateUserCell v-else :id="row.invitee_id" :email="row.invitee_email" @open="openUser(row, $event)" />
+            </template>
+            <template #cell-invitee_username="{ row }">
+              <span v-if="row.invitee_id != null && row.invitee_username">{{ row.invitee_username }}</span>
+              <CellEmpty v-else />
+            </template>
+            <template #cell-invitee_id="{ row }">
+              <span v-if="row.invitee_id != null" class="ld-num">{{ row.invitee_id }}</span>
+              <CellEmpty v-else />
             </template>
             <template #cell-user="{ row }">
-              <TableIdentityCell v-if="phone" :primary="row.user_email || `#${row.user_id}`" :secondary="[row.username, `#${row.user_id}`].filter(Boolean).join(' · ')" />
-              <AffiliateUserCell
-                v-else :id="row.user_id" :email="row.user_email" :username="row.username" clickable @open="(id: number) => openUser(row, id)" />
+              <AffiliateUserCell :id="row.user_id" :email="row.user_email" @open="openUser(row, $event)" />
+            </template>
+            <template #cell-username="{ row }">
+              <span v-if="row.username">{{ row.username }}</span>
+              <CellEmpty v-else />
+            </template>
+            <template #cell-user_id="{ row }">
+              <span class="ld-num">{{ row.user_id }}</span>
             </template>
             <template #cell-aff_code="{ row }">
               <span v-if="row.aff_code" class="cd-code__t">{{ row.aff_code }}</span>
               <CellEmpty v-else />
             </template>
-            <!-- The rebate's order: its number, then the trade number under it. -->
             <template #cell-order="{ row }">
               <CellEmpty v-if="row.order_id == null" />
-              <TableIdentityCell v-else-if="phone" class="font-mono" :primary="`#${row.order_id}`" :secondary="row.out_trade_no || undefined" />
-              <div v-else class="ld-c">
-                <span class="ld-c__p ld-num">#{{ row.order_id }}</span>
-                <span v-if="row.out_trade_no" class="ld-c__s cd-code__t">{{ row.out_trade_no }}</span>
-              </div>
+              <span v-else class="ld-num">#{{ row.order_id }}</span>
+            </template>
+            <template #cell-out_trade_no="{ row }">
+              <span v-if="row.out_trade_no" class="cd-code__t">{{ row.out_trade_no }}</span>
+              <CellEmpty v-else />
             </template>
             <template #cell-payment_type="{ row }">
               <CategoryTag v-if="row.payment_type" kind="paymentMethod" :value="row.payment_type" data-test="affiliate-method">{{ t('payment.methods.' + row.payment_type, row.payment_type) }}</CategoryTag>
@@ -171,7 +194,8 @@
 <script setup lang="ts">
 /**
  * The affiliate records (invites, rebates, outflows; batch 3 page guide §1): one list on paper per kind with the search
- * and the dates, two-line user and order cells, amounts right-aligned in tabular digits, the order's status as a dot
+ * and the dates, each party's e-mail, user name and id and the order's id and number in columns of their own (round 18;
+ * the column settings show the optional ones), amounts right-aligned in tabular digits, the order's status as a dot
  * and its word. A row opens the drawer with the row user's affiliate overview (an e-mail opens it for that user) and
  * the row's facts; the outflows' bar records an offline withdrawal.
  */
@@ -186,7 +210,6 @@ import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import Icon from '@/components/icons/Icon.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
-import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiChip from '@/components/ui/UiChip.vue'
 import AccountBarChips, { type BarChip } from '@/components/desk/AccountBarChips.vue'
@@ -198,6 +221,8 @@ import CategoryTag from '@/components/common/CategoryTag.vue'
 import OrderStatusBadge from '@/components/payment/OrderStatusBadge.vue'
 import AffiliateOfflineWithdrawDialog from './AffiliateOfflineWithdrawDialog.vue'
 import AffiliateUserCell from './AffiliateUserCell.vue'
+import ListColumnSettings from '@/components/desk/list/ListColumnSettings.vue'
+import { useCdColumns } from '@/components/admin/commerceDesk/useCdColumns'
 import AffiliateUserDrawer, { type AffiliateFact } from './AffiliateUserDrawer.vue'
 import type { Column } from '@/components/common/types'
 import { useAppStore } from '@/stores/app'
@@ -238,40 +263,89 @@ const withdrawDialog = ref(false)
 const syncedAt = ref<number | null>(null)
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
 
-const columns = computed<Column[]>(() => {
+/**
+ * Round 18 (G1, owner decision 7): one field a column. An e-mail column keeps its old key (the API sorts it by the
+ * e-mail) and wraps inside 180px, before its '@' first (G4); the user names and ids are columns of their own, the names
+ * (and on the rebates the parties' ids too) starting hidden in the column settings. No column takes the spare width
+ * (G2: the table spreads it).
+ */
+const EMAIL_WRAP = 180
+const allColumns = computed<Column[]>(() => {
   if (props.type === 'invites') {
     return [
-      { key: 'inviter', label: t('admin.affiliates.records.inviter'), sortable: true },
-      { key: 'invitee', label: t('admin.affiliates.records.invitee'), sortable: true },
+      { key: 'inviter', label: t('admin.affiliates.records.inviter'), sortable: true, wrap: EMAIL_WRAP },
+      { key: 'inviter_username', label: t('admin.affDesk.username') },
+      { key: 'inviter_id', label: t('admin.affDesk.id') },
+      { key: 'invitee', label: t('admin.affiliates.records.invitee'), sortable: true, wrap: EMAIL_WRAP },
+      { key: 'invitee_username', label: t('admin.affDesk.username') },
+      { key: 'invitee_id', label: t('admin.affDesk.id') },
       { key: 'aff_code', label: t('admin.affiliates.records.affCode'), sortable: true },
-      { key: 'total_rebate', label: t('admin.affiliates.records.totalRebate'), sortable: true, class: 'text-right' },
-      { key: 'created_at', label: t('admin.affiliates.records.invitedAt'), sortable: true, flex: true }
+      { key: 'total_rebate', label: t('admin.affiliates.records.totalRebate'), sortable: true, align: 'right' },
+      { key: 'created_at', label: t('admin.affiliates.records.invitedAt'), sortable: true }
     ]
   }
   if (props.type === 'rebates') {
     return [
-      { key: 'order', label: t('admin.affiliates.records.order'), sortable: true },
-      { key: 'inviter', label: t('admin.affiliates.records.inviter'), sortable: true },
-      { key: 'invitee', label: t('admin.affiliates.records.invitee'), sortable: true },
-      { key: 'order_amount', label: t('admin.affiliates.records.orderAmount'), sortable: true, class: 'text-right' },
-      { key: 'pay_amount', label: t('admin.affiliates.records.payAmount'), sortable: true, class: 'text-right' },
-      { key: 'rebate_amount', label: t('admin.affiliates.records.rebateAmount'), class: 'text-right' },
+      { key: 'order', label: t('admin.affDesk.orderId'), sortable: true },
+      { key: 'out_trade_no', label: t('admin.affDesk.tradeNo') },
+      { key: 'inviter', label: t('admin.affiliates.records.inviter'), sortable: true, wrap: EMAIL_WRAP },
+      { key: 'inviter_username', label: t('admin.affDesk.username') },
+      { key: 'inviter_id', label: t('admin.affDesk.id') },
+      { key: 'invitee', label: t('admin.affiliates.records.invitee'), sortable: true, wrap: EMAIL_WRAP },
+      { key: 'invitee_username', label: t('admin.affDesk.username') },
+      { key: 'invitee_id', label: t('admin.affDesk.id') },
+      { key: 'order_amount', label: t('admin.affiliates.records.orderAmount'), sortable: true, align: 'right' },
+      { key: 'pay_amount', label: t('admin.affiliates.records.payAmount'), sortable: true, align: 'right' },
+      { key: 'rebate_amount', label: t('admin.affiliates.records.rebateAmount'), align: 'right' },
       { key: 'payment_type', label: t('admin.affiliates.records.paymentType'), sortable: true },
       { key: 'order_status', label: t('admin.affiliates.records.orderStatus'), sortable: true },
-      { key: 'created_at', label: t('admin.affiliates.records.rebatedAt'), sortable: true, flex: true }
+      { key: 'created_at', label: t('admin.affiliates.records.rebatedAt'), sortable: true }
     ]
   }
   return [
-    { key: 'user', label: t('admin.affiliates.records.user'), sortable: true },
+    { key: 'user', label: t('admin.affDesk.email'), sortable: true, wrap: EMAIL_WRAP },
+    { key: 'username', label: t('admin.affDesk.username') },
+    { key: 'user_id', label: t('admin.affDesk.id') },
     { key: 'action', label: t('admin.affiliates.records.outflowType'), sortable: true },
-    { key: 'amount', label: t('admin.affiliates.records.transferAmount'), sortable: true, class: 'text-right' },
-    { key: 'balance_after', label: t('admin.affiliates.records.balanceAfter'), sortable: true, class: 'text-right' },
-    { key: 'available_quota_after', label: t('admin.affiliates.records.availableQuotaAfter'), sortable: true, class: 'text-right' },
-    { key: 'frozen_quota_after', label: t('admin.affiliates.records.frozenQuotaAfter'), sortable: true, class: 'text-right' },
-    { key: 'history_quota_after', label: t('admin.affiliates.records.historyQuotaAfter'), sortable: true, class: 'text-right' },
-    { key: 'created_at', label: t('admin.affiliates.records.transferredAt'), sortable: true, flex: true }
+    { key: 'amount', label: t('admin.affiliates.records.transferAmount'), sortable: true, align: 'right' },
+    { key: 'balance_after', label: t('admin.affiliates.records.balanceAfter'), sortable: true, align: 'right' },
+    { key: 'available_quota_after', label: t('admin.affiliates.records.availableQuotaAfter'), sortable: true, align: 'right' },
+    { key: 'frozen_quota_after', label: t('admin.affiliates.records.frozenQuotaAfter'), sortable: true, align: 'right' },
+    { key: 'history_quota_after', label: t('admin.affiliates.records.historyQuotaAfter'), sortable: true, align: 'right' },
+    { key: 'created_at', label: t('admin.affiliates.records.transferredAt'), sortable: true }
   ]
 })
+
+/** The columns the settings list (the parts a user may show or hide), with names that say whose part each is. */
+const optionalColumns = computed(() => {
+  if (props.type === 'transfers') {
+    return [
+      { key: 'username', label: t('admin.affDesk.username') },
+      { key: 'user_id', label: t('admin.affDesk.userId') }
+    ]
+  }
+  const parties = [
+    { key: 'inviter_username', label: t('admin.affDesk.inviterUsername') },
+    { key: 'inviter_id', label: t('admin.affDesk.inviterId') },
+    { key: 'invitee_username', label: t('admin.affDesk.inviteeUsername') },
+    { key: 'invitee_id', label: t('admin.affDesk.inviteeId') }
+  ]
+  return props.type === 'rebates' ? [{ key: 'out_trade_no', label: t('admin.affDesk.tradeNo') }, ...parties] : parties
+})
+/** Hidden until shown: the user names (few users have one), and on the rebates, whose row is wider, the ids too. */
+const DEFAULT_HIDDEN: Record<RecordType, readonly string[]> = {
+  invites: ['inviter_username', 'invitee_username'],
+  rebates: ['inviter_username', 'inviter_id', 'invitee_username', 'invitee_id'],
+  transfers: ['username']
+}
+const optional = useCdColumns({
+  storageKey: `admin-affiliate-${props.type}-hidden-columns`,
+  columns: () => optionalColumns.value,
+  defaultHidden: DEFAULT_HIDDEN[props.type]
+})
+const columns = computed<Column[]>(() =>
+  allColumns.value.filter((column) => optional.isVisible(column.key))
+)
 
 const sortStorageKey = computed(() => `admin-affiliate-${props.type}-table-sort`)
 
@@ -488,7 +562,8 @@ const drawerFacts = computed<AffiliateFact[]>(() => {
   const invitee = { k: t('admin.affiliates.records.invitee'), v: row.invitee_id == null ? '—' : row.invitee_email || `#${row.invitee_id}` }
   if ('rebate_amount' in row) {
     return [
-      { k: t('admin.affiliates.records.order'), v: row.order_id == null ? '—' : [`#${row.order_id}`, row.out_trade_no].filter(Boolean).join(' · '), num: true },
+      { k: t('admin.affDesk.orderId'), v: row.order_id == null ? '—' : `#${row.order_id}`, num: true },
+      { k: t('admin.affDesk.tradeNo'), v: row.out_trade_no || '—', num: true },
       invitee,
       { k: t('admin.affiliates.records.orderAmount'), v: row.order_amount == null ? '—' : money(row.order_amount), num: true },
       { k: t('admin.affiliates.records.payAmount'), v: row.pay_amount == null ? '—' : `¥${formatAmount(row.pay_amount)}`, num: true },
@@ -506,10 +581,6 @@ onMounted(() => {
 </script>
 
 <style scoped>
-/* Two e-mails a row: each takes a second line before the table outgrows 1440 with the nav. */
-.ld-table :deep(.cd-wrap) {
-  --cd-wrap: 160px;
-}
 .aff-dates {
   display: inline-flex;
   align-items: center;

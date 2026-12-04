@@ -1,24 +1,55 @@
 /*
- * 渠道状态 V1 (batch 4 · 4D; round 9 · R4; round 11 after the owner's third reference; round 17, the owner's layout
- * 「A」 after an OpenAI-style status page): the channels by provider, each provider a heading (its name in capitals
- * and how many in a small figure block) over one panel of rows. A panel is the base surface with a fine edge and the
- * structural radius; its rows are parted by fine rules. A row is a header line (the latest check's state as a filled
- * circle with its mark, the name, the model quiet in the code face, the three readings at the right end) over the
- * last sixty checks across the full width, every block the same height; the panel's footer names the strips' ends
- * ("60 checks ago", "now") and the next refresh. Every colour, radius and line is a token: the theme owns the values.
+ * 渠道状态 V1 (batch 4 · 4D; round 9 · R4; round 11 after the owner's third reference; round 17 a panel of status rows
+ * per provider; round 18, the owner's layout 「B」): the channels by provider, each provider a heading (its name in
+ * capitals and how many in a small figure block) over one panel. A panel is a table: a header row naming the columns
+ * (渠道 | 模型 | 分组 | 倍率 | 近 60 次记录 | 可用率 | 响应时间 | PING), then a row per channel, parted by fine rules, on
+ * the base surface with a fine edge and the structural radius. Every panel, header and row shares the page's one grid
+ * (subgrid), so the columns line up from panel to panel and each takes its content's width (capped, wrapping only at
+ * natural breaks); the record of checks takes the rest. Where the eight columns do not fit, the model goes under the
+ * name; on a phone a row stacks. Every colour, radius and line is a token: the theme owns the values.
  */
+
+/* The page's grid. Column widths (round 18, measured): the name ≤ 199px of text with its state icon, the model ≤ 27
+   characters of the code face on one line, the group ≤ 15 characters, the figures their own width, the record of
+   checks the rest and never under 200px. The first and last columns also hold the panel's edge and the row's 16px
+   padding (a subgrid's padding counts on its edge tracks). At their widest the eight need 1150px; under that the
+   model joins the name's column (1149px and down), and under 940px the rows stack. */
 .mg {
   display: grid;
-  gap: 32px;
+  grid-template-columns:
+    [name] fit-content(216px)
+    [model] fit-content(220px)
+    [group] fit-content(176px)
+    [rate] auto
+    [strip] minmax(200px, 1fr)
+    [availability] auto
+    [response] auto
+    [ping] auto;
+  column-gap: 16px;
+  row-gap: 32px;
 }
-.mg-sec {
-  display: grid;
-  gap: 14px;
+.mg > * {
+  grid-column: 1 / -1;
   min-width: 0;
 }
+/* Each provider, its panel, the panel's header and rows, each row: the page's columns (subgrid), their own rows. */
+.mg-sec,
+.mp,
+.mp-head,
+.mp-rows,
+.mr {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  min-width: 0;
+}
+.mg-sec {
+  row-gap: 14px;
+}
 /* The provider's name in capitals in the second ink, how many in a small block of figures beside it; the block's
-   figure sits on the name's baseline (two sizes: one line, not two centres). */
+   figure sits on the name's baseline (two sizes: one line, not two centres). It spans its section's columns. */
 .mg-head {
+  grid-column: 1 / -1;
   display: flex;
   align-items: baseline;
   gap: 10px;
@@ -88,26 +119,55 @@
   line-height: 1;
   white-space: nowrap;
 }
-/* A provider's panel of status rows (round 17, the owner's layout 「A」): the base surface, a fine edge, the
-   structural radius; the rows parted by fine rules. The panel clips its rows' hover wash to its corners. */
+/* A provider's panel (round 18, the owner's layout 「B」): the base surface, a fine edge, the structural radius; the
+   header and the rows parted by fine rules. The panel clips its rows' hover wash to its corners. */
 .mp {
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--r-struct);
   background: var(--surface-base);
 }
+/* The header row: each column's word, small in the quiet ink, at its column's edge (the figures' words at the right,
+   over the figures' right edge). "· 模型" joins the channel's word where the model goes under the name. */
+.mp-head {
+  align-items: end;
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-ui);
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.mp-h__also {
+  display: none;
+}
+.mp-h--name { grid-column: name; }
+.mp-h--model { grid-column: model; }
+.mp-h--group { grid-column: group; }
+.mp-h--rate { grid-column: rate; }
+.mp-h--strip { grid-column: strip; }
+.mp-h--availability { grid-column: availability; }
+.mp-h--response { grid-column: response; }
+.mp-h--ping { grid-column: ping; }
+.mp-h--rate,
+.mp-h--availability,
+.mp-h--response,
+.mp-h--ping {
+  text-align: right;
+}
 .mp-rows {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-/* A row: the header line over the strip (and a quota monitor's bars between them). */
+/* A row: its cells in the page's columns, one line (the name, the model or the group wraps at a natural break when it
+   must, and the row's other cells stay centred on it). */
 .mr {
   position: relative;
-  display: grid;
-  min-width: 0;
-  gap: 12px;
-  padding: 16px 20px;
+  align-items: center;
+  row-gap: 2px;
+  padding: 11px 16px;
   transition: background-color var(--motion-fast) var(--ease-out);
 }
 .mr + .mr {
@@ -117,10 +177,23 @@
   background-color: var(--surface-hover);
 }
 .mr-skel {
-  height: 86px;
+  height: 45px;
   box-sizing: border-box;
 }
-/* The whole row opens the detail: one button laid over it (the strip sits above it and reads its own checks). */
+.mr > .mr-c {
+  grid-row: 1;
+  min-width: 0;
+}
+.mr-c--name { grid-column: name; }
+.mr-c--model { grid-column: model; }
+.mr-c--group { grid-column: group; }
+.mr-c--rate { grid-column: rate; }
+.mr-c--strip { grid-column: strip; }
+.mr-c--availability { grid-column: availability; }
+.mr-c--response { grid-column: response; }
+.mr-c--ping { grid-column: ping; }
+/* The whole row opens the detail: one button laid over it (the strip sits above it and reads its own checks). It sits
+   in the name's cell; the row is its containing block. */
 .mr-open {
   all: unset;
   position: absolute;
@@ -132,13 +205,11 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
-/* The header line: state · name · model (and how many more) · the readings at the right end. */
-.mr-head {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 6px 10px;
-  min-width: 0;
+/* 渠道: the state icon, then the name. */
+.mr-c--name {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
 }
 /* The latest check's state: a filled circle in its probe colour with its mark (✓ ok, ! slow, ✕ failed, a dash before
    the first check) cut out in the surface's own colour. */
@@ -147,8 +218,7 @@
   width: 18px;
   height: 18px;
   flex: none;
-  align-self: start; /* on the name's first line (19.6px) when the name or the model wraps */
-  margin-top: 1px;
+  margin-top: 1px; /* on the name's first line (19.6px) when the name wraps */
   place-items: center;
   border-radius: var(--r-round);
   background: var(--probe-empty);
@@ -174,110 +244,159 @@
   fill: currentColor;
   stroke: none;
 }
-.mr-id {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 10px;
-}
+/* The name, the model and the group break only at their natural points (BreakText, round 18 G4): a name or a group
+   (an operator's own words) at a space, after a '-' or before a bracket, never inside a word; the model after a
+   - _ . / only. */
 .mr-name {
   min-width: 0;
   color: var(--ink-1);
   font-size: var(--fs-ui);
   font-weight: var(--fw-medium);
   line-height: 1.4;
-  overflow-wrap: anywhere;
 }
+/* 模型: the code face, quiet. */
 .mr-model {
-  min-width: 0;
   color: var(--ink-3);
   font-family: var(--tp-code, var(--font-mono));
   font-size: var(--fs-small);
   line-height: 1.4;
-  overflow-wrap: anywhere;
 }
-.mr-more,
 .mr-group {
-  color: var(--ink-3);
-  font-size: var(--fs-micro);
-  white-space: nowrap;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: 1.4;
 }
-/* A group name can be long (an operator's own words): it wraps inside the row instead of running past the panel. */
-.mr-group {
-  min-width: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-/* The user's rate for the channel's group (kept from round 11's card): a small figure tag in its rate tier's wash. */
-.mr-rate {
-  display: inline-flex;
-  height: 20px;
-  box-sizing: border-box;
-  align-items: center;
-  gap: 5px;
-  padding: 0 6px;
-  border-radius: var(--r-tag);
-  background: var(--tr-soft, var(--tone-neutral-fill));
-  color: var(--tr-ink, var(--ink-2));
-  font-size: var(--fs-micro);
-  line-height: 1;
-  white-space: nowrap;
-}
-.mr-rate__v {
-  font-family: var(--tp-code, var(--font-mono));
+/* 倍率 and the three readings: figures right-aligned in their columns, in the UI face with even figures. The plain
+   ink is the cell's, inherited, so a band's ink utility on the figure itself still wins (latencyInk). */
+.mr-num {
+  justify-self: end;
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
   font-weight: var(--fw-medium);
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums lining-nums;
+  line-height: 1.4;
+  text-align: right;
+  white-space: nowrap;
 }
-/* A quota monitor's bars, compact: the plan and each window side by side in one wrapping line (MonitorQuotaView
-   stacks them; here they sit between the header line and the strip). */
-.mr-quota,
-.mr-quota > div {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 18px;
+/* A cell's word: read by assistive tech (the header row is drawn, not read); shown before the figure on a phone. */
+.mr-k {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
-.mr-quota > *,
-.mr-quota > div > * {
-  margin: 0; /* MonitorQuotaView's stacking margins (space-y-1, a layered utility: this unlayered rule wins) */
-}
-/* The panel's footer under its last row: the strips' two ends and the next refresh, small in the faintest ink. */
-.mp-foot {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0 20px 12px;
-  margin-top: -4px;
-  color: var(--ink-4);
-  font-size: var(--fs-micro);
-  line-height: 1.3;
-}
-.mp-next {
-  font-variant-numeric: tabular-nums; /* the countdown's figures keep their width as they tick */
+/* 近 60 次记录 in a row: 22px of blocks. */
+.mr .mc-tl__bars {
+  height: 22px;
 }
 :root:is([data-motion="reduce"], [data-static]) .mr { transition: none; }
-/* A phone: the name and model, then the readings on a line of their own, then the strip. */
-@media (max-width: 640px) {
-  .mr {
-    gap: 10px;
-    padding: 14px 14px;
+
+/* Where the eight columns do not fit (the main column under 1150px: 1280–1366px windows with the sidebar), the
+   model goes under the name in the first column (two lines), and the 模型 column goes. */
+@container maincol (max-width: 1149px) {
+  .mg {
+    grid-template-columns:
+      [name] fit-content(248px)
+      [group] fit-content(176px)
+      [rate] auto
+      [strip] minmax(200px, 1fr)
+      [availability] auto
+      [response] auto
+      [ping] auto;
   }
-  .mr-head {
-    grid-template-columns: auto minmax(0, 1fr);
+  .mp-h--model {
+    display: none;
   }
-  .mr-figs {
-    grid-column: 2;
-    justify-self: start;
+  .mp-h__also {
+    display: inline;
   }
-  .mp-foot {
-    padding: 0 14px 10px;
+  .mr > .mr-c {
+    grid-row: 1 / span 2;
+  }
+  .mr > .mr-c--name {
+    grid-row: 1;
+  }
+  .mr > .mr-c--model {
+    grid-column: name;
+    grid-row: 2;
+    padding-left: 25px; /* under the name: the icon's 18px and its 7px gap */
   }
 }
-/* The three readings: a small quiet capital word over a large figure in the code face. The rows are shared (subgrid),
-   so a word that wraps keeps the three figures on one line; the figure eases down a step when narrow (the admin
-   drawer's head). */
+
+/* Under 940px (a tablet, a phone) a row stacks: the name; the model, the group and the rate; the record; the three
+   readings with their words. Every line after the name hangs under the name, past the state icon. */
+@container maincol (max-width: 939px) {
+  .mg,
+  .mg-sec,
+  .mp,
+  .mp-rows {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mp-head {
+    display: none;
+  }
+  .mr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 14px;
+    padding: 14px 16px 14px 41px;
+  }
+  .mr > .mr-c {
+    flex: 0 1 auto;
+  }
+  .mr > .mr-c--model {
+    padding-left: 0;
+  }
+  .mr > .mr-c--name {
+    flex: 1 1 100%;
+    margin-left: -25px;
+  }
+  .mr > .mr-c--strip {
+    flex: 1 1 100%;
+    margin: 4px 0 2px;
+  }
+  .mr-num {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 5px;
+  }
+  /* the three readings share their line in equal columns (at most 160px each), each its word over its figure, so
+     they line up from row to row and a longer figure never pushes PING onto a line of its own */
+  .mr > :is(.mr-c--availability, .mr-c--response, .mr-c--ping) {
+    display: grid;
+    flex: 1 1 0;
+    max-width: 160px;
+    gap: 1px;
+    justify-self: start;
+    text-align: left;
+  }
+  .mr-k {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    color: var(--ink-3);
+    font-size: var(--fs-micro);
+    font-weight: var(--fw-ui);
+  }
+  .mr .mc-tl__bars {
+    height: 26px;
+  }
+}
+@container maincol (max-width: 480px) {
+  .mr {
+    column-gap: 12px;
+    padding: 12px 12px 12px 37px;
+  }
+}
+
+/* The three readings in the admin drawer's head: a small quiet capital word over a large figure in the code face.
+   The rows are shared (subgrid), so a word that wraps keeps the three figures on one line; the figure eases down a
+   step when narrow. */
 .mf {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -319,63 +438,17 @@
   font-weight: var(--fw-medium);
   letter-spacing: 0;
 }
-/* The readings in a status row (round 17, 「A」): each figure then its word, small and muted ("99.68% 可用"); the word
-   comes first in the markup and is drawn after (row-reverse). On a wide row the figures right-align in columns that
-   line up from row to row; on a phone they follow the name's left edge. */
-.mf.mf--row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: flex-end;
-  gap: 2px 20px;
-  container-type: normal;
-}
-.mf--row .mf-cell {
-  display: flex;
-  flex-direction: row-reverse;
-  align-items: baseline;
-  gap: 5px;
-}
-.mf--row .mf-k {
-  align-self: auto;
-  color: var(--ink-3);
-  font-size: var(--fs-micro);
-  font-weight: var(--fw-ui);
-  text-transform: none;
-}
-.mf--row .mf-v {
-  min-width: 7ch;
-  font-family: var(--font-ui);
-  font-size: var(--fs-ui);
-  font-weight: var(--fw-medium);
-  letter-spacing: 0;
-  line-height: 1.4;
-  text-align: right;
-}
-.mf--row .mf-u {
-  margin-left: 0;
-  font-size: inherit;
-  font-weight: inherit;
-}
-@media (max-width: 640px) {
-  .mf.mf--row {
-    justify-content: flex-start;
-    gap: 2px 16px;
-  }
-  .mf--row .mf-v {
-    min-width: 0;
-  }
-}
 /* A reading without a value (readingInk, latencyInk): the empty mark in the quiet ink, in a row, in the detail,
    and in the admin list and drawer */
 .mf-v.is-none,
+.mr-v.is-none,
 .md-num > .is-none,
 .ld-num.is-none,
 .ld-num > .is-none {
   color: var(--ink-3);
 }
 /* The last checks: the count and the next refresh over the blocks, PAST and NOW under their two ends (a status
-   row's strip is bare: the blocks alone, its panel's footer naming the ends). */
+   row's strip is bare: the blocks alone, its panel's header naming the record). */
 .mc-tl {
   display: grid;
   gap: 10px;
@@ -395,17 +468,19 @@
 .mc-tl__next {
   font-variant-numeric: tabular-nums; /* the countdown's figures keep their width as they tick */
 }
-/* One column per check (--n, the API's 60) on every strip: the blocks narrow to fit. Round 17 (the owner's layout
-   「A」): every block the full 26px (the height no longer repeats the state: its colour, --probe-*, is the state; a
-   slot not yet checked is a very pale block), 3px apart with the probe radius; on a phone's narrow strip the gap
-   narrows first (half a percent of the strip), so the blocks stay wider than the gaps. The strip sits above its row's
-   button: a hover, a tap or the arrow keys read one check. */
+/* One column per check (--n, the API's 60) on every strip: the blocks narrow to fit, 3px apart at most (on a narrow
+   strip the gap narrows first, half a percent of the strip, so the blocks stay wider than the gaps), with the probe
+   radius. Each block's colour (--probe-*) and height carry its state (round 18, the owner's layout 「B」, as round 11:
+   STRIP_HEIGHT in monitorStrip.ts): ok the full height, slow 60%, failed 35%, standing on one baseline; a slot not
+   yet checked is a full, very pale block. The strip sits above its row's button: a hover, a tap or the arrow keys
+   read one check. */
 .mc-tl__bars {
   position: relative;
   z-index: 2;
   display: grid;
   grid-template-columns: repeat(var(--n, 60), minmax(0, 1fr));
   height: 26px;
+  align-items: end;
   gap: min(3px, 0.5cqi);
   border-radius: var(--r-probe);
   outline: none;
@@ -416,10 +491,13 @@
   outline-offset: 3px;
 }
 .mc-tl__bar {
+  height: 100%;
   min-width: 0;
   border-radius: min(var(--r-probe), 0.25cqi); /* the probe radius; on a phone's 4px block, under 1px: a bar, not a pill */
   transition: opacity var(--motion-fast) var(--ease-out);
 }
+.mc-tl__bar[data-state='warn'] { height: 60%; }
+.mc-tl__bar[data-state='err'] { height: 35%; }
 /* While one check is read, the others step back so it stands out (opacity only). */
 .mc-tl__bars.is-reading .mc-tl__bar:not(.is-on) { opacity: 0.38; }
 .mc-tl__ends {
@@ -445,8 +523,14 @@
 }
 :root:is([data-motion="reduce"], [data-static]) .mc-tl__bar { transition: none; }
 
-/* The detail dialog's full strip, over the models */
+/* The detail dialog's full strip, over the quota snapshot and the models */
 .md-hist {
+  margin-bottom: 20px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--sp-div, var(--line));
+}
+/* A quota monitor's latest usage or balance (round 18: it leaves the status row for the detail) */
+.md-quota {
   margin-bottom: 20px;
   padding-bottom: 18px;
   border-bottom: 1px solid var(--sp-div, var(--line));
@@ -487,12 +571,12 @@
   border-bottom: 0;
 }
 .md-model {
-  min-width: 14ch; /* on a phone the table scrolls sideways before the name is crushed into a column of letters */
+  min-width: 17ch;
   color: var(--ink-1);
   font-family: var(--tp-code, var(--font-mono));
   font-size: var(--fs-small);
-  overflow-wrap: anywhere;
 }
+.md-model > span { white-space: nowrap; }
 .md-num {
   font-variant-numeric: tabular-nums lining-nums;
   text-align: right;

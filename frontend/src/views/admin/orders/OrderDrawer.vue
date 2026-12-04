@@ -43,6 +43,11 @@
             <dd class="cd-code__t">{{ order.out_trade_no }}</dd>
             <dt>{{ t('admin.ordersDesk.user') }}</dt>
             <dd>{{ userText }}</dd>
+            <!-- Round 18 (G1): the user's notes are a fact of their own, not run on after the user. -->
+            <template v-if="order.user_notes">
+              <dt>{{ t('admin.ordersDesk.notes') }}</dt>
+              <dd data-test="order-drawer-notes">{{ order.user_notes }}</dd>
+            </template>
             <dt>{{ t('payment.orders.paymentMethod') }}</dt>
             <dd><CategoryTag kind="paymentMethod" :value="order.payment_type" data-test="order-drawer-method">{{ t(paymentMethodLabelKey(order.payment_type, true), order.payment_type) }}</CategoryTag></dd>
             <dt>{{ t('payment.admin.feeRate') }}</dt>
@@ -168,8 +173,7 @@ const typeLabel = computed(() => (props.order?.order_type === 'subscription' ? t
 const userText = computed(() => {
   const order = props.order
   if (!order) return ''
-  const who = order.user_email || order.user_name || `#${order.user_id}`
-  return order.user_notes ? `${who} · ${order.user_notes}` : who
+  return order.user_email || order.user_name || `#${order.user_id}`
 })
 </script>
 

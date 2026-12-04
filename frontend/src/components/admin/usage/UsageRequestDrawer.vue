@@ -28,7 +28,8 @@
     </template>
 
     <div v-if="row" data-testid="usage-request-detail">
-      <!-- model chain: requested → mappings → upstream → account; endpoints under the ends -->
+      <!-- model chain (round 18, G1): the model's stages only — requested → mappings → upstream; the account, its group and
+           rate, the result and the two endpoints are key-values of their own under it -->
       <section class="dsec">
         <div class="dsec__head">
           <span class="dsec__title">{{ t('admin.insight.usage.drawer.chain') }}</span>
@@ -40,25 +41,30 @@
             <div class="uq-node">
               <span class="uq-node__k">{{ i === 0 ? t('admin.insight.usage.drawer.requestModel') : i === chain.length - 1 ? t('admin.insight.usage.drawer.upstreamModel') : t('admin.insight.usage.drawer.mapping', { n: i }) }}</span>
               <b class="uq-node__v">{{ name }}</b>
-              <span v-if="i === 0 && endpoints.inbound" class="uq-node__s num">{{ endpoints.inbound }}</span>
-              <span v-else-if="i === chain.length - 1 && i > 0 && endpoints.upstream" class="uq-node__s num">{{ endpoints.upstream }}</span>
             </div>
           </template>
-          <template v-if="chain.length === 1 && endpoints.upstream && endpoints.upstream !== endpoints.inbound">
-            <i class="uq-link" aria-hidden="true"></i>
-            <div class="uq-node"><span class="uq-node__k">{{ t('usage.upstreamEndpoint') }}</span><b class="uq-node__v">{{ endpoints.upstream }}</b></div>
-          </template>
-          <i class="uq-link" aria-hidden="true"></i>
-          <div class="uq-node" :class="{ 'is-empty': !row.account?.name }" data-testid="usage-detail-account">
-            <span class="uq-node__k">{{ t('admin.insight.usage.drawer.account') }}</span>
-            <b class="uq-node__v">{{ row.account?.name || '—' }}</b>
-            <span class="uq-node__s">
-              {{ group || '—' }}<template v-if="row.account_rate_multiplier != null"> · ×{{ row.account_rate_multiplier }}</template>
-              <span v-if="row.result === 2" class="uq-warn"> · {{ t('admin.usage.resultRescued') }}</span>
-            </span>
-          </div>
         </div>
         <dl class="dkv uq-dkv" style="--dkv-cols: 2">
+          <div data-testid="usage-detail-account">
+            <dt>{{ t('admin.insight.usage.drawer.account') }}</dt>
+            <dd>{{ row.account?.name || '—' }}</dd>
+          </div>
+          <div data-testid="usage-detail-group">
+            <dt>{{ t('admin.insight.usage.drawer.group') }}</dt>
+            <dd>{{ group || '—' }}</dd>
+          </div>
+          <div v-if="row.account_rate_multiplier != null" data-testid="usage-detail-account-rate">
+            <dt>{{ t('admin.usage.cols.accountRate') }}</dt>
+            <dd class="num">×{{ row.account_rate_multiplier }}</dd>
+          </div>
+          <div data-testid="usage-detail-inbound-endpoint">
+            <dt>{{ t('usage.inboundEndpoint') }}</dt>
+            <dd class="num"><BreakText :text="endpoints.inbound || '—'" kind="path" /></dd>
+          </div>
+          <div v-if="endpoints.upstream && endpoints.upstream !== endpoints.inbound" data-testid="usage-detail-upstream-endpoint">
+            <dt>{{ t('usage.upstreamEndpoint') }}</dt>
+            <dd class="num"><BreakText :text="endpoints.upstream" kind="path" /></dd>
+          </div>
           <div v-if="crossGroup(row, true)" data-testid="usage-detail-fallback">
             <dt>{{ t('admin.insight.usage.drawer.group') }}</dt>
             <dd class="uq-warn">{{ t('admin.resilience.usage.fallback', { group: row.group?.name || `#${row.group_id}` }) }}</dd>
@@ -113,10 +119,9 @@
         <div v-else class="uq-wf">
           <div v-for="(a, k) in attempts" :key="a.attempt_id" class="uq-wf__row" :data-tone="outcome(a.outcome).tone">
             <span class="uq-wf__i num">{{ k + 1 }}</span>
-            <span class="uq-wf__who">
-              <b>{{ a.account_name || `#${a.account_id}` }}</b>
-              <span class="status" :data-tone="outcome(a.outcome).tone"><i class="status__dot"></i><span>{{ outcome(a.outcome).label }}<template v-if="a.error_class"> · {{ a.error_class }}</template></span></span>
-            </span>
+            <!-- Round 18 (G1): the account and the result a track each; the error class is the result's tip. -->
+            <b class="uq-wf__who" data-testid="attempt-account"><BreakText :text="a.account_name || `#${a.account_id}`" kind="name" /></b>
+            <span class="status uq-wf__out" :data-tone="outcome(a.outcome).tone" :title="a.error_class || undefined" data-testid="attempt-result"><i class="status__dot"></i><span>{{ outcome(a.outcome).label }}</span></span>
             <span class="uq-wf__lane">
               <i class="uq-wf__bar" :style="{ left: `${barLeft(a)}%`, width: `${barWidth(a)}%` }">
                 <i v-if="a.ttfo_ms != null && a.duration_ms" class="uq-wf__tt" :style="{ left: `${Math.min(100, (a.ttfo_ms / a.duration_ms) * 100).toFixed(2)}%` }"></i>
@@ -162,9 +167,20 @@
       <section class="dsec">
         <div class="dsec__head"><span class="dsec__title">{{ t('admin.insight.usage.drawer.ids') }}</span></div>
         <div class="uq-ids">
+          <!-- Round 18 (G1): the e-mail, the user id and the user's state, three rows. -->
           <div class="uq-id" data-testid="usage-detail-user">
-            <span class="uq-id__k">{{ t('admin.insight.usage.drawer.user') }}</span>
-            <span class="uq-id__v">{{ row.user?.email || '—' }}<small class="num">#{{ row.user_id }}</small><small v-if="row.user?.deleted_at" class="uq-warn">{{ t('admin.usage.userDeletedBadge') }}</small></span>
+            <span class="uq-id__k">{{ t('admin.usage.cols.email') }}</span>
+            <span class="uq-id__v"><BreakText :text="row.user?.email || '—'" kind="email" /></span>
+            <span></span>
+          </div>
+          <div class="uq-id" data-testid="usage-detail-user-id">
+            <span class="uq-id__k">{{ t('admin.usage.cols.userId') }}</span>
+            <span class="uq-id__v num">{{ row.user_id }}</span>
+            <span></span>
+          </div>
+          <div class="uq-id" data-testid="usage-detail-user-status">
+            <span class="uq-id__k">{{ t('admin.usage.cols.userStatus') }}</span>
+            <span class="uq-id__v" :class="{ 'uq-warn': userState.warn }" data-testid="usage-detail-user-status-value">{{ userState.text }}</span>
             <span></span>
           </div>
           <div class="uq-id" data-testid="usage-detail-api-key">
@@ -180,19 +196,19 @@
             </button>
             <span v-else></span>
           </div>
-          <div class="uq-id">
-            <span class="uq-id__k">{{ t('admin.insight.usage.drawer.endpoint') }}</span>
-            <span class="uq-id__v num">{{ endpoints.inbound || '—' }}<template v-if="endpoints.upstream && endpoints.upstream !== endpoints.inbound"> → {{ endpoints.upstream }}</template></span>
-            <span></span>
-          </div>
           <div class="uq-id" data-testid="usage-detail-ip">
             <span class="uq-id__k">{{ t('admin.insight.usage.drawer.ip') }}</span>
-            <span class="uq-id__v num">{{ row.ip_address || '—' }}<IpGeoCell v-if="row.ip_address" :ip="row.ip_address" class="!mt-0 ml-2 inline-flex" /></span>
+            <span class="uq-id__v num">{{ row.ip_address || '—' }}</span>
+            <span></span>
+          </div>
+          <div v-if="row.ip_address" class="uq-id" data-testid="usage-detail-ip-geo">
+            <span class="uq-id__k">{{ t('admin.usage.cols.ipGeo') }}</span>
+            <span class="uq-id__v"><IpGeoCell :ip="row.ip_address" class="!mt-0 inline-flex" /></span>
             <span></span>
           </div>
           <div class="uq-id">
             <span class="uq-id__k">{{ t('admin.insight.usage.drawer.ua') }}</span>
-            <span class="uq-id__v">{{ row.user_agent || '—' }}</span>
+            <span class="uq-id__v"><BreakText :text="row.user_agent || '—'" kind="plain" /></span>
             <span></span>
           </div>
         </div>
@@ -206,7 +222,7 @@
 /*
  * The admin usage page's request drawer (round-8 prototype pages/usage.js §抽屉, wiring §四 "请求详情"): the row as the
  * list returned it — a snapshot, so polling does not change it under the reader. Model chain with endpoints and the
- * account, latency on one axis, the attempt chain (looked up only for a request that has one), billing with the
+ * account's key-values, latency on one axis, the attempt chain (looked up only for a request that has one), billing with the
  * existing token and cost breakdowns and tier details, and the identifiers with copy buttons. J / K walk the page.
  */
 import { useClipboard } from '@/composables/useClipboard'
@@ -215,6 +231,7 @@ import { useI18n } from 'vue-i18n'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
 import Icon from '@/components/icons/Icon.vue'
 import IpGeoCell from '@/components/common/IpGeoCell.vue'
+import BreakText from '@/components/common/BreakText.vue'
 import UsageLatencyBreakdown from './UsageLatencyBreakdown.vue'
 import UsageTokenBreakdown from './UsageTokenBreakdown.vue'
 import UsageCostBreakdown from './UsageCostBreakdown.vue'
@@ -254,6 +271,18 @@ const props = withDefaults(
 const emit = defineEmits<{ (e: 'close'): void; (e: 'step', dir: -1 | 1): void }>()
 
 const { t } = useI18n()
+/**
+ * The user's state (R18 fix: not "active" for everyone): deleted when the deletion is recorded, else the account's own
+ * status (active / disabled, any other value as it is), and the empty mark when the row carries none.
+ */
+const USER_STATUS_WORDS: Record<string, string> = { active: 'admin.usage.cols.userActive', disabled: 'admin.usage.cols.userDisabled' }
+const userState = computed(() => {
+  const user = props.row?.user
+  if (user?.deleted_at) return { text: t('admin.usage.userDeletedBadge'), warn: true }
+  const status = String(user?.status ?? '').trim()
+  if (!status) return { text: '—', warn: false }
+  return { text: USER_STATUS_WORDS[status] ? t(USER_STATUS_WORDS[status]) : status, warn: status !== 'active' }
+})
 const tierRow = ref<AdminUsageLog | null>(null)
 
 const RESULT: Record<number, ['ok' | 'warn' | 'err' | 'neutral', string]> = {

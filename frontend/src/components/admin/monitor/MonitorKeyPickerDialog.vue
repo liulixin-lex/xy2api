@@ -28,39 +28,42 @@
       <div v-else-if="filteredKeys.length === 0" class="py-6 text-center text-sm text-gray-500">
         {{ t('admin.channelMonitor.form.noActiveKey') }}
       </div>
-      <div v-else class="ld-frame max-h-96 overflow-auto">
-        <table class="w-full text-sm">
-          <thead class="ld-frame__head sticky top-0 z-10">
-            <tr class="text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">
-              <th class="px-3 py-2">{{ t('common.name') }}</th>
-              <th class="px-3 py-2">{{ t('keys.apiKey') }}</th>
-              <th class="px-3 py-2">{{ t('keys.group') }}</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-gray-200 dark:divide-dark-700">
-            <tr
-              v-for="k in filteredKeys"
-              :key="k.id"
-              class="ld-frame__row cursor-pointer"
-              @click="$emit('pick', k)"
-            >
-              <td class="px-3 py-2 font-medium text-gray-900 dark:text-fg-primary">{{ k.name }}</td>
-              <td class="px-3 py-2 font-mono text-xs text-gray-500 dark:text-gray-400">{{ maskApiKey(k.key) }}</td>
-              <td class="px-3 py-2">
-                <GroupBadge
-                  v-if="k.group"
-                  :name="k.group.name"
-                  :platform="k.group.platform"
-                  :subscription-type="k.group.subscription_type"
-                  :rate-multiplier="k.group.rate_multiplier"
-                  :user-rate-multiplier="userGroupRates[k.group.id]"
-                />
-                <span v-else class="text-xs text-gray-400">—</span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <!-- Round 18 re-check (R-render #9): the shared table sizes each track to its content, gives the spare first as
+           gaps of at most 40px and leaves the rest after the last column (no stretched tracks). A key name gets its
+           one-line width first and wraps only at its cap, at its spaces, '-', '_', '.' and '/'; the mask and the group's
+           capsule (one field: name, platform and rate) stay on one line. A row picks its key. -->
+      <DataTable
+        v-else
+        data-test="key-picker-table"
+        class="ld-frame max-h-96"
+        :columns="columns"
+        :data="filteredKeys"
+        :sticky-first-column="false"
+        :scroll-label="t('admin.channelMonitor.form.selectKeyTitle')"
+        clickable-rows
+        row-key="id"
+        @row-click="(k: ApiKey) => $emit('pick', k)"
+      >
+        <template #cell-name="{ row: k }">
+          <BreakText :text="k.name" kind="slug" class="font-medium text-gray-900 dark:text-fg-primary" />
+        </template>
+        <template #cell-key="{ row: k }">
+          <span class="whitespace-nowrap font-mono text-xs text-gray-500 dark:text-gray-400">{{ maskApiKey(k.key) }}</span>
+        </template>
+        <template #cell-group="{ row: k }">
+          <GroupBadge
+            v-if="k.group"
+            :name="k.group.name"
+            :platform="k.group.platform"
+            :subscription-type="k.group.subscription_type"
+            :rate-multiplier="k.group.rate_multiplier"
+            :user-rate-multiplier="userGroupRates[k.group.id]"
+            always-show-rate
+            :second-line="false"
+          />
+          <span v-else class="text-xs text-gray-400">—</span>
+        </template>
+      </DataTable>
     </div>
     <template #footer>
       <div class="flex justify-end">
@@ -79,7 +82,10 @@ import { useI18n } from 'vue-i18n'
 import type { ApiKey } from '@/types'
 import type { Provider } from '@/api/admin/channelMonitor'
 import BaseDialog from '@/components/common/BaseDialog.vue'
+import DataTable from '@/components/common/DataTable.vue'
+import type { Column } from '@/components/common/types'
 import GroupBadge from '@/components/common/GroupBadge.vue'
+import BreakText from '@/components/common/BreakText.vue'
 import { maskApiKey } from '@/utils/maskApiKey'
 
 const props = withDefaults(defineProps<{
@@ -101,6 +107,13 @@ const { t } = useI18n()
 
 const search = ref('')
 
+// The name wraps at 160px only when the dialog has no room for its one-line width (the table gives that first).
+const columns = computed<Column[]>(() => [
+  { key: 'name', label: t('common.name'), wrap: 160 },
+  { key: 'key', label: t('keys.apiKey') },
+  { key: 'group', label: t('keys.group') }
+])
+
 watch(() => props.show, (shown) => {
   if (!shown) search.value = ''
 })
@@ -118,3 +131,4 @@ const filteredKeys = computed<ApiKey[]>(() => {
   })
 })
 </script>
+

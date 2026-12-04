@@ -395,7 +395,8 @@ describe('admin AccountsView lite account list', () => {
     const wrapper = mountView()
     await flushPromises()
 
-    expect(wrapper.findAll('[data-test="group-pill-text"]').map(pill => pill.text())).toEqual(['cod'])
+    // Round 18 (G4): a group without an alias shows its whole name (until round 18 its first three letters).
+    expect(wrapper.findAll('[data-test="group-pill-text"]').map(pill => pill.text())).toEqual(['codex'])
     wrapper.unmount()
   })
 

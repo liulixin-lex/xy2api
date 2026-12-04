@@ -1,29 +1,15 @@
 <template>
-  <span v-if="props.quotas === undefined" class="text-xs text-gray-400 dark:text-gray-500">…</span>
-  <span v-else-if="configured.length === 0" class="text-xs text-gray-400 dark:text-gray-500">
+  <!-- Round 18 (inventory /admin/users 6, G5): one line, right-aligned — how many platforms have a limit; each
+       platform's used/limit per window is in the tip (and read out to screen readers), the whole editor one click away
+       (the cell is the quota dialog's button). Until round 18 a line per platform, an 80px name and three windows. -->
+  <span v-if="props.quotas === undefined" class="pq-cell pq-cell--muted">…</span>
+  <span v-else-if="configured.length === 0" class="pq-cell pq-cell--muted">
     {{ t('admin.users.platformQuota.cellNotConfigured') }}
   </span>
-  <div v-else class="space-y-0.5 text-xs">
-    <div
-      v-for="row in configured"
-      :key="row.platform"
-      class="flex items-center gap-2 whitespace-nowrap"
-    >
-      <span class="w-20 shrink-0 font-mono text-gray-700 dark:text-gray-300">{{ row.platform }}</span>
-      <span class="text-gray-500 dark:text-gray-400">
-        {{ t('admin.users.platformQuota.windowDaily') }}
-        <span class="text-gray-900 dark:text-fg-primary">{{ fmtUsd(row.daily_usage_usd) }}/{{ fmtLimit(row.daily_limit_usd) }}</span>
-      </span>
-      <span class="text-gray-500 dark:text-gray-400">
-        {{ t('admin.users.platformQuota.windowWeekly') }}
-        <span class="text-gray-900 dark:text-fg-primary">{{ fmtUsd(row.weekly_usage_usd) }}/{{ fmtLimit(row.weekly_limit_usd) }}</span>
-      </span>
-      <span class="text-gray-500 dark:text-gray-400">
-        {{ t('admin.users.platformQuota.windowMonthly') }}
-        <span class="text-gray-900 dark:text-fg-primary">{{ fmtUsd(row.monthly_usage_usd) }}/{{ fmtLimit(row.monthly_limit_usd) }}</span>
-      </span>
-    </div>
-  </div>
+  <span v-else class="pq-cell" v-tip="tip" data-test="platform-quota-count">
+    <span class="pq-cell__n">{{ t('admin.users.platformQuota.cellPlatforms', configured.length) }}</span>
+    <span class="sr-only">{{ tip }}</span>
+  </span>
 </template>
 
 <script setup lang="ts">
@@ -31,6 +17,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { PlatformQuotaItem } from '@/api/admin/users'
 import { listPlatformIds } from '@/constants/platformCatalog'
+import { vTip } from '@/utils/tip'
 
 const props = defineProps<{ quotas?: PlatformQuotaItem[] }>()
 const { t } = useI18n()
@@ -63,4 +50,31 @@ function fmtUsd(n: number): string {
 function fmtLimit(n: number | null): string {
   return n == null ? '—' : fmtUsd(n)
 }
+
+/** A line a platform: its id, then used/limit for the day, the week and the month. */
+const tip = computed(() =>
+  configured.value
+    .map((row) => [
+      row.platform,
+      `${t('admin.users.platformQuota.windowDaily')} ${fmtUsd(row.daily_usage_usd)}/${fmtLimit(row.daily_limit_usd)}`,
+      `${t('admin.users.platformQuota.windowWeekly')} ${fmtUsd(row.weekly_usage_usd)}/${fmtLimit(row.weekly_limit_usd)}`,
+      `${t('admin.users.platformQuota.windowMonthly')} ${fmtUsd(row.monthly_usage_usd)}/${fmtLimit(row.monthly_limit_usd)}`
+    ].join(' · '))
+    .join('\n')
+)
 </script>
+
+<style scoped>
+.pq-cell {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+.pq-cell--muted {
+  color: var(--ink-3);
+}
+.pq-cell__n {
+  color: var(--ink-1);
+  font-variant-numeric: tabular-nums;
+}
+</style>

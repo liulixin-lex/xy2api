@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { groupDotState, orderGroups, splitPills, worstDotState, type AccountQualityView } from '../accountGroups'
+import { groupDotState, orderGroups, packPills, pillWidth, PILL_MIN, worstDotState, type AccountQualityView } from '../accountGroups'
+import { GROUPS_WRAP } from '../accountColumns'
 
 const quality = (patch: Partial<AccountQualityView> = {}): AccountQualityView => ({
   group_status: {},
@@ -42,12 +43,30 @@ describe('group dot state', () => {
 })
 
 describe('group pills', () => {
-  it('shows up to nine pills, the ninth as "+N" once there are more', () => {
-    const nine = Array.from({ length: 9 }, (_, i) => i)
-    expect(splitPills(nine)).toEqual({ shown: nine, rest: [] })
-    const twelve = Array.from({ length: 12 }, (_, i) => i)
-    expect(splitPills(twelve).shown).toHaveLength(8)
-    expect(splitPills(twelve).rest).toEqual([8, 9, 10, 11])
+  // Round 18 (G4, G5): no cut and two rows at most. A real alias keeps the 50px pill; a whole name is as wide as it is,
+  // estimated on the generous side so the browser never needs a row more than the packing.
+  it('sizes a pill to its text: an alias in 50px, a whole name past it, a dot zone when it has one', () => {
+    expect(pillWidth('官方', true)).toBe(PILL_MIN)
+    expect(pillWidth('Cdx', false)).toBe(PILL_MIN)
+    // "Gemini Ultra": 11 letters at 12 × 0.62px, a 4px space, 12px of padding.
+    expect(pillWidth('Gemini Ultra', false)).toBe(Math.ceil(11 * 12 * 0.62 + 4) + 12)
+    // With a dot: its 14px zone and the text's 6px on the right instead of 6px a side.
+    expect(pillWidth('Gemini Ultra', true)).toBe(pillWidth('Gemini Ultra', false) + 8)
+    // 「GPT-企业专线（不降智）」: nine wide characters at 13px, three narrow ones at 13 × 0.62px.
+    expect(pillWidth('GPT-企业专线（不降智）', false)).toBe(Math.ceil(9 * 13 + 4 * 13 * 0.62) + 12)
+  })
+
+  it('fills two rows of the cap at most, the last keeping room for "+N"', () => {
+    const fifty = (n: number) => Array.from({ length: n }, (_, i) => i)
+    const width = () => PILL_MIN
+    // Three 50px pills a row in 180px (158px with their gaps): six in two rows fit whole.
+    expect(packPills(fifty(6), width, GROUPS_WRAP)).toEqual({ shown: fifty(6), rest: [] })
+    // Seven: the second row keeps room for "+N" (54px), so it holds two: five show, "+2".
+    expect(packPills(fifty(7), width, GROUPS_WRAP)).toEqual({ shown: fifty(5), rest: [5, 6] })
+    // A name wider than the cap has a row of its own (its pill as wide as it); one row more never comes.
+    const wide = ['a', 'b', 'c']
+    expect(packPills(wide, (item) => (item === 'a' ? 240 : 50), GROUPS_WRAP)).toEqual({ shown: ['a', 'b', 'c'], rest: [] })
+    expect(packPills(['a', 'b', 'c'], () => 240, GROUPS_WRAP)).toEqual({ shown: ['a'], rest: ['b', 'c'] })
   })
 
   it('keeps the groups page order', () => {

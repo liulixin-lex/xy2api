@@ -71,26 +71,30 @@ const rule = (selector: string) => {
 // The same limits as before (7e-14). Round 17 (#7): centred — the concurrency's figure on top, its 64px bar under it,
 // then a line per other limit, its short name and its value.
 describe('AccountCapacityCell look', () => {
-  it('keeps the same limits: the concurrency on top with the only bar, a named line for each other one; no icons', () => {
+  // Round 18 (G5): at most two lines — the concurrency's capsule over its bar, then one line for the other limits: the
+  // most used one, "+N" for the rest (listed in its tip).
+  it('keeps the concurrency on top with the only bar and one line under it: the most used other limit, "+N" for the rest', () => {
     const wrapper = mountCell({
       platform: 'anthropic', type: 'oauth', current_concurrency: 3, concurrency: 20,
       window_cost_limit: 30, current_window_cost: 4.2, max_sessions: 5, active_sessions: 2, base_rpm: 60, current_rpm: 12
     })
-    expect(wrapper.findAll('[data-cap]').map((value) => value.attributes('data-cap'))).toEqual(['concurrency', 'window_cost', 'sessions', 'rpm'])
+    // Sessions are 40% used, the window cost 14%, the RPM 20%: the sessions show, the other two fold.
+    expect(wrapper.findAll('[data-cap]').map((value) => value.attributes('data-cap'))).toEqual(['concurrency', 'sessions'])
     expect(wrapper.find('svg').exists()).toBe(false)
-    // The concurrency is named to screen readers only (the header is just "容量"); the others by their short names.
+    // The concurrency is named to screen readers only (the header is just "容量"); the other by its short name.
     expect(wrapper.get('.cap__lead .sr-only').text()).toBe('admin.accounts.capacity.labels.concurrency')
-    expect(wrapper.findAll('.cap__l').map((label) => label.text())).toEqual([
-      'admin.accounts.capacity.labels.windowCost', 'admin.accounts.capacity.labels.sessions', 'admin.accounts.capacity.labels.rpm'
-    ])
-    // One bar, the concurrency's, between its figure and the other lines.
+    expect(wrapper.findAll('.cap__l').map((label) => label.text())).toEqual(['admin.accounts.capacity.labels.sessions'])
+    // One bar, the concurrency's, between its capsule and the one other line.
     expect(wrapper.findAll('.xy-thin')).toHaveLength(1)
-    expect([...wrapper.get('.cap').element.children].map((el) => el.classList[0])).toEqual(['cap__lead', 'xy-thin', 'cap__line', 'cap__line', 'cap__line'])
-    // A whole amount drops ".00"; the tip has the exact amounts.
-    expect(text(wrapper.get('[data-cap="window_cost"]'))).toBe('$4.20/$30')
-    expect(tipOf(wrapper.get('[data-cap="window_cost"]').element)).toBe('admin.accounts.capacity.windowCost.normal\n$4.20 / $30.00')
-    expect(text(wrapper.get('[data-cap="rpm"]'))).toContain('[T]')
-    // Only the concurrency: its figure and its bar.
+    expect([...wrapper.get('.cap').element.children].map((el) => el.classList[0])).toEqual(['cap__lead', 'xy-thin', 'cap__line'])
+    const more = wrapper.get('[data-test="capacity-more"]')
+    expect(more.text()).toBe('+2')
+    expect(more.attributes('aria-label')).toContain('admin.accounts.capacity.moreLimits')
+    // The folded limits' tip: a line each, a whole amount without ".00".
+    const folded = tipOf(more.element)
+    expect(folded).toContain('admin.accounts.capacity.labels.windowCost $4.20/$30')
+    expect(folded).toContain('admin.accounts.capacity.labels.rpm')
+    // Only the concurrency: its capsule and its bar.
     const alone = mountCell({})
     expect(alone.findAll('.cap__line')).toHaveLength(0)
     expect(alone.get('[data-cap="concurrency"]').text()).toBe('8/100')
@@ -119,24 +123,38 @@ describe('AccountCapacityCell look', () => {
     expect([0, 10, 80, 100].map((used) => tone({ quota_daily_limit: 100, quota_daily_used: used }, 'quota_daily'))).toEqual(['neutral', 'green', 'yellow', 'red'])
   })
 
-  // Round 17 (#7): the figure has no colour of its own — the first ink, the third while nothing runs; the bar keeps the
-  // tone. The other lines: the name in the third ink, the value in the second, amber or red only near or at the limit.
-  it('writes the concurrency in the first ink (the third at zero) and the other lines\' names in the third, values in the second', () => {
-    expect(mountCell({ current_concurrency: 0 }).get('[data-cap="concurrency"]').classes()).toContain('cap__v--idle')
-    expect(mountCell({ current_concurrency: 100 }).get('[data-cap="concurrency"]').classes()).not.toContain('cap__v--idle')
-    expect(rule('.cap__lead')).toMatch(/color: var\(--ink-1\);/)
-    expect(rule('.cap__v--idle')).toMatch(/color: var\(--ink-3\);/)
+  // Round 18 (owner decision 2): the concurrency's figure is a capsule — monospace digits, the slashes quiet, a 4px wash
+  // whose colour follows the bar: grey at zero, green in use, yellow from 70%, red when full. Right-aligned (G3).
+  it('writes the concurrency in a capsule tinted like its bar, the slashes quiet; the other line\'s name in the third ink, its value in the second', () => {
+    const tone = (n: number) => mountCell({ current_concurrency: n }).get('[data-cap="concurrency"]')
+    expect(tone(0).classes()).toContain('cap__pill')
+    expect([0, 30, 80, 100].map((n) => tone(n).attributes('data-tone'))).toEqual(['neutral', 'green', 'yellow', 'red'])
+    expect(tone(30).findAll('.cap__s').map((slash) => slash.text())).toEqual(['/'])
+    expect(rule('.cap__pill')).toMatch(/padding: 1px 7px;/)
+    // R-render #16: the other limits' line ends inside the same 7px as the capsule's digits (one figure edge).
+    expect(rule('.cap__line')).toMatch(/padding-inline-end: 7px;/)
+    expect(rule('.cap__pill')).toMatch(/border-radius: 4px;/)
+    expect(rule('.cap__pill')).toMatch(/font-family: var\(--font-mono/)
+    expect(rule('.cap__s')).toMatch(/color: var\(--ink-4\);/)
+    expect(rule(".cap__pill[data-tone='neutral']")).toMatch(/color: var\(--ink-3\);/)
+    expect(rule(".cap__pill[data-tone='green']")).toMatch(/background: var\(--ok-soft\);[\s\S]*color: var\(--ok-ink\);/)
+    expect(css).toMatch(/\.cap__pill\[data-tone='yellow'\],\s*\.cap__pill\[data-tone='orange'\] \{\s*background: var\(--warn-soft\);\s*color: var\(--warn-ink\);/)
+    expect(rule(".cap__pill[data-tone='red']")).toMatch(/background: var\(--err-soft\);[\s\S]*color: var\(--err-ink\);/)
     expect(rule('.cap__l')).toMatch(/color: var\(--ink-3\);/)
     expect(rule('.cap__line .cap__v')).toMatch(/color: var\(--ink-2\);/)
     expect(rule('.cap__line .cap__v--red')).toMatch(/color: var\(--err-ink\);/)
-    expect(css).not.toMatch(/--ok-ink/)
-    // Centred: the figure, the 64px bar and the lines.
-    expect(rule('.cap')).toMatch(/align-items: center;/)
-    expect(rule('.cap')).toMatch(/text-align: center;/)
+    // Right-aligned: the capsule, the 64px bar and the line end where the header's label does; the line is one line.
+    expect(rule('.cap')).toMatch(/align-items: flex-end;/)
+    expect(rule('.cap')).toMatch(/text-align: right;/)
     expect(rule('.cap__bar')).toMatch(/width: 64px;/)
-    // A line too wide for the column puts its value under its name, whole.
-    expect(rule('.cap__line')).toMatch(/white-space: normal;/)
-    expect(rule('.cap__line .cap__v')).toMatch(/white-space: nowrap;/)
+    expect(rule('.cap__line')).toMatch(/white-space: nowrap;/)
+  })
+
+  it('keeps a group\'s share as the third number inside the same capsule', () => {
+    const pill = mountCell({ current_group_concurrency: 2 }).get('[data-cap="concurrency"]')
+    expect(pill.classes()).toContain('cap__pill')
+    expect(pill.findAll('.cap__s')).toHaveLength(2)
+    expect(pill.get('[data-test="capacity-group-current"]').text()).toBe('2')
   })
 
   it('draws the bar at the share in use in the value\'s colour: low green, high amber, full red', () => {
@@ -148,23 +166,25 @@ describe('AccountCapacityCell look', () => {
     expect(bar({ current_concurrency: 50 }).get('i').attributes('style')).toContain('scaleX(0.5)')
   })
 
-  it('adds the 5h and 7d windows of a loaded usage answer, which may pass 100%', () => {
+  it('counts the 5h and 7d windows of a loaded usage answer among the other limits (they may pass 100%)', () => {
     const wrapper = mount(AccountCapacityCell, {
       props: {
         account: { id: 1, platform: 'anthropic', type: 'oauth', concurrency: 8, current_concurrency: 4 } as never,
         usage: { five_hour: { utilization: 22.4, resets_at: null }, seven_day: { utilization: 112, resets_at: null } } as never
-      }
+      },
+      attachTo: document.body
     })
+    // The most used window shows, the other folds behind "+1".
     expect(wrapper.findAll('[data-cap]').map((value) => [value.attributes('data-cap'), value.text()])).toEqual([
-      ['concurrency', '4/8'], ['five_hour', '22%'], ['seven_day', '112%']
+      ['concurrency', '4/8'], ['seven_day', '112%']
     ])
     expect(wrapper.get('[data-cap="seven_day"]').classes()).toContain('cap__v--red')
+    expect(tipOf(wrapper.get('[data-test="capacity-more"]').element)).toBe('5h 22%')
     // Without a usage answer there are no window lines.
     expect(mountCell({}).find('[data-cap="five_hour"]').exists()).toBe(false)
   })
 })
 
-// 7i-1: amounts from $1,000 take the three-digit abbreviation, written whole.
 describe('AccountCapacityCell fit', () => {
   it('abbreviates an amount from $1,000, the tip keeping the exact one', () => {
     const wrapper = mountCell({ platform: 'anthropic', type: 'oauth', window_cost_limit: 1500, current_window_cost: 1234.5 })

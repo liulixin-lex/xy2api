@@ -10,9 +10,16 @@
 
 /* ---------- newest records ---------- */
 .ud-rec__all { margin-left: 0; margin-right: -8px; }
-.ud-rec__rows { padding: 4px 0 12px; }
+/* Round 18 (G1, G2): time | model | key | Token | charge, one grid for every row (each row a subgrid of it), so a column
+   is as wide as its widest value in the list and the columns line up: the time at least its 92px, the key up to 180px
+   (a longer name wraps at its natural points), Token and the charge as wide as their figures (they were a fixed 76px and
+   132px); the model takes what the card has left and wraps after '-', '.' or '/' when even that is too narrow. */
+.ud-rec__rows {
+  display: grid; grid-template-columns: minmax(92px, max-content) minmax(0, 1fr) fit-content(180px) max-content max-content;
+  column-gap: 12px; padding: 4px 0 12px;
+}
 .ud-rec__row {
-  display: grid; grid-template-columns: minmax(92px, max-content) minmax(0, 1fr) 76px 132px; align-items: baseline; column-gap: 12px;
+  display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline;
   min-height: 44px; padding: 7px var(--cell-pad-x); border-top: 1px solid var(--line);
 }
 .ud-rec__row:first-child { border-top: 0; }
@@ -24,9 +31,9 @@
    eleven figures in its own face (no separator is wider than a figure). Its column is sized by it, so the time is never
    cut and never runs into the model; every row's cell is that wide, so the columns line up (round 11 F3). */
 .ud-rec__t { min-width: 11ch; font-size: var(--fs-small); color: var(--ink-3); white-space: nowrap; }
-.ud-rec__nm { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.ud-rec__model { font-size: var(--fs-ui); color: var(--ink-1); font-weight: var(--fw-medium); overflow-wrap: anywhere; line-height: 18px; }
-.ud-rec__key { font-size: var(--fs-micro); color: var(--ink-3); overflow-wrap: anywhere; line-height: 15px; }
+.ud-rec__model { min-width: 0; font-size: var(--fs-ui); color: var(--ink-1); font-weight: var(--fw-medium); line-height: 18px; }
+/* The key: the quiet ink of a qualifier, on the model's line (its own column). */
+.ud-rec__key { min-width: 0; font-size: var(--fs-small); color: var(--ink-3); line-height: 18px; }
 .ud-rec__tok { font-size: var(--fs-small); color: var(--m-token-ink); text-align: right; white-space: nowrap; }
 .ud-rec__cost { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; white-space: nowrap; }
 .ud-rec__cost b { font-size: var(--fs-small); color: var(--amt-paid); font-weight: var(--fw-medium); }
@@ -42,8 +49,10 @@
 .ud-plat__nm[data-pf] { color: var(--pf-ink); }
 .ud-plat__row.is-other .ud-plat__nm { color: var(--ink-2); font-weight: 400; }
 .ud-plat__v { font-size: var(--fs-ui); color: var(--amt-paid); font-weight: var(--fw-medium); white-space: nowrap; }
-.ud-plat__meta { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 4px; font-size: var(--fs-micro); color: var(--ink-3); }
-.ud-plat__meta > span { white-space: nowrap; }
+/* Round 18 (G1): today's charge, the requests and Token each in its own third of the row, the same thirds in every row,
+   each reading at its third's right edge, so a platform's figures stand under the others' (they ran on as one line). */
+.ud-plat__meta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 14px; margin-top: 4px; font-size: var(--fs-micro); color: var(--ink-3); }
+.ud-plat__meta > span { display: flex; justify-content: flex-end; align-items: baseline; gap: 4px; min-width: 0; white-space: nowrap; }
 .ud-plat__meta b { color: var(--ink-2); font-weight: var(--fw-medium); }
 /* Figures in their meaning's colour (round 10): requests sky, Token green, what was charged green. Not in the platform
    rows' second line (round 11 F2): there the body ink, the row's colours being its platform and its total. */
@@ -64,9 +73,14 @@
 /* ---------- phone ---------- */
 @media (max-width: 820px) {
   .ud .dash-kpis > [data-kpi="acct"] .kpi__sub { grid-column: 2; grid-row: 1 / span 2; margin: 0; padding: 0 0 4px; flex-wrap: wrap; }
-  .ud-rec__row { grid-template-columns: max-content minmax(0, 1fr) auto; grid-template-areas: "t nm cost" "t tok cost"; row-gap: 2px; }
+  /* A phone: each row its own grid — the time, the model over the key, Token over the charge. */
+  .ud-rec__rows { display: block; }
+  .ud-rec__row { grid-template-columns: max-content minmax(0, 1fr) auto; grid-template-areas: "t model tok" "t key cost"; row-gap: 2px; }
   .ud-rec__t { grid-area: t; }
-  .ud-rec__nm { grid-area: nm; }
-  .ud-rec__tok { grid-area: tok; text-align: left; font-size: var(--fs-micro); color: var(--ink-3); }
+  .ud-rec__model { grid-area: model; }
+  .ud-rec__key { grid-area: key; font-size: var(--fs-micro); line-height: 15px; }
+  .ud-rec__tok { grid-area: tok; font-size: var(--fs-micro); color: var(--ink-3); }
   .ud-rec__cost { grid-area: cost; }
+  /* (narrow cards: the three readings wrap whole) */
+  .ud-plat__meta { display: flex; flex-wrap: wrap; }
 }

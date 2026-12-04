@@ -8,9 +8,12 @@
       :class="{ 'is-hit': p === 'hit_rate' }"
       :aria-pressed="selected === p ? 'true' : 'false'"
       :data-part="p"
+      :data-rp="TOKEN_PART_PRIORITY[p]"
+      :data-rk="`part:${p}`"
+      :data-blank="blank || undefined"
       @click="emit('select', selected === p ? null : p)"
     >
-      {{ t(`admin.insight.read.${TOKEN_PART_LABEL[p]}`) }} <b class="num">{{ partText(row, p) }}</b>
+      {{ t(`admin.insight.read.${TOKEN_PART_LABEL[p]}`) }} <b class="num"><ReadSlot :ghosts="ghosts?.[p] ?? []" :text="partText(row, p)" /></b>
     </button>
   </span>
 </template>
@@ -19,22 +22,27 @@
 /*
  * The Token read-out's parts as toggles (see tokenParts.ts): the bucket's input, output, cache read, cache write and
  * hit rate; the pressed one is what the main chart draws, its figure in its hue, the rest in ink.
+ *
+ * Round 18 (owner decision 5, G7): parts of the reading row (InsightReadRow.vue, readFit.ts). Each figure sits in a
+ * fixed slot (`ghosts`: the part's widest shape over the view), so the cursor's bucket never changes a button's width;
+ * the buttons are the row's own items (the group is `display: contents`), each with its priority for a narrow row
+ * (hit rate first, input last); `blank` keeps them in place, invisible, on a bucket without data.
  */
 import { useI18n } from 'vue-i18n'
 import type { TrendDataPoint } from '@/types'
-import { TOKEN_PARTS, TOKEN_PART_LABEL, partText, type TokenPart } from './tokenParts'
+import ReadSlot from './ReadSlot.vue'
+import { TOKEN_PARTS, TOKEN_PART_LABEL, TOKEN_PART_PRIORITY, partText, type TokenPart } from './tokenParts'
 
-defineProps<{ row: TrendDataPoint | null; selected: TokenPart | null }>()
+defineProps<{ row: TrendDataPoint | null; selected: TokenPart | null; ghosts?: Partial<Record<TokenPart, readonly string[]>>; blank?: boolean }>()
 const emit = defineEmits<{ select: [part: TokenPart | null] }>()
 const { t } = useI18n()
 </script>
 
 <style scoped>
+/* The buttons are items of the reading row itself (its gap between them); each pulls its 6px padding back out, so its
+   text keeps the row's rhythm while its hover ground still frames it. */
 .tparts {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 2px 4px;
-  margin: 0 -6px;
+  display: contents;
 }
 .tparts__b {
   all: unset;
@@ -44,6 +52,7 @@ const { t } = useI18n()
   gap: 4px;
   min-height: 24px;
   padding: 2px 6px;
+  margin: 0 -6px;
   border-radius: var(--r-ctl);
   color: inherit;
   white-space: nowrap;

@@ -20,7 +20,6 @@ export default {
         inactive: '已停用',
       },
       table: {
-        nameSub: '{platform} · {type}',
         dims: { ttfo: '首字', error: '报错', cache: '缓存' },
         dimsShort: { ttfo: '首字', error: '报错', cache: '缓存' },
         dimReasons: { ttfo: '首字超限', error: '错误率超限', cache: '缓存偏低' },
@@ -548,9 +547,14 @@ export default {
       columns: {
         name: '名称',
         id: '账号ID',
-        platformType: '平台/类型',
         platform: '平台',
         type: '类型',
+        plan: '套餐',
+        privacy: '隐私',
+        planExpires: '订阅到期',
+        compact: 'Compact',
+        capability: '能力',
+        proxyExpires: '代理到期',
         capacity: '容量',
         notes: '备注',
         priority: '优先级',
@@ -568,6 +572,7 @@ export default {
         proxy: '代理',
         lastUsed: '最近使用',
         createdAt: '创建时间',
+        autoPause: '自动暂停',
         expiresAt: '过期时间',
         actions: '操作'
       },
@@ -738,6 +743,7 @@ export default {
           rpm: 'RPM',
           total: '总额'
         },
+        moreLimits: '另外 {n} 项额度',
         concurrencyGroup: '当前 {current} · 上限 {max} · 本分组 {group}',
         windowCost: {
           blocked: '5h窗口费用超限，账号暂停调度',

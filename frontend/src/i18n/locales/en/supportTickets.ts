@@ -19,6 +19,7 @@ export default {
       keywordPlaceholder: 'Search number, title or user email',
     },
     columns: {
+      id: 'Ticket ID', unread: 'Unread', lastSender: 'Last reply by',
       ticket: 'Ticket',
       category: 'Category',
       status: 'Status',

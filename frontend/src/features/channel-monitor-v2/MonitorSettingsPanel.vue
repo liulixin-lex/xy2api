@@ -53,12 +53,15 @@
             <button type="button" class="set-link" :disabled="!canManage" @click="draft.group_ids = []">{{ t('channelMonitorV2.settings.groupsAll') }}</button>
           </template>
           <SettingsRow :label="draft.group_ids.length ? t('channelMonitorV2.settings.groupsSelected', { count: draft.group_ids.length }) : t('channelMonitorV2.settings.groupsAll')" stack>
-            <div v-if="groups.length" class="msp-checks">
-              <label v-for="group in groups" :key="group.id" class="msp-check">
-                <input type="checkbox" class="ld-check" :disabled="!canManage" :checked="draft.group_ids.includes(group.id)" @change="toggleGroup(group.id)" />
-                <span class="msp-check__name">{{ group.name }}</span>
-                <small class="msp-check__meta">{{ platformLabel(group.platform) }} · #{{ group.id }}</small>
-              </label>
+            <div v-if="groups.length" class="msp-groups-frame">
+              <div class="msp-groups">
+                <label v-for="group in groups" :key="group.id" class="msp-check msp-group">
+                  <input type="checkbox" class="ld-check" :disabled="!canManage" :checked="draft.group_ids.includes(group.id)" @change="toggleGroup(group.id)" />
+                  <BreakText class="msp-group__name" :text="group.name" kind="name" />
+                  <small class="msp-group__platform">{{ platformLabel(group.platform) }}</small>
+                  <small class="msp-group__id">#{{ group.id }}</small>
+                </label>
+              </div>
             </div>
             <p v-else class="msp-read">{{ t('channelMonitorV2.settings.groupsEmpty') }}</p>
           </SettingsRow>
@@ -108,6 +111,7 @@
 </template>
 
 <script setup lang="ts">
+import BreakText from '@/components/common/BreakText.vue'
 /**
  * The V2 channel monitor's configuration (the channel monitor page's V2 tab), on the settings desk. The page renders the
  * floating bar's save (SettingsSaveBar, submitting this form by its id) from the state this panel reports.
@@ -391,6 +395,32 @@ onMounted(load)
   color: var(--ink-1);
   font-size: var(--fs-small);
   cursor: pointer;
+}
+.msp-groups-frame { container-type: inline-size; overflow-x: auto; }
+.msp-groups {
+  display: grid;
+  grid-template-columns: max-content fit-content(32rem) max-content max-content;
+  column-gap: 14px;
+}
+.msp-group {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  column-gap: inherit;
+}
+.msp-group__platform, .msp-group__id { font-size: var(--fs-micro); color: var(--ink-3); white-space: nowrap; }
+.msp-group__id { text-align: right; font-variant-numeric: tabular-nums; }
+@container (max-width: 480px) {
+  .msp-groups { grid-template-columns: max-content max-content minmax(max-content, 1fr); column-gap: 8px; }
+  .msp-group {
+    grid-template-areas: "check name name" ". platform id";
+    row-gap: 1px;
+    padding-block: 6px;
+  }
+  .msp-group input { grid-area: check; }
+  .msp-group__name { grid-area: name; }
+  .msp-group__platform { grid-area: platform; }
+  .msp-group__id { grid-area: id; text-align: left; }
 }
 .msp-check__name {
   min-width: 0;

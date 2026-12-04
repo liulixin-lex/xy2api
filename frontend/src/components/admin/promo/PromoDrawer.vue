@@ -70,15 +70,27 @@
         </div>
         <p v-if="usagesLoading && !usages.length" class="ld-dempty">{{ t('common.loading') }}</p>
         <p v-else-if="!usages.length" class="ld-dempty">{{ t('admin.promo.noUsages') }}</p>
-        <ul v-else class="promo-uses" :class="{ 'is-loading': usagesLoading }">
-          <li v-for="usage in usages" :key="usage.id" class="promo-uses__row" data-test="promo-usage">
-            <span class="ld-c">
-              <span class="ld-c__p">{{ usage.user?.email || t('admin.promo.userPrefix', { id: usage.user_id }) }}</span>
-              <span class="ld-c__s ld-num">{{ formatDateTime(usage.used_at) }}</span>
-            </span>
-            <span class="promo-uses__v ld-num">+${{ usage.bonus_amount.toFixed(2) }}</span>
-          </li>
-        </ul>
+        <DataTable
+          v-else
+          :columns="usageColumns"
+          :data="usages"
+          :loading="usagesLoading"
+          :sticky-first-column="false"
+          :scroll-label="t('admin.promo.usageRecords')"
+          row-key="id"
+        >
+          <template #cell-user="{ row }">
+            <BreakText v-if="row.user?.email" :text="row.user.email" kind="email" data-test="promo-usage" />
+            <span v-else data-test="promo-usage">{{ t('admin.promo.userPrefix', { id: row.user_id }) }}</span>
+          </template>
+          <template #cell-used_at="{ value }">
+            <time :datetime="value" class="ld-c ld-num">
+              <span class="ld-c__p">{{ formatFullLogTime(value).split(' ')[1] }}</span>
+              <span class="ld-c__s">{{ formatFullLogTime(value).split(' ')[0] }}</span>
+            </time>
+          </template>
+          <template #cell-bonus_amount="{ value }"><span class="ld-num">+${{ value.toFixed(2) }}</span></template>
+        </DataTable>
         <Pagination
           v-if="usagesTotal > usagesPageSize"
           class="promo-uses__pager"
@@ -104,12 +116,15 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import type { PromoCode, PromoCodeUsage } from '@/types'
+import BreakText from '@/components/common/BreakText.vue'
+import DataTable from '@/components/common/DataTable.vue'
+import type { Column } from '@/components/common/types'
 import Pagination from '@/components/common/Pagination.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
 import Icon from '@/components/icons/Icon.vue'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
-import { formatDateTime, formatListDateTime } from '@/utils/format'
+import { formatFullLogTime, formatListDateTime } from '@/utils/format'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { promoState, promoRegisterLink, type PromoDrawerTab } from './promoState'
 
@@ -147,6 +162,11 @@ const state = computed(() => (props.promo ? promoState(props.promo, t) : { tone:
 const registerLink = computed(() => (props.promo ? promoRegisterLink(props.promo.code) : ''))
 
 // ---- Usage records: loaded when the tab shows, again for another code ----
+const usageColumns = computed<Column[]>(() => [
+  { key: 'user', label: t('admin.redeem.columns.usedBy'), wrap: 200 },
+  { key: 'used_at', label: t('admin.redeem.columns.usedAt') },
+  { key: 'bonus_amount', label: t('admin.promo.columns.bonusAmount'), align: 'right' }
+])
 const usages = ref<PromoCodeUsage[]>([])
 const usagesTotal = ref(0)
 const usagesPage = ref(1)
@@ -187,31 +207,6 @@ watch(
 .promo-link {
   font-family: var(--font-mono);
   font-size: var(--fs-micro);
-}
-.promo-uses {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  transition: opacity var(--motion-fast) var(--ease-out);
-}
-.promo-uses.is-loading {
-  opacity: 0.6;
-}
-.promo-uses__row {
-  display: flex;
-  min-height: 48px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--line);
-}
-.promo-uses__row:last-child {
-  border-bottom: 0;
-}
-.promo-uses__v {
-  color: var(--ink-1);
-  font-size: var(--fs-small);
 }
 .promo-uses__pager {
   margin-top: 8px;

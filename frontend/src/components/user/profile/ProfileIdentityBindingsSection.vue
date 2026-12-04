@@ -23,11 +23,23 @@
             />
           </span>
           <span v-if="providerSummary(item.provider)" class="pf-item__p">{{ providerSummary(item.provider) }}</span>
-          <template v-if="hasBindingDetails(item.provider, item.details)">
-            <span v-if="item.provider !== 'email' && item.details?.display_name" class="pf-item__p">{{ item.details.display_name }}</span>
-            <span v-if="item.provider !== 'email' && item.details?.subject_hint" class="pf-item__s">{{ item.details.subject_hint }}</span>
-            <span v-if="bindingCountLabel(item.details)" class="pf-item__s">{{ bindingCountLabel(item.details) }}</span>
-          </template>
+          <!-- Round 18 (G1): the linked account's name, its sign-in ID and how many records it links, each under its own
+               name (they ran down one column unnamed) -->
+          <dl
+            v-if="hasBindingDetails(item.provider, item.details) && hasBindingFields(item.provider, item.details)"
+            class="pf-fields pf-bind__fields"
+            :data-testid="`profile-binding-${item.provider}-fields`"
+          >
+            <div v-if="item.provider !== 'email' && item.details?.display_name" class="pf-field-kv" data-field="display-name">
+              <dt>{{ t('profile.authBindings.fields.displayName') }}</dt><dd>{{ item.details.display_name }}</dd>
+            </div>
+            <div v-if="item.provider !== 'email' && item.details?.subject_hint" class="pf-field-kv" data-field="subject">
+              <dt>{{ t('profile.authBindings.fields.subject') }}</dt><dd class="pf-code">{{ item.details.subject_hint }}</dd>
+            </div>
+            <div v-if="bindingCountLabel(item.details)" class="pf-field-kv" data-field="count">
+              <dt>{{ t('profile.authBindings.fields.records') }}</dt><dd class="ld-num">{{ item.details?.bound_count }}</dd>
+            </div>
+          </dl>
         </div>
         <div class="pf-item__acts">
           <button
@@ -434,6 +446,12 @@ function providerSummary(provider: UserAuthProvider): string {
     return getDisplayableEmail(currentUser.value)
   }
   return ''
+}
+
+/** Whether a method has any of the named values to show (its name, its sign-in ID, its record count). */
+function hasBindingFields(provider: string, details: UserAuthBindingStatus | null): boolean {
+  if (!details) return false
+  return (provider !== 'email' && (!!details.display_name || !!details.subject_hint)) || !!bindingCountLabel(details)
 }
 
 function bindingCountLabel(details: UserAuthBindingStatus | null): string {

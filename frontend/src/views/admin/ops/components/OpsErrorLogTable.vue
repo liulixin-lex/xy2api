@@ -1,7 +1,8 @@
 <template>
   <div class="flex h-full min-h-0 flex-col">
     <div class="flex min-h-0 flex-1 flex-col overflow-hidden" :class="flat ? '' : 'card'">
-      <IpGeoBatchToolbar :ips="rows.map((r) => r.client_ip)" @failed="emit('ipGeoBatchFailed')" />
+      <!-- The region lookup fills the region column (round 18: the IP and its region are two columns). -->
+      <IpGeoBatchToolbar :ips="geoShown ? rows.map((r) => r.client_ip) : []" @failed="emit('ipGeoBatchFailed')" />
 
       <DataTable
         :columns="columns"
@@ -16,90 +17,95 @@
         @sort="onSort"
         @rowClick="(row) => emit('openErrorDetail', row.id)"
       >
+        <!-- Round 18 (D10): the time over its date, as the usage list. -->
         <template #cell-created_at="{ row }">
-          <span
-            class="text-sm text-gray-600 dark:text-gray-400"
-            :title="row.request_id || row.client_request_id"
-          >{{ formatDateTime(row.created_at) }}</span>
+          <span class="oel-time" :title="row.request_id || row.client_request_id" data-testid="error-time">
+            <span>{{ timePart(row.created_at) }}</span>
+            <span class="oel-time__d">{{ datePart(row.created_at) }}</span>
+          </span>
         </template>
 
         <template #cell-type="{ row }">
           <span class="hue-tag" :class="typeHue(row)">{{ typeLabel(row) }}</span>
         </template>
 
-        <template #cell-endpoint="{ row }">
-          <div class="max-w-[320px] space-y-1 text-xs">
-            <div class="wrap-anywhere text-gray-700 dark:text-gray-300">
-              <span class="font-medium text-gray-500 dark:text-gray-400">{{ t('usage.inbound') }}:</span>
-              <span class="ml-1">{{ row.inbound_endpoint?.trim() || '-' }}</span>
-            </div>
-            <div v-if="row.upstream_endpoint" class="wrap-anywhere text-gray-700 dark:text-gray-300">
-              <span class="font-medium text-gray-500 dark:text-gray-400">{{ t('usage.upstream') }}:</span>
-              <span class="ml-1">{{ row.upstream_endpoint?.trim() || '-' }}</span>
-            </div>
-          </div>
+        <!-- Round 18 (G1/G4): one path a column, no label, breaking only after "/" or ":" inside 170px. -->
+        <template #cell-inbound_endpoint="{ row }">
+          <BreakText v-if="row.inbound_endpoint?.trim()" :text="row.inbound_endpoint.trim()" kind="path" class="oel-ink-2 text-xs" data-testid="error-inbound-endpoint" />
+          <CellEmpty v-else />
+        </template>
+        <template #cell-upstream_endpoint="{ row }">
+          <BreakText v-if="row.upstream_endpoint?.trim()" :text="row.upstream_endpoint.trim()" kind="path" class="oel-ink-2 text-xs" data-testid="error-upstream-endpoint" />
+          <CellEmpty v-else />
         </template>
 
         <template #cell-platform="{ row }">
           <span v-if="row.platform" class="hue-tag" :data-pf="row.platform">{{ platformLabel(row.platform) }}</span>
-          <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
+          <CellEmpty v-else />
         </template>
 
+        <!-- The model asked for, and (its own column) the model sent upstream. -->
         <template #cell-model="{ row }">
-          <div v-if="hasModelMapping(row)" class="space-y-0.5 text-xs">
-            <div class="wrap-anywhere font-medium text-gray-900 dark:text-fg-primary">{{ row.requested_model }}</div>
-            <div class="wrap-anywhere text-gray-500 dark:text-gray-400"><span class="mr-0.5">↳</span>{{ row.upstream_model }}</div>
-          </div>
-          <span v-else-if="displayModel(row)" class="text-sm font-medium text-gray-900 dark:text-fg-primary">{{ displayModel(row) }}</span>
-          <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
+          <BreakText v-if="requestedModel(row)" :text="requestedModel(row)" kind="slug" class="oel-ink-1 text-xs font-medium" data-testid="error-model" />
+          <CellEmpty v-else />
+        </template>
+        <template #cell-upstream_model="{ row }">
+          <BreakText v-if="row.upstream_model?.trim()" :text="row.upstream_model.trim()" kind="slug" class="oel-ink-2 text-xs" data-testid="error-upstream-model" />
+          <CellEmpty v-else />
         </template>
 
+        <!-- The group as the usage list writes it: one capsule, its platform's mark and name (no rate on an error). -->
         <template #cell-group="{ row }">
-          <span
+          <GroupBadge
             v-if="row.group_id"
-            class="oel-tag capsule text-xs"
-            :data-pf="row.platform || undefined"
+            :name="row.group_name || '#' + row.group_id"
+            :platform="groupPlatform(row.platform)"
+            :show-rate="false"
+            :second-line="false"
             :title="t('admin.ops.errorLog.id') + ' ' + row.group_id"
-          >
-            {{ row.group_name || '#' + row.group_id }}
-          </span>
-          <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
+            data-testid="error-group"
+          />
+          <CellEmpty v-else />
         </template>
 
-        <template #cell-user="{ row }">
-          <!-- At most 240px (it is the frozen first column on tablets and phones): a long email wraps, breaking anywhere
-               rather than being cut; a click on it still opens the balance history. -->
-          <div v-if="row.user_id" class="table-identity-box flex max-lg:max-w-[240px] items-center text-sm" data-testid="error-user-cell">
+        <!-- Round 18 (G1): the e-mail alone (the user id is its own column); wraps before its "@" first inside 180px. -->
+        <template #cell-email="{ row }">
+          <template v-if="row.user_id && row.user_email">
             <button
-              v-if="userClickable && row.user_email"
+              v-if="userClickable"
               type="button"
-              class="relative min-w-0 text-left font-medium text-primary-600 transition-colors before:absolute before:inset-x-0 before:-inset-y-3 before:content-[''] hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300"
+              class="oel-email"
               :title="`${row.user_email}\n${t('admin.usage.clickToViewBalance')}`"
+              data-testid="error-user-cell"
               @click.stop="emit('userClick', row.user_id, row.user_email)"
-            >
-              <span class="block whitespace-normal wrap-anywhere underline decoration-dashed underline-offset-2">{{ row.user_email }}</span>
-            </button>
-            <span v-else class="min-w-0 whitespace-normal wrap-anywhere font-medium text-gray-900 dark:text-fg-primary">{{ row.user_email || '-' }}</span>
-            <span class="ml-1 flex-none text-gray-500 dark:text-gray-400">#{{ row.user_id }}</span>
-          </div>
-          <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
+            ><BreakText :text="row.user_email" kind="email" /></button>
+            <BreakText v-else :text="row.user_email" kind="email" class="oel-ink-1 text-sm font-medium" data-testid="error-user-cell" />
+          </template>
+          <CellEmpty v-else />
+        </template>
+        <template #cell-user_id="{ row }">
+          <span v-if="row.user_id" class="oel-ink-3 text-sm tabular-nums" data-testid="error-user-id">{{ row.user_id }}</span>
+          <CellEmpty v-else />
         </template>
 
+        <!-- The key's name (its id once when it has none), a deleted key with a small mark. -->
         <template #cell-api_key="{ row }">
-          <div v-if="row.api_key_id || row.api_key_name" class="text-sm">
-            <span class="text-gray-900 dark:text-fg-primary">{{ row.api_key_name || '#' + row.api_key_id }}</span>
-            <span v-if="row.api_key_deleted" class="oel-err ml-1 text-xs">{{ t('admin.ops.errorLog.keyDeletedBadge') }}</span>
-          </div>
-          <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
+          <span v-if="row.api_key_id || row.api_key_name" class="text-sm" data-testid="error-api-key">
+            <BreakText :text="row.api_key_name || '#' + row.api_key_id" kind="slug" class="oel-ink-1" />
+            <span v-if="row.api_key_deleted" class="oel-mark">{{ t('admin.ops.errorLog.keyDeletedBadge') }}</span>
+          </span>
+          <CellEmpty v-else />
         </template>
 
         <template #cell-account="{ row }">
-          <span
+          <BreakText
             v-if="row.account_id"
-            class="text-sm text-gray-900 dark:text-fg-primary"
+            :text="row.account_name || '#' + row.account_id"
+            kind="name"
+            class="oel-ink-1 text-sm"
             :title="t('admin.ops.errorLog.accountId') + ' ' + row.account_id"
-          >{{ row.account_name || '#' + row.account_id }}</span>
-          <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
+          />
+          <CellEmpty v-else />
         </template>
 
         <!-- Round 14: the kind of error in its colour (utils/categoryTone.ts errorCategory), as on the user's error list -->
@@ -109,38 +115,44 @@
           </span>
         </template>
 
+        <!-- Round 18 (G1): the level, the HTTP code and the request type, a column each (the code right-aligned). -->
+        <template #cell-severity="{ row }">
+          <span v-if="row.severity" class="hue-tag" :class="severityHue(row.severity)" data-testid="error-severity">{{ row.severity }}</span>
+          <CellEmpty v-else />
+        </template>
         <template #cell-status="{ row }">
-          <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span v-if="row.severity" class="hue-tag" :class="severityHue(row.severity)">{{ row.severity }}</span>
-            <span class="oel-code text-xs">{{ row.status_code }}</span>
-            <span v-if="row.request_type != null && row.request_type > 0" class="oel-tag capsule text-xs" :data-cat="requestTypeCat(row.request_type)">{{ formatRequestType(row.request_type) }}</span>
-          </div>
+          <span class="oel-code text-sm" data-testid="error-status-code">{{ row.status_code || '—' }}</span>
+        </template>
+        <template #cell-request_type="{ row }">
+          <span v-if="row.request_type != null && row.request_type > 0" class="cat-tag" :data-cat="requestTypeCat(row.request_type)" data-testid="error-request-type">{{ formatRequestType(row.request_type) }}</span>
+          <CellEmpty v-else />
         </template>
 
+        <!-- Round 18 (G4/G5): the message whole, wrapping at its spaces inside 280px — as wide as a short one, two lines
+             at most. A longer one is read whole in the detail: the cell says so and opens it (no cut, no 6-line row). -->
         <template #cell-message="{ row }">
-          <span
-            v-if="row.message"
-            class="block max-w-[280px] whitespace-normal break-words text-sm text-gray-600 dark:text-gray-400"
-          >{{ formatSmartMessage(row.message) || '-' }}</span>
-          <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
+          <template v-if="row.message">
+            <BreakText v-if="messageFits(row)" :text="formatSmartMessage(row.message)" kind="plain" class="oel-msg text-sm" data-testid="error-message" />
+            <button v-else type="button" class="oel-more" data-testid="error-message-long" @click.stop="emit('openErrorDetail', row.id)">{{ t('admin.usage.cols.longMessage') }}</button>
+          </template>
+          <CellEmpty v-else />
         </template>
 
         <template #cell-user_agent="{ row }">
-          <span
-            v-if="row.user_agent"
-            class="block max-w-[320px] whitespace-normal wrap-anywhere text-sm text-gray-600 dark:text-gray-400"
-          >{{ row.user_agent }}</span>
-          <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
+          <BreakText v-if="row.user_agent" :text="row.user_agent" kind="plain" class="oel-ink-3 text-xs" />
+          <CellEmpty v-else />
         </template>
 
+        <!-- The IP and its region: two columns (round 18, G1). -->
         <template #cell-client_ip="{ row }">
-          <div @click.stop>
-            <div v-if="row.client_ip">
-              <span class="text-sm font-mono text-gray-600 dark:text-gray-400">{{ row.client_ip }}</span>
-              <IpGeoCell :ip="row.client_ip" />
-            </div>
-            <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
+          <span v-if="row.client_ip" class="oel-ink-3 font-mono text-sm">{{ row.client_ip }}</span>
+          <CellEmpty v-else />
+        </template>
+        <template #cell-ip_geo="{ row }">
+          <div v-if="row.client_ip" @click.stop>
+            <IpGeoCell :ip="row.client_ip" class="!mt-0" />
           </div>
+          <CellEmpty v-else />
         </template>
 
         <!-- The details column is 44px at every width: its header the buttons' icon, named by aria-label. -->
@@ -193,6 +205,12 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import IpGeoCell from '@/components/common/IpGeoCell.vue'
 import IpGeoBatchToolbar from '@/components/common/IpGeoBatchToolbar.vue'
+import BreakText from '@/components/common/BreakText.vue'
+import CellEmpty from '@/components/common/CellEmpty.vue'
+import GroupBadge from '@/components/common/GroupBadge.vue'
+import { formatListDateTime } from '@/utils/format'
+import { ADMIN_ERROR_DEFAULT_HIDDEN, ADMIN_ERROR_MESSAGE_WRAP, adminErrorColumns, fitsLines } from '@/components/admin/usage/usageColumns'
+import type { GroupPlatform } from '@/types'
 import type { OpsErrorLog } from '@/api/admin/ops'
 import type { Column } from '@/components/common/types'
 import { formatDateTime } from '../utils/opsFormatters'
@@ -203,31 +221,16 @@ import { mapErrorSortKey } from '@/utils/errorBadges'
 
 const { t } = useI18n()
 
-// 列序对齐管理端用量明细:身份(用户→Key→账号)→ 请求形态(平台→模型→端点→分组→类型)
-// → 结果(状态→消息)→ 时间→UA→IP→操作
-const allColumns = computed<Column[]>(() => [
-  { key: 'user', label: t('admin.ops.errorLog.user') },
-  { key: 'api_key', label: t('admin.ops.errorLog.apiKey') },
-  { key: 'account', label: t('admin.ops.errorLog.account') },
-  { key: 'platform', label: t('admin.ops.errorLog.platform') },
-  { key: 'model', label: t('admin.ops.errorLog.model'), sortable: true },
-  { key: 'endpoint', label: t('admin.ops.errorLog.endpoint') },
-  { key: 'group', label: t('admin.ops.errorLog.group') },
-  { key: 'type', label: t('admin.ops.errorLog.type') },
-  { key: 'category', label: t('usage.errors.category') },
-  { key: 'status', label: t('admin.ops.errorLog.status'), sortable: true },
-  { key: 'message', label: t('admin.ops.errorLog.message'), flex: true },
-  { key: 'created_at', label: t('admin.ops.errorLog.time'), sortable: true },
-  { key: 'user_agent', label: t('usage.userAgent') },
-  { key: 'client_ip', label: t('admin.ops.errorLog.ip') },
-  { key: 'actions', label: t('admin.ops.errorLog.details'), class: 'w-11 min-w-11 !px-0 text-center' },
-])
+// 列序对齐管理端用量明细:身份(邮箱→用户 ID→Key→账号)→ 请求形态(平台→模型→端点→分组→类型)→ 结果(级别→状态码→请求类型
+// →消息)→ 时间→UA→IP→归属地→详情。Round 18: one field a column (usageColumns.ts, shared with the usage page's settings).
+const allColumns = computed<Column[]>(() => adminErrorColumns(t))
+const DEFAULT_HIDDEN: readonly string[] = ADMIN_ERROR_DEFAULT_HIDDEN
 
-// 传入 visibleColumnKeys 时按其过滤(列设置);未传则全量(Ops 弹窗等使用方)
+// 传入 visibleColumnKeys 时按其过滤(列设置);未传(Ops 弹窗)则显示默认列,可选列(UA、IP、上游模型…)不显示
 const columns = computed<Column[]>(() => {
   const visibleColumns = props.visibleColumnKeys
     ? allColumns.value.filter((c) => props.visibleColumnKeys!.includes(c.key))
-    : allColumns.value
+    : allColumns.value.filter((c) => !DEFAULT_HIDDEN.includes(c.key))
   if (!props.summaryFirst) return visibleColumns
 
   return [
@@ -236,25 +239,28 @@ const columns = computed<Column[]>(() => {
     ...visibleColumns.filter((c) => c.key !== 'created_at' && c.key !== 'message'),
   ]
 })
+/** The region column is shown: the lookup bar above the table offers to fill it. */
+const geoShown = computed(() => columns.value.some((c) => c.key === 'ip_geo'))
+
+/** The time of day, then the date (this year's without the year). */
+const timePart = (value: string) => formatListDateTime(value).split(' ')[1] ?? ''
+const datePart = (value: string) => formatListDateTime(value).split(' ')[0] ?? ''
+
+/** The message reads in two lines of its column (else the cell sends the reader to the detail). */
+const messageFits = (log: OpsErrorLog) => fitsLines(formatSmartMessage(log.message), ADMIN_ERROR_MESSAGE_WRAP)
+
+/** The row's platform as the group capsule takes it (none for an empty value). */
+const groupPlatform = (platform: string | null | undefined): GroupPlatform | undefined => (platform || undefined) as GroupPlatform | undefined
+
+/** The model the request asked for (older rows carry only `model`). */
+function requestedModel(log: OpsErrorLog): string {
+  return String(log.requested_model || '').trim() || String(log.model || '').trim()
+}
 
 function isUpstreamRow(log: OpsErrorLog): boolean {
   const phase = String(log.phase || '').toLowerCase()
   const owner = String(log.error_owner || '').toLowerCase()
   return phase === 'upstream' && owner === 'provider'
-}
-
-function hasModelMapping(log: OpsErrorLog): boolean {
-  const requested = String(log.requested_model || '').trim()
-  const upstream = String(log.upstream_model || '').trim()
-  return !!requested && !!upstream && requested !== upstream
-}
-
-function displayModel(log: OpsErrorLog): string {
-  const upstream = String(log.upstream_model || '').trim()
-  if (upstream) return upstream
-  const requested = String(log.requested_model || '').trim()
-  if (requested) return requested
-  return String(log.model || '').trim()
 }
 
 /** A request type in the usage records' colour (utils/categoryTone.ts): sync neutral, stream sky, websocket violet. */
@@ -424,4 +430,41 @@ function formatSmartMessage(msg: string): string {
 .oel-err {
   color: var(--err-ink);
 }
+.oel-ink-1 { color: var(--ink-1); }
+.oel-ink-2 { color: var(--ink-2); }
+.oel-ink-3 { color: var(--ink-3); }
+/* A deleted key: a small mark after its name. */
+.oel-mark {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--err-ink);
+  background: color-mix(in oklab, var(--err-ink) 12%, transparent);
+  white-space: nowrap;
+}
+.oel-email {
+  all: unset;
+  position: relative;
+  cursor: pointer;
+  color: var(--accent-ink);
+  font-size: var(--fs-small, 13px);
+  font-weight: var(--fw-medium);
+  text-decoration: underline dashed;
+  text-underline-offset: 3px;
+}
+.oel-email::before { content: ""; position: absolute; inset: -10px 0; }
+.oel-email:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 2px; }
+.oel-time { display: inline-flex; flex-direction: column; line-height: 1.25; color: var(--ink-2); font-size: var(--fs-small, 13px); font-variant-numeric: tabular-nums; }
+.oel-time__d { color: var(--ink-4); font-size: 12px; }
+/* The message wraps at its spaces (BreakText); a longer one is a link to the detail. */
+.oel-msg { color: var(--ink-2); }
+.oel-more {
+  all: unset; position: relative; cursor: pointer; color: var(--accent-ink); font-size: var(--fs-small, 13px);
+  text-decoration: underline dashed; text-underline-offset: 3px; white-space: nowrap;
+}
+.oel-more::before { content: ""; position: absolute; inset: -10px -4px; }
+.oel-more:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 2px; }
 </style>

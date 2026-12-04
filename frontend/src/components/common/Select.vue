@@ -119,13 +119,16 @@
                   :class="option._creatable && 'select-option-label--create'"
                   @mouseenter="size === 'sm' && titleIfCut($event)"
                 >{{ getOptionLabel(option) }}</span>
-                <Icon
-                  v-if="isSelected(option)"
-                  name="check"
-                  size="sm"
-                  class="select-option-check"
-                  :stroke-width="2"
-                />
+                <!-- Round 18 (G7): the check's place is kept on every option, so choosing one moves no text -->
+                <span class="select-option-check-slot" aria-hidden="true">
+                  <Icon
+                    v-if="isSelected(option)"
+                    name="check"
+                    size="sm"
+                    class="select-option-check"
+                    :stroke-width="2"
+                  />
+                </span>
               </slot>
             </div>
 
@@ -782,9 +785,10 @@ onUnmounted(() => {
   background-color: var(--pop-row-hover);
 }
 
+/* Round 18 (G7): the chosen option keeps the others' weight (a bolder word is wider and could wrap a long option onto
+   another line); its ink and its check say it is chosen. */
 .select-dropdown-portal .select-option-selected {
   color: var(--accent-ink);
-  font-weight: var(--fw-medium);
 }
 .select-dropdown-portal .select-option-selected.select-option-focused,
 .select-dropdown-portal .select-option-selected:hover {
@@ -793,6 +797,13 @@ onUnmounted(() => {
 
 .select-dropdown-portal .select-option-check {
   color: var(--accent);
+}
+.select-dropdown-portal .select-option-check-slot {
+  display: inline-grid;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  place-items: center;
 }
 .select-dropdown-portal .select-option-icon {
   color: var(--ink-3);

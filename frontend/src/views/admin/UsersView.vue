@@ -232,7 +232,7 @@
             :selected-keys="selectedIds"
             :selection-label="getUserSelectionLabel"
             :row-selectable="canSelectUser"
-            :actions-count="2"
+            :actions-count="3"
             :server-side-sort="true"
             :sort="tableSort"
             :sort-storage-key="USER_SORT_STORAGE_KEY"
@@ -240,14 +240,8 @@
             @row-click="onRowClick"
             @update:selected-keys="handleSelectedKeysUpdate"
           >
-            <!-- From 768px two lines: the address, then the user name and the id. On a phone the frozen identity, the
-                 user name under the address, both whole in the tip. -->
-            <template #cell-email="{ value, row }">
-              <div v-if="!phone" class="ld-c ud-identity" data-test="user-email">
-                <span class="ld-c__p ld-c__p--strong">{{ value }}</span>
-                <span class="ld-c__s"><template v-if="row.username">{{ row.username }}<span class="ld-sep">·</span></template><span class="ld-num">#{{ row.id }}</span></span>
-              </div>
-              <TableIdentityCell v-else class="users-identity" :primary="value" :secondary="row.username || undefined" data-test="user-email" />
+            <template #cell-email="{ value }">
+              <span class="ud-email" data-test="user-email"><BreakText :text="value" kind="email" /></span>
             </template>
 
             <template #cell-id="{ value }">
@@ -255,18 +249,18 @@
             </template>
 
             <template #cell-username="{ value }">
-              <span v-if="value" class="ud-wrap">{{ value }}</span>
+              <span v-if="value" class="ud-text" data-test="user-username">{{ value }}</span>
               <CellEmpty v-else />
             </template>
 
             <!-- Notes: whole, wrapped; a long one keeps its first lines and the rest in its float (no "…"). -->
             <template #cell-notes="{ value }">
-              <TruncatedTextPopover v-if="value" :text="value" enabled class="ud-notes" />
+              <TruncatedTextPopover v-if="value" :text="value" enabled class="ud-notes line-clamp-2" />
               <CellEmpty v-else />
             </template>
 
             <template v-for="def in attributeDefinitions.filter((d) => d.enabled)" :key="def.id" #[`cell-attr_${def.id}`]="{ row }">
-              <span v-if="getAttributeValue(row, def.id)" class="ud-wrap ud-attr">{{ getAttributeValue(row, def.id) }}</span>
+              <span v-if="getAttributeValue(row, def.id)" class="ud-attr"><BreakText :text="getAttributeValue(row, def.id)" kind="plain" /></span>
               <CellEmpty v-else />
             </template>
 
@@ -274,27 +268,29 @@
               <span class="ud-role-text" :class="{ 'is-staff': value !== 'user', 'hue-tag hue-tag--violet': value === 'admin', 'hue-tag hue-tag--sky': value === 'operator' }">{{ t('admin.users.roles.' + value) }}</span>
             </template>
 
+            <!-- Round 18 (G1): the exclusive groups and the public ones, a count a column (until round 18 two lines of one
+                 cell); the names in the tip, a click on the exclusive count opens its menu (a click on a group replaces it). -->
             <template #cell-groups="{ row }">
-              <div v-if="allGroups.length > 0" class="ld-c">
-                <span v-if="getUserGroups(row).exclusive.length > 0" class="ud-groups">
-                  <button
-                    type="button"
-                    class="ld-link"
-                    :class="{ 'is-open': expandedGroup?.userId === row.id }"
-                    v-tip="getUserGroups(row).exclusive.map((g) => g.name).join('\n')"
-                    :aria-expanded="expandedGroup?.userId === row.id ? 'true' : 'false'"
-                    aria-haspopup="menu"
-                    data-test="user-exclusive-groups"
-                    @click.stop="toggleExpandedGroup(row, $event)"
-                  >
-                    <span class="ld-num">{{ getUserGroups(row).exclusive.length }}</span> {{ t('admin.users.exclusiveLabel') }}
-                  </button>
-                </span>
-                <span v-if="getUserGroups(row).publicGroups.length > 0" class="ld-c__s" v-tip="getUserGroups(row).publicGroups.map((g) => g.name).join('\n')">
-                  <span class="ld-num">{{ getUserGroups(row).publicGroups.length }}</span> {{ t('admin.users.publicLabel') }}
-                </span>
-                <CellEmpty v-if="getUserGroups(row).exclusive.length === 0 && getUserGroups(row).publicGroups.length === 0" />
-              </div>
+              <button
+                v-if="allGroups.length > 0 && getUserGroups(row).exclusive.length > 0"
+                type="button"
+                class="ld-link ld-num"
+                :class="{ 'is-open': expandedGroup?.userId === row.id }"
+                v-tip="getUserGroups(row).exclusive.map((g) => g.name).join('\n')"
+                :aria-expanded="expandedGroup?.userId === row.id ? 'true' : 'false'"
+                aria-haspopup="menu"
+                data-test="user-exclusive-groups"
+                @click.stop="toggleExpandedGroup(row, $event)"
+              >{{ getUserGroups(row).exclusive.length }}</button>
+              <CellEmpty v-else />
+            </template>
+            <template #cell-groups_public="{ row }">
+              <span
+                v-if="allGroups.length > 0 && getUserGroups(row).publicGroups.length > 0"
+                class="ld-num"
+                v-tip="getUserGroups(row).publicGroups.map((g) => g.name).join('\n')"
+                data-test="user-public-groups"
+              >{{ getUserGroups(row).publicGroups.length }}</span>
               <CellEmpty v-else />
             </template>
 
@@ -303,23 +299,24 @@
                 <GroupBadge
                   v-for="sub in row.subscriptions"
                   :key="sub.id"
+                  always-show-rate
+                  :second-line="false"
                   :name="sub.group?.name || ''"
                   :platform="sub.group?.platform"
                   :subscription-type="sub.group?.subscription_type"
                   :rate-multiplier="sub.group?.rate_multiplier"
+                  :user-rate-multiplier="row.group_rates?.[sub.group_id] ?? undefined"
                   :days-remaining="sub.expires_at ? getDaysRemaining(sub.expires_at) : null"
-                  :title="sub.expires_at ? formatDateTime(sub.expires_at) : ''"
+                  :title="sub.expires_at ? subscriptionExpiryTitle(sub.expires_at) : undefined"
                 />
               </div>
               <span v-else class="ld-muted">{{ t('admin.users.noSubscription') }}</span>
             </template>
 
-            <!-- The balance: the amount opens its history; "deposit" under it for those who may adjust it. -->
+            <!-- The balance: the amount opens its history, at the right edge where its header ends (round 18, G3: "deposit"
+                 is a button of the row's actions now; under the amount it pushed the label 11px off that edge). -->
             <template #cell-balance="{ value, row }">
-              <div class="ld-c ld-c--end">
-                <button type="button" class="ld-link ld-c__p ld-num users-balance amt-paid" :disabled="!canReadRow(row)" v-tip="canReadRow(row) ? t('admin.users.balanceHistoryTip') : undefined" data-test="user-balance" @click.stop="handleBalanceHistory(row)">${{ value.toFixed(2) }}</button>
-                <button v-if="canAdjustBalanceOf(row)" type="button" class="ud-mini users-balance" data-test="user-deposit" @click.stop="handleDeposit(row)">{{ t('admin.users.deposit') }}</button>
-              </div>
+              <button type="button" class="ld-link ld-num users-balance amt-paid" :disabled="!canReadRow(row)" v-tip="canReadRow(row) ? t('admin.users.balanceHistoryTip') : undefined" data-test="user-balance" @click.stop="handleBalanceHistory(row)">${{ value.toFixed(2) }}</button>
             </template>
 
             <template #cell-balance_platform_quota="{ row }">
@@ -329,10 +326,11 @@
             </template>
 
             <!-- The usage columns' own sort: today or 30 days, on the current page (desc → asc → off). -->
+            <!-- Round 18 (G3): the trigger before the label, so the label ends where the right-aligned amounts do. -->
             <template v-for="usageKey in USAGE_COLUMN_KEYS" :key="usageKey" #[`header-${usageKey}`]="{ column }">
-              <div class="flex items-center gap-1.5">
-                <span>{{ column.label }}</span>
-                <div class="usage-sort-trigger relative">
+              <div class="flex items-center justify-end gap-1.5">
+                <span class="order-2">{{ column.label }}</span>
+                <div class="usage-sort-trigger relative order-1">
                   <button
                     type="button"
                     class="ud-usort"
@@ -403,6 +401,9 @@
               <div v-else class="ld-ops">
                 <button v-if="isSuperAdmin || canActOn(row)" type="button" class="ld-op" v-tip="t('common.edit')" :aria-label="`${t('common.edit')} ${row.email}`" data-test="row-edit" @click="handleEdit(row)">
                   <Icon name="edit" size="sm" />
+                </button>
+                <button v-if="canAdjustBalanceOf(row)" type="button" class="ld-op" v-tip="t('admin.users.deposit')" :aria-label="`${t('admin.users.deposit')} ${row.email}`" data-test="user-deposit" @click="handleDeposit(row)">
+                  <Icon name="plus" size="sm" />
                 </button>
                 <button
                   v-if="canReadRow(row)"
@@ -593,9 +594,9 @@ import '@/components/desk/list/formDialog.css'
 import UserDrawer from '@/components/admin/user/drawer/UserDrawer.vue'
 import type { UserDrawerAction, UserDrawerTab } from '@/components/admin/user/drawer/userDrawer'
 import DataTable from '@/components/common/DataTable.vue'
-import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
 import TruncatedTextPopover from '@/components/common/TruncatedTextPopover.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
+import BreakText from '@/components/common/BreakText.vue'
 import TableSortHint from '@/components/common/TableSortHint.vue'
 import PendingChangesPill from '@/components/common/PendingChangesPill.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
@@ -681,30 +682,33 @@ const getAttributeValue = (row: LiveUser, attrId: number): string => {
   return value
 }
 
-// All possible columns (for column settings)
+// All possible columns (for column settings). Round 18 (G1, G2, G3): one field a column, each as wide as its content
+// (DataTable); figures right-aligned, header and cells. The address wraps only before its "@" and at its dots, inside
+// 180px; the notes, the attributes and the subscriptions inside their caps.
 const allColumns = computed<Column[]>(() => [
-  { key: 'email', label: t('admin.users.columns.user'), sortable: true, flex: true },
-  { key: 'id', label: t('admin.users.columns.id'), sortable: true },
+  { key: 'email', label: t('admin.users.columns.email'), sortable: true, wrap: 180 },
   { key: 'username', label: t('admin.users.columns.username'), sortable: true },
-  { key: 'notes', label: t('admin.users.columns.notes'), sortable: false },
+  { key: 'id', label: t('admin.users.columns.id'), sortable: true },
+  { key: 'notes', label: t('admin.users.columns.notes'), sortable: false, wrap: 240 },
   // Dynamic attribute columns
   ...attributeColumns.value,
   { key: 'role', label: t('admin.users.columns.role'), sortable: true },
-  { key: 'groups', label: t('admin.users.columns.groups'), sortable: false },
-  { key: 'subscriptions', label: t('admin.users.columns.subscriptions'), sortable: false },
-  { key: 'balance', label: t('admin.users.columns.balance'), sortable: true, class: 'text-right' },
-  { key: 'balance_platform_quota', label: t('admin.users.columns.balancePlatformQuota'), sortable: false },
-  { key: 'usage', label: t('admin.users.columns.usage'), sortable: false },
-  { key: 'usage_anthropic', label: t('admin.users.columns.usageAnthropic'), sortable: false },
-  { key: 'usage_openai', label: t('admin.users.columns.usageOpenAI'), sortable: false },
-  { key: 'usage_gemini', label: t('admin.users.columns.usageGemini'), sortable: false },
-  { key: 'usage_antigravity', label: t('admin.users.columns.usageAntigravity'), sortable: false },
-  { key: 'concurrency', label: t('admin.users.columns.concurrency'), sortable: true },
+  { key: 'groups', label: t('admin.users.columns.exclusiveGroups'), sortable: false, align: 'right' },
+  { key: 'groups_public', label: t('admin.users.columns.publicGroups'), sortable: false, align: 'right' },
+  { key: 'subscriptions', label: t('admin.users.columns.subscriptions'), sortable: false, wrap: 320 },
+  { key: 'balance', label: t('admin.users.columns.balance'), sortable: true, align: 'right' },
+  { key: 'balance_platform_quota', label: t('admin.users.columns.balancePlatformQuota'), sortable: false, align: 'right' },
+  { key: 'usage', label: t('admin.users.columns.usage'), sortable: false, align: 'right' },
+  { key: 'usage_anthropic', label: t('admin.users.columns.usageAnthropic'), sortable: false, align: 'right' },
+  { key: 'usage_openai', label: t('admin.users.columns.usageOpenAI'), sortable: false, align: 'right' },
+  { key: 'usage_gemini', label: t('admin.users.columns.usageGemini'), sortable: false, align: 'right' },
+  { key: 'usage_antigravity', label: t('admin.users.columns.usageAntigravity'), sortable: false, align: 'right' },
+  { key: 'concurrency', label: t('admin.users.columns.concurrency'), sortable: true, align: 'right' },
   { key: 'status', label: t('admin.users.columns.status'), sortable: true },
   { key: 'last_active_at', label: t('admin.users.columns.lastActive'), sortable: true },
   { key: 'last_used_at', label: t('admin.users.columns.lastUsed'), sortable: true },
   { key: 'created_at', label: t('admin.users.columns.created'), sortable: true },
-  { key: 'actions', label: t('admin.users.columns.actions'), sortable: false }
+  { key: 'actions', label: t('admin.users.columns.actions'), sortable: false, align: 'right' }
 ])
 
 // Columns that can be toggled (exclude email and actions which are always visible)
@@ -712,11 +716,11 @@ const toggleableColumns = computed(() =>
   allColumns.value.filter(col => col.key !== 'email' && col.key !== 'actions')
 )
 
-// Default hidden columns from 768px. The user name and the id are the identity cell's second line (batch 3, two-line
-// cells), so their own columns start hidden; one saved setting serves the widths from 768px and keeps its own.
+// Default hidden columns from 768px; one saved setting serves the widths from 768px and keeps its own. Round 18 (G1):
+// the address, the user name and the id are default columns (batch 3 had put the name and the id on the address's second
+// line and hidden their columns).
 const DEFAULT_HIDDEN_COLUMNS = [
-  'id', 'username',
-  'notes', 'groups', 'subscriptions', 'usage', 'concurrency',
+  'notes', 'groups', 'groups_public', 'subscriptions', 'usage', 'concurrency',
   'usage_anthropic', 'usage_openai', 'usage_gemini', 'usage_antigravity',
   'balance_platform_quota'
 ]
@@ -730,20 +734,37 @@ const FORCED_VISIBLE_COLUMNS = new Set<string>()
 const HIDDEN_COLUMNS_KEY = 'user-hidden-columns'
 const PHONE_HIDDEN_COLUMNS_KEY = 'user-hidden-columns-phone-v1'
 /** Below 768px only these show until the user changes them; the rest, attribute columns included, in the settings. */
+const PHONE_COLUMN_VERSION_KEY = 'user-column-settings-version-phone'
 const PHONE_DEFAULT_COLUMNS = ['balance', 'status', 'last_used_at']
 // 列设置 schema 版本号。每次给 DEFAULT_HIDDEN_COLUMNS 新增列时 bump 一次，
 // 并在 VERSION_NEW_HIDDEN_COLUMNS 中登记该版本新增的 key。
 // 这样老用户升级后这些新列会被自动隐藏一次，而不会影响他们对其它老列的偏好。
 const COLUMN_SETTINGS_VERSION_KEY = 'user-column-settings-version'
-const COLUMN_SETTINGS_VERSION = 4
+const COLUMN_SETTINGS_VERSION = 5
 const VERSION_NEW_HIDDEN_COLUMNS: Record<number, string[]> = {
   2: ['usage_anthropic', 'usage_openai', 'usage_gemini', 'usage_antigravity'],
   3: ['balance_platform_quota'],
-  // Batch 3: the identity cell's second line carries the user name and the id.
-  4: ['id', 'username']
+  // Batch 3 hid the user name and the id (the address's second line carried them); round 18 shows them again, so a set
+  // saved before version 4 skips that step and keeps its own choice for them (migrateToVersion5).
+  4: []
+}
+/**
+ * Round 18 (version 5), a saved set's split columns. The user name and the id leave the address's second line for their
+ * own columns: a set from version 4 on, where they were on screen under every address, shows them (one saved before
+ * version 4 keeps what its user chose for them). The groups' two counts become a column each: the public count shows
+ * where the old groups column did.
+ */
+const migrateToVersion5 = (hidden: Set<string>, storedVersion: number) => {
+  if (storedVersion >= 4) {
+    hidden.delete('id')
+    hidden.delete('username')
+  }
+  if (hidden.has('groups')) hidden.add('groups_public')
+  else hidden.delete('groups_public')
 }
 // A first visit has no saved set: the defaults already carry every version.
 try {
+  if (localStorage.getItem(PHONE_HIDDEN_COLUMNS_KEY) === null) localStorage.setItem(PHONE_COLUMN_VERSION_KEY, '1')
   if (localStorage.getItem(HIDDEN_COLUMNS_KEY) === null) localStorage.setItem(COLUMN_SETTINGS_VERSION_KEY, String(COLUMN_SETTINGS_VERSION))
 } catch {
   // Storage unavailable: the defaults apply.
@@ -766,6 +787,10 @@ const migrateWideColumns = (hidden: Set<string>) => {
       }
     }
   }
+  if (storedVersion < 5) {
+    migrateToVersion5(hidden, storedVersion)
+    mutated = true
+  }
   if (storedVersion < COLUMN_SETTINGS_VERSION) localStorage.setItem(COLUMN_SETTINGS_VERSION_KEY, String(COLUMN_SETTINGS_VERSION))
   return mutated
 }
@@ -778,7 +803,17 @@ const columnVisibility = useColumnVisibility({
     defaultHidden: DEFAULT_HIDDEN_COLUMNS,
     migrate: migrateWideColumns
   },
-  narrow: { storageKey: PHONE_HIDDEN_COLUMNS_KEY, defaultVisible: PHONE_DEFAULT_COLUMNS },
+  narrow: {
+    storageKey: PHONE_HIDDEN_COLUMNS_KEY,
+    defaultVisible: PHONE_DEFAULT_COLUMNS,
+    migrate(hidden) {
+      if (Number(localStorage.getItem(PHONE_COLUMN_VERSION_KEY)) >= 1) return false
+      if (hidden.has('groups')) hidden.add('groups_public')
+      else hidden.delete('groups_public')
+      localStorage.setItem(PHONE_COLUMN_VERSION_KEY, '1')
+      return true
+    }
+  },
   onShown: (keys) => loadShownColumns(keys)
 })
 /** A source skips a hidden column; once it shows again (a toggle, a reset, the other width's memory) it runs now. */
@@ -787,7 +822,7 @@ const loadShownColumns = (keys: string[]) => {
   if (keys.some((key) => key.startsWith('attr_'))) void liveUsers.refresh('attributes')
   if (keys.includes('balance_platform_quota')) void liveUsers.refresh('quotas')
   if (keys.includes('subscriptions')) void reloadUsers()
-  if (keys.includes('groups')) loadAllGroups()
+  if (keys.includes('groups') || keys.includes('groups_public')) loadAllGroups()
 }
 
 // Toggle column visibility
@@ -1452,6 +1487,12 @@ const getDaysRemaining = (expiresAt: string): number => {
   return Math.ceil(diffMs / (1000 * 60 * 60 * 24))
 }
 
+const subscriptionExpiryTitle = (expiresAt: string) => {
+  const days = getDaysRemaining(expiresAt)
+  const remaining = days <= 0 ? t('admin.users.expired') : t('admin.users.daysRemaining', { days })
+  return `${remaining} · ${formatDateTime(expiresAt)}`
+}
+
 const loadAttributeDefinitions = async () => {
   try {
     attributeDefinitions.value = await adminAPI.userAttributes.listEnabledDefinitions()
@@ -1883,12 +1924,6 @@ onUnmounted(() => {
 .dark .users-colsheet__reset {
   color: theme('colors.primary.400');
 }
-/* The identity column from 768px: 240px at most (a phone has the shared clamp). */
-@media (min-width: 768px) {
-  .users-identity {
-    max-width: 15rem;
-  }
-}
 /* A phone's search hint is the short one: with touch, where the field is 16px, it is 14px, and on a phone, where the
    field has 151px at 390, 12px (147px; 133px in English). Only the hint shrinks: typed text stays 16px on touch, so
    the browser does not zoom in. */
@@ -1927,20 +1962,20 @@ onUnmounted(() => {
     display: none;
   }
 }
-/* The identity from 768px: the address whole (it breaks at its "@" or anywhere), at most 300px. */
-.ud-identity {
-  max-width: 300px; /* wraps inside (listDesk .ld-c) */
+/* The address from 768px (round 18): the body's first ink; it wraps only before its "@" and at its dots, inside the
+   column's 180px cap (DataTable's wrap box; BreakText). */
+.ud-email {
+  color: var(--ink-1);
+  font-weight: var(--fw-medium);
 }
-.ud-wrap {
-  overflow-wrap: anywhere;
+.ud-text {
+  color: var(--ink-2);
 }
 .ud-attr {
   display: block;
-  max-width: 240px;
 }
 .ud-notes {
   display: block;
-  max-width: 260px;
   color: var(--ink-2);
   font-size: var(--fs-small);
   line-height: 18px;
@@ -1954,36 +1989,8 @@ onUnmounted(() => {
   color: var(--ink-1);
   font-weight: var(--fw-medium);
 }
-.ud-groups .ld-link.is-open {
+.ld-link.is-open[data-test='user-exclusive-groups'] {
   text-decoration-color: var(--ink-2);
-}
-/* "Deposit" under the balance: a quiet text button, its ink only. */
-.ud-mini {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ink-3);
-  font-size: var(--fs-micro);
-  line-height: 16px;
-  cursor: pointer;
-}
-.ud-mini:hover {
-  color: var(--ink-1);
-}
-/* Round 10: with a mouse, "Deposit" is the hovered (or keyboard-focused) row's, not a word repeated down the whole
-   column; it keeps its place, so nothing moves. Touch keeps it in view. */
-@media (hover: hover) and (pointer: fine) {
-  .ld-layout :deep(tbody tr:not(:hover):not(:focus-within)) .ud-mini[data-test='user-deposit'] {
-    opacity: 0;
-  }
-  .ud-mini[data-test='user-deposit'] {
-    transition: opacity var(--motion-fast);
-  }
-}
-.ud-mini:focus-visible {
-  border-radius: var(--r-ctl);
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
 }
 /* The usage columns' sort trigger in their header. */
 .ud-usort {

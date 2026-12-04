@@ -14,7 +14,18 @@ const props = withDefaults(defineProps<{
 const show = ref(false)
 const triggerRef = useTemplateRef<HTMLElement>('trigger')
 const tooltipRef = useTemplateRef<HTMLElement>('tooltip')
-const tooltipStyle = ref({ top: '0px', left: '0px' })
+/**
+ * Round 18 (G6): where the bubble is, in viewport coordinates (it is position: fixed; until round 18 it took the
+ * document's, so on a scrolled page it landed the scroll's height below its icon, or off the screen). Above the icon
+ * when it fits there, below when it fits there, else on the side with more room, its height capped to that room and
+ * its text scrolling; shifted sideways to stay 8px inside the viewport, its arrow still pointing at the icon. It sits
+ * above the floating page bar and any sticky header (its layer is the overlay stack's).
+ */
+const placement = ref<'top' | 'bottom'>('top')
+const tooltipStyle = ref<Record<string, string>>({ top: '0px', left: '0px' })
+const arrowLeft = ref('50%')
+const EDGE = 8
+const GAP = 8
 
 function openTooltip() {
   show.value = true
@@ -70,19 +81,49 @@ function onDocumentClick(event: MouseEvent) {
 }
 
 
-function onViewportChange() {
+function onViewportChange(event?: Event) {
   if (!show.value) return
+  // The bubble's own text scrolling (a long tip in a short room) moves nothing.
+  if (event?.target instanceof Node && tooltipRef.value?.contains(event.target)) return
   updatePosition()
 }
 
 function updatePosition() {
   const el = triggerRef.value
+  const tip = tooltipRef.value
   if (!el) return
   const rect = el.getBoundingClientRect()
-  tooltipStyle.value = {
-    top: `${rect.top + window.scrollY}px`,
-    left: `${rect.left + rect.width / 2 + window.scrollX}px`,
+  const viewW = window.innerWidth
+  const viewH = window.innerHeight
+  const centre = rect.left + rect.width / 2
+  // Its natural size, measured uncapped (a cap from the last placement would change the height read here); the cap is
+  // set on the element itself, synchronously, so the measure is of this layout.
+  const body = tip?.querySelector<HTMLElement>('.help-tip__body') ?? null
+  if (body) body.style.maxHeight = ''
+  // Measured at the viewport's left edge, where nothing squeezes it (a bubble last placed near the right edge would
+  // read narrower there and be placed at that width).
+  if (tip) {
+    tip.style.left = '0px'
+    tip.style.top = '0px'
   }
+  const width = tip?.offsetWidth ?? 0
+  const height = tip?.offsetHeight ?? 0
+  const above = rect.top - GAP - EDGE
+  const below = viewH - rect.bottom - GAP - EDGE
+  const onTop = height <= above || (height > below && above >= below)
+  const room = Math.max(0, onTop ? above : below)
+  const shown = Math.min(height, room)
+  if (body && height > room) body.style.maxHeight = `${room}px`
+  const left = Math.max(EDGE, Math.min(centre - width / 2, viewW - width - EDGE))
+  placement.value = onTop ? 'top' : 'bottom'
+  const next = { top: `${onTop ? rect.top - GAP - shown : rect.bottom + GAP}px`, left: `${left}px` }
+  // Written on the element too: an unchanged value is not written again by the render, and the measure moved it.
+  if (tip) {
+    tip.style.top = next.top
+    tip.style.left = next.left
+  }
+  tooltipStyle.value = next
+  arrowLeft.value = `${Math.max(12, Math.min(centre - left, width - 12))}px`
 }
 
 onMounted(() => {
@@ -125,23 +166,25 @@ onBeforeUnmount(() => {
 
     <!-- Teleport to body to escape modal overflow clipping -->
     <Teleport to="body">
-      <!-- before: 伪元素向下延伸一段透明区域，盖住提示框与触发图标之间的空隙，让指针能连续移入提示框。 -->
+      <!-- before: 伪元素朝触发图标一侧延伸一段透明区域，盖住提示框与图标之间的空隙，让指针能连续移入提示框。 -->
       <Transition name="help-tip">
       <div
         ref="tooltip"
         v-show="show"
         role="tooltip"
         :class="[
-          'fixed z-[99999] -translate-x-1/2 -translate-y-full rounded-lg bg-gray-900 p-3 text-xs leading-relaxed text-dark-50 shadow-xl ring-1 ring-white/10 selection:bg-primary-200 selection:text-gray-900 before:absolute before:inset-x-0 before:top-full before:h-3 dark:bg-gray-800 dark:selection:bg-primary-200 dark:selection:text-gray-900',
+          'fixed z-[99999] max-w-[calc(100vw-16px)] rounded-lg bg-gray-900 text-xs leading-relaxed text-dark-50 shadow-xl ring-1 ring-white/10 selection:bg-primary-200 selection:text-gray-900 before:absolute before:inset-x-0 before:h-3 dark:bg-gray-800 dark:selection:bg-primary-200 dark:selection:text-gray-900',
+          placement === 'top' ? 'before:top-full' : 'before:bottom-full',
           props.widthClass,
         ]"
-        :style="{ top: `calc(${tooltipStyle.top} - 8px)`, left: tooltipStyle.left, zIndex: clickLayer.zIndex.value }"
+        :data-placement="placement"
+        :style="{ top: tooltipStyle.top, left: tooltipStyle.left, zIndex: clickLayer.zIndex.value }"
         @mouseleave="onTooltipLeave"
       >
         <button
           v-if="props.trigger === 'click'"
           type="button"
-          class="absolute right-1.5 top-1.5 rounded p-1 text-gray-300 transition-colors hover:bg-white/10 hover:text-dark-50"
+          class="absolute right-1.5 top-1.5 z-[1] rounded p-1 text-gray-300 transition-colors hover:bg-white/10 hover:text-dark-50"
           aria-label="Close"
           @click.stop="closeTooltip"
         >
@@ -149,8 +192,15 @@ onBeforeUnmount(() => {
             <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
           </svg>
         </button>
-        <slot>{{ content }}</slot>
-        <div class="absolute -bottom-1 left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 bg-gray-900 dark:bg-gray-800"></div>
+        <!-- The text scrolls inside the bubble when the room on its side is shorter than it (the arrow stays outside). -->
+        <div class="help-tip__body overflow-y-auto overscroll-contain p-3" data-test="help-tip-body">
+          <slot>{{ content }}</slot>
+        </div>
+        <div
+          class="absolute h-2 w-2 -translate-x-1/2 rotate-45 bg-gray-900 dark:bg-gray-800"
+          :class="placement === 'top' ? '-bottom-1' : '-top-1'"
+          :style="{ left: arrowLeft }"
+        ></div>
       </div>
       </Transition>
     </Teleport>

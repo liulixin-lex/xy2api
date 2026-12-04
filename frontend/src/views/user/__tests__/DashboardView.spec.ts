@@ -118,6 +118,25 @@ describe('user DashboardView', () => {
     expect($('[data-ctx="total"]')!.textContent).toContain('$38.6459')
   })
 
+  // Round 18 (owner decision 5 「乙」, G7): the trend's cursor leaves the KPI band exactly as it is (the sparks' dot aside).
+  it('keeps the KPI band identical while the trend is read', async () => {
+    const w = mount(DashboardView, bar())
+    await flushPromises()
+    const band = () => w.get('.dash-kpis').html().replace(/<svg[\s\S]*?<\/svg>/g, '')
+    const rest = band()
+    const chart = w.findAllComponents({ name: 'AreaChart' })[0]
+    for (const i of [0, 3, 6]) {
+      chart.vm.$emit('cursor', i)
+      await new Promise((r) => setTimeout(r, 90))
+      expect(band()).toBe(rest)
+    }
+    for (const id of ['requests', 'tokens', 'cost']) expect(w.get(`[data-kpi="${id}"] .kpi__at`).text()).toBe('')
+    chart.vm.$emit('cursor', null)
+    await flushPromises()
+    expect(band()).toBe(rest)
+    expect(w.find('[data-testid="ud-read"]').classes()).toContain('rd')
+  })
+
   it('quick actions sit in the bar: create a key opens the keys page with its form', async () => {
     mount(DashboardView, bar())
     await flushPromises()

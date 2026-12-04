@@ -34,171 +34,94 @@
         </p>
       </div>
 
-      <div v-else class="max-h-96 overflow-auto rounded-lg border border-gray-200 dark:border-dark-600">
-        <table class="min-w-full divide-y divide-gray-200 dark:divide-dark-700">
-          <thead class="sticky top-0 bg-gray-50 dark:bg-dark-700">
-            <tr>
-              <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500 dark:text-gray-400">
-                {{ t('admin.errorPassthrough.columns.priority') }}
-              </th>
-              <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500 dark:text-gray-400">
-                {{ t('admin.errorPassthrough.columns.name') }}
-              </th>
-              <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500 dark:text-gray-400">
-                {{ t('admin.errorPassthrough.columns.conditions') }}
-              </th>
-              <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500 dark:text-gray-400">
-                {{ t('admin.errorPassthrough.columns.platforms') }}
-              </th>
-              <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500 dark:text-gray-400">
-                {{ t('admin.errorPassthrough.columns.behavior') }}
-              </th>
-              <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500 dark:text-gray-400">
-                {{ t('admin.errorPassthrough.columns.status') }}
-              </th>
-              <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500 dark:text-gray-400">
-                {{ t('admin.errorPassthrough.columns.actions') }}
-              </th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-gray-200 bg-white dark:divide-dark-700 dark:bg-dark-800">
-            <tr v-for="rule in rules" :key="rule.id" class="hover:bg-gray-50 dark:hover:bg-dark-700">
-              <td class="whitespace-nowrap px-3 py-2">
-                <span class="inline-flex h-5 w-5 items-center justify-center rounded bg-gray-100 text-xs font-medium text-gray-700 dark:bg-dark-600 dark:text-gray-300">
-                  {{ rule.priority }}
-                </span>
-              </td>
-              <td class="px-3 py-2">
-                <div class="font-medium text-gray-900 dark:text-fg-primary text-sm">{{ rule.name }}</div>
-                <div v-if="rule.description" class="mt-0.5 max-w-xs text-xs text-gray-500 [overflow-wrap:anywhere] dark:text-gray-400">
-                  {{ rule.description }}
-                </div>
-              </td>
-              <td class="px-3 py-2">
-                <div class="flex flex-wrap gap-1 max-w-48">
-                  <span
-                    v-for="code in rule.error_codes.slice(0, 3)"
-                    :key="code"
-                    class="badge badge-danger text-xs"
-                  >
-                    {{ code }}
-                  </span>
-                  <span
-                    v-if="rule.error_codes.length > 3"
-                    class="text-xs text-gray-500"
-                  >
-                    +{{ rule.error_codes.length - 3 }}
-                  </span>
-                  <span
-                    v-for="keyword in rule.keywords.slice(0, 1)"
-                    :key="keyword"
-                    class="badge badge-gray text-xs"
-                  >
-                    "{{ keyword.length > 10 ? keyword.substring(0, 10) + '...' : keyword }}"
-                  </span>
-                  <span
-                    v-if="rule.keywords.length > 1"
-                    class="text-xs text-gray-500"
-                  >
-                    +{{ rule.keywords.length - 1 }}
-                  </span>
-                </div>
-                <div class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t('admin.errorPassthrough.matchMode.' + rule.match_mode) }}
-                </div>
-              </td>
-              <td class="px-3 py-2">
-                <div v-if="rule.platforms.length === 0" class="text-xs text-gray-500 dark:text-gray-400">
-                  {{ t('admin.errorPassthrough.allPlatforms') }}
-                </div>
-                <div v-else class="flex flex-wrap gap-1">
-                  <span
-                    v-for="platform in rule.platforms.slice(0, 2)"
-                    :key="platform"
-                    class="badge badge-primary text-xs"
-                  >
-                    {{ platform }}
-                  </span>
-                  <span v-if="rule.platforms.length > 2" class="text-xs text-gray-500">
-                    +{{ rule.platforms.length - 2 }}
-                  </span>
-                </div>
-              </td>
-              <td class="px-3 py-2">
-                <div class="text-xs space-y-0.5">
-                  <div class="flex items-center gap-1">
-                    <Icon
-                      :name="rule.passthrough_code ? 'checkCircle' : 'xCircle'"
-                      size="xs"
-                      :class="rule.passthrough_code ? 'text-green-500' : 'text-gray-400'"
-                    />
-                    <span class="text-gray-600 dark:text-gray-400">
-                      {{ t('admin.errorPassthrough.code') }}:
-                      {{ rule.passthrough_code ? t('admin.errorPassthrough.passthrough') : (rule.response_code || '-') }}
-                    </span>
-                  </div>
-                  <div class="flex items-center gap-1">
-                    <Icon
-                      :name="rule.passthrough_body ? 'checkCircle' : 'xCircle'"
-                      size="xs"
-                      :class="rule.passthrough_body ? 'text-green-500' : 'text-gray-400'"
-                    />
-                    <span class="text-gray-600 dark:text-gray-400">
-                      {{ t('admin.errorPassthrough.body') }}:
-                      {{ rule.passthrough_body ? t('admin.errorPassthrough.passthrough') : t('admin.errorPassthrough.custom') }}
-                    </span>
-                  </div>
-                  <div v-if="rule.skip_monitoring" class="flex items-center gap-1">
-                    <Icon
-                      name="checkCircle"
-                      size="xs"
-                      class="text-yellow-500"
-                    />
-                    <span class="text-gray-600 dark:text-gray-400">
-                      {{ t('admin.errorPassthrough.skipMonitoring') }}
-                    </span>
-                  </div>
-                </div>
-              </td>
-              <td class="px-3 py-2">
-                <button
-                  :disabled="readonly"
-                  @click="toggleEnabled(rule)"
-                  :class="[
-                    'relative inline-flex h-4 w-7 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
-                    rule.enabled ? 'switch-on' : 'bg-gray-200 dark:bg-dark-600'
-                  ]"
-                >
-                  <span
-                    :class="[
-                      'pointer-events-none inline-block h-3 w-3 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out',
-                      rule.enabled ? 'translate-x-3' : 'translate-x-0'
-                    ]"
-                  />
-                </button>
-              </td>
-              <td class="px-3 py-2">
-                <div v-if="!readonly" class="flex items-center gap-1">
-                  <button
-                    @click="handleEdit(rule)"
-                    class="p-1 text-gray-500 hover:text-primary-600 dark:hover:text-primary-400"
-                    :title="t('common.edit')"
-                  >
-                    <Icon name="edit" size="sm" />
-                  </button>
-                  <button
-                    @click="handleDelete(rule)"
-                    class="p-1 text-gray-500 hover:text-red-600 dark:hover:text-red-400"
-                    :title="t('common.delete')"
-                  >
-                    <Icon name="trash" size="sm" />
-                  </button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        v-else
+        data-test="passthrough-rules-table"
+        class="ep-table max-h-96 rounded-lg border border-gray-200 text-xs dark:border-dark-600"
+        :data="rules"
+        :columns="columns"
+        :sticky-first-column="false"
+        :scroll-label="t('admin.errorPassthrough.title')"
+        row-key="id"
+      >
+        <template #cell-priority="{ row: rule }">
+          {{ rule.priority }}
+        </template>
+        <template #cell-name="{ row: rule }">
+          {{ rule.name }}
+        </template>
+        <template #cell-description="{ row: rule }">
+          <TruncatedTextPopover v-if="rule.description" :text="rule.description" enabled class="line-clamp-2 text-xs leading-4 text-fg-secondary" />
+          <span v-else>—</span>
+        </template>
+        <template #cell-errorCodes="{ row: rule }">
+          <RuleValueList :values="rule.error_codes" :label="t('admin.errorPassthrough.columns.errorCodes')" badge-class="badge-danger" />
+        </template>
+        <template #cell-keywords="{ row: rule }">
+          <RuleValueList :values="rule.keywords" :label="t('admin.errorPassthrough.columns.keywords')" badge-class="badge-gray" />
+        </template>
+        <template #cell-matchMode="{ row: rule }">
+          {{ t('admin.errorPassthrough.matchMode.' + rule.match_mode) }}
+        </template>
+        <template #cell-platforms="{ row: rule }">
+          <RuleValueList v-if="rule.platforms.length" :values="rule.platforms" :label="t('admin.errorPassthrough.columns.platforms')" badge-class="badge-primary" />
+          <span v-else>{{ t('admin.errorPassthrough.allPlatforms') }}</span>
+        </template>
+        <template #cell-code="{ row: rule }">
+          <span class="inline-flex items-center gap-1 text-gray-600 dark:text-gray-400">
+            <Icon :name="rule.passthrough_code ? 'checkCircle' : 'xCircle'" size="xs" :class="rule.passthrough_code ? 'text-green-500' : 'text-gray-400'" />
+            {{ rule.passthrough_code ? t('admin.errorPassthrough.passthrough') : (rule.response_code || '-') }}
+          </span>
+        </template>
+        <template #cell-body="{ row: rule }">
+          <span class="inline-flex items-center gap-1 text-gray-600 dark:text-gray-400">
+            <Icon :name="rule.passthrough_body ? 'checkCircle' : 'xCircle'" size="xs" :class="rule.passthrough_body ? 'text-green-500' : 'text-gray-400'" />
+            {{ rule.passthrough_body ? t('admin.errorPassthrough.passthrough') : t('admin.errorPassthrough.custom') }}
+          </span>
+        </template>
+        <template #cell-skipMonitoring="{ row: rule }">
+          <span v-if="rule.skip_monitoring" class="inline-flex items-center gap-1 text-gray-600 dark:text-gray-400">
+            <Icon name="checkCircle" size="xs" class="text-yellow-500" />
+            {{ t('common.yes') }}
+          </span>
+          <span v-else class="text-gray-400">—</span>
+        </template>
+        <template #cell-status="{ row: rule }">
+          <button
+            :disabled="readonly"
+            @click="toggleEnabled(rule)"
+            :class="[
+              'relative inline-flex h-4 w-7 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
+              rule.enabled ? 'switch-on' : 'bg-gray-200 dark:bg-dark-600'
+            ]"
+          >
+            <span
+              :class="[
+                'pointer-events-none inline-block h-3 w-3 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out',
+                rule.enabled ? 'translate-x-3' : 'translate-x-0'
+              ]"
+            />
+          </button>
+        </template>
+        <template #cell-actions="{ row: rule }">
+          <div v-if="!readonly" class="flex items-center justify-end gap-1">
+            <button
+              @click="handleEdit(rule)"
+              class="p-1 text-gray-500 hover:text-primary-600 dark:hover:text-primary-400"
+              :title="t('common.edit')"
+            >
+              <Icon name="edit" size="sm" />
+            </button>
+            <button
+              @click="handleDelete(rule)"
+              class="p-1 text-gray-500 hover:text-red-600 dark:hover:text-red-400"
+              :title="t('common.delete')"
+            >
+              <Icon name="trash" size="sm" />
+            </button>
+          </div>
+        </template>
+      </DataTable>
     </div>
 
     <template #footer>
@@ -440,6 +363,10 @@ import type { ErrorPassthroughRule } from '@/api/admin/errorPassthrough'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Icon from '@/components/icons/Icon.vue'
+import DataTable from '@/components/common/DataTable.vue'
+import type { Column } from '@/components/common/types'
+import TruncatedTextPopover from '@/components/common/TruncatedTextPopover.vue'
+import RuleValueList from '@/components/admin/account/RuleValueList.vue'
 
 const props = defineProps<{
   show: boolean
@@ -456,6 +383,20 @@ void emit // suppress unused warning - emit is used via $emit in template
 const { t } = useI18n()
 const appStore = useAppStore()
 
+/** The text columns that wrap, at most this wide (px). */
+const WRAPPED_COLUMNS: Record<string, number> = { description: 108, matchMode: 72 }
+const columns = computed<Column[]>(() => {
+  const keys = ['priority', 'name', 'description', 'errorCodes', 'keywords', 'matchMode', 'platforms', 'code', 'body', 'skipMonitoring', 'status']
+  if (!props.readonly) keys.push('actions')
+  return keys.map(key => ({
+    key,
+    label: t(`admin.errorPassthrough.columns.${key}`),
+    align: key === 'priority' || key === 'actions' ? 'right' : 'left',
+    // Round 18 fix pass (R-render #8): the description and the match mode wrap to two lines, so the whole row fits
+    // the extra-wide dialog at 1536px with the codes, keywords and platforms whole (no horizontal scroll).
+    wrap: WRAPPED_COLUMNS[key]
+  }))
+})
 const rules = ref<ErrorPassthroughRule[]>([])
 const loading = ref(false)
 const submitting = ref(false)
@@ -646,3 +587,15 @@ const confirmDelete = async () => {
   }
 }
 </script>
+
+<style scoped>
+.ep-table :deep(:is(td, th).dt-col) {
+  padding: 6px calc(6px + var(--dt-gap-half, 0px));
+}
+@media (max-width: 767px) {
+  .ep-table :deep(.sticky-col-right) {
+    min-width: max-content;
+    width: auto;
+  }
+}
+</style>

@@ -19,11 +19,15 @@ describe('AccountsView headers (round 17)', () => {
     expect(source).not.toMatch(/\.ahead--grid|\.ahead__k|todayRequestsHead/)
   })
 
-  it('names the capacity "容量" alone, centred (text-center on the column centres the shared header too)', () => {
+  // Round 18 (G3): the capacity's name alone, right-aligned over its right-aligned figures (round 17 centred both).
+  it('names the capacity "容量" alone, right-aligned with its figures (Column.align)', () => {
     const capacity = slot('header-capacity')!
-    expect(capacity).toMatch(/<span data-test="capacity-head">\{\{ column\.label \}\}<\/span>/)
+    expect(capacity).toMatch(/<span class="acc-capacity-label" data-test="capacity-head">\{\{ column\.label \}\}<\/span>/)
     expect(capacity).not.toMatch(/capacity\.labels\.concurrency/)
-    expect(source).toMatch(/const COLUMN_ALIGN: Record<string, string> = \{ actions: ' text-right', capacity: ' text-center' \}/)
-    expect(source).toMatch(/class: `acol acol-\$\{column\.key\}\$\{COLUMN_ALIGN\[column\.key\] \?\? ''\}`/)
+    expect(source).toMatch(/const ALIGN: Record<string, 'right'> = \{ capacity: 'right'/)
+    expect(source).toMatch(/\.\.\.\(ALIGN\[column\.key\] \? \{ align: ALIGN\[column\.key\] \} : \{\}\)/)
+    expect(source).not.toMatch(/capacity: ' text-center'/)
+    // R-render #16: the label ends where the figures do, inside the capsule's 7px trailing padding.
+    expect(source).toMatch(/\.acc-capacity-label \{\s*margin-inline-end: 7px;/)
   })
 })

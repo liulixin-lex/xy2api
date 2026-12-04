@@ -34,82 +34,65 @@
         </p>
       </div>
 
-      <div v-else class="max-h-96 overflow-auto rounded-lg border border-gray-200 dark:border-dark-600">
-        <table class="min-w-full divide-y divide-gray-200 dark:divide-dark-700">
-          <thead class="sticky top-0 bg-gray-50 dark:bg-dark-700">
-            <tr>
-              <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500 dark:text-gray-400">
-                {{ t('admin.tlsFingerprintProfiles.columns.name') }}
-              </th>
-              <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500 dark:text-gray-400">
-                {{ t('admin.tlsFingerprintProfiles.columns.description') }}
-              </th>
-              <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500 dark:text-gray-400">
-                {{ t('admin.tlsFingerprintProfiles.columns.grease') }}
-              </th>
-              <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500 dark:text-gray-400">
-                {{ t('admin.tlsFingerprintProfiles.columns.alpn') }}
-              </th>
-              <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500 dark:text-gray-400">
-                {{ t('admin.tlsFingerprintProfiles.columns.actions') }}
-              </th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-gray-200 bg-white dark:divide-dark-700 dark:bg-dark-800">
-            <tr v-for="profile in profiles" :key="profile.id" class="hover:bg-gray-50 dark:hover:bg-dark-700">
-              <td class="px-3 py-2">
-                <div class="font-medium text-gray-900 dark:text-fg-primary text-sm">{{ profile.name }}</div>
-              </td>
-              <td class="px-3 py-2">
-                <div v-if="profile.description" class="max-w-xs text-sm text-gray-500 [overflow-wrap:anywhere] dark:text-gray-400">
-                  {{ profile.description }}
-                </div>
-                <div v-else class="text-xs text-gray-400 dark:text-gray-600">—</div>
-              </td>
-              <td class="px-3 py-2">
-                <Icon
-                  :name="profile.enable_grease ? 'check' : 'lock'"
-                  size="sm"
-                  :class="profile.enable_grease ? 'text-green-500' : 'text-gray-400'"
-                />
-              </td>
-              <td class="px-3 py-2">
-                <div v-if="profile.alpn_protocols?.length" class="flex flex-wrap gap-1">
-                  <span
-                    v-for="proto in profile.alpn_protocols.slice(0, 3)"
-                    :key="proto"
-                    class="badge badge-primary text-xs"
-                  >
-                    {{ proto }}
-                  </span>
-                  <span v-if="profile.alpn_protocols.length > 3" class="text-xs text-gray-500">
-                    +{{ profile.alpn_protocols.length - 3 }}
-                  </span>
-                </div>
-                <div v-else class="text-xs text-gray-400 dark:text-gray-600">—</div>
-              </td>
-              <td class="px-3 py-2">
-                <div v-if="!readonly" class="flex items-center gap-1">
-                  <button
-                    @click="handleEdit(profile)"
-                    class="p-1 text-gray-500 hover:text-primary-600 dark:hover:text-primary-400"
-                    :title="t('common.edit')"
-                  >
-                    <Icon name="edit" size="sm" />
-                  </button>
-                  <button
-                    @click="handleDelete(profile)"
-                    class="p-1 text-gray-500 hover:text-red-600 dark:hover:text-red-400"
-                    :title="t('common.delete')"
-                  >
-                    <Icon name="trash" size="sm" />
-                  </button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        v-else
+        class="max-h-96 rounded-lg border border-gray-200 dark:border-dark-600"
+        :columns="columns"
+        :data="profiles"
+        :sticky-first-column="false"
+        :scroll-label="t('admin.tlsFingerprintProfiles.title')"
+        row-key="id"
+      >
+        <template #cell-name="{ row: profile }">
+          <div class="font-medium text-gray-900 dark:text-fg-primary text-sm">{{ profile.name }}</div>
+        </template>
+        <template #cell-description="{ row: profile }">
+          <div v-if="profile.description" class="max-w-xs text-sm text-gray-500 [overflow-wrap:anywhere] dark:text-gray-400">
+            {{ profile.description }}
+          </div>
+          <div v-else class="text-xs text-gray-400 dark:text-gray-600">—</div>
+        </template>
+        <template #cell-grease="{ row: profile }">
+          <Icon
+            :name="profile.enable_grease ? 'check' : 'lock'"
+            size="sm"
+            :class="profile.enable_grease ? 'text-green-500' : 'text-gray-400'"
+          />
+        </template>
+        <template #cell-alpn="{ row: profile }">
+          <div v-if="profile.alpn_protocols?.length" class="flex flex-wrap gap-1">
+            <span
+              v-for="proto in profile.alpn_protocols.slice(0, 3)"
+              :key="proto"
+              class="badge badge-primary text-xs"
+            >
+              {{ proto }}
+            </span>
+            <span v-if="profile.alpn_protocols.length > 3" class="text-xs text-gray-500">
+              +{{ profile.alpn_protocols.length - 3 }}
+            </span>
+          </div>
+          <div v-else class="text-xs text-gray-400 dark:text-gray-600">—</div>
+        </template>
+        <template #cell-actions="{ row: profile }">
+          <div v-if="!readonly" class="flex items-center justify-end gap-1">
+            <button
+              @click="handleEdit(profile)"
+              class="p-1 text-gray-500 hover:text-primary-600 dark:hover:text-primary-400"
+              :title="t('common.edit')"
+            >
+              <Icon name="edit" size="sm" />
+            </button>
+            <button
+              @click="handleDelete(profile)"
+              class="p-1 text-gray-500 hover:text-red-600 dark:hover:text-red-400"
+              :title="t('common.delete')"
+            >
+              <Icon name="trash" size="sm" />
+            </button>
+          </div>
+        </template>
+      </DataTable>
     </div>
 
     <template #footer>
@@ -326,11 +309,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, watch } from 'vue'
+import { computed, ref, reactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { adminAPI } from '@/api/admin'
 import type { TLSFingerprintProfile } from '@/api/admin/tlsFingerprintProfile'
+import DataTable from '@/components/common/DataTable.vue'
+import type { Column } from '@/components/common/types'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Icon from '@/components/icons/Icon.vue'
@@ -350,6 +335,14 @@ void emit // suppress unused warning - emit is used via $emit in template
 const { t } = useI18n()
 const appStore = useAppStore()
 
+const columns = computed<Column[]>(() =>
+  (props.readonly ? ['name', 'description', 'grease', 'alpn'] : ['name', 'description', 'grease', 'alpn', 'actions']).map(key => ({
+    key,
+    label: t(`admin.tlsFingerprintProfiles.columns.${key}`),
+    wrap: key === 'description' ? 260 : undefined,
+    align: key === 'actions' ? 'right' : 'left'
+  }))
+)
 const profiles = ref<TLSFingerprintProfile[]>([])
 const loading = ref(false)
 const submitting = ref(false)

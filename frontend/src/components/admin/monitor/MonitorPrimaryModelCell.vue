@@ -1,89 +1,24 @@
 <template>
-  <div class="ld-c">
-    <!-- The model and its last state; the extra models' states in the tip (a hover, focus or tap). A pure-quota monitor's
-         "quota" placeholder reads as the mode's name. -->
-    <span class="mpm">
-      <span class="ld-c__p ld-code mpm__model">{{ formatMonitorModel(row.primary_model) }}</span>
-      <HelpTooltip>
-        <template #trigger>
-          <MonitorStatePill :status="row.primary_status" class="mpm__state" />
-        </template>
-        <div class="mpm-tip">
-          <div class="mpm-tip__head">
-            <span>{{ formatMonitorModel(row.primary_model) }}</span>
-            <span>{{ statusLabel(row.primary_status) }}</span>
-          </div>
-          <div v-if="(row.extra_models?.length ?? 0) === 0" class="mpm-tip__note">
-            {{ t('monitorCommon.extraModelsEmpty') }}
-          </div>
-          <template v-else>
-            <div class="mpm-tip__k">{{ t('monitorCommon.extraModelsHeader') }}</div>
-            <table class="mpm-tip__table">
-              <tbody>
-                <tr v-for="m in (row.extra_models_status || [])" :key="m.model">
-                  <td>{{ m.model }}</td>
-                  <td>{{ statusLabel(m.status) }}</td>
-                  <td class="mpm-tip__num">{{ formatLatency(m.latency_ms) }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </template>
-        </div>
-      </HelpTooltip>
-    </span>
-    <span v-if="(row.extra_models?.length ?? 0) > 0" class="ld-c__s">{{ t('admin.monitorDesk.extraModels', { n: row.extra_models.length }) }}</span>
-    <!-- A quota monitor: its latest use / balance snapshot under the model (the admin sees it whatever the user switch). -->
-    <MonitorQuotaView :snapshot="row.latest_quota" />
-  </div>
+  <!-- The primary model alone (round 18, G1: its state, the extra models and the quota snapshot have columns of their
+       own — MonitorStatePill, MonitorExtraModelsCell, MonitorQuotaView). A long id wraps after '-', '_', '.' or '/'
+       only (G4). A pure-quota monitor's "quota" placeholder reads as the mode's name. -->
+  <span class="ld-code mpm__model"><BreakText :text="formatMonitorModel(row.primary_model)" kind="slug" /></span>
 </template>
 
 <script setup lang="ts">
-import { useI18n } from 'vue-i18n'
 import type { ChannelMonitor } from '@/api/admin/channelMonitor'
-import HelpTooltip from '@/components/common/HelpTooltip.vue'
-import MonitorQuotaView from '@/components/common/MonitorQuotaView.vue'
-import MonitorStatePill from '@/components/user/monitor/MonitorStatePill.vue'
+import BreakText from '@/components/common/BreakText.vue'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
 
 defineProps<{
   row: ChannelMonitor
 }>()
 
-const { t } = useI18n()
-const { statusLabel, formatLatency, formatMonitorModel } = useChannelMonitorFormat()
+const { formatMonitorModel } = useChannelMonitorFormat()
 </script>
 
 <style scoped>
-.mpm {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-}
 .mpm__model {
   font-size: var(--fs-small);
-}
-.mpm__state {
-  cursor: help;
-}
-.mpm-tip {
-  display: grid;
-  gap: 6px;
-  font-size: 13px;
-}
-.mpm-tip__head {
-  display: flex;
-  gap: 8px;
-  font-weight: var(--fw-strong);
-}
-.mpm-tip__k,
-.mpm-tip__note {
-  color: var(--color-tooltip-muted);
-}
-.mpm-tip__table td {
-  padding: 1px 10px 1px 0;
-}
-.mpm-tip__num {
-  font-variant-numeric: tabular-nums;
 }
 </style>

@@ -198,7 +198,8 @@ describe('UsersView row actions by role', () => {
     await flushPromises()
 
     for (const id of [1, 2]) {
-      expect(wrapper.get(`[data-test="row-${id}"]`).text()).toContain('admin.users.deposit')
+      // Round 18: "Deposit" is one of the row's action buttons (until round 18 a word under the balance).
+      expect(wrapper.get(`[data-test="row-${id}"] [data-test="user-deposit"]`).attributes('aria-label')).toContain('admin.users.deposit')
       await openMenu(wrapper, id)
       expect(menuTexts(wrapper)).toEqual(expect.arrayContaining([
         'admin.users.groups',

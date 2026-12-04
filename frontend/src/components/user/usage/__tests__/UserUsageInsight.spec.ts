@@ -51,6 +51,23 @@ describe('UserUsageInsight', () => {
   })
 
   // Round 9: the average duration's figure takes the list's latency ink for its speed tier (userUsage.css).
+  // Round 18 (owner decision 5 「乙」, G7): the band holds the range's figures while the chart is read; the chart's cursor
+  // is not even listened to here (the sparks rest on the pinned bucket).
+  it('keeps the KPI band identical while the trend is read', async () => {
+    const w = mountInsight()
+    // the sparks draw inside their svg on their own schedule: left out of the comparison
+    const band = () => w.get('.ux-kpis').html().replace(/<svg[\s\S]*?<\/svg>/g, '')
+    const rest = band()
+    const chart = w.findComponent({ name: 'AreaChart' })
+    chart.vm.$emit('cursor', 2)
+    chart.vm.$emit('read', 2, 'pointer')
+    await new Promise((r) => setTimeout(r, 90))
+    expect(band()).toBe(rest)
+    expect(w.get('[data-kpi="requests"] .kpi__val').text()).toContain('352')
+    for (const id of ['requests', 'tokens', 'cost']) expect(w.get(`[data-kpi="${id}"] .kpi__at`).text()).toBe('')
+    expect(w.find('[data-testid="uu-read"]').classes()).toContain('rd')
+  })
+
   it('marks the paper with the average duration\'s speed tier', () => {
     expect(mountInsight().get('[data-testid="uu-insight"]').attributes('data-dur-sev')).toBe('good')
   })

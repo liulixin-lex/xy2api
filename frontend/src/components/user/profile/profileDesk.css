@@ -61,6 +61,12 @@
   font-weight: var(--fw-regular, 400);
   color: var(--ink-2);
 }
+/* The role and the state under the identity lines (round 18): two named fields side by side. */
+.pf-fields.pf-who__fields {
+  grid-template-columns: repeat(2, max-content);
+  gap: 4px 32px;
+  margin-top: 4px;
+}
 .pf-who__mail {
   margin: 0;
   color: var(--ink-2);
@@ -447,6 +453,42 @@
   margin: 6px 0 0;
   padding-left: 16px;
   overflow-wrap: anywhere;
+}
+
+/* Round 18 (G1): an item's values each under its own name, in the same place on every item of the list (the same
+   tracks, the items being as wide as each other): the name in the quiet small ink over the value. A long value (an
+   ID in the code face) takes a line of its own. */
+.pf-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px 20px;
+  margin: 6px 0 0;
+}
+.pf-field-kv {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+  align-content: start;
+}
+.pf-field-kv--wide {
+  grid-column: 1 / -1;
+}
+.pf-field-kv dt {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: 16px;
+}
+.pf-field-kv dd {
+  margin: 0;
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  line-height: 20px;
+}
+.pf-fields .pf-tag {
+  margin-left: 0;
+}
+.pf-tools .pf-fields {
+  margin-top: 8px;
 }
 
 /* The 2FA dialogs: the dialog material (style.css .modal-content), the content padded like a dialog body */

@@ -50,6 +50,17 @@ export default {
     from: '开始日期',
     to: '结束日期',
     range: '日期',
+    // Round 18 (G1): the identity split into columns of their own.
+    email: '邮箱',
+    id: 'ID',
+    username: '用户名',
+    inviterUsername: '邀请人用户名',
+    inviterId: '邀请人 ID',
+    inviteeUsername: '被邀请人用户名',
+    inviteeId: '被邀请人 ID',
+    userId: '用户 ID',
+    orderId: '订单 ID',
+    tradeNo: '商户订单号',
   },
   ordersDesk: {
     amountRange: '退款金额在 0.01 到 {max} 之间',
@@ -62,9 +73,15 @@ export default {
     refundRequested: '申请退款 {amount}',
     detailTabs: { overview: '概览', logs: '审计日志' },
     noLogs: '没有审计日志',
-    user: '用户'
+    user: '用户',
+    // Round 18 (G1): the order's parts as columns of their own.
+    type: '类型',
+    tradeNo: '商户订单号',
+    notes: '备注',
+    refundRequestedAmount: '申请退款金额'
   },
   payDesk: {
+    currencies: '{n} 种币种',
     days: '{n} 天',
     today: '今日',
     ordersN: '{n} 笔',
@@ -84,6 +101,8 @@ export default {
     features: '{n} 项特性',
     onSale: '在售',
     offSale: '已下架',
+    id: 'ID',
+    featureCount: '特性数',
   },
   accountForm: {
     sections: {

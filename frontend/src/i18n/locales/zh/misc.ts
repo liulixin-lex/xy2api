@@ -291,6 +291,8 @@ export default {
     enterAmount: '输入金额',
     paymentMethod: '支付方式',
     fee: '手续费',
+    // Round 18 (G1): every method has its fee line; this one has none.
+    feeNone: '无手续费',
     actualPay: '实付金额',
     createOrder: '确认支付',
     hostedPay: '前往 Stripe 支付',
@@ -462,6 +464,7 @@ export default {
     renewNow: '续费',
     selectPlan: '选择套餐',
     planCard: {
+      platform: '平台',
       rate: '倍率',
       peakRate: '高峰倍率',
       dailyLimit: '日限额',

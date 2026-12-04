@@ -15,7 +15,8 @@ const row = {
   billing_mode: 'token', stream: true, duration_ms: 900, first_token_ms: 300, inbound_endpoint: '/v1/messages', upstream_endpoint: '/v1/responses'
 }
 
-const messages = (inbound: string, stream: string) => ({ usage: { inbound, upstream: 'up', stream, latencyFirstToken: 'ttft' } })
+// Round 18: the endpoint cells carry no label any more; the latency's "first token" word is the row's fixed word here.
+const messages = (ttft: string, stream: string) => ({ usage: { stream, latencyFirstToken: ttft, duration: 'dur' } })
 
 afterEach(() => {
   document.body.innerHTML = ''
@@ -23,23 +24,23 @@ afterEach(() => {
 
 describe('the cells’ fixed words', () => {
   it('follow a change of language and of its messages', async () => {
-    const i18n = createI18n({ legacy: false, locale: 'zh', fallbackLocale: 'zh', missingWarn: false, fallbackWarn: false, messages: { zh: messages('入站', '流式'), en: messages('Inbound', 'Stream') } })
-    const columns = ['endpoint', 'stream'].map((key) => ({ key, label: key }))
+    const i18n = createI18n({ legacy: false, locale: 'zh', fallbackLocale: 'zh', missingWarn: false, fallbackWarn: false, messages: { zh: messages('首字', '流式'), en: messages('TTFT', 'Stream') } })
+    const columns = ['latency', 'stream'].map((key) => ({ key, label: key }))
     const wrapper = mount(UsageTable, { props: { data: [row] as never, columns, viewer: 'admin' }, global: { plugins: [i18n] }, attachTo: document.body })
     await flushPromises()
-    const endpoint = () => wrapper.get('[data-testid="usage-endpoint"]').text()
+    const endpoint = () => wrapper.get('[data-testid="usage-latency-cell"]').text()
     const kind = () => wrapper.get('[data-testid="request-type-badge"]').text()
-    expect(endpoint()).toContain('入站:')
+    expect(endpoint()).toContain('首字')
     expect(kind()).toBe('流式')
 
     i18n.global.locale.value = 'en'
     await flushPromises()
-    expect(endpoint()).toContain('Inbound:')
+    expect(endpoint()).toContain('TTFT')
     expect(kind()).toBe('Stream')
 
-    i18n.global.setLocaleMessage('en', messages('In', 'Streamed'))
+    i18n.global.setLocaleMessage('en', messages('First', 'Streamed'))
     await flushPromises()
-    expect(endpoint()).toContain('In:')
+    expect(endpoint()).toContain('First')
     expect(kind()).toBe('Streamed')
     wrapper.unmount()
   })

@@ -117,27 +117,28 @@
   }
 }
 
-/* The user's ticket list (4D), after the staff's AdminTicketList: the title whole, a new reply's dot before it */
-.tk-title {
-  min-width: 240px;
-  max-width: 560px;
-  white-space: normal;
-}
-.tk-title__p {
-  display: inline;
+/* The unread column reserves a marker even on read rows. The ticket number freezes as the table scrolls. */
+.ld-layout .ld-table :is(thead th, tbody td).tk-mark:first-child {
+  padding-inline: 2px;
 }
 .tk-unread {
   display: inline-block;
   width: 7px;
   height: 7px;
-  margin-right: 8px;
-  border-radius: 999px;
+  border-radius: 50%;
   background: var(--err);
-  vertical-align: 2px;
+}
+.tk-deleted {
+  color: var(--ink-3);
+  text-decoration: line-through;
 }
 .tk-link {
   color: inherit;
+  font-weight: var(--fw-medium);
   text-decoration: none;
+  white-space: normal;
+  word-break: auto-phrase;
+  overflow-wrap: normal;
 }
 .tk-link:hover {
   text-decoration: underline;

@@ -181,7 +181,8 @@ describe('admin BackupView', () => {
     const wrapper = mountBackupView()
     await flushPromises()
 
-    expect(wrapper.find('tbody tr td:nth-child(5)').text()).toBe('—')
+    // round 18: ID, state, file name, scope, size, parts — the parts are the 6th column
+    expect(wrapper.find('tbody tr td:nth-child(6)').text()).toBe('—')
     expect(wrapper.findAll('button').some(button => button.text() === 'common.delete')).toBe(false)
   })
 
@@ -288,8 +289,11 @@ describe('admin BackupView', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     const wrapper = mountBackupView()
     await flushPromises()
-    expect(wrapper.text()).toContain('admin.backup.archive.badge')
-    expect(wrapper.get('tbody tr td:nth-child(6)').text()).toBe('admin.backup.archive.retainLatest')
+    // round 18 (G1): the archive's dates in a column of their own (shown while some record is an archive), not under the
+    // file name; the expiry column (8th: ID, state, file, scope, archive, size, parts, expiry) says how many are kept
+    expect(wrapper.get('thead').text()).toContain('admin.backup.columns.archive')
+    expect(wrapper.get('[data-testid="backup-record-archive"]').text()).toBe('2026-09-01 / 2026-09-15')
+    expect(wrapper.get('tbody tr td:nth-child(8)').text()).toBe('admin.backup.archive.retainLatest')
     const button = wrapper.findAll('button').find(button => button.text() === 'common.delete')!
     await button.trigger('click')
     expect(confirm).toHaveBeenCalledWith('admin.backup.archive.deleteConfirm')
@@ -335,9 +339,25 @@ describe('admin BackupView', () => {
     const wrapper = mountBackupView()
     await flushPromises()
     expect(wrapper.get('[data-testid="backup-record-scope"]').text()).toBe('admin.backup.scope.public')
-    expect(wrapper.get('details summary').text()).toBe('admin.backup.scope.failureDetails')
-    expect(wrapper.get('details').text()).toContain('permission denied for table example')
-    expect(wrapper.get('tbody tr td:nth-child(5)').text()).toBe('—')
+    // round 18: the failure opens from the state (a click), it no longer unfolds inside the file name's cell
+    const err = wrapper.get('tbody tr td:nth-child(2) [data-testid="backup-record-error"]')
+    expect(err.attributes('aria-label')).toBe('admin.backup.scope.failureDetails')
+    expect(wrapper.find('details').exists()).toBe(false)
+    await err.trigger('click')
+    expect(document.body.textContent).toContain('permission denied for table example')
+    expect(wrapper.get('tbody tr td:nth-child(6)').text()).toBe('—')
+  })
+
+  it('writes one field a column and leaves the room before the actions (round 18)', async () => {
+    listBackups.mockResolvedValue({ items: [{ ...baseRecord('one'), file_name: 'xy2api-backup-20261203-020000.tar.gz' }] })
+    const wrapper = mountBackupView()
+    await flushPromises()
+    const heads = wrapper.findAll('thead th').map(th => th.text())
+    expect(heads).toEqual(['ID', 'admin.backup.columns.status', 'admin.backup.columns.fileName', 'admin.backup.columns.scope', 'admin.backup.columns.size', 'admin.backup.columns.parts', 'admin.backup.columns.expiresAt', 'admin.backup.columns.triggeredBy', 'admin.backup.columns.startedAt', '', 'admin.backup.columns.actions'])
+    expect(wrapper.find('thead th.bk-fill').exists()).toBe(true)
+    expect(wrapper.findAll('thead th.is-num').map(th => th.text())).toEqual(['admin.backup.columns.size', 'admin.backup.columns.parts'])
+    expect(wrapper.get('tbody tr td:nth-child(3)').text().replace(/\u200b/g, '')).toBe('xy2api-backup-20261203-020000.tar.gz')
+    expect(wrapper.find('[data-testid="backup-record-archive"]').exists()).toBe(false)
   })
 
 })

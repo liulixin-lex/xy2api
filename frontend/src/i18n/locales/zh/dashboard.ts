@@ -67,7 +67,8 @@ export default {
       apply: '应用到 {count} 个密钥',
       success: '已更新 {count} 个密钥',
       partialFailure: '已更新 {success} 个密钥，{failed} 个失败',
-      failureHint: '以下密钥更新失败，可修改设置后重试。再次提交只会更新失败的密钥。'
+      failureHint: '以下密钥更新失败，可修改设置后重试。再次提交只会更新失败的密钥。',
+      failureReason: '原因'
     },
     deleteKey: '删除密钥',
     deleteConfirmMessage: "确定要删除 '{name}' 吗？此操作无法撤销。",
@@ -75,6 +76,10 @@ export default {
     apiKey: 'API 密钥',
     group: '分组',
     currentConcurrency: '当前并发',
+    // Round 18: the list's narrow header (the full name in its tip) and the columns that left the group and usage cells
+    concurrencyShort: '并发',
+    peakColumn: '高峰',
+    quotaColumn: '密钥额度',
     noGroup: '无分组',
     searchGroup: '搜索分组...',
     noGroupFound: '未找到匹配的分组',
@@ -518,6 +523,7 @@ export default {
         title: '错误请求详情',
         responseBody: '上游响应内容',
         upstreamStatus: '上游状态码',
+        keyStatus: '密钥状态', keyActive: '正常',
         loadFailed: '加载详情失败，请稍后重试',
       },
     },
@@ -593,14 +599,16 @@ export default {
   channelStatus: {
     providerCount: '{n} 项',
     userRate: '用户倍率',
-    // Round 17 (the owner's layout 「A」): a status row's readings, its extra models and its panel's footer
-    row: {
-      availability: '可用',
-      response: '响应',
-      ping: 'PING',
-      moreModels: '+{n} 模型',
-      ago: '{n} 次前',
-      now: '现在'
+    // Round 18 (the owner's layout 「B」): a provider panel's header row (the record's word is monitorCommon.history60pts)
+    columns: {
+      channel: '渠道',
+      alsoModel: ' · 模型',
+      model: '模型',
+      group: '分组',
+      rate: '倍率',
+      availability: '可用率',
+      response: '响应时间',
+      ping: 'PING'
     },
     loadError: '加载渠道状态失败',
     detailLoadError: '加载渠道详情失败',
@@ -638,12 +646,16 @@ export default {
     public: '公开',
     exclusiveTooltip: '管理员授权给你的专属分组',
     publicTooltip: '对所有用户公开的分组',
+    moreModels: '查看其余 {count} 个模型',
     columns: {
       name: '渠道名',
       description: '描述',
       platform: '平台',
       groups: '我可访问的分组',
-      supportedModels: '支持模型'
+      supportedModels: '支持模型',
+      // Round 18: a group's visibility and its peak window, each its own column
+      visibility: '可见性',
+      peak: '高峰'
     },
     pricing: {
       billingMode: '计费模式',
@@ -721,7 +733,17 @@ export default {
       perUnitRequest: '/ 次',
       perUnitImage: '/ 张',
       perRequest: '按次计费',
-      perImage: '按图片计费'
+      perImage: '按图片计费',
+      // Round 18: the model's attributes, each a column of its own (drawn when a row has it)
+      platform: '平台',
+      billingMode: '计费方式',
+      perToken: '按 Token',
+      timeWindow: '时段',
+      priceDetails: '{model} 定价详情',
+      basePrice: '基础价格',
+      tier: '档位',
+      reasoningColumn: '推理倍率',
+      tierBasisColumn: '阶梯计价'
     },
     nav: {
       login: '登录',
@@ -758,6 +780,7 @@ export default {
       empty: '暂无邀请记录',
       columns: {
         email: '邮箱',
+        username: '用户名',
         rebate: '返利明细',
         joinedAt: '注册时间'
       }
@@ -822,6 +845,7 @@ export default {
     memberSince: '注册时间',
     basicsTitle: '资料与头像',
     administrator: '管理员',
+    roleLabel: '角色',
     operator: '普通管理员',
     user: '用户',
     username: '用户名',
@@ -894,6 +918,10 @@ export default {
       passwordPlaceholder: '输入当前登录密码以确认',
       empty: '尚未添加任何 Passkey。',
       synced: '已同步',
+      // Round 18: a passkey's values, each under its own name
+      createdLabel: '创建时间',
+      lastUsedLabel: '上次使用',
+      syncLabel: '同步',
       createdAt: '创建于 {date}',
       lastUsed: '上次使用 {date}',
       featureDisabled: '管理员尚未配置 Passkey 功能。',
@@ -967,6 +995,12 @@ export default {
       unbindAction: '解绑',
       unbindSuccess: '{providerName} 已解绑',
       boundCount: '已关联 {count} 条记录',
+      // Round 18: a linked sign-in's values, each under its own name
+      fields: {
+        displayName: '账号名称',
+        subject: '登录标识',
+        records: '关联记录'
+      },
       status: {
         bound: '已绑定',
         notBound: '未绑定',

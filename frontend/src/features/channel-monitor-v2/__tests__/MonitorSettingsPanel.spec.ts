@@ -27,7 +27,7 @@ const config = () => ({
 beforeEach(() => {
   vi.clearAllMocks()
   getConfig.mockResolvedValue(config())
-  getAllIncludingInactive.mockResolvedValue([{ id: 4, name: 'G', platform: 'openai' }])
+  getAllIncludingInactive.mockResolvedValue([{ id: 4, name: 'Claude-Max(可外接)', platform: 'openai' }])
 })
 
 describe('MonitorSettingsPanel', () => {
@@ -38,6 +38,11 @@ describe('MonitorSettingsPanel', () => {
     const states = () => wrapper.emitted('state')!.map(([state]) => state as { dirty: boolean; loading: boolean })
     expect(states().at(-1)).toMatchObject({ loading: false, dirty: false })
 
+    const group = wrapper.get('.msp-group')
+    expect(group.get('.msp-group__name').text()).toBe('Claude-Max(可外接)')
+    expect(group.get('.msp-group__name .bt-seg:last-child').text()).toBe('(可外接)')
+    expect(group.get('.msp-group__platform').text()).toBe('OpenAI')
+    expect(group.get('.msp-group__id').text()).toBe('#4')
     await wrapper.get('input[type="checkbox"]').setValue(true)
     expect(states().at(-1)).toMatchObject({ dirty: true })
 

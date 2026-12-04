@@ -52,14 +52,14 @@ const TablePageLayoutStub = defineComponent({
   template: '<section><slot name="filters" /><slot name="table" /><slot name="pagination" /></section>',
 })
 
-// 渲染 cell-provider slot，徽章断言基于它。
+// Renders every column's cell slot (round 18: one field a column), so each cell can be read on its own.
 const DataTableStub = defineComponent({
   props: {
     data: { type: Array, default: () => [] },
     columns: { type: Array, default: () => [] },
     loading: { type: Boolean, default: false },
   },
-  template: '<div><div v-for="row in data" :key="row.id" class="provider-cell"><slot name="cell-provider" :row="row" /></div></div>',
+  template: '<div><div v-for="row in data" :key="row.id" class="row"><div v-for="col in columns" :key="col.key" :class="`cell-${col.key}`" :data-align="col.align || \'\'"><slot :name="`cell-${col.key}`" :row="row" :value="row[col.key]" /></div></div></div>',
 })
 
 function makeMonitor(overrides: Partial<ChannelMonitor> = {}): ChannelMonitor {
@@ -111,6 +111,7 @@ function mountView() {
         MonitorTemplateManagerDialog: true,
         MonitorRunResultDialog: true,
         MonitorPrimaryModelCell: true,
+        teleport: true,
       },
     },
   })
@@ -122,11 +123,16 @@ describe('ChannelMonitorView check-mode badge', () => {
     listMonitors.mockReset()
   })
 
+  /*
+   * P2-7(d) said the check mode reads next to the provider. Round 18 (G1): one field a column — the provider cell holds the
+   * provider alone, and the check mode is a column of its own, optional (hidden until shown from the columns button).
+   */
   it.each([
     ['quota', 'monitorCommon.checkMode.quota'],
     ['quota_probe', 'monitorCommon.checkMode.quota_probe'],
     ['probe', 'monitorCommon.checkMode.probe'],
-  ] as const)('renders the %s badge next to the provider badge', async (mode, label) => {
+  ] as const)('reads the %s mode in its own column, the provider alone in its cell', async (mode, label) => {
+    localStorage.setItem('channel-monitor-hidden-columns', '[]')
     listMonitors.mockResolvedValue({
       items: [makeMonitor({ check_mode: mode })],
       total: 1,
@@ -137,16 +143,63 @@ describe('ChannelMonitorView check-mode badge', () => {
     const wrapper = mountView()
     await flushPromises()
 
-    const cell = wrapper.get('.provider-cell')
-    expect(cell.text()).toContain(label)
-    // provider 徽章仍在（不因并列展示被顶掉）。
-    expect(cell.text()).toContain('monitorCommon.providers.openai')
+    const provider = wrapper.get('.cell-provider')
+    expect(provider.text()).toBe('monitorCommon.providers.openai')
 
-    // The mode reads as words under the provider (no colour chip): a quota mode in the body ink, a probe quiet.
-    const modeWord = cell.get('.cm-mode')
+    // The mode reads as words (no colour chip): a quota mode in the info ink, a probe quiet.
+    const modeWord = wrapper.get('.cell-check_mode .cm-mode')
     expect(modeWord.text()).toBe(label)
     expect(modeWord.attributes('data-mode')).toBe(mode)
     expect(modeWord.classes().includes('is-quota')).toBe(mode !== 'probe')
+    wrapper.unmount()
+  })
+})
+
+describe('ChannelMonitorView V1 list columns (round 18)', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    listMonitors.mockReset()
+    listMonitors.mockResolvedValue({
+      items: [makeMonitor({
+        name: 'Anthropic 官方主线',
+        group_name: 'GPT-企业专线（不降智）',
+        primary_status: 'degraded',
+        extra_models: ['a', 'b'],
+        extra_models_status: [{ model: 'a', status: 'operational', latency_ms: 812 }, { model: 'b', status: 'failed', latency_ms: null }],
+        api_key_decrypt_failed: true,
+      })],
+      total: 1,
+      page: 1,
+      page_size: 20,
+      pages: 1,
+    })
+  })
+
+  const keys = (wrapper: ReturnType<typeof mountView>) => wrapper.findAll('.row > div').map((d) => d.classes()[0].replace('cell-', ''))
+
+  it('shows one field a column by default; the key, check mode and quota are optional', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    expect(keys(wrapper)).toEqual(['name', 'group', 'provider', 'primary_model', 'primary_status', 'extra_models', 'availability_7d', 'latency', 'enabled', 'actions'])
+    expect(wrapper.get('.cell-name').text()).toBe('Anthropic 官方主线')
+    expect(wrapper.get('.cell-group').text()).toBe('GPT-企业专线（不降智）')
+    // The group name never breaks inside a word or bracket (BreakText name).
+    expect(wrapper.get('.cell-group .bt').classes()).toContain('bt--name')
+    // The figures right-aligned (G3).
+    for (const key of ['extra_models', 'availability_7d', 'latency']) expect(wrapper.get(`.cell-${key}`).attributes('data-align')).toBe('right')
+    wrapper.unmount()
+  })
+
+  it('shows the optional columns once chosen, and remembers the choice', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-test="monitor-columns"]').trigger('click')
+    await flushPromises()
+    for (const key of ['key', 'check_mode', 'quota']) await wrapper.get(`[data-test="group-column-${key}"]`).trigger('click')
+    await flushPromises()
+    expect(keys(wrapper)).toEqual(['name', 'group', 'key', 'provider', 'check_mode', 'primary_model', 'primary_status', 'extra_models', 'quota', 'availability_7d', 'latency', 'enabled', 'actions'])
+    expect(wrapper.get('.cell-key [data-test="monitor-key-failed"]').text()).toBe('admin.monitorDesk.keyUnavailable')
+    expect(JSON.parse(localStorage.getItem('channel-monitor-hidden-columns') || 'null')).toEqual([])
     wrapper.unmount()
   })
 })

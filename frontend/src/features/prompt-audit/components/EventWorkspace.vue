@@ -39,8 +39,9 @@
         <template #info>
           <span>{{ t('common.table.count', { n: total.toLocaleString() }) }}</span>
         </template>
-        <template v-if="canDelete" #actions>
-          <button type="button" class="table-toolbar__icon-btn table-toolbar__icon" :aria-label="t('admin.listDesk.moreActions')" aria-haspopup="menu" :aria-expanded="moreOpen ? 'true' : 'false'" data-test="events-more" @click="openMore">
+        <template #actions>
+          <ListColumnSettings :columns="toggleColumns" :is-visible="visibility.isVisible" :at-default="visibility.atDefault.value" test-id="event-columns" @toggle="visibility.toggle" @reset="visibility.reset" />
+          <button v-if="canDelete" type="button" class="table-toolbar__icon-btn table-toolbar__icon" :aria-label="t('admin.listDesk.moreActions')" aria-haspopup="menu" :aria-expanded="moreOpen ? 'true' : 'false'" data-test="events-more" @click="openMore">
             <Icon name="more" size="sm" />
           </button>
         </template>
@@ -77,8 +78,9 @@
             <input :value="local.end_at" type="datetime-local" class="input input--num ld-filter__in" :aria-label="t('admin.promptAudit.events.endAt')" @change="setText('end_at', $event)" />
           </label>
         </template>
-        <template v-if="canDelete" #tools>
-          <button type="button" class="ld-tool-icon" :aria-label="t('admin.listDesk.moreActions')" aria-haspopup="menu" :aria-expanded="moreOpen ? 'true' : 'false'" v-tip="t('admin.listDesk.moreActions')" data-test="events-more" @click="openMore">
+        <template #tools>
+          <ListColumnSettings :columns="toggleColumns" :is-visible="visibility.isVisible" :at-default="visibility.atDefault.value" test-id="event-columns" @toggle="visibility.toggle" @reset="visibility.reset" />
+          <button v-if="canDelete" type="button" class="ld-tool-icon" :aria-label="t('admin.listDesk.moreActions')" aria-haspopup="menu" :aria-expanded="moreOpen ? 'true' : 'false'" v-tip="t('admin.listDesk.moreActions')" data-test="events-more" @click="openMore">
             <Icon name="more" size="sm" />
           </button>
         </template>
@@ -110,46 +112,33 @@
             </div>
           </template>
 
-          <!-- Who sent it: the user's name, then the address; each value copies where it is (a check for a moment). -->
-          <template #cell-identity="{ row }">
-            <div class="ld-c pa-events__who" :data-test="`event-${row.id}`">
-              <span class="ld-c__p">
-                <CopyValue v-if="row.snapshot.username" :value="row.snapshot.username" :label="t('admin.promptAudit.events.user')" />
-                <CellEmpty v-else />
-              </span>
-              <span v-if="row.snapshot.user_email" class="ld-c__s">
-                <CopyValue :value="row.snapshot.user_email" :label="t('admin.promptAudit.events.email')" />
-              </span>
-            </div>
+          <template #cell-user_email="{ row }">
+            <CopyValue v-if="row.snapshot.user_email" end kind="email" :value="row.snapshot.user_email" :label="t('admin.promptAudit.events.email')" :data-test="`event-${row.id}`" />
+            <CellEmpty v-else />
           </template>
-
-          <!-- Through which key: its name, then the key's group. -->
-          <template #cell-key="{ row }">
-            <div class="ld-c pa-events__key" :data-test="`event-key-${row.id}`">
-              <span class="ld-c__p">
-                <CopyValue v-if="row.snapshot.api_key_name" :value="row.snapshot.api_key_name" :label="t('admin.promptAudit.events.apiKey')" />
-                <CellEmpty v-else />
-              </span>
-              <span v-if="row.snapshot.group_name || row.snapshot.group_id" class="ld-c__s">{{ row.snapshot.group_name || '—' }}<template v-if="row.snapshot.group_id"><span class="ld-sep">·</span><span class="ld-num">#{{ row.snapshot.group_id }}</span></template></span>
-            </div>
+          <template #cell-username="{ row }">
+            <CopyValue v-if="row.snapshot.username" end :value="row.snapshot.username" :label="t('admin.promptAudit.events.user')" />
+            <CellEmpty v-else />
           </template>
-
-          <template #cell-route="{ row }">
-            <div class="ld-c pa-events__route">
-              <span class="ld-c__p pa-code"><template v-for="(piece, i) in breakPoints(row.snapshot.endpoint || '—')" :key="i">{{ piece }}<wbr /></template></span>
-              <span class="ld-c__s pa-events__via"><template v-for="(piece, i) in breakPoints(row.snapshot.model || '—')" :key="i">{{ piece }}<wbr /></template><span class="ld-sep">·</span>{{ row.snapshot.protocol || '—' }}<span class="ld-sep">·</span>{{ row.snapshot.stage || 'http' }}</span>
-            </div>
+          <template #cell-api_key_name="{ row }">
+            <CopyValue v-if="row.snapshot.api_key_name" end class="pa-events__key" :value="row.snapshot.api_key_name" :label="t('admin.promptAudit.events.apiKey')" :data-test="`event-key-${row.id}`" />
+            <CellEmpty v-else />
           </template>
-
-          <template #cell-result="{ row }">
-            <div class="ld-c pa-events__result">
-              <span class="ld-state" :class="{ 'is-quiet': row.decision === 'pass' }"><StatusDot :tone="decisionTone(row.decision)" />{{ decisionLabel(t, row.decision) }}<span class="ld-sep">·</span>{{ riskLabel(t, row.risk_level) }}</span>
-              <span v-if="row.categories.length" class="ld-c__s"><template v-for="(piece, i) in breakPoints(categoriesText(t, row.categories))" :key="i">{{ piece }}<wbr /></template></span>
-            </div>
+          <template #cell-group_name="{ row }"><BreakText :text="row.snapshot.group_name || '—'" kind="name" /></template>
+          <template #cell-group_id="{ row }">{{ row.snapshot.group_id != null ? '#' + row.snapshot.group_id : '—' }}</template>
+          <template #cell-endpoint="{ row }"><BreakText class="pa-code" :text="row.snapshot.endpoint || '—'" kind="path" /></template>
+          <template #cell-model="{ row }"><BreakText :text="row.snapshot.model || '—'" kind="slug" /></template>
+          <template #cell-protocol="{ row }">{{ row.snapshot.protocol || '—' }}</template>
+          <template #cell-stage="{ row }">{{ row.snapshot.stage || 'http' }}</template>
+          <template #cell-decision="{ row }">
+            <span class="ld-state" :class="{ 'is-quiet': row.decision === 'pass' }"><StatusDot :tone="decisionTone(row.decision)" />{{ decisionLabel(t, row.decision) }}</span>
           </template>
-
+          <template #cell-risk_level="{ row }">{{ riskLabel(t, row.risk_level) }}</template>
+          <template #cell-categories="{ row }">
+            <TruncatedTextPopover class="pa-events__summary line-clamp-2" :text="categoriesText(t, row.categories) || '—'" enabled />
+          </template>
           <template #cell-preview="{ row }">
-            <TruncatedTextPopover class="pa-events__preview line-clamp-3" :text="row.snapshot.redacted_preview || '—'" enabled />
+            <TruncatedTextPopover class="pa-events__summary line-clamp-2" :text="row.snapshot.redacted_preview || '—'" enabled />
           </template>
 
           <template #header-actions>
@@ -215,7 +204,9 @@ import ListToolRow from '@/components/desk/list/ListToolRow.vue'
 import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/admin/commerceDesk/commerceDesk.css'
-import { breakPoints } from '@/components/admin/audit/auditRows'
+import BreakText from '@/components/common/BreakText.vue'
+import ListColumnSettings from '@/components/desk/list/ListColumnSettings.vue'
+import { useColumnVisibility } from '@/composables/useColumnVisibility'
 import { useTableViewport } from '@/composables/useTableViewport'
 import { formatListDateTime } from '@/utils/format'
 import { vTip } from '@/utils/tip'
@@ -335,15 +326,32 @@ const chips = computed(() => {
 const moreCount = computed(() => moreFilterCount(local))
 
 /* ---- the table ---- */
-const columns = computed<Column[]>(() => [
+const allColumns = computed<Column[]>(() => [
   { key: 'created_at', label: t('admin.promptAudit.events.time') },
-  { key: 'identity', label: t('admin.promptDesk.identity') },
-  { key: 'key', label: t('admin.promptDesk.keyGroup') },
-  { key: 'route', label: t('admin.promptAudit.events.route') },
-  { key: 'result', label: t('admin.promptAudit.events.result') },
-  { key: 'preview', label: t('admin.promptAudit.events.preview'), flex: true },
+  { key: 'user_email', label: t('admin.promptAudit.events.email'), wrap: 200 },
+  { key: 'username', label: t('admin.promptAudit.events.user'), wrap: 170 },
+  { key: 'api_key_name', label: t('admin.promptAudit.events.apiKey'), wrap: 216 },
+  { key: 'group_name', label: t('admin.promptAudit.events.group'), wrap: 150 },
+  { key: 'group_id', label: t('admin.promptAudit.events.groupId') },
+  { key: 'endpoint', label: t('admin.promptAudit.events.endpoint'), wrap: 170 },
+  { key: 'model', label: t('admin.promptAudit.events.model'), wrap: 104 },
+  { key: 'protocol', label: t('admin.promptAudit.events.technical.protocol') },
+  { key: 'stage', label: t('admin.promptAudit.events.stage') },
+  { key: 'decision', label: t('admin.promptAudit.events.decision') },
+  { key: 'risk_level', label: t('admin.promptAudit.events.risk') },
+  { key: 'categories', label: t('admin.promptAudit.events.categories'), wrap: 140 },
+  { key: 'preview', label: t('admin.promptAudit.events.preview'), wrap: 200 },
   { key: 'actions', label: t('admin.promptAudit.common.actions') },
 ])
+const pinned = new Set(['created_at', 'actions'])
+const toggleColumns = computed(() => allColumns.value.filter(column => !pinned.has(column.key)))
+const defaultHidden = ['username', 'group_name', 'group_id', 'protocol', 'stage', 'categories']
+const visibility = useColumnVisibility({
+  keys: computed(() => toggleColumns.value.map(column => column.key)),
+  wide: { storageKey: 'prompt-events-hidden-columns', defaultHidden },
+  narrow: { storageKey: 'prompt-events-hidden-columns-narrow', defaultHidden },
+})
+const columns = computed(() => allColumns.value.filter(column => pinned.has(column.key) || visibility.isVisible(column.key)))
 /** The list writes this year's time without its year (formatListDateTime): the time on the first line, the day under it. */
 const timeOf = (value: string) => formatListDateTime(value).split(' ').pop() ?? ''
 const dayOf = (value: string) => formatListDateTime(value).split(' ').slice(0, -1).join(' ')
@@ -386,44 +394,16 @@ function onMore(item: MenuItem) {
 .pa-code {
   font-family: var(--tp-code, var(--font-mono));
 }
-/* The table's cells keep one line by default (DataTable): these wrap at their caps, which add up to the paper's width
-   at 1440 (report §2, width basis). */
-.pa-events__who,
-.pa-events__key,
-.pa-events__route,
-.pa-events__result,
-.pa-events__preview {
-  white-space: normal;
-  text-wrap: pretty;
+.pa-events__key { font-size: var(--fs-micro); }
+@media (min-width: 768px) {
+  .pa-events__table :deep(table) { --dt-pad-x: 7px; }
 }
-.pa-events__who {
-  min-width: 150px;
-  max-width: 180px;
-}
-.pa-events__key {
-  min-width: 96px;
-  max-width: 140px;
-}
-/* A model name breaks after its hyphens and dots, not inside a word ("gpt-5.2-" / "codex", not "co" / "dex"). */
-.pa-events__via {
-  overflow-wrap: break-word;
-}
-.pa-events__route {
-  min-width: 140px;
-  max-width: 160px;
-}
-.pa-events__result {
-  min-width: 112px;
-  max-width: 150px;
-}
-.pa-events__preview {
+.pa-events__summary {
   display: block;
-  min-width: 180px;
-  max-width: 200px;
   color: var(--ink-2);
-  overflow-wrap: anywhere;
   font-size: var(--fs-small);
   line-height: 18px;
+  white-space: normal;
 }
 .pa-events__del:hover:not(:disabled) {
   color: var(--err-ink);

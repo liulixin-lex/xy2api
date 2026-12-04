@@ -7,10 +7,14 @@
  * - Every ribbon lands centred on its row (same row height and top as the list).
  * - Hovering or keyboard-focusing a row previews it: the other rows and ribbons recede. `focus` keeps one row lit
  *   (e.g. the item the table is filtered on); `open` marks the row whose drawer is open.
- * - Text is never cut (T1). The name is written in full: when it does not fit one line it takes two, and the small
- *   line under it folds away. The small line folds whole segments (" · ", or the names of "其他 N 个" at "、") from the
- *   end, the same depth for every ordinary row so the columns stay aligned; what was folded is in the row's tip
- *   (hover, focus, tap). Rows that act (open a drawer, filter, list the rest) show the full text where they lead.
+ * - Round 18 (owner: one place, one field; G1/G4/G5/G7): a row reads the name, the list's figure and its share — no
+ *   second line mixing other measures. The row's other figures (`details`, each with its label) are its tip (hover,
+ *   focus, tap) and the drawer or page the row leads to. The name breaks only at its natural points for its kind
+ *   (`nameKind`, or a row's `kind`: BreakText — a model or key name after "-", "_", ".", "/"; a group name never
+ *   inside a word or brackets; an endpoint after "/" and ":"), normally on up to two lines. A name is always written
+ *   whole (round 12's rule: text whole or not at all, never a "…"): one that needs a third line at this width makes
+ *   every row of the list that much taller, and the ribbons follow. The rows' height is set from the names and the
+ *   block's width only — never by a hover — so nothing in the list moves while a chart beside it is read.
  * - `swapKey`: a change cross-fades the block (range, metric or source changed); polling keeps it still.
  * - `icons`: a glyph at the row's end says what a press does (funnel = filters the table, arrow = opens the detail,
  *   chevron = lists the rest).
@@ -20,21 +24,24 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import FlowRibbons from './FlowRibbons.vue'
 import Icon from '@/components/icons/Icon.vue'
-import { vTip, showTipNow } from '@/utils/tip'
-import { metaAlternatives } from './core/flowFit'
+import BreakText from '@/components/common/BreakText.vue'
+import { vTip, showTipNow, type TipContent } from '@/utils/tip'
+import type { BreakKind } from '@/utils/breakText'
 
 export type FlowAct = 'open' | 'filter' | 'drawer' | 'more' | 'none'
 
 export interface FlowRow {
   id: string | number
-  /** Written in full; two lines when one does not fit. */
+  /** Breaks at its natural points for its kind (`kind`, else the list's `nameKind`); always written whole. */
   name: string
+  /** The name's kind for its natural breaks (default: the list's `nameKind`). */
+  kind?: BreakKind
   /** The main figure, formatted. */
   value: string
-  /** The small line: segments joined by " · " (or names by "、" ending in " 等"). */
+  /** The row's other figures, each with its label: its tip (round 18: not a second line on the row). */
+  details?: ReadonlyArray<readonly [string, string]>
+  /** A plain tip instead (e.g. the names an "other N" row holds). */
   meta?: string
-  /** Explicit fold steps for the small line, longest first (overrides the separators). */
-  metaAlts?: string[]
   /** Share text; defaults to `share` as a percentage. */
   pct?: string | null
   /** 0–1: the ribbon's thickness. */
@@ -68,8 +75,10 @@ const props = withDefaults(
     /** Changing it cross-fades the block. */
     swapKey?: string | number | null
     ariaLabel?: string
+    /** The names' kind for their natural breaks: models 'slug' (the default), groups 'name', endpoints 'path'. */
+    nameKind?: BreakKind
   }>(),
-  { rowH: 46, rowTop: 6, ribbonWidth: undefined, widthEl: null, icons: false, focus: null, open: null, swapKey: null, ariaLabel: undefined }
+  { rowH: 46, rowTop: 6, ribbonWidth: undefined, widthEl: null, icons: false, focus: null, open: null, swapKey: null, ariaLabel: undefined, nameKind: 'slug' }
 )
 
 const emit = defineEmits<{
@@ -85,18 +94,21 @@ const ICON: Record<Exclude<FlowAct, 'none'>, 'filter' | 'chevronRight' | 'chevro
   more: 'chevronDown'
 }
 
+/** The least space a row keeps above and below its name or figures (the 46px row holds two 17px lines of name). */
+const ROW_PAD = 4
+
 const root = ref<HTMLElement | null>(null)
 const list = ref<HTMLElement | null>(null)
 const cellW = ref(0)
 const preview = ref<Id | null>(null)
-/** Per row: which fold step of the small line is shown, whether the name takes two lines. */
-const fold = ref<number[]>([])
-const wrap = ref<boolean[]>([])
+/** The rows' height: `rowH`, or taller when a name needs a third line at this width (fit). */
+const fitH = ref(0)
 const swapping = ref(false)
 
 const live = (r: FlowRow) => !!r.act && r.act !== 'none'
 const same = (a: Id | null | undefined, b: Id) => a != null && String(a) === String(b)
 
+const rowHeight = computed(() => Math.max(props.rowH, fitH.value))
 const rw = computed(() => {
   const w = cellW.value
   const o = props.ribbonWidth
@@ -104,24 +116,18 @@ const rw = computed(() => {
   if (typeof o === 'number') return o
   return w > 480 ? 132 : w > 400 ? 112 : 92
 })
-const height = computed(() => props.rowTop * 2 + props.rows.length * props.rowH)
+const height = computed(() => props.rowTop * 2 + props.rows.length * rowHeight.value)
 const ribbonItems = computed(() => props.rows.map((r) => ({ id: r.id, share: r.share, color: r.color })))
 const hasFocus = computed(() => props.focus != null && props.rows.some((r) => same(props.focus, r.id)))
 const dim = computed<Id | null>(() => preview.value ?? (hasFocus.value ? (props.focus as Id) : null))
-const alts = computed(() => props.rows.map((r) => metaAlternatives(r)))
 
 const pctOf = (r: FlowRow) => (r.pct != null ? r.pct : `${(Math.max(0, r.share) * 100).toFixed(1)}%`)
-const metaShown = (i: number) => {
-  const a = alts.value[i] ?? ['']
-  if (wrap.value[i]) return ''
-  return a[Math.min(fold.value[i] ?? 0, a.length - 1)] ?? ''
+/** The row's tip: its other figures as a labelled card (under its full name), or its plain note. */
+const tipOf = (r: FlowRow): TipContent | '' => {
+  if (r.details?.length) return { title: r.name, rows: r.details.map(([k, v]) => [k, v]) }
+  return r.meta ?? ''
 }
-/** The row's tip: the full small line, only when part of it is folded away. */
-const tipOf = (i: number) => {
-  const a = alts.value[i] ?? ['']
-  const k = wrap.value[i] ? a.length - 1 : (fold.value[i] ?? 0)
-  return k > 0 && a[0] ? a[0] : ''
-}
+const kindOf = (r: FlowRow) => r.kind ?? props.nameKind
 const iconOf = (r: FlowRow) => (r.icon ?? (live(r) ? ICON[r.act as Exclude<FlowAct, 'none'>] : null))
 
 function measureWidth() {
@@ -129,63 +135,21 @@ function measureWidth() {
   cellW.value = host?.clientWidth ?? 0
 }
 
-function natW(el: Element) {
-  const r = document.createRange()
-  r.selectNodeContents(el)
-  return r.getBoundingClientRect().width
-}
-function boxW(el: HTMLElement) {
-  const cs = getComputedStyle(el)
-  return el.getBoundingClientRect().width - parseFloat(cs.paddingLeft || '0') - parseFloat(cs.paddingRight || '0')
-}
-
-/**
- * Picks the fold step of every row: a name that does not fit takes two lines (its small line folds whole); ordinary
- * rows fold their small line to the same depth; rows with their own steps ("其他") fold on their own.
- */
+/** The rows' height: two lines of name fit `rowH`; a name that needs a third line (or the figures) makes it taller. */
 async function fit() {
-  // Measure from the unfolded state: every name on one line, every small line whole.
-  wrap.value = props.rows.map(() => false)
-  fold.value = props.rows.map(() => 0)
   await nextTick()
   const host = list.value
   if (!host || !host.isConnected || !host.getBoundingClientRect().width) return
-  const els = Array.from(host.querySelectorAll<HTMLElement>(':scope > .mrow-li > .mrow'))
-  const need: number[] = []
-  const wr: boolean[] = []
-  els.forEach((el, i) => {
-    const a = alts.value[i] ?? ['']
-    const nm = el.querySelector<HTMLElement>('.mrow__name')
-    const mt = el.querySelector<HTMLElement>('.mrow__mt')
-    if (!nm || !mt) {
-      need.push(0)
-      wr.push(false)
-      return
-    }
-    const w2 = natW(nm) > boxW(nm) + 0.01
-    wr.push(w2)
-    if (w2) {
-      need.push(a.length - 1)
-      return
-    }
-    const w = boxW(mt)
-    let k = 0
-    const keep = mt.textContent
-    while (k < a.length - 1) {
-      mt.textContent = a[k]
-      if (natW(mt) <= w + 0.01) break
-      k++
-    }
-    mt.textContent = keep
-    need.push(k)
-  })
-  const own = (i: number) => !!props.rows[i]?.metaAlts || (props.rows[i]?.meta ?? '').includes('、')
-  let level = 0
-  need.forEach((k, i) => {
-    if (!own(i) && !wr[i]) level = Math.max(level, k)
-  })
-  fold.value = need.map((k, i) => (own(i) || wr[i] ? k : Math.min(Math.max(level, k), (alts.value[i]?.length ?? 1) - 1)))
-  wrap.value = wr
+  let need = 0
+  for (const el of host.querySelectorAll<HTMLElement>(':scope > .mrow-li > .mrow')) {
+    const nm = el.querySelector<HTMLElement>('.mrow__nm')
+    const fig = el.querySelector<HTMLElement>('.mrow__v')
+    const pc = el.querySelector<HTMLElement>('.mrow__pc')
+    const figs = (fig?.getBoundingClientRect().height ?? 0) + (pc?.getBoundingClientRect().height ?? 0) + 2
+    need = Math.max(need, nm?.getBoundingClientRect().height ?? 0, figs)
+  }
+  const h = need > 0 ? Math.ceil(need + 2 * ROW_PAD) : 0
+  if (h !== fitH.value) fitH.value = h
 }
 
 function onOver(e: PointerEvent) {
@@ -206,7 +170,7 @@ function onFocusOut() {
 function onClick(r: FlowRow, e: MouseEvent) {
   const el = e.currentTarget as HTMLElement
   if (!live(r)) {
-    if (tipOf(props.rows.indexOf(r))) showTipNow(el)
+    if (tipOf(r)) showTipNow(el)
     return
   }
   if (r.act === 'more') emit('more', r, el)
@@ -215,18 +179,19 @@ function onClick(r: FlowRow, e: MouseEvent) {
 
 let ro: ResizeObserver | null = null
 let swapT: ReturnType<typeof setTimeout> | undefined
+/** The block's width at the last fit: a height change alone (a neighbour growing the row) does not refit. */
+let fitW = -1
 const refit = () => {
   measureWidth()
   void fit()
 }
 
-// Only what sets a row's width refits (round 11, M): the texts, the glyph at the end and the second action. A parent
+// Only what sets a row's size refits (round 11, M): the texts, the glyph at the end and the second action. A parent
 // handing over new row objects with the same texts (the usage page does on every table page, sort and refresh) used
 // to re-measure the block, from a pre-flush watcher that forced a layout of the page before it was patched: 77ms of
 // script and 220ms of layout with 4x CPU on one page change. The fit runs after the patch, in the same tick, so the
 // new texts are never painted unfitted.
-const textOf = (r: FlowRow) =>
-  [r.name, r.value, r.meta ?? '', (r.metaAlts ?? []).join('\u0001'), r.pct ?? '', r.act ?? '', r.icon ?? '', r.aux?.label ?? ''].join('\u0002')
+const textOf = (r: FlowRow) => [r.name, kindOf(r), r.value, r.pct ?? '', r.act ?? '', r.icon ?? '', r.aux?.label ?? ''].join('\u0002')
 const texts = computed(() => props.rows.map(textOf).join('\u0003'))
 watch(texts, refit, { flush: 'post' })
 watch(rw, () => void fit())
@@ -246,7 +211,12 @@ watch(
 onMounted(() => {
   refit()
   if (typeof ResizeObserver !== 'undefined') {
-    ro = new ResizeObserver(refit)
+    ro = new ResizeObserver((entries) => {
+      const w = entries[entries.length - 1]?.contentRect.width ?? 0
+      if (Math.abs(w - fitW) < 0.5) return
+      fitW = w
+      refit()
+    })
     const host = props.widthEl ?? root.value?.parentElement
     if (host) ro.observe(host)
   }
@@ -267,7 +237,7 @@ defineExpose({ fit: refit })
     :class="{ 'flow--go': icons, 'is-swap': swapping }"
     :style="{ height: `${height}px`, '--rw': `${rw}px` }"
   >
-    <FlowRibbons class="flow__ribbon" :items="ribbonItems" :row-h="rowH" :row-top="rowTop" :width="rw" :dim="dim" />
+    <FlowRibbons class="flow__ribbon" :items="ribbonItems" :row-h="rowHeight" :row-top="rowTop" :width="rw" :dim="dim" />
     <div
       ref="list"
       class="flow__rows"
@@ -280,10 +250,10 @@ defineExpose({ fit: refit })
       @focusin="onFocusIn"
       @focusout="onFocusOut"
     >
-      <div v-for="(r, i) in rows" :key="r.id" class="mrow-li" :class="{ 'has-aux': !!r.aux }" role="listitem">
+      <div v-for="r in rows" :key="r.id" class="mrow-li" :class="{ 'has-aux': !!r.aux }" role="listitem">
         <component
           :is="live(r) ? 'button' : 'div'"
-          v-tip="tipOf(i)"
+          v-tip="tipOf(r)"
           :type="live(r) ? 'button' : undefined"
           class="mrow"
           :class="{
@@ -291,20 +261,18 @@ defineExpose({ fit: refit })
             'is-on': same(focus, r.id),
             'is-hl': same(preview, r.id),
             'is-inert': !live(r),
-            'is-wrap': wrap[i],
-            'is-cut': !!tipOf(i)
+            'has-tip': !!tipOf(r)
           }"
           :data-id="r.id"
           :data-act="live(r) ? r.act : undefined"
           :aria-pressed="r.act === 'filter' ? String(same(focus, r.id)) : undefined"
           :aria-label="live(r) && r.actLabel ? r.actLabel : undefined"
-          :tabindex="!live(r) && tipOf(i) ? 0 : undefined"
-          :style="{ '--c': r.color, height: `${rowH}px` }"
+          :tabindex="!live(r) && tipOf(r) ? 0 : undefined"
+          :style="{ '--c': r.color, height: `${rowHeight}px` }"
           @click="onClick(r, $event)"
         >
-          <span class="mrow__nm"><i class="mrow__key"></i><span class="mrow__name">{{ r.name }}</span></span>
+          <span class="mrow__nm"><i class="mrow__key"></i><span class="mrow__name" aria-hidden="true"><BreakText :text="r.name" :kind="kindOf(r)" /></span><span class="sr-only">{{ r.name }}</span></span>
           <span class="mrow__v num">{{ r.value }}</span>
-          <span class="mrow__mt num">{{ metaShown(i) }}</span>
           <span class="mrow__pc num">{{ pctOf(r) }}</span>
           <span v-if="icons" class="mrow__go" aria-hidden="true"><Icon v-if="iconOf(r)" :name="iconOf(r)!" size="xs" /></span>
         </component>
@@ -332,6 +300,7 @@ defineExpose({ fit: refit })
 @keyframes flow-swap { from { opacity: 0.25; } }
 .flow__ribbon { position: absolute; left: var(--cell-pad-x); top: 0; overflow: visible; }
 .flow__rows { position: absolute; left: calc(var(--cell-pad-x) + var(--rw, 112px)); right: 0; top: 0; }
+/* Round 18: the name on the left (one or two lines, centred), the figure over its share on the right */
 .mrow {
   all: unset; box-sizing: border-box; position: relative; width: 100%;
   display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; align-content: center; column-gap: 12px; row-gap: 2px;
@@ -364,18 +333,21 @@ button.mrow:hover { background: var(--surface-hover); }
 .mrow.is-open, .mrow.is-on { background: var(--accent-soft); opacity: 1; }
 .mrow.is-open::before, .mrow.is-on::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--accent); }
 .mrow.is-inert .mrow__name, .mrow.is-inert .mrow__v { color: var(--ink-3); }
-.mrow__nm { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-ui); font-weight: var(--fw-medium); color: var(--ink-1); }
-.mrow__key { width: 7px; height: 7px; background: var(--c); flex: none; }
-.mrow__name { min-width: 0; overflow-wrap: anywhere; }
-.mrow:not(.is-wrap) .mrow__name { white-space: nowrap; }
-.mrow__v { font-size: var(--fs-ui); color: var(--ink-1); text-align: right; font-weight: var(--fw-medium); white-space: nowrap; }
-.mrow__mt { font-size: var(--fs-micro); color: var(--ink-3); padding-left: 15px; white-space: nowrap; min-width: 0; }
-.mrow.is-wrap .mrow__nm { grid-row: span 2; align-items: flex-start; }
-.mrow.is-wrap .mrow__key { margin-top: 5px; }
-.mrow.is-wrap .mrow__name { line-height: 17px; }
-.mrow.is-wrap .mrow__mt { display: none; }
-div.mrow.is-cut { cursor: help; }
-.mrow__pc { font-size: var(--fs-micro); color: var(--ink-3); text-align: right; white-space: nowrap; }
+.mrow__nm {
+  grid-column: 1; grid-row: 1 / span 2; align-self: center;
+  display: flex; align-items: flex-start; gap: 8px; min-width: 0; font-size: var(--fs-ui); font-weight: var(--fw-medium); color: var(--ink-1);
+}
+.mrow__key { width: 7px; height: 7px; margin-top: 5px; background: var(--c); flex: none; }
+/* Breaks only at its kind's natural points (BreakText); a CJK word stays whole (keep-all); a single piece wider than
+   the column is the one case that breaks inside (break-word). A name is written whole; past two lines its row grows. */
+.mrow__name { min-width: 0; line-height: 17px; word-break: keep-all; overflow-wrap: break-word; }
+/* A piece wider than the whole name column (a long bracket kept whole) breaks inside as a last resort, so it never runs
+   into the figure and share beside it (re-check #2); pieces that fit on a line of their own still never break. */
+.mrow__name .bt-seg { white-space: pre-wrap; }
+.mrow__name .bt { overflow-wrap: break-word; }
+.mrow__v { grid-column: 2; grid-row: 1; align-self: end; font-size: var(--fs-ui); color: var(--ink-1); text-align: right; font-weight: var(--fw-medium); white-space: nowrap; }
+.mrow.has-tip:not(button) { cursor: help; }
+.mrow__pc { grid-column: 2; grid-row: 2; align-self: start; font-size: var(--fs-micro); color: var(--ink-3); text-align: right; white-space: nowrap; }
 .mrow__go { grid-column: 3; grid-row: 1 / span 2; display: grid; place-items: center; color: var(--ink-4); transition: opacity var(--motion-fast) var(--ease-out); }
 .mrow__go svg { width: 12px; height: 12px; }
 button.mrow:hover .mrow__go, .mrow.is-on .mrow__go { color: var(--accent-ink); }

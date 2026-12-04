@@ -267,6 +267,8 @@ export default {
     enterAmount: 'Enter amount',
     paymentMethod: 'Payment Method',
     fee: 'Fee',
+    // Round 18 (G1): every method has its fee line; this one has none.
+    feeNone: 'No fee',
     actualPay: 'Actual Payment',
     createOrder: 'Confirm Payment',
     hostedPay: 'Pay with Stripe',
@@ -438,6 +440,7 @@ export default {
     renewNow: 'Renew',
     selectPlan: 'Select Plan',
     planCard: {
+      platform: 'Platform',
       rate: 'Rate',
       peakRate: 'Peak Rate',
       dailyLimit: 'Daily',

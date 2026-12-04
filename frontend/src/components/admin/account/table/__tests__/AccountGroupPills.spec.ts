@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 
 import AccountGroupPills from '../AccountGroupPills.vue'
+import { GROUPS_WRAP } from '../accountColumns'
+import { packPills, pillWidth } from '../accountGroups'
 import { formatShortTime } from '../accountTime'
 import type { BackendAccountSummary } from '@/api/admin/schedQualityTypes'
 import type { AdminGroup } from '@/types'
@@ -24,6 +26,13 @@ const baseQuality = (patch: Partial<Quality> = {}): Quality => ({
   group_status: statuses(), stop: null, rear: [], trial: [], exemptions: [], ...patch
 })
 const quality = baseQuality()
+/**
+ * Round 18: the pills are as wide as their text and fill two rows of the column's cap; how many show for `count` groups
+ * named "Group N" (with a dot when they have quality data), the rest behind "+N".
+ */
+const shownCount = (count: number, dot = true) =>
+  packPills(Array.from({ length: count }, (_, i) => `Group ${i + 1}`), (text) => pillWidth(text, dot), GROUPS_WRAP).shown.length
+const names = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => `Group ${from + i}`)
 const mountPills = (count: number, withQuality: Quality | boolean = true) => mount(AccountGroupPills, {
   attachTo: document.body,
   props: {
@@ -168,13 +177,17 @@ describe('AccountGroupPills', () => {
 
   it('lists the folded groups when "+N" is clicked, without opening the editor (7d-7)', async () => {
     const wrapper = mountPills(12)
+    const shown = shownCount(12)
+    // Round 18: whole names ("Group 12", 86px with its dot) fill two rows of the 180px cap: three show, "+9".
+    expect(shown).toBe(3)
+    expect(wrapper.findAll('[data-test="group-pill"]')).toHaveLength(shown)
     const more = wrapper.get('[data-test="group-pill-more-text"]')
-    expect(more.text()).toBe('+4')
+    expect(more.text()).toBe(`+${12 - shown}`)
     await more.trigger('click')
     expect(wrapper.emitted('edit-groups')).toBeUndefined()
     const tip = document.getElementById('sq-tip')!
     expect(tip.hidden).toBe(false)
-    expect(Array.from(tip.querySelectorAll('.sq-tip__c.sq-tip__first'), (el) => el.textContent)).toEqual(['Group 9', 'Group 10', 'Group 11', 'Group 12'])
+    expect(Array.from(tip.querySelectorAll('.sq-tip__c.sq-tip__first'), (el) => el.textContent)).toEqual(names(shown + 1, 12))
   })
 
   // Tip cards (12.7): data and state words only, the same card on both zones.
@@ -383,19 +396,21 @@ describe('AccountGroupPills', () => {
       trial: [onTrial(12, 'gpt-a', 'cache', start, inMinutes(30)), onTrial(12, 'gpt-b', 'error', start, lastEnd), onTrial(12, 'gpt-c', 'ttfo', start, inMinutes(60))],
       exemptions: [{ group_id: 11, expires_at: expires, reason: '' }]
     }))
+    const shown = shownCount(12)
     expect(cardOf(wrapper.get('[data-test="group-pill-more-text"]'))).toEqual({
-      title: 'admin.accounts.table.pillMore:{"n":4}',
+      title: `admin.accounts.table.pillMore:{"n":${12 - shown}}`,
       rows: [
-        ['Group 9', { text: 'admin.accounts.table.dotStates.ok', tone: 'ok', dot: true }, ''],
+        ...names(shown + 1, 9).map((name) => [name, { text: 'admin.accounts.table.dotStates.ok', tone: 'ok', dot: true }, '']),
         ['Group 10', { text: 'admin.accounts.table.dotStates.back', tone: 'back', dot: true }, named('error', rearText(rearEnd))],
         ['Group 11', { text: 'admin.accounts.table.dotStates.exempt', tone: 'exempt', dot: true }, formatShortTime(expires)],
         ['Group 12', { text: 'admin.accounts.table.dotStates.trial', tone: 'info', dot: true }, named('error', trialText(start, lastEnd))]
       ]
     })
     const plain = mountPills(10, false)
+    const plainShown = shownCount(10, false)
     expect(cardOf(plain.get('[data-test="group-pill-text"]'))).toEqual({ title: 'Group 1', chip: { text: 'admin.accounts.table.pillNoQuality', tone: 'muted' } })
     expect(cardOf(plain.get('[data-test="group-pill-more-text"]'))).toEqual({
-      title: 'admin.accounts.table.pillMore:{"n":2}', chip: { text: 'admin.accounts.table.pillNoQuality', tone: 'muted' }, rows: [['Group 9'], ['Group 10']]
+      title: `admin.accounts.table.pillMore:{"n":${10 - plainShown}}`, chip: { text: 'admin.accounts.table.pillNoQuality', tone: 'muted' }, rows: names(plainShown + 1, 10).map((name) => [name])
     })
     expect(cardOf(mountPills(0).get('[data-test="group-pill-empty"]'))).toBeUndefined()
   })
@@ -427,7 +442,7 @@ describe('AccountGroupPills', () => {
     expect(wrapper.find('[data-test="group-pill-text"]').exists()).toBe(false)
     const cell = wrapper.get('button[data-test="group-pills"]')
     expect(cell.findAll('button')).toHaveLength(0)
-    expect(cell.findAll('[data-test="group-pill"]')).toHaveLength(8)
+    expect(cell.findAll('[data-test="group-pill"]')).toHaveLength(shownCount(12))
     await cell.trigger('click')
     await flushPromises()
     const items = () => Array.from(document.querySelectorAll<HTMLElement>('[data-test="groups-sheet"] [data-test="groups-sheet-item"]'))

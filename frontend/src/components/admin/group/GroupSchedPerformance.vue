@@ -46,15 +46,22 @@
         <table class="sq-table gperf__table" data-sq-perf-table>
           <thead>
             <tr>
+              <!-- Round 18 (G1): the account, its model, its priority and whether it left the group, a column each (until
+                   round 18 the model and the priority were the name's second line); the three judgements of "now" a column
+                   each, and why nothing was done after them. -->
               <th scope="col" class="gperf__acct">{{ t('admin.schedQuality.perf.col.account') }}</th>
+              <th v-if="model === null" scope="col" data-sq-perf-col-model>{{ t('admin.schedQuality.perf.col.model') }}</th>
+              <th scope="col" class="sq-r">{{ t('admin.schedQuality.perf.col.priority') }}</th>
+              <th v-if="anyLeft" scope="col" data-sq-perf-col-member>{{ t('admin.schedQuality.perf.col.member') }}</th>
               <th v-for="col in PERF_SORT_KEYS" :key="col" scope="col" class="sq-r" :aria-sort="ariaSort(col)" :data-sq-perf-col="col">
                 <button v-tip="colTip(col)" type="button" class="gperf__sort sq-focus" :data-sq-perf-sort="col" @click="sort = nextSort(sort, col)">
                   {{ t(`admin.schedQuality.perf.col.${col}`) }}<span class="gperf__arrow" aria-hidden="true">{{ arrow(col) }}</span>
                 </button>
               </th>
-              <th scope="col">
-                <span v-tip="t('admin.schedQuality.perf.tip.now')" class="sq-focus" tabindex="0">{{ t('admin.schedQuality.perf.col.now') }}</span>
+              <th v-for="dim in SCHED_DIMS" :key="dim" scope="col" :data-sq-perf-col-dim="dim">
+                <span v-tip="t('admin.schedQuality.perf.tip.now')" class="sq-focus" tabindex="0">{{ t(`admin.schedQuality.dim.${dim}`) }}</span>
               </th>
+              <th v-if="anyWhy" scope="col" data-sq-perf-col-why>{{ t('admin.schedQuality.perf.col.why') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -73,25 +80,24 @@
                     >
                       <Icon name="chevronRight" size="xs" :stroke-width="2.5" />
                     </button>
-                    <div class="gperf__id">
-                      <span class="gperf__name" :title="view.row.member ? view.row.name : `${view.row.name}${t('admin.schedQuality.perf.notMember')}`">
-                        <button
-                          v-if="canViewAccounts"
-                          type="button"
-                          :class="['sq-link sq-focus', { 'sq-text-3': !view.row.member }]"
-                          :data-sq-trigger="`account:${view.row.account_id}`"
-                          :data-quality-opener="qualityOpenerKey(view.row.account_id, view.row.group_id)"
-                          @click="openSchedDrawer({ id: view.row.account_id, name: view.row.name }, { model: view.row.model, groupId: view.row.group_id })"
-                        >{{ view.row.name }}</button>
-                        <span v-else :class="{ 'sq-text-3': !view.row.member }">{{ view.row.name }}</span>
-                      </span>
-                      <!-- An account that left the group says so at the start of the second line, which a long name cannot
-                           cut (it sat after the name and went with it on a phone). -->
-                      <span class="gperf__sub gperf__model" :title="view.row.model">
-                        <span v-if="!view.row.member" class="gperf__left" data-sq-perf-left>{{ t('admin.schedQuality.perf.left') }} · </span>{{ subOf(view) }}
-                      </span>
-                    </div>
+                    <span class="gperf__name" :title="view.row.member ? view.row.name : `${view.row.name}${t('admin.schedQuality.perf.notMember')}`">
+                      <button
+                        v-if="canViewAccounts"
+                        type="button"
+                        :class="['sq-link sq-focus', { 'sq-text-3': !view.row.member }]"
+                        :data-sq-trigger="`account:${view.row.account_id}`"
+                        :data-quality-opener="qualityOpenerKey(view.row.account_id, view.row.group_id)"
+                        @click="openSchedDrawer({ id: view.row.account_id, name: view.row.name }, { model: view.row.model, groupId: view.row.group_id })"
+                      ><BreakText :text="view.row.name" kind="slug" /></button>
+                      <span v-else :class="{ 'sq-text-3': !view.row.member }"><BreakText :text="view.row.name" kind="slug" /></span>
+                    </span>
                   </div>
+                </td>
+                <td v-if="model === null" class="gperf__model" data-sq-cell="model"><BreakText :text="modelLabel(view.row.model, t)" kind="slug" /></td>
+                <td class="sq-r sq-num" data-sq-cell="priority">{{ view.row.priority }}</td>
+                <td v-if="anyLeft" data-sq-cell="member">
+                  <span v-if="!view.row.member" class="gperf__left" data-sq-perf-left>{{ t('admin.schedQuality.perf.left') }}</span>
+                  <span v-else class="sq-text-3">{{ DASH }}</span>
                 </td>
                 <td class="sq-r sq-num" data-sq-cell="requests">
                   <span class="gperf__main">{{ fmtCount(view.row.requests) }}</span>
@@ -146,30 +152,25 @@
                   </template>
                   <span v-else v-tip="scoreShortTip" class="gperf__main sq-text-3" tabindex="0">{{ t('admin.schedQuality.perf.scoreShort') }}</span>
                 </td>
-                <td data-sq-cell="now">
-                  <span class="gperf__marks">
-                    <template v-if="judged(view)">
-                      <span
-                        v-for="dim in SCHED_DIMS"
-                        :key="dim"
-                        v-tip="markTip(view, dim)"
-                        role="img"
-                        tabindex="0"
-                        :aria-label="markTip(view, dim)"
-                        :class="['sq-focus', IDENTITY_SHAPES[view.row.lines[dim].identity] ?? 'sq-text-3']"
-                        :data-sq-perf-line="dim"
-                        :data-identity="view.row.lines[dim].identity"
-                      >{{ view.row.lines[dim].identity === 'unknown' ? DASH : '' }}</span>
-                    </template>
-                    <template v-else>
-                      <span v-for="dim in SCHED_DIMS" :key="dim" class="sq-text-3">{{ DASH }}</span>
-                    </template>
-                  </span>
-                  <span v-if="whyOf(view)" class="gperf__sub gperf__why" data-sq-perf-why>{{ whyOf(view) }}</span>
+                <td v-for="dim in SCHED_DIMS" :key="dim" :data-sq-cell="`now-${dim}`">
+                  <span
+                    v-if="judged(view)"
+                    v-tip="markTip(view, dim)"
+                    role="img"
+                    tabindex="0"
+                    :aria-label="markTip(view, dim)"
+                    :class="['gperf__mark sq-focus', IDENTITY_SHAPES[view.row.lines[dim].identity] ?? 'sq-text-3']"
+                    :data-sq-perf-line="dim"
+                    :data-identity="view.row.lines[dim].identity"
+                  >{{ view.row.lines[dim].identity === 'unknown' ? DASH : '' }}</span>
+                  <span v-else class="sq-text-3">{{ DASH }}</span>
+                </td>
+                <td v-if="anyWhy" data-sq-cell="why">
+                  <span v-if="whyOf(view)" class="gperf__why" data-sq-perf-why>{{ whyOf(view) }}</span>
                 </td>
               </tr>
               <tr v-if="expanded.has(view.key)" class="gperf__detail-row" :data-sq-perf-detail-row="view.key">
-                <td :colspan="PERF_SORT_KEYS.length + 2">
+                <td :colspan="columnCount">
                   <div :id="`${detailIdPrefix}-${view.key}`" class="gperf__detail">
                     <SchedPerfDetail :view="view" />
                   </div>
@@ -198,6 +199,7 @@ import { computed, reactive, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useElementSize } from '@vueuse/core'
 import Icon from '@/components/icons/Icon.vue'
+import BreakText from '@/components/common/BreakText.vue'
 import SchedPerfDetail from '@/components/admin/account/quality/SchedPerfDetail.vue'
 import type { BackendDim } from '@/api/admin/schedQualityTypes'
 import { SCHED_BOARD_PERF_TASK, useSchedLayerData } from '@/composables/useSchedLayerData'
@@ -341,9 +343,11 @@ function colTip(col: PerfSortKey): string {
   }
 }
 
-const subOf = (view: PerfView) => model.value === null
-  ? t('admin.schedQuality.perf.subModel', { priority: view.row.priority, model: modelLabel(view.row.model, t) })
-  : t('admin.schedQuality.perf.sub', { priority: view.row.priority })
+/** Whether a shown row left the group (its column shows only then) and whether any has a reason after its marks. */
+const anyLeft = computed(() => shown.value.some((view) => !view.row.member))
+const anyWhy = computed(() => shown.value.some((view) => !!whyOf(view)))
+/** The table's columns, for the opened detail's row. */
+const columnCount = computed(() => 1 + (model.value === null ? 1 : 0) + 1 + (anyLeft.value ? 1 : 0) + PERF_SORT_KEYS.length + SCHED_DIMS.length + (anyWhy.value ? 1 : 0))
 
 const shortTip = computed(() => t('admin.schedQuality.perf.shortTip', { min: MIN_FIRST, sessions: MIN_FIRST_SESSIONS }))
 const cacheShortTip = computed(() => t('admin.schedQuality.perf.cacheShortTip', { min: MIN_TURNS, sessions: MIN_TURN_SESSIONS }))
@@ -502,18 +506,17 @@ function whyOf(view: PerfView): string {
   align-items: flex-start;
   gap: 4px;
 }
-/* A long account or model name wraps whole (at most 200px), so the held column stays narrow; never narrower than
-   120px, or a table wider than the dialog would squeeze it to nothing. */
-.gperf__id {
-  display: grid;
-  min-width: 120px;
-  max-width: 200px;
-}
+/* A long account name wraps only after "-", "_" or "." (BreakText, at most 125px), so the held column stays narrow;
+   a model's name likewise inside 165px. */
 .gperf__name {
-  overflow-wrap: anywhere;
+  display: block;
+  width: max-content;
+  max-width: 125px;
+  white-space: normal;
 }
-.gperf__model {
-  overflow-wrap: anywhere;
+td.gperf__model {
+  max-width: 165px;
+  white-space: normal;
 }
 .gperf__toggle {
   display: grid;
@@ -541,10 +544,9 @@ function whyOf(view: PerfView): string {
 :root[data-motion='reduce'] .gperf__toggle svg {
   transition: none;
 }
-.gperf__marks {
+.gperf__mark {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
   height: 20px;
 }
 /* Why not acted: under the marks, wrapping in a narrow column instead of widening the table. On a phone the table

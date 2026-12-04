@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { defineComponent, effectScope, h, isReactive, nextTick, ref } from 'vue'
 
+import { adminUsageColumns } from '../usageColumns'
 import UsageTable from '../UsageTable.vue'
 import { useLiveTable } from '@/composables/useLiveTable'
 
@@ -48,8 +49,12 @@ const VARIED: Rec[] = [
   rec(4, { billing_mode: 'image', image_count: 2, image_size: '1K', group: { id: 10, name: 'Gem', platform: 'gemini', rate_multiplier: 1.5, subscription_type: 'subscription' },
     stream: false, request_type: 'sync', reasoning_effort: null, ip_address: '10.0.0.4' }),
 ]
-const COLUMNS = ['user', 'api_key', 'account', 'model', 'reasoning_effort', 'endpoint', 'group', 'stream', 'billing_mode', 'tokens', 'cost',
-  'latency', 'created_at', 'request_id', 'upstream_request_id', 'user_agent', 'ip_address'].map((key) => ({ key, label: key }))
+// Round 18: every one-field column of the admin list (usageColumns.ts), the IP and its region last.
+const COLUMNS = (() => {
+  const all = adminUsageColumns((key) => key, { tokenSpeed: true })
+  const tail = ['ip_address', 'ip_geo']
+  return [...all.filter((c) => !tail.includes(c.key)), ...all.filter((c) => tail.includes(c.key))]
+})()
 const ADMIN = { viewer: 'admin', showEndToEnd: true, showFallbackOrigin: true, showTokenSpeed: true, showCacheHitRate: true, columns: COLUMNS }
 
 /** A desktop at `width`, mouse-first or touch-first (min-width queries by width). */
@@ -129,7 +134,10 @@ describe('UsageTable reuses its rows (G4)', () => {
     const b = rec(42, { ip_address: '198.51.100.42' })
     const w = mountTable([a, b])
     await nextTick()
-    const ipCell = (tr: Element) => tr.querySelector('td:last-child')!
+    // The IP and its region are the last two columns (round 18: two cells; the table's blank comes after them).
+    const cells = (tr: Element) => [...tr.querySelectorAll('td:not(.dt-filler)')]
+    const ipCell = (tr: Element) => cells(tr).pop()!
+    const addrCell = (tr: Element) => cells(tr).slice(-2)[0]
     // Ask for the first row's region, then sort before the answer comes back.
     ;(ipCell(rowsOf(w)[0]).querySelector('button') as HTMLButtonElement).click()
     await nextTick()
@@ -138,7 +146,7 @@ describe('UsageTable reuses its rows (G4)', () => {
     await nextTick()
     // The first row now shows b: b was never asked for.
     expect(rowsOf(w)[0].getAttribute('data-row-id')).toBe('usage:42')
-    expect(ipCell(rowsOf(w)[0]).textContent).toContain('198.51.100.42')
+    expect(addrCell(rowsOf(w)[0]).textContent).toContain('198.51.100.42')
     expect(ipCell(rowsOf(w)[0]).textContent).toContain('usage.ipGeo.fetch')
     expect(ipCell(rowsOf(w)[0]).textContent).not.toContain('usage.ipGeo.fetching')
     expect(ipCell(rowsOf(w)[1]).textContent).toContain('usage.ipGeo.fetching')

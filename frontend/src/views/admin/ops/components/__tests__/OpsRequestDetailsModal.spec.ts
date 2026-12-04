@@ -70,8 +70,12 @@ describe('Ops request latency details', () => {
     expect(wrapper.text()).toContain('0 ms')
     for (const other of ['800 ms', '300 ms', '200 ms', '12000 ms', '9000 ms', '5000 ms']) expect(wrapper.text()).not.toContain(other)
     // No end-to-end record: unknown, not the last attempt's first token.
-    // One table at every width (batch 3); the latency is its fourth column.
-    expect(wrapper.findAll('tbody tr')[2].findAll('td')[3].text()).toBe('admin.ops.e2eFirstOutput.unknown')
+    // One table at every width (batch 3); round 18 (G1): time, result, HTTP code, model, platform, then the latency.
+    expect(wrapper.findAll('thead th').map((th) => th.text()).slice(0, 6)).toEqual([
+      'admin.ops.requestDetails.table.time', 'admin.ops.requestDetails.table.kind', 'admin.ops.requestDetails.table.statusCode',
+      'admin.ops.requestDetails.table.model', 'admin.ops.board.filter.platform', 'admin.ops.e2eFirstOutput.detailsTitle'
+    ])
+    expect(wrapper.findAll('tbody tr')[2].findAll('td')[5].text()).toBe('admin.ops.e2eFirstOutput.unknown')
     wrapper.unmount()
   })
 

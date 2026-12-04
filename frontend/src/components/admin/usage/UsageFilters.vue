@@ -4,7 +4,7 @@
          its filter's key (data-filter), so focus can move to the same field when the form changes. -->
     <DefineFields>
       <!-- User Search -->
-      <div data-filter="user_id" ref="userSearchRef" class="usage-filter-dropdown relative w-full sm:w-auto sm:min-w-[240px]">
+      <div v-if="shows('user_id')" data-filter="user_id" ref="userSearchRef" class="usage-filter-dropdown relative w-full sm:w-auto sm:min-w-[240px]">
         <label class="input-label">{{ t('admin.usage.userFilter') }}</label>
         <input
           v-model="userKeyword"
@@ -12,7 +12,7 @@
           class="input pr-8 [@media(pointer:coarse)]:text-base"
           :placeholder="t('admin.usage.searchUserPlaceholder')"
           @input="debounceUserSearch"
-          @focus="showUserDropdown = true"
+          @focus="placeDrop('user', $event); showUserDropdown = true"
         />
         <button
           v-if="filters.user_id"
@@ -25,23 +25,27 @@
         </button>
         <div
           v-if="showUserDropdown && (userResults.length > 0 || userKeyword)"
-          class="absolute z-50 mt-1 max-h-60 w-full overflow-auto rounded-lg border bg-white shadow-lg dark:bg-dark-800"
+          class="usage-drop"
+          :class="drop.user.up ? 'usage-drop--up' : ''"
+          :style="{ maxHeight: `${drop.user.max}px` }"
+          data-testid="usage-user-results"
         >
+          <!-- Round 18: two tracks, the address (and its deleted mark) on the left, the id once on the right. -->
           <button
             v-for="u in userResults"
             :key="u.id"
             type="button"
             @click="selectUser(u)"
-            class="w-full px-4 py-2 text-left hover:bg-gray-100 dark:hover:bg-dark-700"
+            class="usage-drop__opt"
           >
-            <span>{{ u.email }}<span v-if="u.deleted" class="ml-1 text-xs text-gray-400">（{{ t('admin.usage.userDeletedBadge') }}）</span></span>
-            <span class="ml-2 text-xs text-gray-400">#{{ u.id }}</span>
+            <span class="usage-drop__name">{{ u.email }}<span v-if="u.deleted" class="usage-drop__mark">{{ t('admin.usage.userDeletedBadge') }}</span></span>
+            <span class="usage-drop__id">#{{ u.id }}</span>
           </button>
         </div>
       </div>
 
       <!-- API Key Search -->
-      <div data-filter="api_key_id" ref="apiKeySearchRef" class="usage-filter-dropdown relative w-full sm:w-auto sm:min-w-[240px]">
+      <div v-if="shows('api_key_id')" data-filter="api_key_id" ref="apiKeySearchRef" class="usage-filter-dropdown relative w-full sm:w-auto sm:min-w-[240px]">
         <label class="input-label">{{ t('usage.apiKeyFilter') }}</label>
         <input
           v-model="apiKeyKeyword"
@@ -49,7 +53,7 @@
           class="input pr-8 [@media(pointer:coarse)]:text-base"
           :placeholder="t('admin.usage.searchApiKeyPlaceholder')"
           @input="debounceApiKeySearch"
-          @focus="onApiKeyFocus"
+          @focus="placeDrop('apiKey', $event); onApiKeyFocus()"
         />
         <button
           v-if="filters.api_key_id"
@@ -62,29 +66,33 @@
         </button>
         <div
           v-if="showApiKeyDropdown && apiKeyResults.length > 0"
-          class="absolute z-50 mt-1 max-h-60 w-full overflow-auto rounded-lg border bg-white shadow-lg dark:bg-dark-800"
+          class="usage-drop"
+          :class="drop.apiKey.up ? 'usage-drop--up' : ''"
+          :style="{ maxHeight: `${drop.apiKey.max}px` }"
+          data-testid="usage-key-results"
         >
+          <!-- A key without a name: its id once, as the name (round 18: never "#12 #12"). -->
           <button
             v-for="k in apiKeyResults"
             :key="k.id"
             type="button"
             @click="selectApiKey(k)"
-            class="w-full px-4 py-2 text-left hover:bg-gray-100 dark:hover:bg-dark-700"
+            class="usage-drop__opt"
           >
-            <span class="break-words">{{ k.name || `#${k.id}` }}</span>
-            <span class="ml-2 text-xs text-gray-400">#{{ k.id }}</span>
+            <span class="usage-drop__name">{{ k.name || `#${k.id}` }}</span>
+            <span v-if="k.name" class="usage-drop__id">#{{ k.id }}</span>
           </button>
         </div>
       </div>
 
       <!-- Model Filter -->
-      <div data-filter="model" class="w-full sm:w-auto sm:min-w-[220px]">
+      <div v-if="shows('model')" data-filter="model" class="w-full sm:w-auto sm:min-w-[220px]">
         <label class="input-label">{{ t('usage.model') }}</label>
         <Select v-model="filters.model" :options="modelOptions" searchable @change="emitChange" />
       </div>
 
       <!-- Account Filter -->
-      <div data-filter="account_id" ref="accountSearchRef" class="usage-filter-dropdown relative w-full sm:w-auto sm:min-w-[220px]">
+      <div v-if="shows('account_id')" data-filter="account_id" ref="accountSearchRef" class="usage-filter-dropdown relative w-full sm:w-auto sm:min-w-[220px]">
         <label class="input-label">{{ t('admin.usage.account') }}</label>
         <input
           v-model="accountKeyword"
@@ -92,7 +100,7 @@
           class="input pr-8 [@media(pointer:coarse)]:text-base"
           :placeholder="t('admin.usage.searchAccountPlaceholder')"
           @input="debounceAccountSearch"
-          @focus="showAccountDropdown = true"
+          @focus="placeDrop('account', $event); showAccountDropdown = true"
         />
         <button
           v-if="filters.account_id"
@@ -105,52 +113,55 @@
         </button>
         <div
           v-if="showAccountDropdown && (accountResults.length > 0 || accountKeyword)"
-          class="absolute z-50 mt-1 max-h-60 w-full overflow-auto rounded-lg border bg-white shadow-lg dark:bg-dark-800"
+          class="usage-drop"
+          :class="drop.account.up ? 'usage-drop--up' : ''"
+          :style="{ maxHeight: `${drop.account.max}px` }"
+          data-testid="usage-account-results"
         >
           <button
             v-for="a in accountResults"
             :key="a.id"
             type="button"
             @click="selectAccount(a)"
-            class="w-full px-4 py-2 text-left hover:bg-gray-100 dark:hover:bg-dark-700"
+            class="usage-drop__opt"
           >
-            <span class="break-words">{{ a.name }}</span>
-            <span class="ml-2 text-xs text-gray-400">#{{ a.id }}</span>
+            <span class="usage-drop__name">{{ a.name || `#${a.id}` }}</span>
+            <span v-if="a.name" class="usage-drop__id">#{{ a.id }}</span>
           </button>
         </div>
       </div>
 
       <!-- Request Type Filter (usage only) -->
-      <div data-filter="request_type" v-if="mode !== 'errors'" class="w-full sm:w-auto sm:min-w-[180px]">
+      <div data-filter="request_type" v-if="(mode !== 'errors') && shows('request_type')" class="w-full sm:w-auto sm:min-w-[180px]">
         <label class="input-label">{{ t('usage.type') }}</label>
         <Select v-model="filters.request_type" :options="requestTypeOptions" @change="emitChange" />
       </div>
 
       <!-- Native compaction is independent of the transport request type. (Cleanup cannot filter on it.) -->
-      <div data-filter="native_compaction_v2" v-if="mode !== 'errors' && mode !== 'cleanup'" class="w-full sm:w-auto sm:min-w-[180px]">
+      <div data-filter="native_compaction_v2" v-if="(mode !== 'errors' && mode !== 'cleanup') && shows('native_compaction_v2')" class="w-full sm:w-auto sm:min-w-[180px]">
         <label class="input-label">{{ t('usage.compactionFilter') }}</label>
         <Select v-model="filters.native_compaction_v2" :options="compactionOptions" @change="emitChange" />
       </div>
 
       <!-- Billing Type Filter (usage only) -->
-      <div data-filter="billing_type" v-if="mode !== 'errors'" class="w-full sm:w-auto sm:min-w-[200px]">
+      <div data-filter="billing_type" v-if="(mode !== 'errors') && shows('billing_type')" class="w-full sm:w-auto sm:min-w-[200px]">
         <label class="input-label">{{ t('admin.usage.billingType') }}</label>
         <Select v-model="filters.billing_type" :options="billingTypeOptions" @change="emitChange" />
       </div>
 
       <!-- Billing Mode Filter (usage only；用户排行的 user-breakdown 接口不支持该维度) -->
-      <div data-filter="billing_mode" v-if="mode === 'usage'" class="w-full sm:w-auto sm:min-w-[200px]">
+      <div data-filter="billing_mode" v-if="(mode === 'usage') && shows('billing_mode')" class="w-full sm:w-auto sm:min-w-[200px]">
         <label class="input-label">{{ t('admin.usage.billingMode') }}</label>
         <Select v-model="filters.billing_mode" :options="billingModeOptions" @change="emitChange" />
       </div>
 
       <!-- Request result filter (usage only; backend 0.6.5 request ledger: list and stats) -->
-      <div data-filter="result" v-if="mode === 'usage'" class="w-full sm:w-auto sm:min-w-[180px]">
+      <div data-filter="result" v-if="(mode === 'usage') && shows('result')" class="w-full sm:w-auto sm:min-w-[180px]">
         <label class="input-label">{{ t('admin.usage.result') }}</label>
         <Select v-model="filters.result" :options="resultOptions" @change="emitChange" />
       </div>
 
-      <div data-filter="upstream_model_mismatch" v-if="mode === 'usage'" class="w-full sm:w-auto sm:min-w-[220px]">
+      <div data-filter="upstream_model_mismatch" v-if="(mode === 'usage') && shows('upstream_model_mismatch')" class="w-full sm:w-auto sm:min-w-[220px]">
         <label class="input-label">{{ t('admin.usage.upstreamModelAudit') }}</label>
         <Select v-model="filters.upstream_model_mismatch" :options="upstreamModelMismatchOptions" @change="emitChange" />
       </div>
@@ -174,7 +185,7 @@
       </div>
 
       <!-- Group Filter -->
-      <div data-filter="group_id" class="w-full sm:w-auto sm:min-w-[200px]">
+      <div v-if="shows('group_id')" data-filter="group_id" class="w-full sm:w-auto sm:min-w-[200px]">
         <label class="input-label">{{ t('admin.usage.group') }}</label>
         <Select v-model="filters.group_id" :options="groupOptions" searchable @change="emitChange" />
       </div>
@@ -285,7 +296,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, toRef, watch, computed } from 'vue'
+import { ref, reactive, onMounted, onUnmounted, toRef, watch, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { createReusableTemplate } from '@vueuse/core'
 import TableToolbar from '@/components/layout/TableToolbar.vue'
@@ -325,6 +336,11 @@ interface Props {
   popMode?: boolean
   popOpen?: boolean
   popAnchor?: HTMLElement | null
+  /**
+   * Round 18 (owner decision 1): the fields left out of the popover (from 1024px) because their column shows them in
+   * its header (UsageHeadFilter). The phone's sheet and the cleanup dialog keep every field.
+   */
+  omit?: readonly string[]
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -335,7 +351,8 @@ const props = withDefaults(defineProps<Props>(), {
   canExport: true,
   popMode: false,
   popOpen: false,
-  popAnchor: null
+  popAnchor: null,
+  omit: () => []
 })
 const emit = defineEmits([
   'update:modelValue',
@@ -385,9 +402,12 @@ const modelOptions = computed<SelectOption[]>(() => [
   { value: null, label: t('admin.usage.allModels') },
   ...(props.modelOptions ?? []).map((m) => ({ value: m, label: m })),
 ])
-const groupOptions = ref<SelectOption[]>([{ value: null, label: t('admin.usage.allGroups') }])
+// Option labels are computed (not captured once in setup), so a language switch relabels the selects, the header pickers
+// and the chips; the loaded groups are kept apart from the localised "all groups" choice (R18 fix).
+const loadedGroups = ref<SelectOption[]>([])
+const groupOptions = computed<SelectOption[]>(() => [{ value: null, label: t('admin.usage.allGroups') }, ...loadedGroups.value])
 
-const requestTypeOptions = ref<SelectOption[]>([
+const requestTypeOptions = computed<SelectOption[]>(() => [
   { value: null, label: t('admin.usage.allTypes') },
   { value: 'ws_v2', label: t('usage.ws') },
   { value: 'live', label: t('usage.live') },
@@ -396,12 +416,12 @@ const requestTypeOptions = ref<SelectOption[]>([
   { value: 'cyber', label: t('usage.cyber') }
 ])
 
-const compactionOptions = ref<SelectOption[]>([
+const compactionOptions = computed<SelectOption[]>(() => [
   { value: null, label: t('usage.allCompactionTypes') },
   { value: true, label: t('usage.compactionOnly') }
 ])
 
-const billingTypeOptions = ref<SelectOption[]>([
+const billingTypeOptions = computed<SelectOption[]>(() => [
   { value: null, label: t('admin.usage.allBillingTypes') },
   { value: 0, label: t('admin.usage.billingTypeBalance') },
   { value: 1, label: t('admin.usage.billingTypeSubscription') }
@@ -442,7 +462,7 @@ const statusCodeOptions = computed<SelectOption[]>(() => [
   ...COMMON_ERROR_STATUS_CODES.map((c) => ({ value: c, label: String(c) })),
 ])
 
-const billingModeOptions = ref<SelectOption[]>([
+const billingModeOptions = computed<SelectOption[]>(() => [
   { value: null, label: t('admin.usage.allBillingModes') },
   { value: 'token', label: t('admin.usage.billingModeToken') },
   { value: 'per_request', label: t('admin.usage.billingModePerRequest') },
@@ -450,13 +470,35 @@ const billingModeOptions = ref<SelectOption[]>([
   { value: 'video', label: t('admin.usage.billingModeVideo') }
 ])
 
-const upstreamModelMismatchOptions = ref<SelectOption[]>([
+const upstreamModelMismatchOptions = computed<SelectOption[]>(() => [
   { value: null, label: t('admin.usage.allUpstreamModelAudit') },
   { value: true, label: t('admin.usage.upstreamModelMismatchOnly') },
   { value: false, label: t('admin.usage.upstreamModelMatchedOnly') }
 ])
 
 const emitChange = () => emit('change')
+
+/** A field shows unless the popover leaves it to its column's header (round 18). */
+const shows = (field: string) => sheet.value || !props.popMode || !props.omit.includes(field)
+
+/*
+ * Round 18 (G6): a search field's results open below it, or above it when the viewport has more room there, and are
+ * never taller than that room (they used to open downward only and run off the bottom of the screen).
+ */
+const DROP_MAX = 240
+const drop = reactive<Record<'user' | 'apiKey' | 'account', { up: boolean; max: number }>>({
+  user: { up: false, max: DROP_MAX },
+  apiKey: { up: false, max: DROP_MAX },
+  account: { up: false, max: DROP_MAX },
+})
+const placeDrop = (which: 'user' | 'apiKey' | 'account', event: Event) => {
+  const field = (event.target as HTMLElement | null)?.getBoundingClientRect?.()
+  if (!field) return
+  const below = window.innerHeight - field.bottom - 12
+  const above = field.top - 12
+  const up = below < DROP_MAX && above > below
+  drop[which] = { up, max: Math.max(120, Math.min(DROP_MAX, up ? above : below)) }
+}
 
 const [DefineFields, ReuseFields] = createReusableTemplate()
 /** Below 1024px the toolbar with the bottom sheet (TableToolbar's sheetBelow 'desktop'); from 1024px the row. */
@@ -730,7 +772,7 @@ onMounted(async () => {
   document.addEventListener('click', onDocumentClick)
   try {
     const gs = await adminAPI.groups.list(1, 1000)
-    groupOptions.value.push(...gs.items.map((g: any) => ({ value: g.id, label: g.name })))
+    loadedGroups.value = gs.items.map((g: any) => ({ value: g.id, label: g.name }))
   } catch {
     // Ignore filter option loading errors (page still usable)
   }
@@ -761,10 +803,85 @@ const setAccountKeyword = (name: string) => {
   showAccountDropdown.value = false
 }
 
-defineExpose({ getUserSearchRevision, setUserKeyword, setAccountKeyword, tags, removeFilter, clearAll })
+// 供外部（表头筛选、点选下钻）在程序化设置 api_key_id 后回显密钥名
+const setApiKeyKeyword = (name: string) => {
+  if (apiKeySearchTimeout) clearTimeout(apiKeySearchTimeout)
+  apiKeyKeyword.value = name
+  chosenApiKey.value = name
+  showApiKeyDropdown.value = false
+}
+
+/*
+ * Round 18 (owner decision 1): the header pickers and the "only this one" cells set the same filters as these fields,
+ * through these: the options of each select, the three searches, and a pick or clear by field (the chosen user, key and
+ * account keep their names for the chips).
+ */
+const fieldOptions = computed<Record<string, SelectOption[]>>(() => ({
+  model: modelOptions.value,
+  group_id: groupOptions.value,
+  request_type: requestTypeOptions.value,
+  native_compaction_v2: compactionOptions.value,
+  billing_type: billingTypeOptions.value,
+  billing_mode: billingModeOptions.value,
+  result: resultOptions.value,
+  upstream_model_mismatch: upstreamModelMismatchOptions.value,
+}))
+const searchUsers = async (query: string): Promise<SimpleUser[]> => {
+  if (!query) return []
+  const results = await adminAPI.usage.searchUsers(query)
+  return results.sort((a, b) => Number(a.deleted) - Number(b.deleted))
+}
+const searchApiKeys = (query: string): Promise<SimpleApiKey[]> => adminAPI.usage.searchApiKeys(filters.value.user_id, query)
+const searchAccounts = async (query: string): Promise<SimpleAccount[]> => {
+  if (!query) return []
+  const res = await adminAPI.accounts.list(1, 20, { search: query })
+  return res.items.map((a) => ({ id: a.id, name: a.name }))
+}
+/** Sets one filter as its field would (a user clears the key, as choosing one in the field does) and applies it. */
+const pickField = (field: string, value: unknown, name?: string) => {
+  if (field === 'user_id') {
+    clearPendingUserSearch()
+    clearApiKey()
+    filters.value.user_id = value as number
+    setUserKeyword(name || `#${value}`)
+  } else if (field === 'api_key_id') {
+    filters.value.api_key_id = value as number
+    setApiKeyKeyword(name || `#${value}`)
+  } else if (field === 'account_id') {
+    filters.value.account_id = value as number
+    setAccountKeyword(name || `#${value}`)
+  } else {
+    filters.value[field] = value
+  }
+  emitChange()
+}
+const TAG_OF_FIELD: Record<string, string> = { user_id: 'user', api_key_id: 'api_key', account_id: 'account', group_id: 'group' }
+/** Clears one filter (by its field) and applies it. */
+const clearField = (field: string) => removeFilter(TAG_OF_FIELD[field] ?? field)
+
+defineExpose({
+  getUserSearchRevision, setUserKeyword, setAccountKeyword, setApiKeyKeyword, tags, removeFilter, clearAll,
+  fieldOptions, searchUsers, searchApiKeys, searchAccounts, pickField, clearField,
+})
 </script>
 
 <style>
+/* The search fields' results (round 18): a list under the field, or above it near the viewport's bottom (placeDrop),
+   two tracks a row — the name, then its id once, quiet, on the right. */
+.usage-drop {
+  position: absolute; left: 0; right: 0; top: 100%; z-index: 50; margin-top: 4px; overflow: auto;
+  border: 1px solid var(--line-strong); border-radius: var(--r-ctl); background: var(--surface-elevated);
+  box-shadow: var(--pop-shadow, 0 8px 24px rgb(0 0 0 / 0.12));
+}
+.usage-drop--up { top: auto; bottom: 100%; margin-top: 0; margin-bottom: 4px; }
+.usage-drop__opt {
+  all: unset; box-sizing: border-box; display: flex; width: 100%; align-items: baseline; justify-content: space-between;
+  gap: 12px; padding: 8px 12px; cursor: pointer; font-size: var(--fs-small); color: var(--ink-1);
+}
+.usage-drop__opt:hover, .usage-drop__opt:focus-visible { background: var(--surface-hover); outline: none; }
+.usage-drop__name { min-width: 0; overflow-wrap: anywhere; }
+.usage-drop__mark { margin-left: 6px; font-size: var(--fs-micro); color: var(--err-ink); }
+.usage-drop__id { flex: none; font-size: var(--fs-micro); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .usage-filters--pop { display: contents; }
 .usage-fpop { width: min(760px, calc(100vw - 32px)); max-width: min(760px, calc(100vw - 32px)) !important; }
 .usage-fpop__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 16px; }

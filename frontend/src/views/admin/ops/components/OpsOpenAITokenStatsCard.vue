@@ -11,6 +11,7 @@ import Icon from '@/components/icons/Icon.vue'
 import { HBar } from '@/components/viz'
 import { opsAPI, type OpsOpenAITokenStatsResponse, type OpsOpenAITokenStatsTimeRange } from '@/api/admin/ops'
 import { formatNumber } from '@/utils/format'
+import { useOpsTableFit } from '../utils/opsTableFit'
 
 interface Props {
   platformFilter?: string
@@ -39,6 +40,17 @@ const page = ref<number>(1)
 const pageSize = ref<number>(20)
 
 const items = computed(() => response.value?.items ?? [])
+const tableBox = ref<HTMLElement | null>(null)
+useOpsTableFit(tableBox, [items])
+const tokenColumns = computed(() => [
+  { key: 'model', label: t('admin.ops.openaiTokenStats.table.model') },
+  { key: 'req', label: t('admin.ops.openaiTokenStats.table.requestCount') },
+  { key: 'tps', label: t('admin.ops.openaiTokenStats.table.avgTokensPerSec') },
+  { key: 'ftl', label: t('admin.ops.openaiTokenStats.table.avgFirstTokenMs') },
+  { key: 'out', label: t('admin.ops.openaiTokenStats.table.totalOutputTokens') },
+  { key: 'dur', label: t('admin.ops.openaiTokenStats.table.avgDurationMs') },
+  { key: 'ftn', label: t('admin.ops.openaiTokenStats.table.requestsWithFirstToken') }
+])
 const total = computed(() => response.value?.total ?? 0)
 const totalPages = computed(() => {
   if (viewMode.value !== 'pagination') return 1
@@ -167,31 +179,29 @@ function onNextPage() {
     <p v-if="errorMessage" class="ops-empty ops-empty--err">{{ errorMessage }}</p>
     <p v-if="loading && !items.length" class="ops-empty">{{ t('admin.ops.loadingText') }}</p>
     <p v-else-if="!items.length" class="ops-empty">{{ t('admin.ops.openaiTokenStats.empty') }}</p>
-    <div v-else class="ops-tbl-wrap">
-      <table class="ops-tbl ops-tok__tbl" :class="{ 'is-loading': loading }">
+    <!-- Round 18: every column as wide as its content, the room left after the gaps at the row's end (G2); on a phone
+         each figure keeps its name (data-label) instead of six unnamed numbers. -->
+    <div v-else ref="tableBox" class="ops-tbl-wrap">
+      <table class="ops-tbl ops-tbl--fit ops-tok__tbl" :class="{ 'is-loading': loading }">
         <thead>
           <tr>
-            <th scope="col" data-col="model">{{ t('admin.ops.openaiTokenStats.table.model') }}</th>
-            <th scope="col" class="is-num" data-col="req">{{ t('admin.ops.openaiTokenStats.table.requestCount') }}</th>
-            <th scope="col" class="is-num">{{ t('admin.ops.openaiTokenStats.table.avgTokensPerSec') }}</th>
-            <th scope="col" class="is-num">{{ t('admin.ops.openaiTokenStats.table.avgFirstTokenMs') }}</th>
-            <th scope="col" class="is-num">{{ t('admin.ops.openaiTokenStats.table.totalOutputTokens') }}</th>
-            <th scope="col" class="is-num">{{ t('admin.ops.openaiTokenStats.table.avgDurationMs') }}</th>
-            <th scope="col" class="is-num">{{ t('admin.ops.openaiTokenStats.table.requestsWithFirstToken') }}</th>
+            <th v-for="c in tokenColumns" :key="c.key" scope="col" :data-col="c.key" :class="{ 'is-num': c.key !== 'model' }">{{ c.label }}</th>
+            <th class="ops-fill" aria-hidden="true"></th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="row in items" :key="row.model">
             <td data-col="model" class="ops-tok__model">{{ row.model }}</td>
-            <td data-col="req" class="num is-num">
+            <td data-col="req" class="num is-num" :data-label="tokenColumns[1].label">
               {{ formatInt(row.request_count) }}
               <HBar :value="((row.request_count ?? 0) / maxRequests) * 100" metric="request" />
             </td>
-            <td class="num is-num">{{ formatRate(row.avg_tokens_per_sec) }}</td>
-            <td class="num is-num">{{ formatRate(row.avg_first_token_ms) }}</td>
-            <td class="num is-num">{{ formatInt(row.total_output_tokens) }}</td>
-            <td class="num is-num">{{ formatInt(row.avg_duration_ms) }}</td>
-            <td class="num is-num">{{ formatInt(row.requests_with_first_token) }}</td>
+            <td data-col="tps" class="num is-num" :data-label="tokenColumns[2].label">{{ formatRate(row.avg_tokens_per_sec) }}</td>
+            <td data-col="ftl" class="num is-num" :data-label="tokenColumns[3].label">{{ formatRate(row.avg_first_token_ms) }}</td>
+            <td data-col="out" class="num is-num" :data-label="tokenColumns[4].label">{{ formatInt(row.total_output_tokens) }}</td>
+            <td data-col="dur" class="num is-num" :data-label="tokenColumns[5].label">{{ formatInt(row.avg_duration_ms) }}</td>
+            <td data-col="ftn" class="num is-num" :data-label="tokenColumns[6].label">{{ formatInt(row.requests_with_first_token) }}</td>
+            <td class="ops-fill" aria-hidden="true"></td>
           </tr>
         </tbody>
       </table>

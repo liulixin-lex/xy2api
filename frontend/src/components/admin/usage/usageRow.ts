@@ -148,3 +148,10 @@ export function endpointPair(row: AdminUsageLog, showUpstreamEndpoint: boolean):
     upstream: showUpstreamEndpoint ? row.upstream_endpoint?.trim() || '' : null,
   }
 }
+
+/** A request result's tone in the list: rescued amber, failed red, the rest (success, canceled, ended locally) quiet. */
+export function resultTone(result: number | null | undefined): 'warn' | 'err' | 'neutral' {
+  if (result === 2) return 'warn'
+  if (result === 3) return 'err'
+  return 'neutral'
+}

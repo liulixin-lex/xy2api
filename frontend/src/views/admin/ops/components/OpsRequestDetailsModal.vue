@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
+import BreakText from '@/components/common/BreakText.vue'
 import Icon from '@/components/icons/Icon.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import { vTip } from '@/utils/tip'
@@ -14,6 +15,7 @@ import { useAppStore } from '@/stores'
 import { opsAPI, type OpsRequestDetailsParams, type OpsRequestDetail } from '@/api/admin/ops'
 import { API_PAGE_CAPS } from '@/api/pageCaps'
 import { parseTimeRangeMinutes, formatDateTime } from '../utils/opsFormatters'
+import { useOpsTableFit } from '../utils/opsTableFit'
 
 export interface OpsRequestDetailsPreset {
   title: string
@@ -49,6 +51,8 @@ const { copiedKey, copyToClipboard } = useClipboard()
 
 const loading = ref(false)
 const items = ref<OpsRequestDetail[]>([])
+const tableBox = ref<HTMLElement | null>(null)
+useOpsTableFit(tableBox, [items], { table: 'table.ord__table', fill: 'th.ord__fill', skip: '.ord__act' })
 const total = ref(0)
 const page = ref(1)
 /** The request list API serves at most 100 a page: the pager offers no more, and the paging goes by the size served (review 11, G3 #1). */
@@ -217,33 +221,31 @@ const platformLabel = (platform?: string | null) => (platform || 'unknown').toUp
         <p class="ord__hint">{{ t('admin.ops.requestDetails.emptyHint') }}</p>
       </div>
       <template v-else>
-        <div class="ord__scroll" tabindex="0" :aria-label="props.preset.title || t('admin.ops.requestDetails.title')">
+        <!-- Round 18: one field a column — the result and its HTTP code, the model and its platform apart (G1); every
+             column as wide as its content (no 160px floor under a short model), the room left after the gaps before the
+             action at the row's end (G2). -->
+        <div ref="tableBox" class="ord__scroll" tabindex="0" :aria-label="props.preset.title || t('admin.ops.requestDetails.title')">
           <table class="ord__table">
             <thead>
               <tr>
                 <th>{{ t('admin.ops.requestDetails.table.time') }}</th>
                 <th>{{ t('admin.ops.requestDetails.table.kind') }}</th>
+                <th class="is-num">{{ t('admin.ops.requestDetails.table.statusCode') }}</th>
                 <th>{{ t('admin.ops.requestDetails.table.model') }}</th>
+                <th>{{ t('admin.ops.board.filter.platform') }}</th>
                 <th class="is-num">{{ latencyLabel }}</th>
                 <th>{{ t('admin.ops.requestDetails.table.requestId') }}</th>
-                <th><span class="sr-only">{{ t('admin.ops.requestDetails.table.actions') }}</span></th>
+                <th class="ord__fill" aria-hidden="true"></th>
+                <th class="ord__act"><span class="sr-only">{{ t('admin.ops.requestDetails.table.actions') }}</span></th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="(row, idx) in items" :key="idx">
                 <td class="ld-num ord__time">{{ formatDateTime(row.created_at) }}</td>
-                <td>
-                  <div class="ld-c">
-                    <span class="ld-state" :class="{ 'is-quiet': row.kind !== 'error' }"><StatusDot :tone="row.kind === 'error' ? 'error' : 'ok'" />{{ row.kind === 'error' ? t('admin.ops.requestDetails.kind.error') : t('admin.ops.requestDetails.kind.success') }}</span>
-                    <span class="ld-c__s ld-num">{{ row.status_code ?? '—' }}</span>
-                  </div>
-                </td>
-                <td>
-                  <div class="ld-c ord__model">
-                    <span class="ld-c__p">{{ row.model || '—' }}</span>
-                    <span class="ld-c__s">{{ platformLabel(row.platform) }}</span>
-                  </div>
-                </td>
+                <td><span class="ld-state" :class="{ 'is-quiet': row.kind !== 'error' }"><StatusDot :tone="row.kind === 'error' ? 'error' : 'ok'" />{{ row.kind === 'error' ? t('admin.ops.requestDetails.kind.error') : t('admin.ops.requestDetails.kind.success') }}</span></td>
+                <td class="is-num ld-num" :class="{ 'ld-muted': row.status_code == null }">{{ row.status_code ?? '—' }}</td>
+                <td><span class="ord__wrap"><BreakText :text="row.model || '—'" kind="slug" /></span></td>
+                <td class="ord__pf">{{ platformLabel(row.platform) }}</td>
                 <td class="is-num ld-num">{{ formatLatency(row) }}</td>
                 <td>
                   <div v-if="row.request_id" class="ord__rid">
@@ -254,6 +256,7 @@ const platformLabel = (platform?: string | null) => (platform || 'unknown').toUp
                   </div>
                   <span v-else class="ld-muted">—</span>
                 </td>
+                <td class="ord__fill" aria-hidden="true"></td>
                 <td class="ord__act">
                   <button v-if="row.kind === 'error' && row.error_id" type="button" class="btn btn--ghost btn--sm ord__err" @click="openErrorDetail(row.error_id)">
                     {{ t('admin.ops.requestDetails.viewError') }}<Icon name="chevronRight" size="xs" />
@@ -316,7 +319,7 @@ const platformLabel = (platform?: string | null) => (platform || 'unknown').toUp
 }
 .ord__table {
   width: 100%;
-  min-width: 760px;
+  min-width: max-content;
   border-collapse: collapse;
 }
 .ord__table th {
@@ -347,13 +350,42 @@ const platformLabel = (platform?: string | null) => (platform || 'unknown').toUp
 .ord__table td:first-child {
   padding-left: 4px;
 }
+/* Round 18 (G2, utils/opsTableFit.ts): from 768px every data column is as wide as its content (its header 1px in the
+   table's sizing, its cells one line unless they hold a wrapping block), the gaps between them take up to 40px more
+   (--ops-gap-half a side), and the blank before the action takes the rest. */
+.ord__table th,
+.ord__table td {
+  transition-property: none;
+}
+.ord__table .ord__fill {
+  padding: 0;
+}
+@media (min-width: 768px) {
+  .ord__table th:not(.ord__fill) {
+    width: 1px;
+  }
+  .ord__table td {
+    white-space: nowrap;
+  }
+  .ord__table :is(th, td):not(:first-child):not(.ord__fill):not(.ord__act) {
+    padding-left: calc(12px + var(--ops-gap-half, 0px));
+  }
+  .ord__table :is(th, td):not(.ord__fill):not(.ord__act):not(:has(+ .ord__fill)) {
+    padding-right: calc(12px + var(--ops-gap-half, 0px));
+  }
+}
+.ord__wrap {
+  display: block;
+  width: max-content;
+  max-width: 200px;
+  white-space: normal;
+}
+.ord__pf {
+  color: var(--ink-2);
+}
 .ord__time {
   color: var(--ink-2);
   white-space: nowrap;
-}
-.ord__model {
-  min-width: 160px;
-  max-width: 280px;
 }
 .ord__rid {
   display: flex;
@@ -361,10 +393,8 @@ const platformLabel = (platform?: string | null) => (platform || 'unknown').toUp
   gap: 4px;
 }
 .ord__code {
-  max-width: 260px;
   font-family: var(--tp-code, var(--font-mono));
   font-size: var(--fs-micro);
-  overflow-wrap: anywhere;
 }
 .ord__act {
   text-align: right;

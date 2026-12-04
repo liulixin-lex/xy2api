@@ -94,7 +94,7 @@ const DataTableStub = {
   template: `<div>
     <div v-for="row in data" :key="row.id" data-test="row" :data-id="row.id">
       <span data-test="open-row" @click="$emit('row-click', row)">open</span>
-      <slot name="cell-id" :row="row" /><slot name="cell-counts" :row="row" /><slot name="cell-actions" :row="row" />
+      <template v-for="col in columns" :key="col.key"><slot :name="'cell-' + col.key" :row="row" /></template>
     </div>
   </div>`,
 }
@@ -195,6 +195,14 @@ describe('批量出图:第四批审查修复', () => {
     await flushPromises()
 
     await openRow(wrapper, 'p')
+    const lines = wrapper.findAll('[data-test="batch-item-line"]')
+    expect(lines.length).toBeGreaterThan(1)
+    for (const line of lines) {
+      expect(line.element.children).toHaveLength(3)
+      expect(line.get('[data-test="batch-item-id"]').text()).toBeTruthy()
+      expect(line.get('[data-test="batch-item-state"]').text()).toBeTruthy()
+      expect(line.get('[data-test="batch-item-source"]').text()).toBeTruthy()
+    }
     expect(wrapper.findAll('.bd-item.is-recovered').map((node) => node.find('.bd-item__id').text())).toEqual(['alpha'])
 
     await drawerAction(wrapper, 'batchImage.actions.retryFailedItems')!.trigger('click')
@@ -282,10 +290,14 @@ describe('批量出图:第四批审查修复', () => {
     await flushPromises()
 
     expect(rowIds(wrapper)).toEqual(['c'])
-    expect(wrapper.find('[data-test="batch-child-mark"]').attributes('data-parent')).toBe('imgbatch_parent')
+    expect(wrapper.find('[data-test="batch-child-mark"]').exists()).toBe(false)
+    wrapper.getComponent({ name: 'ListColumnSettings' }).vm.$emit('toggle', 'children')
+    await flushPromises()
+    expect(wrapper.get('[data-test="batch-child-mark"]').text()).toBe('imgbatch_parent')
     await openRow(wrapper, 'c')
     expect(wrapper.find('[data-test="drawer"] h2').text()).toBe('task c')
     expect(wrapper.find('[data-test="batch-detail-parent"]').text()).toContain('imgbatch_parent')
+    wrapper.getComponent({ name: 'ListColumnSettings' }).vm.$emit('reset')
   })
 
   // 第 14 条

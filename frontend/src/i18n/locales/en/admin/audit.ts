@@ -27,6 +27,8 @@ export default {
       action: 'Action',
       result: 'Result',
       clientIp: 'Client IP',
+      role: 'Role',
+      path: 'Path',
     },
     detail: {
       actorRole: 'Role',

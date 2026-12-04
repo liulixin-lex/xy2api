@@ -44,11 +44,15 @@
           <button type="button" class="btn btn-ghost btn-sm" @click="openConfiguration(plugin)">{{ t('admin.plugins.configure') }}</button>
         </template>
 
+        <!-- Round 18 (G1): the key, the version and the author each on a row of its own (they were one run of text) -->
         <SettingsRow :label="t('admin.settingsDesk.plugins.identity')">
-          <p class="set-plugin-id">
-            <span class="set-code">{{ plugin.plugin_key }}</span>
-            <span class="set-meta">v{{ plugin.version }}<template v-if="plugin.author"> · {{ plugin.author }}</template></span>
-          </p>
+          <span class="set-code" data-testid="plugin-key">{{ plugin.plugin_key }}</span>
+        </SettingsRow>
+        <SettingsRow :label="t('admin.settingsDesk.plugins.version')">
+          <span class="set-meta" data-testid="plugin-version">v{{ plugin.version }}</span>
+        </SettingsRow>
+        <SettingsRow v-if="plugin.author" :label="t('admin.settingsDesk.plugins.author')">
+          <span class="set-meta" data-testid="plugin-author">{{ plugin.author }}</span>
         </SettingsRow>
 
         <SettingsRow :label="t('admin.plugins.compatibility')">

@@ -26,7 +26,7 @@ describe('UsageTable — request rows', () => {
   const DataTableStub = {
     props: ['data', 'rowKey'],
     template: `<div><div v-for="row in data" :key="rowKey(row)" :data-key="rowKey(row)">
-      <slot name="cell-account" :row="row" /><slot name="cell-tokens" :row="row" /><slot name="cell-cost" :row="row" />
+      <slot name="cell-account" :row="row" /><slot name="cell-result" :row="row" /><slot name="cell-switches" :row="row" /><slot name="cell-tokens" :row="row" /><slot name="cell-cost" :row="row" />
     </div></div>`
   }
   const mountTable = () => mount(UsageTable, {
@@ -38,15 +38,22 @@ describe('UsageTable — request rows', () => {
     expect(mountTable().findAll('[data-key]').map((el) => el.attributes('data-key'))).toEqual(['usage:5', 'unbilled:5'])
   })
 
-  it('marks a rescued request and its switch count under the account', () => {
+  // Round 18 (G1): the result and the switch count are columns of their own (optional), not marks under the account.
+  it('writes the result and the switch count in their own columns, the account alone', () => {
     const [usage, unbilled] = mountTable().findAll('[data-key]')
-    expect(usage.findAll('[data-testid="usage-request-marks"] > span').map((el) => el.text())).toEqual(['admin.usage.resultRescued', 'admin.usage.switches:{"n":2}'])
-    expect(unbilled.find('[data-testid="usage-request-marks"]').exists()).toBe(false)
+    expect(usage.get('[data-testid="usage-account"]').text()).toBe('acc-1')
+    expect(usage.find('[data-testid="usage-request-marks"]').exists()).toBe(false)
+    expect(usage.get('[data-testid="usage-result"]').text()).toBe('admin.usage.resultRescued')
+    expect(usage.get('[data-testid="usage-result"]').attributes('data-tone')).toBe('warn')
+    expect(usage.get('[data-testid="usage-switches"]').text()).toBe('2')
+    expect(unbilled.get('[data-testid="usage-result"]').text()).toBe('admin.usage.resultFailed')
+    expect(unbilled.get('[data-testid="usage-result"]').attributes('data-tone')).toBe('err')
   })
 
-  it('shows a dash instead of zero tokens and cost for a request without a bill, with its result word', () => {
+  it('shows a dash instead of zero tokens and cost for a request without a bill, its result word in the tip', () => {
     const [usage, unbilled] = mountTable().findAll('[data-key]')
-    expect(unbilled.get('[data-testid="usage-unbilled"]').text()).toBe('—admin.usage.resultFailed')
+    expect(unbilled.get('[data-testid="usage-unbilled"]').text()).toBe('—')
+    expect(unbilled.get('[data-testid="usage-unbilled"]').attributes('title')).toBeTruthy()
     expect(unbilled.text()).not.toContain('$0.000000')
     expect(usage.find('[data-testid="usage-unbilled"]').exists()).toBe(false)
     expect(usage.text()).toContain('$0.010000')

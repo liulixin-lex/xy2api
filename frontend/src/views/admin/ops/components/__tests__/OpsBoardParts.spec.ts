@@ -189,6 +189,31 @@ describe('status code drawer', () => {
     expect(w.emitted('update:code')).toEqual([[503]])
     w.unmount()
   })
+
+  it('writes each attribute of a sample under its own name, the model alone in its slot (round 18, G1)', async () => {
+    const w = mount(OpsCodeErrorsDrawer, {
+      props: { open: true, code: 429, codes: [429], distribution: { total: 4, items: [{ status_code: 429, total: 4, sla: 2, business_limited: 2 }] }, window: { start_time: 'S', end_time: 'E' }, windowText: 'W', scopeText: 'All', platform: '', groupId: null },
+      global: { stubs: { teleport: true } }
+    })
+    await flushPromises()
+    const row = w.get('[data-od-id="ops-code-error-7"]')
+    const plain = (s: string) => s.replace(/\u200b/g, '').replace(/\s+/g, ' ').trim()
+    expect(plain(row.get('.ops-er__m').text())).toBe('m1')
+    // each field: its name (.ops-er__k), then its value
+    const fields = Object.fromEntries(row.findAll('.ops-er__f').map((f) => {
+      const k = f.find('.ops-er__k')
+      return [f.attributes('data-f'), k.exists() ? [k.text(), plain(f.text().slice(k.text().length))] : plain(f.text())]
+    }))
+    expect(fields).toEqual({
+      group: ['admin.ops.board.filter.group', 'G'],
+      platform: ['admin.ops.board.filter.platform', 'OpenAI'],
+      user: ['admin.resilience.undelivered.user', 'u@example.com'],
+      account: ['admin.resilience.panel.account', 'A'],
+      path: ['admin.ops.systemLogs.columns.path', '/v1/x'],
+      stream: 'admin.ops.board.stream'
+    })
+    w.unmount()
+  })
 })
 
 describe('custom window', () => {
@@ -229,6 +254,23 @@ describe('health drawer', () => {
     expect(w.text()).toContain('cleanup')
     expect(w.text()).toContain('admin.ops.board.jobState.fail')
     expect(w.text()).toContain('disk full')
+    w.unmount()
+  })
+
+  it('keeps the last run and its duration on rows of their own, and labels a diagnosis\'s impact and action (round 18)', async () => {
+    const w = mount(OpsHealthDrawer, {
+      props: { open: true, tab: 'jobs', overview: { ...overview, job_heartbeats: [{ job_name: 'cleanup', last_run_at: '2026-11-11T00:01:00Z', last_duration_ms: 1500, last_success_at: '2026-11-11T00:01:00Z' }] } as never },
+      global: { stubs: { teleport: true } }
+    })
+    await flushPromises()
+    const duration = w.get('[data-f="duration"]')
+    expect(duration.get('dt').text()).toBe('admin.ops.board.lastDuration')
+    expect(duration.get('dd').text()).not.toBe('')
+    await w.setProps({ tab: 'diagnosis', overview: { ...overview, error_count_sla: 19, request_count_sla: 20 } as never })
+    await flushPromises()
+    const kv = w.findAll('.ops-diag__kv > div')
+    expect(kv.length).toBeGreaterThan(0)
+    for (const pair of kv) expect(['admin.ops.board.drawer.impact', 'admin.ops.board.drawer.action']).toContain(pair.get('dt').text())
     w.unmount()
   })
 })

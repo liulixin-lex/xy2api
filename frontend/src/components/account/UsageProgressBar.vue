@@ -1,6 +1,6 @@
 <template>
   <!-- data-usage-window / -stats: the accounts table keeps windows to one line each and moves the chips to the tip;
-       inside the table's fold (USAGE_WINDOW_FOLD) a window past the third is folded when there are more than four. -->
+       inside the table's fold (USAGE_WINDOW_FOLD) the table chooses how many windows fit its two-line budget. -->
   <div ref="rootRef" data-usage-window :data-usage-folded="folded || undefined">
     <!-- Window stats row (above progress bar) -->
     <div

@@ -29,6 +29,7 @@ export default {
   copyFailed: 'Could not copy automatically. Select and copy the address above.',
   noConnections: 'No MCP connections yet. Add the server address in your external client to get started.',
   createdAt: 'Authorized',
+  clientId: 'Client ID',
   expiresAt: 'Expires',
   toolCount: 'View allowed queries ({count})',
   revoke: 'Revoke connection',

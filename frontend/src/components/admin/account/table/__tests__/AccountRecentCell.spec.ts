@@ -247,7 +247,7 @@ describe('AccountRecentCell', () => {
   // full ones.
   // Round 12 (lane A's count: 60 "—" a screen on the accounts page, three a row from this cell): an account with no
   // value at all shows one faint "—", as any empty cell, and nothing to focus; one value is enough for the three lines.
-  it('is one faint "—" without any value, and three lines as soon as one value is there', () => {
+  it('is one faint "—" without any value, and all three readings as soon as one value is there', () => {
     const none = quality({ first_output: { n: 0, timeouts: 0, p50_ms: null }, slow_10s: { n: 0, slow: 0, timeouts: 0 }, error: { n: 0, short: true, red: false, rate: null, failed: 0 }, cache: { ratio: null, turns: 0 } })
     for (const q of [null, none]) {
       const cell = mountCell(q)
@@ -268,14 +268,15 @@ describe('AccountRecentCell', () => {
   })
 
   // Round 12: three lines of name and value, as v0.7.0 drew them; the column's header carries only its own name.
-  it('lays the three lines out as name and right-aligned value, and the header has no names of its own', () => {
+  it('lays the short names above their values on two shared lines, and the header has no names of its own', () => {
     const file = '../AccountRecentCell.vue'
     const source = readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8')
     const rule = (selector: string) => new RegExp(`\\n${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`).exec(source)?.[1] ?? ''
-    expect(rule('.recent')).toMatch(/grid-template-columns: auto auto;/)
+    expect(rule('.recent')).toMatch(/grid-template-rows: repeat\(2, 18px\);/)
+    expect(rule('.recent')).toContain('grid-auto-flow: column')
     expect(rule('.recent')).not.toMatch(/row-gap/)
     expect(rule('.recent__k')).toMatch(/line-height: 18px;/)
-    expect(rule('.recent__v')).toMatch(/min-width: 38px;[\s\S]*line-height: 18px;[\s\S]*text-align: right;/)
+    expect(rule('.recent__v')).toMatch(/line-height: 18px;[\s\S]*text-align: right;/)
     const viewFile = '../../../../../views/admin/AccountsView.vue'
     const view = readFileSync(fileURLToPath(new URL(viewFile, import.meta.url)), 'utf8')
     expect(view).not.toMatch(/#header-sq_recent|ahead__k--recent/)

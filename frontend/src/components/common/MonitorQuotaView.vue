@@ -7,8 +7,10 @@
       </span>
     </div>
 
-    <!-- 用量窗口条形图（复用账号页 UsageProgressBar：同阈值配色、同倒计时格式） -->
-    <div v-if="snapshot.success && tierRows.length" class="space-y-1">
+    <!-- 用量窗口条形图（复用账号页 UsageProgressBar：同阈值配色、同倒计时格式）。Round 18: the windows share one grid —
+         every name in one track as wide as the longest, so the bars, the percentages (one right edge) and the resets
+         line up from window to window instead of each being pushed by its own name. -->
+    <div v-if="snapshot.success && tierRows.length" class="mqv-tiers" data-testid="monitor-quota-tiers">
       <UsageProgressBar
         v-for="row in tierRows"
         :key="row.key"
@@ -127,3 +129,25 @@ const balanceRows = computed(() => {
 
 const errorText = computed(() => props.snapshot?.error || t('monitorCommon.quota.unavailable'))
 </script>
+
+<style scoped>
+/* The windows' shared tracks: name | bar | percentage | reset. Each UsageProgressBar and its line give their parts to
+   this grid (display: contents); a name always starts a new line, so a window without a reset leaves its cell empty. */
+.mqv-tiers {
+  display: grid;
+  grid-template-columns: repeat(4, max-content);
+  justify-content: start;
+  align-items: center;
+  gap: 4px;
+}
+.mqv-tiers :deep([data-usage-window]),
+.mqv-tiers :deep([data-usage-window] > :not([data-usage-window-stats])) {
+  display: contents;
+}
+.mqv-tiers :deep([data-usage-window] > :not([data-usage-window-stats]) > :first-child) {
+  grid-column: 1;
+}
+.mqv-tiers :deep([data-usage-window-stats]) {
+  grid-column: 1 / -1;
+}
+</style>

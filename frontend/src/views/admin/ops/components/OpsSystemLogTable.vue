@@ -19,6 +19,11 @@
       <button type="button" class="icon-btn" :class="{ 'is-on': activeFilterCount }" :aria-label="t('admin.ops.board.logs.filters')" :title="t('admin.ops.board.logs.filters')" data-od-id="ops-system-logs-filter" @click="openDrawer('filter')">
         <Icon name="filter" size="sm" /><span v-if="activeFilterCount" class="ops-badge num">{{ activeFilterCount }}</span>
       </button>
+      <button ref="columnsAnchor" type="button" class="icon-btn" :aria-label="t('common.table.columnsTitle')" :title="t('common.table.columnsTitle')" aria-haspopup="dialog" :aria-expanded="columnsOpen ? 'true' : 'false'" data-od-id="ops-system-logs-columns" @click="columnsOpen = !columnsOpen">
+        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125z" />
+        </svg>
+      </button>
       <button type="button" class="icon-btn" :aria-label="t('admin.ops.board.more')" :title="t('admin.ops.board.more')" aria-haspopup="menu" data-od-id="ops-system-logs-more" @click="openMenu">
         <Icon name="more" size="sm" />
       </button>
@@ -28,24 +33,33 @@
     <div class="ops-logs__tbl" :class="{ 'is-in': started }">
       <div v-if="!started || (loading && !hasData)" class="ops-logs__ph" aria-hidden="true"><i v-for="n in 7" :key="n"></i></div>
       <p v-else-if="!hasData" class="ops-empty">{{ t('admin.ops.systemLogs.empty') }}</p>
-      <div v-else class="ops-tbl-wrap">
-        <table class="ops-tbl ops-logs__table">
+      <!-- Round 18 (G1): one field a column — the old "log details" line strung up to 16 fields together. The access
+           fields (method, path, HTTP code, time taken) and the message by default; the host, ids, platform, model, client
+           address, protocol and error are optional columns; the raw line is still copied whole from the row's end. -->
+      <div v-else ref="tableBox" class="ops-tbl-wrap">
+        <table class="ops-tbl ops-tbl--fit ops-logs__table" data-od-id="ops-system-logs-table">
           <thead>
             <tr>
-              <th scope="col" data-col="t">{{ t('admin.ops.systemLogs.time') }}</th>
-              <th scope="col" data-col="lv">{{ t('admin.ops.systemLogs.level') }}</th>
-              <th scope="col" data-col="comp">{{ t('admin.ops.systemLogs.component') }}</th>
-              <th scope="col" data-col="host">{{ t('admin.ops.systemLogs.host') }}</th>
-              <th scope="col" data-col="msg">{{ t('admin.ops.systemLogs.logDetails') }}</th>
+              <th v-for="c in shownColumns" :key="c.key" scope="col" :data-col="c.key" :class="{ 'is-num': c.num }">{{ c.label }}</th>
+              <th class="ops-fill" aria-hidden="true"></th>
+              <th scope="col" class="ops-act"><span class="sr-only">{{ t('admin.ops.systemLogs.copyLine') }}</span></th>
             </tr>
           </thead>
           <tbody :class="{ 'is-loading': loading }">
             <tr v-for="row in logs" :key="row.id">
-              <td data-col="t" class="num">{{ formatTime(row.created_at) }}</td>
-              <td data-col="lv"><span class="status" :data-tone="levelTone(row.level)"><i class="status__dot"></i><span>{{ row.level }}</span></span></td>
-              <td data-col="comp" class="ops-mono">{{ row.component || '-' }}</td>
-              <td data-col="host" class="ops-mono ops-dim">{{ row.host || '-' }}</td>
-              <td data-col="msg" class="ops-logs__msg">{{ formatSystemLogDetail(row) }}</td>
+              <td v-for="c in shownColumns" :key="c.key" :data-col="c.key" :data-label="c.label" :class="c.cell">
+                <span v-if="c.key === 'level'" class="status" :data-tone="levelTone(row.level)"><i class="status__dot"></i><span>{{ row.level }}</span></span>
+                <span v-else-if="c.key === 'message'" class="ops-wrap ops-logs__msg">{{ row.message || NO }}</span>
+                <span v-else-if="c.key === 'error'" class="ops-wrap ops-logs__err" :class="{ 'ops-dim': !fieldsOf(row).error }">{{ fieldsOf(row).error || NO }}</span>
+                <span v-else-if="c.wrap && fieldsOf(row)[c.key]" class="ops-wrap" :style="{ '--ops-wrap': `${c.wrap}px` }"><BreakText :text="fieldsOf(row)[c.key]" :kind="c.wrapKind" /></span>
+                <template v-else>{{ fieldsOf(row)[c.key] || NO }}</template>
+              </td>
+              <td class="ops-fill" aria-hidden="true"></td>
+              <td class="ops-act">
+                <button type="button" class="icon-btn ops-logs__copy" :aria-label="copiedKey === row.id ? t('common.copied') : t('admin.ops.systemLogs.copyLine')" :title="copiedKey === row.id ? t('common.copied') : t('admin.ops.systemLogs.copyLine')" data-od-id="ops-system-logs-copy" @click="copyLine(row)">
+                  <Icon :name="copiedKey === row.id ? 'check' : 'copy'" size="sm" />
+                </button>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -54,6 +68,9 @@
     </div>
 
     <UiMenu v-model:open="menuOpen" :anchor="menuAnchor" :items="menuItems" :aria-label="t('admin.ops.board.more')" @select="onMenu" />
+    <UiPopover :open="columnsOpen" :anchor="columnsAnchor" placement="bottom-end" :aria-label="t('common.table.columnsTitle')" @update:open="columnsOpen = $event">
+      <GroupColumnSettings :columns="toggleableColumns" :is-visible="columnVisibility.isVisible" :at-default="columnVisibility.atDefault.value" @toggle="columnVisibility.toggle" @reset="columnVisibility.reset" />
+    </UiPopover>
 
     <UiDrawer :swap-key="drawerTab" v-model:open="drawerOpen" :title="t('admin.ops.systemLogs.title')" :width="600">
       <template #tabs>
@@ -189,11 +206,14 @@
 
 <script setup lang="ts">
 /*
- * System logs (prototype pages/ops.js §logs + the old log table): time, level, component, host and the whole message
- * line (access fields and ids appended, wrapping, never cut). The head keeps the keyword search and the log sink's
- * health (queue, written, dropped, failed); the drawer holds the other filters with cleanup by filter, and the
- * runtime log configuration (save and reset for super admins only, as before). The first page loads when the table
- * nears the viewport.
+ * System logs (prototype pages/ops.js §logs + the old log table). Round 18 (G1): one field a column — time, level,
+ * component, method, path, HTTP code, time taken and the message by default; the host, the request ids, the user /
+ * key / account ids, platform, model, client address, protocol and error are optional columns (the columns button,
+ * remembered per width). The message wraps inside its cap, a path only after '/' and ':', a component or host only at
+ * its separators; the raw line (every field, as the old cell wrote it) is copied from the row's end. The head keeps
+ * the keyword search and the log sink's health (queue, written, dropped, failed); the drawer holds the other filters
+ * with cleanup by filter, and the runtime log configuration (save and reset for super admins only, as before). The
+ * first page loads when the table nears the viewport.
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -202,13 +222,20 @@ import { opsAPI, type OpsRuntimeLogConfig, type OpsSystemLog, type OpsSystemLogS
 import { API_PAGE_CAPS } from '@/api/pageCaps'
 import Pagination from '@/components/common/Pagination.vue'
 import Select from '@/components/common/Select.vue'
+import BreakText from '@/components/common/BreakText.vue'
+import GroupColumnSettings from '@/components/admin/group/GroupColumnSettings.vue'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiMenu from '@/components/ui/UiMenu.vue'
+import UiPopover from '@/components/ui/UiPopover.vue'
 import Icon from '@/components/icons/Icon.vue'
 import type { MenuItem } from '@/components/ui/types'
-import { fmtInt } from '../utils/opsBoard'
+import type { BreakKind } from '@/utils/breakText'
+import { useClipboard } from '@/composables/useClipboard'
+import { useColumnVisibility } from '@/composables/useColumnVisibility'
+import { NO, fmtInt } from '../utils/opsBoard'
+import { useOpsTableFit } from '../utils/opsTableFit'
 import { useAppStore } from '@/stores'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { useAdminAccessStore } from '@/stores/adminAccess'
@@ -368,8 +395,100 @@ const formatSystemLogDetail = (row: OpsSystemLog) => {
   const err = getExtraString(extra, 'err') || getExtraString(extra, 'error')
   if (err) parts.push(`error=${err}`)
 
-  // 用空格拼接，交给 CSS 自动换行，尽量“填满再换行”。
+  // 用空格拼接：复制整行时的原始写法（表格里各字段已分列）。
   return parts.join('  ')
+}
+
+/* ---------- round 18: the columns (one field each) ---------- */
+type LogField = 'time' | 'component' | 'host' | 'method' | 'path' | 'status' | 'latency' | 'request_id' | 'client_request_id' |
+  'user_id' | 'api_key_id' | 'account_id' | 'platform' | 'model' | 'client_ip' | 'protocol' | 'error'
+type LogColumnKey = LogField | 'level' | 'message'
+interface LogColumn {
+  key: LogColumnKey
+  label: string
+  /** A number, right-aligned in header and cells (G3) */
+  num?: boolean
+  /** The width a value may wrap in, at its natural points only (G4) */
+  wrap?: number
+  wrapKind?: BreakKind
+  cell?: string
+}
+/** Always shown: the time and the message; every other column can be hidden or shown. */
+const PINNED_COLUMNS = new Set<LogColumnKey>(['time', 'message'])
+/** Hidden until the user shows them (the inventory's optional fields). */
+const OPTIONAL_COLUMNS: LogColumnKey[] = ['host', 'error', 'request_id', 'client_request_id', 'user_id', 'api_key_id', 'account_id', 'platform', 'model', 'client_ip', 'protocol']
+const allColumns = computed<LogColumn[]>(() => [
+  { key: 'time', label: t('admin.ops.systemLogs.time'), cell: 'num ops-logs__t' },
+  { key: 'level', label: t('admin.ops.systemLogs.level') },
+  { key: 'component', label: t('admin.ops.systemLogs.component'), wrap: 160, wrapKind: 'slug', cell: 'ops-mono ops-logs__comp' },
+  { key: 'host', label: t('admin.ops.systemLogs.host'), wrap: 160, wrapKind: 'slug', cell: 'ops-mono ops-dim' },
+  { key: 'method', label: t('admin.ops.systemLogs.columns.method'), cell: 'ops-mono' },
+  { key: 'path', label: t('admin.ops.systemLogs.columns.path'), wrap: 230, wrapKind: 'path', cell: 'ops-mono' },
+  { key: 'status', label: t('admin.ops.systemLogs.columns.status'), num: true, cell: 'num is-num' },
+  { key: 'latency', label: t('admin.ops.systemLogs.columns.latency'), num: true, cell: 'num is-num' },
+  { key: 'message', label: t('admin.ops.systemLogs.columns.message') },
+  { key: 'error', label: t('admin.ops.systemLogs.columns.error') },
+  { key: 'request_id', label: t('admin.ops.systemLogs.columns.requestId'), cell: 'ops-mono' },
+  { key: 'client_request_id', label: t('admin.ops.systemLogs.columns.clientRequestId'), cell: 'ops-mono' },
+  { key: 'user_id', label: t('admin.ops.systemLogs.columns.userId'), num: true, cell: 'num is-num' },
+  { key: 'api_key_id', label: t('admin.ops.systemLogs.columns.keyId'), num: true, cell: 'num is-num' },
+  { key: 'account_id', label: t('admin.ops.systemLogs.columns.accountId'), num: true, cell: 'num is-num' },
+  { key: 'platform', label: t('admin.ops.systemLogs.platform') },
+  { key: 'model', label: t('admin.ops.systemLogs.model'), cell: 'ops-mono' },
+  { key: 'client_ip', label: t('admin.ops.systemLogs.columns.clientIp'), cell: 'num' },
+  { key: 'protocol', label: t('admin.ops.systemLogs.columns.protocol'), cell: 'ops-mono' }
+])
+const toggleableColumns = computed(() => allColumns.value.filter((c) => !PINNED_COLUMNS.has(c.key)).map((c) => ({ key: c.key, label: c.label })))
+const columnVisibility = useColumnVisibility({
+  keys: computed(() => toggleableColumns.value.map((c) => c.key)),
+  wide: { storageKey: 'ops-system-log-hidden-columns', defaultHidden: OPTIONAL_COLUMNS },
+  narrow: { storageKey: 'ops-system-log-hidden-columns-narrow', defaultHidden: OPTIONAL_COLUMNS }
+})
+const shownColumns = computed(() => allColumns.value.filter((c) => PINNED_COLUMNS.has(c.key) || columnVisibility.isVisible(c.key)))
+const columnsOpen = ref(false)
+const columnsAnchor = ref<HTMLElement | null>(null)
+
+const idText = (v: number | null | undefined) => (v == null ? '' : String(v))
+const latencyText = (raw: string) => {
+  if (!raw) return ''
+  const v = Number(raw)
+  return Number.isFinite(v) ? fmtInt(Math.round(v)) : raw
+}
+/** A row's fields, read once per row list (the cells read them by column). */
+const rowFields = computed(() => {
+  const out = new Map<number, Record<LogField, string>>()
+  for (const row of logs.value) {
+    const extra = row.extra || {}
+    const errors = [getExtraString(extra, 'err') || getExtraString(extra, 'error'), getExtraString(extra, 'errors')].filter(Boolean)
+    out.set(row.id, {
+      time: formatTime(row.created_at),
+      component: String(row.component || ''),
+      host: String(row.host || ''),
+      method: getExtraString(extra, 'method'),
+      path: getExtraString(extra, 'path'),
+      status: getExtraString(extra, 'status_code'),
+      latency: latencyText(getExtraString(extra, 'latency_ms')),
+      request_id: String(row.request_id || ''),
+      client_request_id: String(row.client_request_id || ''),
+      user_id: idText(row.user_id),
+      api_key_id: idText(row.api_key_id),
+      account_id: idText(row.account_id),
+      platform: String(row.platform || ''),
+      model: String(row.model || ''),
+      client_ip: getExtraString(extra, 'client_ip'),
+      protocol: getExtraString(extra, 'protocol'),
+      error: errors.join('\n')
+    })
+  }
+  return out
+})
+const EMPTY_FIELDS = {} as Record<LogField, string>
+const fieldsOf = (row: OpsSystemLog): Record<string, string> => rowFields.value.get(row.id) ?? EMPTY_FIELDS
+
+const { copiedKey, copyToClipboard } = useClipboard()
+function copyLine(row: OpsSystemLog) {
+  const head = [formatTime(row.created_at), row.level, row.component, row.host].filter(Boolean).join('  ')
+  void copyToClipboard(`${head}  ${formatSystemLogDetail(row)}`.trim(), { key: row.id })
 }
 
 const toRFC3339 = (value: string) => {
@@ -649,6 +768,8 @@ const applyFilters = () => {
 }
 
 const hasData = computed(() => logs.value.length > 0)
+const tableBox = ref<HTMLElement | null>(null)
+useOpsTableFit(tableBox, [logs, shownColumns])
 
 /* ---------- the redesign's head, drawer and lazy first load ---------- */
 const root = ref<HTMLElement | null>(null)

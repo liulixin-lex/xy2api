@@ -48,6 +48,12 @@ export default {
   expiresAt: '到期时间：{date}',
   lastUsedAt: '上次使用：{date}',
   neverUsed: '尚未使用',
+  // Round 18: a client's values each under its own name
+  expiresLabel: '到期时间',
+  lastUsedLabel: '上次使用',
+  createdLabel: '授权时间',
+  clientIdLabel: '客户端 ID',
+  details: '详情',
   active: '有效',
   expired: '已过期',
   invalidated: '已失效（账户权限或密码已变更）',

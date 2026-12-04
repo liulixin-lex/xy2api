@@ -26,7 +26,7 @@
       :data-qp-group-row="item.group.group_id"
     >
       <span class="gt__name" role="rowheader">
-        <GroupAliasPill :group="item.info" />
+        <GroupAliasPill :group="item.info" decorative />
         <!-- A name the pill already shows whole is not written twice. -->
         <span v-if="!item.pillIsName" class="gt__title">{{ item.group.name }}</span>
         <span v-else class="sr-only">{{ item.group.name }}</span>

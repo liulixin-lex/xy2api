@@ -52,6 +52,11 @@
             <span>{{ t('common.table.count', { n: pagination.total.toLocaleString() }) }}</span>
           </template>
           <template #actions>
+            <button type="button" class="table-toolbar__icon-btn table-toolbar__icon" :aria-label="t('common.table.columnsTitle')" data-test="monitor-columns" @click="showColumnDropdown = true">
+              <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125z" />
+              </svg>
+            </button>
             <button type="button" class="table-toolbar__icon-btn table-toolbar__icon" :aria-label="t('admin.channelMonitor.template.manageButton')" data-test="monitor-templates" @click="showTemplateManager = true">
               <Icon name="cog" size="md" />
             </button>
@@ -70,6 +75,11 @@
           <Select :model-value="providerFilter" :options="providerFilterOptions" :placeholder="t('admin.channelMonitor.allProviders')" :aria-label="t('admin.channelMonitor.columns.provider')" size="sm" class="ld-select" data-test="monitor-provider-filter" @update:model-value="setFilter('provider', String($event ?? ''))" />
           <UiSegmented :model-value="enabledFilter" size="sm" class="seg--tone" :options="enabledSegments" :aria-label="t('admin.channelMonitor.columns.enabled')" data-test="monitor-enabled-filter" @update:model-value="setFilter('enabled', $event)" />
           <template #tools>
+            <button ref="columnButtonRef" type="button" class="ld-tool-icon" :aria-label="t('common.table.columnsTitle')" aria-haspopup="dialog" :aria-expanded="showColumnDropdown ? 'true' : 'false'" v-tip="t('common.table.columnsTitle')" data-test="monitor-columns" @click="showColumnDropdown = !showColumnDropdown">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125z" />
+              </svg>
+            </button>
             <button type="button" class="ld-tool-btn-text" data-test="monitor-templates" @click="showTemplateManager = true">
               <Icon name="cog" size="sm" />{{ t('admin.channelMonitor.template.manageButton') }}
             </button>
@@ -89,26 +99,50 @@
           :sticky-actions-column="!phone"
           @row-click="onRowClick"
         >
-          <!-- The monitor: its name, then its group; a key that can no longer be read says so in the error ink. -->
-          <template #cell-name="{ row, value }">
-            <div v-if="!phone" class="ld-c cm-name">
-              <span class="ld-c__p ld-c__p--strong">{{ value }}</span>
-              <span v-if="row.api_key_decrypt_failed" class="ld-c__s ld-err">{{ t('admin.monitorDesk.keyUnavailable') }}</span>
-              <span v-else-if="row.group_name" class="ld-c__s">{{ row.group_name }}</span>
-            </div>
-            <div v-else class="max-w-[240px]"><TableIdentityCell :primary="value" :secondary="row.group_name || undefined" /></div>
+          <!-- Round 18 (G1): one field a column — the name; the group (never broken inside a word or bracket); whether the
+               key can be read (optional); the provider; how it is checked (optional); the primary model; its last state;
+               the extra models' count (their states in its tip); the quota snapshot (optional). -->
+          <template #cell-name="{ value }">
+            <span v-if="!phone" class="cm-name"><BreakText :text="value" kind="name" /></span>
+            <div v-else class="max-w-[240px]"><TableIdentityCell :primary="value" /></div>
           </template>
 
-          <!-- The provider as a tag in its platform hue, then how it is checked (a quota mode in the info ink, a probe quiet). -->
+          <template #cell-group="{ row }">
+            <BreakText v-if="row.group_name" :text="row.group_name" kind="name" />
+            <CellEmpty v-else />
+          </template>
+
+          <template #cell-key="{ row }">
+            <span v-if="row.api_key_decrypt_failed" class="ld-err" data-test="monitor-key-failed">{{ t('admin.monitorDesk.keyUnavailable') }}</span>
+            <span v-else class="ld-muted">{{ t('admin.monitorDesk.keyOk') }}</span>
+          </template>
+
+          <!-- The provider as a tag in its platform hue -->
           <template #cell-provider="{ row }">
-            <div class="ld-c provider-cell">
-              <span class="ld-c__p"><span class="mprov" :data-pf="row.provider"><ProviderIcon :provider="row.provider" :size="12" />{{ providerLabel(row.provider) }}</span></span>
-              <span class="ld-c__s cm-mode" :class="{ 'is-quota': row.check_mode !== 'probe' }" :data-mode="row.check_mode"><span :class="{ 'text-(--info-ink)': row.check_mode !== 'probe' }">{{ checkModeLabel(row.check_mode) }}</span></span>
-            </div>
+            <span class="mprov" :data-pf="row.provider"><ProviderIcon :provider="row.provider" :size="12" />{{ providerLabel(row.provider) }}</span>
+          </template>
+
+          <!-- How it is checked: a quota mode in the info ink, a probe quiet -->
+          <template #cell-check_mode="{ row }">
+            <span class="cm-mode" :class="{ 'is-quota': row.check_mode !== 'probe' }" :data-mode="row.check_mode"><span :class="{ 'text-(--info-ink)': row.check_mode !== 'probe' }">{{ checkModeLabel(row.check_mode) }}</span></span>
           </template>
 
           <template #cell-primary_model="{ row }">
             <MonitorPrimaryModelCell :row="row" />
+          </template>
+
+          <template #cell-primary_status="{ row }">
+            <MonitorStatePill :status="row.primary_status" />
+          </template>
+
+          <template #cell-extra_models="{ row }">
+            <MonitorExtraModelsCell :row="row" />
+          </template>
+
+          <!-- A quota monitor's latest use / balance snapshot (the admin sees it whatever the user switch) -->
+          <template #cell-quota="{ row }">
+            <MonitorQuotaView v-if="row.latest_quota" :snapshot="row.latest_quota" />
+            <CellEmpty v-else />
           </template>
 
           <template #cell-availability_7d="{ row }">
@@ -168,6 +202,13 @@
       @edit="(row: ChannelMonitor) => closeDrawerThen(() => openEditDialog(row))"
       @delete="(row: ChannelMonitor) => closeDrawerThen(() => handleDelete(row))"
     />
+
+    <UiPopover :open="showColumnDropdown && !phone" :anchor="columnButtonRef" placement="bottom-end" :aria-label="t('common.table.columnsTitle')" @update:open="showColumnDropdown = $event">
+      <GroupColumnSettings :columns="toggleableColumns" :is-visible="columnVisibility.isVisible" :at-default="columnVisibility.atDefault.value" @toggle="columnVisibility.toggle" @reset="columnVisibility.reset" />
+    </UiPopover>
+    <BottomSheet :show="showColumnDropdown && phone" :title="t('common.table.columnsTitle')" test-id="monitor-column-sheet" @close="showColumnDropdown = false">
+      <GroupColumnSettings :columns="toggleableColumns" :is-visible="columnVisibility.isVisible" :at-default="columnVisibility.atDefault.value" @toggle="columnVisibility.toggle" @reset="columnVisibility.reset" />
+    </BottomSheet>
 
     <MonitorFormDialog
       :show="showDialog"
@@ -257,6 +298,16 @@ import MonitorFormDialog from '@/components/admin/monitor/MonitorFormDialog.vue'
 import MonitorTemplateManagerDialog from '@/components/admin/monitor/MonitorTemplateManagerDialog.vue'
 import MonitorRunResultDialog from '@/components/admin/monitor/MonitorRunResultDialog.vue'
 import MonitorPrimaryModelCell from '@/components/admin/monitor/MonitorPrimaryModelCell.vue'
+import MonitorExtraModelsCell from '@/components/admin/monitor/MonitorExtraModelsCell.vue'
+import MonitorStatePill from '@/components/user/monitor/MonitorStatePill.vue'
+import MonitorQuotaView from '@/components/common/MonitorQuotaView.vue'
+import BreakText from '@/components/common/BreakText.vue'
+import CellEmpty from '@/components/common/CellEmpty.vue'
+import BottomSheet from '@/components/common/BottomSheet.vue'
+import GroupColumnSettings from '@/components/admin/group/GroupColumnSettings.vue'
+import UiPopover from '@/components/ui/UiPopover.vue'
+import { vTip } from '@/utils/tip'
+import { useColumnVisibility } from '@/composables/useColumnVisibility'
 import MonitorActionsCell from '@/components/admin/monitor/MonitorActionsCell.vue'
 import { availabilityBand, checkedAvailability, latencyBand, readingInk } from '@/components/admin/monitor/monitorStatus'
 import ProviderIcon from '@/components/user/monitor/ProviderIcon.vue'
@@ -320,15 +371,39 @@ const duplicatingIds = reactive(new Set<number>())
 let abortController: AbortController | null = null
 let searchTimeout: ReturnType<typeof setTimeout> | null = null
 
-const columns = computed<Column[]>(() => [
-  { key: 'name', label: t('admin.channelMonitor.columns.name'), sortable: false, flex: true },
+/*
+ * Round 18 (G1, G2, G3): one field a column, each as wide as its content (the room left after the gaps goes before the
+ * actions), figures right-aligned. The key's state, the check mode and the quota snapshot are optional columns (the
+ * columns button; remembered per width). Nothing was saved for this list before, so there is nothing to migrate.
+ */
+const allColumns = computed<Column[]>(() => [
+  { key: 'name', label: t('admin.channelMonitor.columns.name'), sortable: false, wrap: 200 },
+  { key: 'group', label: t('admin.channelMonitor.columns.group'), sortable: false, wrap: 150 },
+  { key: 'key', label: t('admin.channelMonitor.columns.key'), sortable: false },
   { key: 'provider', label: t('admin.channelMonitor.columns.provider'), sortable: false },
-  { key: 'primary_model', label: t('admin.channelMonitor.columns.primaryModel'), sortable: false },
-  { key: 'availability_7d', label: t('admin.channelMonitor.columns.availability7d'), sortable: false, class: 'text-right' },
-  { key: 'latency', label: t('admin.channelMonitor.columns.latency'), sortable: false, class: 'text-right' },
+  { key: 'check_mode', label: t('admin.channelMonitor.columns.checkMode'), sortable: false },
+  { key: 'primary_model', label: t('admin.channelMonitor.columns.primaryModel'), sortable: false, wrap: 180 },
+  { key: 'primary_status', label: t('admin.channelMonitor.columns.status'), sortable: false },
+  { key: 'extra_models', label: t('admin.channelMonitor.columns.extraModels'), sortable: false, align: 'right' },
+  { key: 'quota', label: t('admin.channelMonitor.columns.quota'), sortable: false },
+  { key: 'availability_7d', label: t('admin.channelMonitor.columns.availability7d'), sortable: false, align: 'right' },
+  { key: 'latency', label: t('admin.channelMonitor.columns.latency'), sortable: false, align: 'right' },
   { key: 'enabled', label: t('admin.channelMonitor.columns.enabled'), sortable: false },
   { key: 'actions', label: t('admin.channelMonitor.columns.actions'), sortable: false },
 ])
+/** Always shown: the name and the actions; every other column can be hidden or shown. */
+const PINNED_COLUMNS = new Set(['name', 'actions'])
+/** Hidden until the user shows them (the inventory's optional fields). */
+const DEFAULT_HIDDEN_COLUMNS = ['key', 'check_mode', 'quota']
+const toggleableColumns = computed(() => allColumns.value.filter((col) => !PINNED_COLUMNS.has(col.key)).map((col) => ({ key: col.key, label: col.label })))
+const columnVisibility = useColumnVisibility({
+  keys: computed(() => toggleableColumns.value.map((col) => col.key)),
+  wide: { storageKey: 'channel-monitor-hidden-columns', defaultHidden: DEFAULT_HIDDEN_COLUMNS },
+  narrow: { storageKey: 'channel-monitor-hidden-columns-narrow', defaultHidden: DEFAULT_HIDDEN_COLUMNS },
+})
+const columns = computed<Column[]>(() => allColumns.value.filter((col) => PINNED_COLUMNS.has(col.key) || columnVisibility.isVisible(col.key)))
+const showColumnDropdown = ref(false)
+const columnButtonRef = ref<HTMLElement | null>(null)
 
 const deleteConfirmMessage = computed(() => {
   const name = deleting.value?.name || ''
@@ -570,7 +645,8 @@ onUnmounted(() => {
   gap: 6px;
 }
 .cm-name {
-  max-width: 280px; /* wraps inside (listDesk .ld-c) */
+  color: var(--ink-1);
+  font-weight: var(--fw-strong);
 }
 .cm-switch {
   display: inline-flex;

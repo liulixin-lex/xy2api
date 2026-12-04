@@ -38,6 +38,9 @@
           <template #tags>
             <UiChip v-for="chip in barChips" :key="chip.key" :label="chip.label" :value="chip.value" tone="accent" @remove="removeChip(chip.key)" />
           </template>
+          <template #actions>
+            <ListColumnSettings test-id="commerce-columns" :columns="optional.columns.value" :is-visible="optional.isVisible" :at-default="optional.atDefault.value" @toggle="optional.toggle" @reset="optional.reset" />
+          </template>
           <template #info>
             <span>{{ t('common.table.count', { n: orderPagination.total.toLocaleString() }) }}</span>
           </template>
@@ -50,6 +53,9 @@
           <UiSegmented size="sm" :model-value="orderFilters.order_type" :options="orderTypeSegments" :aria-label="t('payment.admin.orderType')" data-test="orders-type-seg" @update:model-value="setFilter('order_type', $event)" />
           <Select size="sm" class="orders-filter" :model-value="orderFilters.status" :options="statusFilterOptions" :aria-label="t('payment.orders.status')" data-filter="status" @update:model-value="setFilter('status', $event)" />
           <Select size="sm" class="orders-filter" :model-value="orderFilters.payment_type" :options="paymentTypeFilterOptions" :aria-label="t('payment.orders.paymentMethod')" data-filter="payment_type" @update:model-value="setFilter('payment_type', $event)" />
+          <template #tools>
+            <ListColumnSettings test-id="commerce-columns" :columns="optional.columns.value" :is-visible="optional.isVisible" :at-default="optional.atDefault.value" @toggle="optional.toggle" @reset="optional.reset" />
+          </template>
         </ListToolRow>
 
         <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
@@ -65,40 +71,43 @@
             :sticky-actions-column="!phone"
             @row-click="onRowClick"
           >
-            <!-- The order: its number and type, then the merchant's trade number. -->
             <template #cell-id="{ row }">
-              <!-- A phone's frozen column is narrow: the number and the type are two boxes in a wrapping row, side by side
-                   where both fit, the type dropping whole to the next line where not (it wraps inside its own box only
-                   when a word is wider than the column). Inline, "余额充值" broke across the lines over the number. -->
-              <TableIdentityCell v-if="phone" :secondary="row.out_trade_no">
-                <template #primary><span class="ord-ph-id" data-test="order-id-phone"><button type="button" class="ld-link ld-num" :aria-label="t('payment.admin.orderDetail') + ' #' + row.id" data-test="order-open" @click="showOrderDetail(row)">#{{ row.id }}</button><CategoryTag ink kind="orderType" :value="row.order_type" data-test="order-type">{{ row.order_type === 'subscription' ? t('payment.admin.subscriptionOrder') : t('payment.admin.balanceOrder') }}</CategoryTag></span></template>
-              </TableIdentityCell>
-              <div v-else class="ld-c">
-                <span class="ld-c__p"><button type="button" class="ld-link ld-num ld-c__p--strong" :aria-label="t('payment.admin.orderDetail') + ' #' + row.id" data-test="order-open" @click="showOrderDetail(row)">#{{ row.id }}</button><span class="ld-sep">·</span><CategoryTag ink kind="orderType" :value="row.order_type" data-test="order-type">{{ row.order_type === 'subscription' ? t('payment.admin.subscriptionOrder') : t('payment.admin.balanceOrder') }}</CategoryTag></span>
-                <span class="ld-c__s cd-code__t">{{ row.out_trade_no }}</span>
-              </div>
+              <button type="button" class="ld-link ld-num ld-c__p--strong" :aria-label="t('payment.admin.orderDetail') + ' #' + row.id" data-test="order-open" @click="showOrderDetail(row)">#{{ row.id }}</button>
             </template>
+            <template #cell-order_type="{ row }">
+              <CategoryTag ink kind="orderType" :value="row.order_type" data-test="order-type">{{ row.order_type === 'subscription' ? t('payment.admin.subscriptionOrder') : t('payment.admin.balanceOrder') }}</CategoryTag>
+            </template>
+            <template #cell-out_trade_no="{ row }">
+              <span class="cd-code__t" data-test="order-trade">{{ row.out_trade_no }}</span>
+            </template>
+            <!-- The user's e-mail (the user name or the id when it has none), breaking before its '@' inside 180px; the
+                 user's notes are a column of their own (optional). -->
             <template #cell-user_email="{ row }">
-              <div class="ld-c cd-wrap ord-cap">
-                <span class="ld-c__p"><CdEmail v-if="row.user_email" :email="row.user_email" /><template v-else>{{ row.user_name || '#' + row.user_id }}</template></span>
-                <span v-if="row.user_notes" class="ld-c__s">{{ row.user_notes }}</span>
-              </div>
+              <BreakText v-if="row.user_email" :text="row.user_email" kind="email" />
+              <span v-else>{{ row.user_name || '#' + row.user_id }}</span>
             </template>
-            <!-- Paid, then what was credited (with its bonus) and the fee when they differ. -->
+            <template #cell-user_notes="{ row }">
+              <BreakText v-if="row.user_notes" :text="row.user_notes" kind="plain" data-test="order-notes" />
+              <CellEmpty v-else />
+            </template>
+            <!-- Paid, then what was credited (with its bonus) and the fee when they differ: one amount read in parts, two
+                 lines, its figures on the column's right edge. -->
             <template #cell-pay_amount="{ row }">
-              <div class="ld-c ld-c--end cd-wrap ord-cap">
+              <div class="ld-c ld-c--end">
                 <span class="ld-c__p ld-num ld-c__p--strong" :class="{ 'amt-paid': orderIsPaid(row) }">{{ paymentAmountSymbol(row) }}{{ row.pay_amount.toFixed(2) }}</span>
-                <span v-if="paidParts(row).length" class="ld-c__s ld-num cd-facts" data-test="order-paid-facts"><template v-for="(part, i) in paidParts(row)" :key="i"><span v-if="i" class="ld-sep">·</span><wbr v-if="i" /><span>{{ part }}</span></template></span>
+                <span v-if="paidParts(row).length" class="ld-c__s ld-num ord-facts" data-test="order-paid-facts"><template v-for="(part, i) in paidParts(row)" :key="i"><span v-if="i" class="ld-sep">·</span><span>{{ part }}</span></template></span>
               </div>
             </template>
             <template #cell-payment_type="{ row }">
               <CategoryTag kind="paymentMethod" :value="row.payment_type" data-test="order-method">{{ t(paymentMethodLabelKey(row.payment_type, true), row.payment_type) }}</CategoryTag>
             </template>
             <template #cell-status="{ row }">
-              <div class="ld-c">
-                <OrderStatusBadge :status="row.status" />
-                <span v-if="row.status === 'REFUND_REQUESTED' && row.refund_amount" class="ld-c__s ld-num" data-test="order-refund-requested">{{ t('admin.ordersDesk.refundRequested', { amount: creditedAmountSymbol + row.refund_amount.toFixed(2) }) }}</span>
-              </div>
+              <OrderStatusBadge :status="row.status" />
+            </template>
+            <!-- The refund the user asked for (optional column; the drawer has it too). -->
+            <template #cell-refund_amount="{ row }">
+              <span v-if="row.status === 'REFUND_REQUESTED' && row.refund_amount" class="ld-num" data-test="order-refund-requested">{{ creditedAmountSymbol }}{{ row.refund_amount.toFixed(2) }}</span>
+              <CellEmpty v-else />
             </template>
             <template #cell-created_at="{ value }">
               <span class="ld-num ld-muted">{{ formatListDateTime(value) }}</span>
@@ -151,8 +160,9 @@
 
 <script setup lang="ts">
 /**
- * Orders (batch 3 page guide §1): the list on paper with the search, the type, the status and the method, two-line
- * order, user and amount cells, the status as a dot and its word, and per row the one action the order's state offers
+ * Orders (batch 3 page guide §1): the list on paper with the search, the type, the status and the method, the order's
+ * id, type and number, the user and the optional notes and requested refund in columns of their own (round 18), the
+ * paid amount in two lines, the status as a dot and its word, and per row the one action the order's state offers
  * (cancel, retry, refund, approve or retry a refund, query a pending refund). A row opens the drawer with the order's
  * facts and its audit log (in place of the detail dialog); refunds keep their dialog.
  */
@@ -175,7 +185,6 @@ import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import Select from '@/components/common/Select.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
-import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
 import Icon from '@/components/icons/Icon.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiChip from '@/components/ui/UiChip.vue'
@@ -185,7 +194,9 @@ import ListToolRow from '@/components/desk/list/ListToolRow.vue'
 import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/admin/commerceDesk/commerceDesk.css'
-import CdEmail from '@/components/admin/commerceDesk/CdEmail.vue'
+import ListColumnSettings from '@/components/desk/list/ListColumnSettings.vue'
+import { useCdColumns } from '@/components/admin/commerceDesk/useCdColumns'
+import BreakText from '@/components/common/BreakText.vue'
 import CategoryTag from '@/components/common/CategoryTag.vue'
 import OrderStatusBadge from '@/components/payment/OrderStatusBadge.vue'
 import { orderIsPaid } from '@/components/payment/orderStatus'
@@ -241,15 +252,37 @@ function paidParts(row: AdminOrderRow): string[] {
   return parts
 }
 
-const columns = computed<Column[]>(() => [
+/**
+ * Round 18 (G1): one field a column — the order's id, type and merchant order number, the user's e-mail, the notes
+ * and the requested refund (both optional); the paid amount stays one amount read in two lines (paid; credited ·
+ * bonus · fee). No column takes the spare width (G2).
+ */
+const allColumns = computed<Column[]>(() => [
   { key: 'id', label: t('payment.orders.orderId') },
-  { key: 'user_email', label: t('payment.admin.colUser') },
-  { key: 'pay_amount', label: t('payment.orders.payAmount'), class: 'text-right' },
+  { key: 'order_type', label: t('admin.ordersDesk.type') },
+  { key: 'out_trade_no', label: t('admin.ordersDesk.tradeNo') },
+  { key: 'user_email', label: t('payment.admin.colUser'), wrap: 180 },
+  { key: 'user_notes', label: t('admin.ordersDesk.notes'), wrap: 200 },
+  { key: 'pay_amount', label: t('payment.orders.payAmount'), align: 'right' },
   { key: 'payment_type', label: t('payment.orders.paymentMethod') },
   { key: 'status', label: t('payment.orders.status') },
+  { key: 'refund_amount', label: t('admin.ordersDesk.refundRequestedAmount'), align: 'right' },
   { key: 'created_at', label: t('payment.orders.createdAt') },
-  { key: 'actions', label: t('common.actions'), class: 'text-right', flex: true }
+  { key: 'actions', label: t('common.actions'), align: 'right', headerClass: 'action-heading' }
 ])
+const optional = useCdColumns({
+  storageKey: 'admin-orders-hidden-columns',
+  columns: () => [
+    { key: 'order_type', label: t('admin.ordersDesk.type') },
+    { key: 'out_trade_no', label: t('admin.ordersDesk.tradeNo') },
+    { key: 'user_notes', label: t('admin.ordersDesk.notes') },
+    { key: 'refund_amount', label: t('admin.ordersDesk.refundRequestedAmount') }
+  ],
+  defaultHidden: ['user_notes', 'refund_amount']
+})
+const columns = computed<Column[]>(() =>
+  allColumns.value.filter((column) => optional.isVisible(column.key))
+)
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
 function debounceLoadOrders() {
@@ -569,24 +602,14 @@ onMounted(() => void loadOrders())
 </script>
 
 <style scoped>
-/* The phone's order number and type (see the cell): a wrapping row of two boxes, never one inline run broken across
-   lines. */
-.ord-ph-id {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 6px;
-  min-width: 0;
-}
-.ord-ph-id > * {
-  min-width: 0;
-  overflow-wrap: anywhere;
+@media (min-width: 768px) {
+  :deep(.action-heading > div) { padding-inline-end: 8px; }
 }
 .orders-filter {
   width: 136px;
 }
-/* The user and the amount take a second line before the table outgrows 1440 with the nav. */
-.ord-cap {
-  --cd-wrap: 200px;
+/* The paid amount's parts (credited · bonus · fee) stay on their one line: the amount is two lines at most (G5). */
+.ord-facts {
+  white-space: nowrap;
 }
 </style>

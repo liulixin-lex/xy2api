@@ -3,6 +3,7 @@
     <!-- The floating bar (batch 3 page guide §1): "updated at", refresh, "create plan". -->
     <PageBar :stamp="barStamp" :refreshing="plansLoading">
       <template #actions>
+        <ListColumnSettings test-id="commerce-columns" :columns="optional.columns.value" :is-visible="optional.isVisible" :at-default="optional.atDefault.value" @toggle="optional.toggle" @reset="optional.reset" />
         <UiButton variant="ghost" icon="refresh" icon-only :label="t('admin.commerceDesk.refresh')" :disabled="plansLoading" data-test="plans-refresh" @click="loadPlans" />
         <UiButton v-if="canEditPlans" variant="primary" icon="plus" class="btn--foldable" :label="t('payment.admin.createPlan')" data-test="plans-create" @click="openPlanEdit(null)" />
       </template>
@@ -23,20 +24,23 @@
             :sticky-actions-column="!phone"
             @row-click="onRowClick"
           >
-            <!-- The plan: its name, then the id and how many features it lists. -->
-            <template #cell-name="{ value, row }">
-              <TableIdentityCell v-if="phone" :primary="value" :secondary="row.features?.length ? `#${row.id} · ${t('admin.plansDesk.features', { n: row.features.length })}` : `#${row.id}`" />
-              <div v-else class="ld-c">
-                <span class="ld-c__p ld-c__p--strong">{{ value }}</span>
-                <span class="ld-c__s"><span class="ld-num">#{{ row.id }}</span><template v-if="row.features?.length"><span class="ld-sep">·</span>{{ t('admin.plansDesk.features', { n: row.features.length }) }}</template></span>
-              </div>
+            <template #cell-name="{ value }">
+              <BreakText :text="value" kind="name" class="ld-c__p--strong" />
             </template>
+            <template #cell-id="{ row }">
+              <span class="ld-num">#{{ row.id }}</span>
+            </template>
+            <template #cell-features="{ row }">
+              <span class="ld-num">{{ row.features?.length ?? 0 }}</span>
+            </template>
+            <!-- The group as its capsule (icon, name, rate: one field, G1); a group no longer there, its id and the
+                 word on one line. -->
             <template #cell-group_id="{ value }">
-              <span v-if="isGroupMissing(value)" class="ld-c">
+              <span v-if="isGroupMissing(value)" class="pl-missing">
                 <span class="ld-num ld-muted">#{{ value }}</span>
                 <span class="ld-state"><StatusDot tone="error" />{{ t('payment.admin.groupMissing') }}</span>
               </span>
-              <GroupBadge v-else-if="getGroup(value)" :name="getGroup(value)!.name" :platform="getGroup(value)!.platform" :rate-multiplier="getGroup(value)!.rate_multiplier" />
+              <GroupBadge v-else-if="getGroup(value)" :name="getGroup(value)!.name" :platform="getGroup(value)!.platform" :rate-multiplier="getGroup(value)!.rate_multiplier" :second-line="false" />
               <CellEmpty v-else />
             </template>
             <!-- The price, then its currency label and the struck original price. -->
@@ -55,8 +59,9 @@
             <template #cell-sort_order="{ value }">
               <span class="ld-num ld-muted">{{ value }}</span>
             </template>
+            <!-- Only with the right to edit: a read-only admin has no actions column at all. -->
             <template #cell-actions="{ row }">
-              <div v-if="canEditPlans" class="ld-ops">
+              <div class="ld-ops">
                 <button type="button" class="ld-op cd-op--text cd-op--stack" :aria-label="`${t('common.edit')} ${row.name}`" data-test="row-edit" @click="openPlanEdit(row)">
                   <Icon name="edit" size="sm" /><span class="cd-op__w">{{ t('common.edit') }}</span>
                 </button>
@@ -64,7 +69,6 @@
                   <Icon name="trash" size="sm" /><span class="cd-op__w">{{ t('common.delete') }}</span>
                 </button>
               </div>
-              <CellEmpty v-else />
             </template>
             <template #empty><p class="tbl-empty" data-test="table-empty">{{ t('empty.noData') }}</p></template>
           </DataTable>
@@ -115,11 +119,13 @@ import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
 import Icon from '@/components/icons/Icon.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
-import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
 import { useTableViewport } from '@/composables/useTableViewport'
 import GroupBadge from '@/components/common/GroupBadge.vue'
+import BreakText from '@/components/common/BreakText.vue'
+import ListColumnSettings from '@/components/desk/list/ListColumnSettings.vue'
+import { useCdColumns } from '@/components/admin/commerceDesk/useCdColumns'
 import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/admin/commerceDesk/commerceDesk.css'
@@ -194,15 +200,36 @@ const showDeletePlanDialog = ref(false)
 const editingPlan = ref<SubscriptionPlan | null>(null)
 const deletingPlanId = ref<number | null>(null)
 
-const planColumns = computed((): Column[] => [
-  { key: 'name', label: t('payment.admin.planName'), flex: true },
+/**
+ * Round 18: one field a column (G1) — the name, the id and the feature count (both optional), the group's capsule as
+ * one field; the price stays one amount read in two lines (the price; its currency and the struck original). Figures
+ * on the right (G3: the validity too). No column takes the spare width (G2). A read-only admin gets no actions column.
+ */
+const allPlanColumns = computed((): Column[] => [
+  { key: 'name', label: t('payment.admin.planName'), wrap: 200 },
+  { key: 'id', label: t('admin.plansDesk.id') },
+  { key: 'features', label: t('admin.plansDesk.featureCount'), align: 'right' },
   { key: 'group_id', label: t('payment.admin.group') },
-  { key: 'price', label: t('payment.admin.price'), class: 'text-right' },
-  { key: 'validity_days', label: t('payment.admin.validity') },
+  { key: 'price', label: t('payment.admin.price'), align: 'right' },
+  { key: 'validity_days', label: t('payment.admin.validity'), align: 'right' },
   { key: 'for_sale', label: t('payment.admin.forSale') },
-  { key: 'sort_order', label: t('payment.admin.sortOrder'), class: 'text-right' },
-  { key: 'actions', label: t('common.actions'), class: 'text-right' }
+  { key: 'sort_order', label: t('payment.admin.sortOrder'), align: 'right' },
+  { key: 'actions', label: t('common.actions'), align: 'right', headerClass: 'action-heading' }
 ])
+const optional = useCdColumns({
+  storageKey: 'admin-plans-hidden-columns',
+  columns: () => [
+    { key: 'id', label: t('admin.plansDesk.id') },
+    { key: 'features', label: t('admin.plansDesk.featureCount') }
+  ],
+  defaultHidden: ['id', 'features']
+})
+const planColumns = computed((): Column[] =>
+  allPlanColumns.value.filter((column) => {
+    if (column.key === 'actions') return canEditPlans.value
+    return optional.isVisible(column.key)
+  })
+)
 
 async function loadPlans() {
   plansLoading.value = true
@@ -286,3 +313,15 @@ onMounted(() => {
   loadPlans()
 })
 </script>
+
+<style scoped>
+@media (min-width: 768px) {
+  :deep(.action-heading > div) { padding-inline-end: 6px; }
+}
+/* A plan whose group is gone: its id and the word side by side, one line. */
+.pl-missing {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+</style>

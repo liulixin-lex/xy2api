@@ -33,9 +33,34 @@
   /* Names that wrap (a phone's frozen column) never leave one character alone on their last line. */
   text-wrap: pretty;
 }
-/* Rows without an expander keep its room while any row on the page has one, so the names start in one column. */
-.bd-task.has-lead:not(:has(.bd-expand)) {
+/* Rows without an expander keep its room while any row on the page has one, so the names start in one column; the
+   header's label keeps the same room (round 18: it sat 28px before the names). */
+.bd-task.has-lead:not(:has(.bd-expand)),
+.bd-head-name.has-lead {
   padding-left: 28px;
+}
+.bd-head-name {
+  display: inline-block;
+}
+/* The name: whole words, wrapping inside the column's cap (Column.wrap) at its natural points only (BreakText). */
+.bd-task__name {
+  min-width: 0;
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-strong);
+  line-height: 18px;
+}
+.bd-task__name.is-unnamed {
+  color: var(--ink-3);
+  font-weight: normal;
+}
+@media (max-width: 767px) {
+  .bd-task {
+    width: max-content;
+    min-width: min-content;
+    max-width: 40vw;
+    white-space: normal;
+  }
 }
 /* A retry under its job: indented by one step from 768px (a phone's frozen column keeps the name's width). */
 @media (min-width: 768px) {
@@ -73,7 +98,8 @@
   outline-offset: 1px;
 }
 @media (pointer: coarse) {
-  .bd-task.has-lead:not(:has(.bd-expand)) {
+  .bd-task.has-lead:not(:has(.bd-expand)),
+  .bd-head-name.has-lead {
     padding-left: 36px;
   }
   .bd-task.has-lead.is-child:not(:has(.bd-expand)) {
@@ -82,14 +108,7 @@
   .bd-expand {
     width: 32px;
     height: 32px;
-    margin: -7px 0 0 -4px;
-  }
-}
-/* A phone shows about 160px of the scrolling columns between the frozen ones: the model wraps at its hyphens. */
-@media (max-width: 767px) {
-  .bd-model {
-    max-width: 144px;
-    white-space: normal;
+    margin-top: -7px;
   }
 }
 .bd-err {
@@ -107,7 +126,9 @@
 .bd-prompt-pop {
   position: fixed;
   z-index: 9999;
-  max-width: min(420px, calc(100vw - 16px));
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
   padding: 10px 12px 12px;
   border: 1px solid var(--line);
   border-radius: var(--r-float);
@@ -185,15 +206,21 @@
 .bd-items__refresh {
   margin-left: auto;
 }
+/* Round 18 (G1): every item's id, state and source job sit in the same three columns down the list (subgrid), not in
+   one flow that put each item's state wherever its id ended. The thumbnail's column, then the id (as wide as the
+   longest id, never narrower than its longest unbreakable piece), the state, the source job. */
 .bd-items__list {
+  display: grid;
+  grid-template-columns: 58px minmax(min-content, max-content) max-content minmax(0, 1fr);
+  column-gap: 12px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .bd-item {
   display: grid;
-  grid-template-columns: 56px minmax(0, 1fr);
-  gap: 14px;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   padding: 12px 0;
   border-top: 1px solid var(--line);
 }
@@ -249,22 +276,33 @@
 .bd-item__body {
   text-wrap: pretty;
   display: grid;
+  grid-column: 2 / -1;
+  grid-template-columns: subgrid;
   min-width: 0;
   align-content: start;
-  gap: 4px;
+  row-gap: 4px;
 }
 .bd-item__line {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 4px 12px;
   font-size: var(--fs-small);
+}
+.bd-item__line > .ld-state {
+  justify-self: start;
+}
+.bd-item__src {
+  min-width: 0;
+}
+.bd-item__prompt,
+.bd-item__result {
+  grid-column: 1 / -1;
 }
 .bd-item__id {
   color: var(--ink-1);
   font-family: var(--tp-code, var(--font-mono));
   font-size: 13px;
-  overflow-wrap: anywhere;
 }
 .bd-item.is-recovered .bd-item__id {
   color: var(--ink-3);

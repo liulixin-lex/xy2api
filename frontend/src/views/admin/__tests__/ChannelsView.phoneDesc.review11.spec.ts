@@ -6,10 +6,6 @@ import { useAdminAccessStore } from '@/stores/adminAccess'
 import type { MeAccess } from '@/types/adminAccess'
 import ChannelsView from '@/views/admin/ChannelsView.vue'
 
-/* Review 11 (G1 #2): on a phone a channel whose description is long shows it in the name's tip, opened by a tap on the
-   name. The tap went on to the row, which opened the drawer over the tip (focus into the drawer, the page inert, the
-   tip unseen). A tap on the name now only reads the description; a tap anywhere else on the row still opens the drawer. */
-
 const { listChannels, getGroups } = vi.hoisted(() => ({ listChannels: vi.fn(), getGroups: vi.fn() }))
 
 vi.mock('@/api/admin', () => ({
@@ -89,33 +85,30 @@ async function tap(el: Element) {
 }
 const rowOf = (name: string) => [...document.querySelectorAll('tbody tr')].find((tr) => tr.textContent?.includes(name))!
 
-describe('ChannelsView on a phone: a long description is read from the name, not the drawer (review 11, G1 #2)', () => {
-  it('shows the description on a tap on the name and leaves the drawer shut', async () => {
+describe('ChannelsView phone columns', () => {
+  it('keeps both long and short descriptions outside the identity, with their own saved column', async () => {
+    localStorage.removeItem('admin-channels-hidden-columns-phone')
     const wrapper = mountView()
     await flushPromises()
-    const name = rowOf('Synthetic long').querySelector('[data-test="table-identity"]')!
-    expect(name.querySelector('.cv-desc-mark')).not.toBeNull()
-    await tap(name)
-    expect(wrapper.find('[data-test="drawer"]').exists()).toBe(false)
-    const tip = document.getElementById('sq-tip')!
-    expect(tip.hidden).toBe(false)
-    expect(tip.textContent).toContain(LONG)
+    expect(rowOf('Synthetic long').querySelector('.cv-name')?.textContent).toBe('Synthetic long')
+    expect(wrapper.find('td .cv-desc').exists()).toBe(false)
+    await wrapper.get('[data-test="channel-columns"]').trigger('click')
+    await flushPromises()
+    const choice = document.querySelector<HTMLInputElement>('[data-test="channel-columns-description"] input')!
+    choice.click()
+    await flushPromises()
+    expect(wrapper.findAll('td .cv-desc').map(cell => cell.text())).toEqual([LONG, 'Short note'])
+    expect(rowOf('Synthetic short').querySelector('.cv-name')?.textContent).toBe('Synthetic short')
+    expect(JSON.parse(localStorage.getItem('admin-channels-hidden-columns-phone')!)).toEqual([])
     wrapper.unmount()
+    localStorage.removeItem('admin-channels-hidden-columns-phone')
   })
 
-  it('still opens the drawer from the rest of the row, and from a name with no tip', async () => {
+  it.each(['Synthetic long', 'Synthetic short'])('opens the normal drawer from the name of %s', async name => {
     const wrapper = mountView()
     await flushPromises()
-    const row = rowOf('Synthetic long')
-    const other = [...row.querySelectorAll('td')].find((td) => !td.querySelector('[data-test="table-identity"]') && !td.querySelector('button, label'))!
-    await tap(other)
-    expect(wrapper.get('[data-test="drawer"]').text()).toBe('Synthetic long')
+    await tap(rowOf(name).querySelector('.cv-name')!)
+    expect(wrapper.get('[data-test="drawer"]').text()).toBe(name)
     wrapper.unmount()
-
-    const again = mountView()
-    await flushPromises()
-    await tap(rowOf('Synthetic short').querySelector('[data-test="table-identity"]')!)
-    expect(again.get('[data-test="drawer"]').text()).toBe('Synthetic short')
-    again.unmount()
   })
 })

@@ -90,6 +90,9 @@ export default {
         latency: 'Latency',
         expiry: 'Validity',
         createdAt: 'Created',
+        id: 'ID',
+        username: 'Username',
+        quality: 'Quality',
         actions: 'Actions',
       },
       testConnection: 'Test Connection',
@@ -217,6 +220,9 @@ export default {
         usedBy: 'Used By',
         usedAt: 'Used At',
         expiresAt: 'Expires At',
+        id: 'ID',
+        group: 'Subscription group',
+        notes: 'Notes',
         actions: 'Actions'
       },
       userPrefix: 'User #{id}',
@@ -310,6 +316,7 @@ export default {
         targeting: 'Targeting',
         timeRange: 'Schedule',
         createdAt: 'Created At',
+        id: 'ID',
         actions: 'Actions'
       },
       statusLabels: {
@@ -383,6 +390,8 @@ export default {
         status: 'Status',
         expiresAt: 'Expires At',
         createdAt: 'Created At',
+        id: 'ID',
+        notes: 'Notes',
         actions: 'Actions'
       },
       // Form labels (flat structure for template usage)
@@ -481,6 +490,46 @@ export default {
       clickToViewBalance: 'Click to view balance history',
       failedToLoadUser: 'Failed to load user info',
       userDeletedBadge: 'Deleted',
+      // Round 18: the list's one-field columns, the header filters and "only this one"
+      cols: {
+        email: 'Email',
+        userId: 'User ID',
+        switches: 'Switches',
+        upstreamModel: 'Upstream model',
+        upstreamReasoningEffort: 'Upstream reasoning',
+        servedGroup: 'Served by',
+        nativeCompaction: 'Native compaction',
+        tokenSpeed: 'Output speed',
+        ipGeo: 'Location',
+        fallbackMark: 'Fallback',
+        severity: 'Level',
+        requestType: 'Request type',
+        userStatus: 'User status',
+        userActive: 'Active',
+        userDisabled: 'Disabled',
+        accountRate: 'Account rate',
+        rank: 'Rank',
+        longMessage: 'Long message: see details'
+      },
+      headFilter: {
+        title: 'Filter {label}',
+        activeName: '{label} filtered: {value}',
+        search: 'Search…',
+        searching: 'Searching…',
+        typeToSearch: 'Type to search',
+        noMatch: 'No matches',
+        enter: 'pick',
+        esc: 'close',
+        clear: 'Clear this filter'
+      },
+      pick: {
+        user: 'Only this user',
+        apiKey: 'Only this key',
+        account: 'Only this account',
+        model: 'Only this model',
+        group: 'Only this group',
+        clear: 'Clear filter'
+      },
       tokenRanking: {
         userCount: '{count} users',
         columns: {
@@ -503,6 +552,7 @@ export default {
         confirmMessage: 'Are you sure you want to submit this cleanup task? This action cannot be undone.',
         confirmSubmit: 'Confirm Cleanup',
         cancel: 'Cancel',
+        createdAt: 'Created',
         cancelConfirmTitle: 'Confirm Cancel',
         cancelConfirmMessage: 'Are you sure you want to cancel this cleanup task?',
         cancelConfirm: 'Confirm Cancel',

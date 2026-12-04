@@ -115,7 +115,7 @@
           ref="dataTableRef"
           :scroll-label="t('admin.subscriptions.title')"
           :columns="columns"
-          :data="subscriptions"
+          :data="tableRows"
           :loading="loading"
           row-key="id"
           selectable
@@ -130,16 +130,10 @@
           @row-click="onRowClick"
           @update:selected-keys="handleSelectedKeysUpdate"
         >
-          <!-- The user as the column is set (email or username), then the other name and the id; the usage records
-               link is a button of its own beside it (32px, 40px on touch). A phone keeps the frozen identity whole (the
-               link is in the drawer there). -->
           <template #cell-user="{ row }">
             <div class="sv-user">
-              <div v-if="!phone" class="ld-c sv-user__name">
-                <span class="ld-c__p ld-c__p--strong" data-test="subscription-user-name">{{ subscriptionUserName(row) }}</span>
-                <span class="ld-c__s">{{ userSecondLine(row) }}</span>
-              </div>
-              <TableIdentityCell v-else class="max-w-[200px]" :primary="subscriptionUserName(row)" data-test="subscription-user-name" />
+              <BreakText v-if="row.user?.email" :text="row.user.email" kind="email" class="sv-user__name ld-c__p--strong" data-test="subscription-user-name" />
+              <CellEmpty v-else data-test="subscription-user-name" />
               <RouterLink
                 v-if="!phone"
                 :to="{ path: '/admin/usage', query: { user_id: row.user_id } }"
@@ -151,25 +145,35 @@
             </div>
           </template>
 
+          <template #cell-username="{ row }">
+            <span v-if="row.user?.username">{{ row.user.username }}</span>
+            <CellEmpty v-else />
+          </template>
+          <template #cell-user_id="{ row }">
+            <span class="ld-num">{{ row.user_id }}</span>
+          </template>
+
+          <!-- The group's name (breaking only at a space, a '-' or before a bracket); its platform in its colour and its
+               rate in its band are columns of their own (round 18, G1; both optional). -->
           <template #cell-group="{ row }">
-            <!-- Round 11: the name, then the platform in its colour and the rate in its band (mono figures). Two lines, not a
-                 pill: these group names run long, and a pill would wrap inside itself and widen the column. -->
-            <div v-if="row.group" class="ld-c sv-group">
-              <span class="ld-c__p">{{ row.group.name }}</span>
-              <span class="ld-c__s"><span class="sv-pf" :data-pf="row.group.platform">{{ platformName(row.group.platform) }}</span><span class="ld-sep">·</span><span class="ld-num sv-rate" :class="rateBandClass(row.group.rate_multiplier)">×{{ row.group.rate_multiplier }}</span></span>
-            </div>
+            <BreakText v-if="row.group" :text="row.group.name" kind="name" data-test="subscription-group" />
+            <CellEmpty v-else />
+          </template>
+          <template #cell-group_platform="{ row }">
+            <span v-if="row.group" class="sv-pf" :data-pf="row.group.platform">{{ platformName(row.group.platform) }}</span>
+            <CellEmpty v-else />
+          </template>
+          <template #cell-group_rate="{ row }">
+            <span v-if="row.group" class="ld-num sv-rate" :class="rateBandClass(row.group.rate_multiplier)">×{{ row.group.rate_multiplier }}</span>
             <CellEmpty v-else />
           </template>
 
-          <!-- One line per limited window: its name, the use against the limit, a thin bar; when it resets, in its tip.
-               The bar alone carries how full the window is (round 11 D1): the figure beside it in the same hue said it twice. -->
-          <template #cell-usage="{ row }">
-            <div v-if="windows(row).length" class="sv-usage">
-              <div v-for="window in windows(row)" :key="window.key" class="sv-win" v-tip="window.reset" tabindex="0">
-                <span class="sv-win__k">{{ window.label }}</span>
-                <span class="sv-win__v ld-num"><span data-test="sv-win-used">{{ money(window.used) }}</span><span class="ld-muted"> / {{ money(window.limit) }}</span></span>
-                <span class="ld-meter sv-win__bar" aria-hidden="true"><i :class="window.tone ? `is-${window.tone}` : ''" :style="{ width: `${window.percent}%` }"></i></span>
-              </div>
+          <!-- Show the window closest to its limit. The row drawer lists every window and reset. -->
+          <template #cell-usage="{ row: { tightest } }">
+            <div v-if="tightest" class="sv-win" v-tip="tightest.reset" tabindex="0">
+              <span class="sv-win__k">{{ tightest.label }}</span>
+              <span class="ld-meter sv-win__bar" aria-hidden="true"><i :class="tightest.tone ? `is-${tightest.tone}` : ''" :style="{ width: `${tightest.percent}%` }"></i></span>
+              <span class="sv-win__v ld-num"><span data-test="sv-win-used">{{ money(tightest.used) }}</span><span class="ld-muted"> / {{ money(tightest.limit) }}</span></span>
             </div>
             <span v-else class="ld-muted">{{ t('admin.subscriptions.unlimited') }}</span>
           </template>
@@ -217,14 +221,10 @@
       </template>
     </TablePageLayout>
 
-    <!-- Column settings: the user column's name (email or username), then the columns that can be hidden. -->
+    <!-- Column settings: the columns that can be shown or hidden (the e-mail and the actions always show). -->
     <UiPopover :open="showColumnDropdown" :anchor="columnButtonRef" placement="bottom-end" :aria-label="t('admin.users.columnSettings')" :min-width="220" @update:open="showColumnDropdown = $event">
       <div class="menu sv-cols" data-test="subscription-columns-panel">
-        <p class="sv-cols__k">{{ t('admin.subscriptions.columns.user') }}</p>
-        <button type="button" role="menuitemradio" class="menu__item" :class="{ 'is-checked': userColumnMode === 'email' }" :aria-checked="userColumnMode === 'email' ? 'true' : 'false'" @click="setUserColumnMode('email')">{{ t('admin.users.columns.email') }}</button>
-        <button type="button" role="menuitemradio" class="menu__item" :class="{ 'is-checked': userColumnMode === 'username' }" :aria-checked="userColumnMode === 'username' ? 'true' : 'false'" @click="setUserColumnMode('username')">{{ t('admin.users.columns.username') }}</button>
-        <div class="menu__sep" role="separator"></div>
-        <label v-for="col in toggleableColumns" :key="col.key" class="menu__item sv-cols__check">
+        <label v-for="col in toggleableColumns" :key="col.key" class="menu__item sv-cols__check" :data-test="`subscription-column-${col.key}`">
           <input type="checkbox" class="ld-check" :checked="isColumnVisible(col.key)" @change="toggleColumn(col.key)" />
           <span>{{ col.label }}</span>
         </label>
@@ -509,7 +509,7 @@ import { useTableSelection } from '@/composables/useTableSelection'
 import BulkSubscriptionActionDialog from '@/components/admin/subscription/BulkSubscriptionActionDialog.vue'
 import SubscriptionUserFilter from '@/components/admin/subscription/SubscriptionUserFilter.vue'
 import SubscriptionDrawer, { type SubscriptionDrawerTab } from '@/components/admin/subscription/drawer/SubscriptionDrawer.vue'
-import { subscriptionWindows } from '@/components/admin/subscription/subscriptionWindows'
+import { subscriptionWindows, type UsageWindow } from '@/components/admin/subscription/subscriptionWindows'
 import { adjustBlock } from '@/components/admin/subscription/subscriptionAdjust'
 import AccountBarChips, { type BarChip } from '@/components/desk/AccountBarChips.vue'
 import ListToolRow from '@/components/desk/list/ListToolRow.vue'
@@ -533,6 +533,7 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Select from '@/components/common/Select.vue'
 import GroupBadge from '@/components/common/GroupBadge.vue'
+import BreakText from '@/components/common/BreakText.vue'
 import GroupOptionItem from '@/components/common/GroupOptionItem.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -543,7 +544,6 @@ import UiSegmented from '@/components/ui/UiSegmented.vue'
 import { categoryTone } from '@/utils/categoryTone'
 import UiChip from '@/components/ui/UiChip.vue'
 import Icon from '@/components/icons/Icon.vue'
-import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
 import { useTableViewport } from '@/composables/useTableViewport'
 import { vTip } from '@/utils/tip'
@@ -577,53 +577,28 @@ const guideActionRows = computed(() => [
   { action: t('admin.subscriptions.guide.actions.revoke'), desc: t('admin.subscriptions.guide.actions.revokeDesc') }
 ])
 
-// User column display mode: 'email' or 'username'
-const userColumnMode = ref<'email' | 'username'>('email')
+/**
+ * Until round 18 the user column showed the e-mail or the user name (a setting of its own, this key) with the other
+ * one and the id under it. Both names and the id are columns of their own now (G1): a user who had chosen the user name
+ * keeps it shown (the migration below reads the key once, then removes it).
+ */
 const USER_COLUMN_MODE_KEY = 'subscription-user-column-mode'
 
-const loadUserColumnMode = () => {
-  try {
-    const saved = localStorage.getItem(USER_COLUMN_MODE_KEY)
-    if (saved === 'email' || saved === 'username') {
-      userColumnMode.value = saved
-    }
-  } catch (e) {
-    console.error('Failed to load user column mode:', e)
-  }
-}
-
-const saveUserColumnMode = () => {
-  try {
-    localStorage.setItem(USER_COLUMN_MODE_KEY, userColumnMode.value)
-  } catch (e) {
-    console.error('Failed to save user column mode:', e)
-  }
-}
-
-/** The user column's text: the email or the username (as the column is set), else "User #id". */
+/** The user's e-mail, or the user name when the user has no e-mail, else "User #id". */
 const subscriptionUserName = (row: UserSubscription) =>
-  (userColumnMode.value === 'email' ? row.user?.email : row.user?.username) || t('admin.redeem.userPrefix', { id: row.user_id })
+  row.user?.email || row.user?.username || t('admin.redeem.userPrefix', { id: row.user_id })
 
-const setUserColumnMode = (mode: 'email' | 'username') => {
-  userColumnMode.value = mode
-  saveUserColumnMode()
-}
-
-// All available columns
 const allColumns = computed<Column[]>(() => [
-  {
-    key: 'user',
-    label: userColumnMode.value === 'email'
-      ? t('admin.subscriptions.columns.user')
-      : t('admin.users.columns.username'),
-    sortable: false,
-    flex: true
-  },
-  { key: 'group', label: t('admin.subscriptions.columns.group'), sortable: false },
-  { key: 'usage', label: t('admin.subscriptions.columns.usage'), sortable: false },
+  { key: 'user', label: t('admin.subscriptionsDesk.email'), sortable: false, wrap: 220 },
+  { key: 'username', label: t('admin.subscriptionsDesk.username'), sortable: false },
+  { key: 'user_id', label: t('admin.subscriptionsDesk.userId'), sortable: false },
+  { key: 'group', label: t('admin.subscriptions.columns.group'), sortable: false, wrap: 160 },
+  { key: 'group_platform', label: t('admin.subscriptionsDesk.platform'), sortable: false },
+  { key: 'group_rate', label: t('admin.subscriptionsDesk.rate'), sortable: false, align: 'right' },
+  { key: 'usage', label: t('admin.subscriptions.columns.usage'), sortable: false, align: 'right' },
   { key: 'expires_at', label: t('admin.subscriptions.columns.expires'), sortable: true },
   { key: 'status', label: t('admin.subscriptions.columns.status'), sortable: true },
-  { key: 'actions', label: t('admin.subscriptions.columns.actions'), sortable: false }
+  { key: 'actions', label: t('admin.subscriptions.columns.actions'), sortable: false, align: 'right', headerClass: 'action-heading' }
 ])
 
 // Columns that can be toggled (exclude user and actions which are always visible)
@@ -634,34 +609,35 @@ const toggleableColumns = computed(() =>
 // Hidden columns set
 const hiddenColumns = reactive<Set<string>>(new Set())
 
-// Default hidden columns
-const DEFAULT_HIDDEN_COLUMNS: string[] = []
-
-// localStorage key
+const DEFAULT_HIDDEN_COLUMNS = ['user_id', 'group_platform', 'group_rate']
 const HIDDEN_COLUMNS_KEY = 'subscription-hidden-columns'
+const HIDDEN_COLUMNS_VERSION_KEY = 'subscription-hidden-columns-version'
 
-// Load saved column settings
-const loadSavedColumns = () => {
-  try {
-    const saved = localStorage.getItem(HIDDEN_COLUMNS_KEY)
-    if (saved) {
-      const parsed = JSON.parse(saved) as string[]
-      parsed.forEach(key => hiddenColumns.add(key))
-    } else {
-      DEFAULT_HIDDEN_COLUMNS.forEach(key => hiddenColumns.add(key))
-    }
-  } catch (e) {
-    console.error('Failed to load saved columns:', e)
-    DEFAULT_HIDDEN_COLUMNS.forEach(key => hiddenColumns.add(key))
-  }
-}
-
-// Save column settings to localStorage
 const saveColumnsToStorage = () => {
   try {
     localStorage.setItem(HIDDEN_COLUMNS_KEY, JSON.stringify([...hiddenColumns]))
+    localStorage.setItem(HIDDEN_COLUMNS_VERSION_KEY, '2')
+    localStorage.removeItem(USER_COLUMN_MODE_KEY)
   } catch (e) {
-    console.error('Failed to save columns:', e)
+    console.error('Failed to save column settings:', e)
+  }
+}
+
+// The old user cell always showed both names. Keep its email and username visible, and
+// preserve existing choices for group, usage, expiry and status when adding optional fields.
+const loadSavedColumns = () => {
+  let hidden = DEFAULT_HIDDEN_COLUMNS
+  try {
+    const saved = localStorage.getItem(HIDDEN_COLUMNS_KEY)
+    const parsed: unknown = saved && JSON.parse(saved)
+    if (Array.isArray(parsed)) hidden = parsed.filter((key): key is string => typeof key === 'string')
+    const legacy = localStorage.getItem(HIDDEN_COLUMNS_VERSION_KEY) !== '2'
+    if (legacy) hidden = [...hidden, ...DEFAULT_HIDDEN_COLUMNS]
+    hidden.forEach(key => hiddenColumns.add(key))
+    if (legacy && (saved || localStorage.getItem(USER_COLUMN_MODE_KEY))) saveColumnsToStorage()
+  } catch (e) {
+    DEFAULT_HIDDEN_COLUMNS.forEach(key => hiddenColumns.add(key))
+    console.error('Failed to load saved columns:', e)
   }
 }
 
@@ -698,6 +674,11 @@ const statusOptions = computed(() => [
 ])
 
 const subscriptions = ref<UserSubscription[]>([])
+const tableRows = computed(() => subscriptions.value.map(row => ({
+  ...row,
+  tightest: windows(row).reduce<UsageWindow | null>((mostUsed, win) =>
+    !mostUsed || win.used / win.limit > mostUsed.used / mostUsed.limit ? win : mostUsed, null)
+})))
 const groups = ref<Group[]>([])
 const loading = ref(false)
 let abortController: AbortController | null = null
@@ -1221,11 +1202,6 @@ const setFilter = (key: FilterKey, value: string) => {
   applyFilters()
 }
 const statusSegments = computed(() => statusOptions.value.map((option) => ({ value: option.value, label: option.value ? option.label : t('admin.proxiesDesk.all'), tone: categoryTone('recordState', option.value) })))
-/** The user's second line: the other name (when it differs) and the id. */
-const userSecondLine = (row: UserSubscription) => {
-  const other = userColumnMode.value === 'email' ? row.user?.username : row.user?.email
-  return [other && other !== subscriptionUserName(row) ? other : '', `#${row.user_id}`].filter(Boolean).join(' · ')
-}
 /** The page's rows on the tool row: "21–40 / 128". */
 const pageRange = computed(() => {
   const count = subscriptions.value.length
@@ -1312,7 +1288,6 @@ const handleClickOutside = (event: MouseEvent) => {
 }
 
 onMounted(() => {
-  loadUserColumnMode()
   loadSavedColumns()
   loadSubscriptions()
   loadGroups()
@@ -1332,25 +1307,23 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+@media (min-width: 768px) {
+  :deep(.action-heading > div) { padding-inline-end: 7px; }
+}
 /* ---- The cells ---- */
+/* The e-mail and the usage link beside it: inside the column's cap (220px) the e-mail breaks before its '@' (BreakText). */
 .sv-user {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 .sv-user__name {
-  max-width: 280px; /* both lines wrap inside (listDesk .ld-c) */
-}
-.sv-user__name .ld-c__p,
-.sv-user__name .ld-c__s {
-  overflow-wrap: anywhere;
+  max-width: 180px;
+  color: var(--ink-1);
 }
 .sv-user__link {
   flex: none;
   text-decoration: none;
-}
-.sv-group {
-  max-width: 200px;
 }
 .sv-pf[data-pf] {
   color: var(--pf-ink);
@@ -1358,17 +1331,11 @@ onUnmounted(() => {
 .sv-rate {
   font-family: var(--font-mono);
 }
-/* The usage windows: the name, the use against the limit and a thin bar, one line each; its reset in its tip. */
-.sv-usage {
-  display: grid;
-  gap: 4px;
-  min-width: 248px;
-}
 .sv-win {
-  display: grid;
-  grid-template-columns: 28px 112px minmax(56px, 1fr);
+  display: inline-grid;
+  grid-template-columns: auto 40px auto;
   align-items: center;
-  column-gap: 8px;
+  gap: 8px;
   border-radius: var(--r-ctl);
   font-size: var(--fs-micro);
   line-height: 16px;

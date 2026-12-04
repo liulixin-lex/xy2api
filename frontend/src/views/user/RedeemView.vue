@@ -67,12 +67,16 @@
                   <dt>{{ t('redeem.added') }}</dt>
                   <dd class="is-plus">{{ redeemResult.value }} {{ t('redeem.concurrentRequests') }}</dd>
                 </template>
+                <!-- A subscription: its group and its validity, each a fact of its own (round 18, G1). -->
                 <template v-else-if="redeemResult.type === 'subscription'">
-                  <dt>{{ t('redeem.subscriptionAssigned') }}</dt>
-                  <dd class="is-plus">
-                    <template v-if="redeemResult.group_name">{{ redeemResult.group_name }}</template>
-                    <template v-if="redeemResult.validity_days"><span v-if="redeemResult.group_name" class="ld-sep">·</span>{{ t('redeem.subscriptionDays', { days: redeemResult.validity_days }) }}</template>
-                  </dd>
+                  <template v-if="redeemResult.group_name">
+                    <dt>{{ t('payDesk.redeem.group') }}</dt>
+                    <dd class="is-plus" data-test="redeem-result-group">{{ redeemResult.group_name }}</dd>
+                  </template>
+                  <template v-if="redeemResult.validity_days">
+                    <dt>{{ t('payDesk.redeem.validity') }}</dt>
+                    <dd class="is-plus" data-test="redeem-result-validity">{{ t('redeem.subscriptionDays', { days: redeemResult.validity_days }) }}</dd>
+                  </template>
                 </template>
                 <template v-if="redeemResult.new_balance !== undefined">
                   <dt>{{ t('redeem.newBalance') }}</dt>
@@ -98,7 +102,7 @@
         <span v-if="historyTotal > 0" class="pd-tools__range ld-num" data-test="redeem-range">{{ rangeText }}</span>
       </div>
       <div class="ld-table">
-        <DataTable :scroll-label="t('redeem.recentActivity')" :columns="historyColumns" :data="history" :loading="loadingHistory" row-key="id">
+        <DataTable :sticky-first-column="!phone" :scroll-label="t('redeem.recentActivity')" :columns="historyColumns" :data="history" :loading="loadingHistory" row-key="id">
           <!-- What it gave, in its kind's colour (utils/categoryTone.ts: balance, concurrency, subscription) -->
           <template #cell-type="{ row }">
             <CategoryTag kind="redeemType" :value="row.type" data-test="redeem-type">{{ getHistoryItemTitle(row) }}</CategoryTag>
@@ -107,15 +111,27 @@
             <span v-if="!isAdminAdjustment(row.type)" class="pd-mono rd-code">{{ row.code }}</span>
             <span v-else class="ld-muted">{{ t('redeem.adminAdjustment') }}</span>
           </template>
+          <!-- The change alone: an amount, a number of days or a concurrency step (the group is a column of its own). -->
           <template #cell-value="{ row }">
-            <span class="ld-num rd-value" :class="{ 'is-minus': row.value < 0 && !isSubscriptionType(row.type) }">{{ formatHistoryValue(row) }}</span>
+            <span class="ld-num rd-value" :class="{ 'is-minus': row.value < 0 && !isSubscriptionType(row.type) }" data-test="redeem-value">{{ formatHistoryValue(row) }}</span>
           </template>
-          <template #cell-notes="{ row }">
-            <span v-if="row.notes" class="rd-note">{{ row.notes }}</span>
+          <!-- A subscription's group: whole words, never inside its brackets. -->
+          <template #cell-group="{ row }">
+            <BreakText v-if="isSubscriptionType(row.type) && row.group?.name" :text="row.group.name" kind="name" class="rd-group" data-test="redeem-group" />
             <CellEmpty v-else />
           </template>
+          <!-- The notes wrap inside the column's cap (Column.wrap) at their natural points only. -->
+          <template #cell-notes="{ row }">
+            <BreakText v-if="row.notes" :text="row.notes" kind="name" class="rd-note" data-test="redeem-notes" />
+            <CellEmpty v-else />
+          </template>
+          <!-- When: the time over its day, in the site's list format (as the orders list). -->
           <template #cell-used_at="{ value }">
-            <span class="ld-num ld-muted">{{ formatDateTime(value) }}</span>
+            <div v-if="value" class="ld-c" data-test="redeem-time">
+              <span class="ld-c__p ld-num">{{ timeOf(value) }}</span>
+              <span class="ld-c__s ld-num">{{ dayOf(value) }}</span>
+            </div>
+            <CellEmpty v-else />
           </template>
           <template #empty>
             <p class="tbl-empty">{{ t('redeem.historyWillAppear') }}</p>
@@ -152,15 +168,18 @@ import UiButton from '@/components/ui/UiButton.vue'
 import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
+import BreakText from '@/components/common/BreakText.vue'
+import { usePhoneViewport } from '@/composables/useTableViewport'
 import type { Column } from '@/components/common/types'
 import CategoryTag from '@/components/common/CategoryTag.vue'
 import UiHint from '@/components/ui/UiHint.vue'
 import PayMark from '@/components/payment/PayMark.vue'
 import '@/components/desk/list/listDesk.css'
 import '@/components/payment/payDesk.css'
-import { formatDateTime } from '@/utils/format'
+import { formatListDateTime } from '@/utils/format'
 
 const { t } = useI18n()
+const phone = usePhoneViewport()
 const authStore = useAuthStore()
 const appStore = useAppStore()
 const subscriptionStore = useSubscriptionStore()
@@ -205,13 +224,26 @@ const rulesText = computed(() =>
   ].join('\n')
 )
 
+/*
+ * Round 18 (G1, G2, G4): the change carries the value alone (a subscription's group is a column of its own); every
+ * column as wide as its content (the notes no longer take the room the others leave); the group and the notes wrap
+ * inside their caps at their natural points only.
+ */
 const historyColumns = computed((): Column[] => [
   { key: 'type', label: t('payDesk.redeem.type') },
   { key: 'code', label: t('redeem.redeemCodeLabel') },
-  { key: 'value', label: t('payDesk.redeem.change'), class: 'text-right', headerClass: 'text-right' },
-  { key: 'notes', label: t('payDesk.redeem.note'), flex: true },
+  { key: 'value', label: t('payDesk.redeem.change'), align: 'right' },
+  // 160px: a usual group name (「GPT-企业专线（不降智）」, 13 characters, about 155px) on one line.
+  { key: 'group', label: t('payDesk.redeem.group'), wrap: 160 },
+  // 220px: production notes are labels of up to 24 characters (two lines at most); a cap the bracketed half of a
+  // long note nearly fills, so the box is hardly wider than its longest line.
+  { key: 'notes', label: t('payDesk.redeem.note'), wrap: 220 },
   { key: 'used_at', label: t('payDesk.redeem.time') }
 ])
+
+/** A time over its day: two short lines instead of one long one (as the admin lists). */
+const timeOf = (value: string) => formatListDateTime(value).split(' ').pop() ?? ''
+const dayOf = (value: string) => formatListDateTime(value).split(' ').slice(0, -1).join(' ')
 
 const rangeText = computed(() => {
   const total = historyTotal.value
@@ -258,10 +290,8 @@ const formatHistoryValue = (item: RedeemHistoryItem) => {
     const sign = item.value >= 0 ? '+' : ''
     return `${sign}$${item.value.toFixed(2)}`
   } else if (isSubscriptionType(item.type)) {
-    // 订阅类型显示有效天数和分组名称
-    const days = item.validity_days || Math.round(item.value)
-    const groupName = item.group?.name || ''
-    return groupName ? `${days}${t('redeem.days')} - ${groupName}` : `${days}${t('redeem.days')}`
+    // A subscription's change is its days; its group has a column of its own (round 18).
+    return t('redeem.subscriptionDays', { days: item.validity_days || Math.round(item.value) })
   } else {
     const sign = item.value >= 0 ? '+' : ''
     return `${sign}${item.value} ${t('redeem.requests')}`
@@ -461,13 +491,18 @@ onMounted(async () => {
   color: var(--ink-2);
 }
 .rd-note {
-  display: block;
-  max-width: 320px;
   color: var(--ink-2);
   font-size: var(--fs-small);
-  overflow-wrap: anywhere;
 }
 @media (max-width: 767px) {
+  .rd-note,
+  .rd-group {
+    display: block;
+    width: max-content;
+    min-width: min-content;
+    max-width: 220px;
+    white-space: normal;
+  }
   .rd-paper {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -68,8 +68,12 @@ describe('UsageTable availability fallback marker', () => {
     const markers = wrapper.findAll('[data-testid="usage-fallback-marker"]')
     expect(markers).toHaveLength(1)
     const marker = wrapper.get('[data-request-id="req-fallback"]').get('[data-testid="usage-fallback-marker"]')
-    expect(marker.text()).toBe('admin.resilience.usage.fallback:{"group":"Backup"}')
-    expect(marker.attributes('title')).toBe('admin.resilience.usage.fallbackTitle')
+    // Round 18 (G2): a small named turn mark after the capsule, not a word; its tip says which group served it and why
+    expect(marker.classes()).toContain('ut-fb')
+    expect(marker.attributes('role')).toBe('img')
+    expect(marker.attributes('aria-label')).toBe('admin.usage.cols.fallbackMark')
+    expect(marker.text()).toBe('')
+    expect(marker.attributes('title')).toBe('admin.usage.cols.fallbackMark · admin.resilience.usage.fallback:{"group":"Backup"}\nadmin.resilience.usage.fallbackTitle')
     expect(wrapper.get('[data-request-id="req-fallback"]').text()).toContain('Main')
   })
 

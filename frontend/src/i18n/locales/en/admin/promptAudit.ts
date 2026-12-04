@@ -81,6 +81,7 @@ export default {
       riskSummaries: 'Risk summaries',
       evidence: 'Redacted evidence',
       score: 'Score',
+      disposition: 'Action',
       categories: 'Categories', model: 'Model', stage: 'Request stage', noRisks: 'No derived risk summaries for this event.',
       requestId: 'Request ID', promptHash: 'Prompt SHA-256',
       technical: {

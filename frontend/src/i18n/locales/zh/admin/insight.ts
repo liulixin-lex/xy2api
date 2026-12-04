@@ -29,6 +29,7 @@ export default {
     read: {
       noData: '无数据',
       running: '进行中 · 截至 {time}',
+      runningShort: '进行中',
       yesterday: '昨日',
       yesterdayWhole: '昨日整桶',
       compareLegend: '昨日同时段',

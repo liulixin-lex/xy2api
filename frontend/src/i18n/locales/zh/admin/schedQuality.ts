@@ -378,6 +378,10 @@ export default {
       subModel: '优先级 {priority} · {model}',
       expand: '{name} 的明细',
       col: {
+        model: '模型',
+        priority: '优先级',
+        member: '成员',
+        why: '未处理原因',
         account: '账号',
         requests: '请求',
         slow: '慢占比',

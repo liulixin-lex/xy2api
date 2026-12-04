@@ -146,6 +146,8 @@ describe('IQ results', () => {
     await wrapper.get('[data-testid="iq-round"] button').trigger('click'); await flushPromises()
     const [naive, downgrade, legacy, conflict] = wrapper.findAll('[data-testid="iq-attempt"]')
     const table = naive.get('[data-testid="iq-challenge"]')
+    expect(table.findAll('th[scope="col"], td').every(el => el.classes('text-right'))).toBe(true)
+    expect(table.findAll('th[scope="row"]').every(el => el.classes('text-left'))).toBe(true)
     expect(table.findAll('thead th').slice(1).map(th => th.text())).toEqual(['admin.accounts.iqFlavors.watermelon', 'admin.accounts.iqFlavors.apple', 'admin.accounts.iqFlavors.peach'])
     expect(table.findAll('tbody tr').map(tr => tr.findAll('td').map(td => td.text()))).toEqual([['4', '7', '6'], ['8', '7', '9']])
     expect(naive.findAll('[data-testid="iq-answers"] dt').map(dt => dt.text())).toEqual(['admin.accounts.iqExpected', 'admin.accounts.iqNormalizedAnswer', 'admin.accounts.iqNaive', 'admin.accounts.iqReportedModel'])

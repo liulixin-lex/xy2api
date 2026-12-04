@@ -75,39 +75,49 @@
           <div v-else-if="tasks.length === 0" class="text-sm text-gray-500 dark:text-gray-400">
             {{ t('admin.usage.cleanup.noTasks') }}
           </div>
-          <div v-else class="space-y-2">
-            <div
-              v-for="task in tasks"
-              :key="task.id"
-              class="flex flex-col gap-2 rounded-lg border border-gray-100 px-3 py-2 text-sm text-gray-600 dark:border-dark-700 dark:text-gray-300"
-            >
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-center gap-2">
-                  <span :class="statusClass(task.status)" class="rounded-full px-2 py-0.5 text-xs font-semibold">
-                    {{ statusLabel(task.status) }}
-                  </span>
-                  <span class="text-xs text-gray-400">#{{ task.id }}</span>
-                  <button
-                    v-if="canCancel(task)"
-                    type="button"
-                    class="btn btn-ghost btn-xs text-rose-600 hover:text-rose-700 dark:text-rose-300"
-                    @click="openCancelConfirm(task)"
-                  >
-                    {{ t('admin.usage.cleanup.cancel') }}
-                  </button>
-                </div>
-                <div class="text-xs text-gray-400">
-                  {{ formatDateTime(task.created_at) }}
-                </div>
-              </div>
-              <div class="flex flex-wrap items-center gap-4 text-xs text-gray-500 dark:text-gray-400">
-                <span>{{ t('admin.usage.cleanup.range') }}: {{ formatRange(task) }}</span>
-                <span>{{ t('admin.usage.cleanup.deletedRows') }}: {{ task.deleted_rows.toLocaleString() }}</span>
-              </div>
-              <div v-if="task.error_message" class="text-xs text-rose-500">
-                {{ task.error_message }}
-              </div>
-            </div>
+          <!-- Round 18 (G1/G3): a column each — the id, the state, the range, the deleted rows (right-aligned, one edge),
+               the time created, the cancel button at the right; a failed task's error on its own line under the row. -->
+          <div v-else class="overflow-x-auto">
+            <table class="ucd-tasks" data-testid="cleanup-tasks">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>{{ t('common.status') }}</th>
+                  <th>{{ t('admin.usage.cleanup.range') }}</th>
+                  <th class="is-num">{{ t('admin.usage.cleanup.deletedRows') }}</th>
+                  <th>{{ t('admin.usage.cleanup.createdAt') }}</th>
+                  <th class="ucd-tasks__fill" aria-hidden="true"></th>
+                  <th class="is-end">{{ t('common.actions') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <template v-for="task in tasks" :key="task.id">
+                  <tr :class="{ 'has-err': task.error_message }">
+                    <td class="num tx-3">#{{ task.id }}</td>
+                    <td>
+                      <span :class="statusClass(task.status)" class="rounded-full px-2 py-0.5 text-xs font-semibold">{{ statusLabel(task.status) }}</span>
+                    </td>
+                    <td class="num">{{ formatRange(task) }}</td>
+                    <td class="is-num num" data-testid="cleanup-deleted-rows">{{ task.deleted_rows.toLocaleString() }}</td>
+                    <td class="num tx-3">{{ formatDateTime(task.created_at) }}</td>
+                    <td class="ucd-tasks__fill" aria-hidden="true"></td>
+                    <td class="is-end">
+                      <button
+                        v-if="canCancel(task)"
+                        type="button"
+                        class="btn btn-ghost btn-xs text-rose-600 hover:text-rose-700 dark:text-rose-300"
+                        @click="openCancelConfirm(task)"
+                      >
+                        {{ t('admin.usage.cleanup.cancel') }}
+                      </button>
+                    </td>
+                  </tr>
+                  <tr v-if="task.error_message" class="ucd-tasks__err">
+                    <td colspan="7">{{ task.error_message }}</td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
           </div>
         </div>
 
@@ -475,3 +485,19 @@ onUnmounted(() => {
   stopPolling()
 })
 </script>
+
+<style scoped>
+/* The task list (round 18): one field a column, content-wide columns, the blank before the actions. */
+.ucd-tasks { width: 100%; border-collapse: collapse; font-size: var(--fs-small, 13px); color: var(--ink-2); }
+.ucd-tasks th { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: left; font-size: var(--fs-micro, 12px); font-weight: var(--fw-medium); color: var(--ink-3); white-space: nowrap; }
+.ucd-tasks td { padding: 8px 10px; border-top: 1px solid var(--line); white-space: nowrap; vertical-align: middle; }
+.ucd-tasks :is(th, td):not(.ucd-tasks__fill) { width: 1px; }
+.ucd-tasks :is(th, td):first-child { padding-left: 0; }
+.ucd-tasks :is(th, td):last-child { padding-right: 0; }
+.ucd-tasks tbody tr:first-child td { border-top: 0; }
+.ucd-tasks .ucd-tasks__fill { padding: 0; }
+.ucd-tasks .is-num, .ucd-tasks .is-end { text-align: right; }
+.ucd-tasks .tx-3 { color: var(--ink-3); }
+.ucd-tasks tr.has-err td { padding-bottom: 2px; }
+.ucd-tasks .ucd-tasks__err td { border-top: 0; padding-top: 0; white-space: normal; color: var(--err-ink); font-size: var(--fs-micro, 12px); }
+</style>

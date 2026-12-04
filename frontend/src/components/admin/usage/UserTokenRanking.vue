@@ -10,33 +10,40 @@
       </div>
     </div>
 
-    <div class="overflow-x-auto">
-      <table class="utr__table">
+    <div ref="scrollRef" class="overflow-x-auto">
+      <!-- Round 18 (G2): every column as wide as its content; the spare width first an even extra gap between columns
+           (at most 40px each, --utr-gap), the rest a blank cell before the chevron, which stays at the right edge. -->
+      <table ref="tableRef" class="utr__table" :style="{ '--utr-gap': `${gap}px` }">
         <thead>
           <tr>
-            <th class="utr__rk">#</th>
-            <th>{{ t('admin.usage.tokenRanking.columns.user') }}</th>
+            <th class="utr__rk is-num">{{ t('admin.usage.cols.rank') }}</th>
+            <th>{{ t('admin.usage.cols.email') }}</th>
+            <th>{{ t('admin.usage.cols.userId') }}</th>
+            <!-- The arrow's slot is in every sortable header, before the label (the label's right edge is the figures'
+                 edge); only its opacity says which one sorts, so nothing moves when the sort changes (G7). -->
             <th
               v-for="col in sortableColumns"
               :key="col.key"
               class="is-num is-sort"
               :class="{ 'is-on': sortBy === col.key }"
               :aria-sort="sortBy === col.key ? 'descending' : undefined"
+              :data-testid="`ranking-sort-${col.key}`"
               @click="setSort(col.key)"
             >
-              {{ t(col.label) }}<span v-if="sortBy === col.key" aria-hidden="true"> ↓</span>
+              <span class="utr__arrow" aria-hidden="true">↓</span>{{ t(col.label) }}
             </th>
+            <th class="utr__fill" aria-hidden="true"></th>
             <th class="utr__go" aria-hidden="true"></th>
           </tr>
         </thead>
         <tbody>
           <tr v-if="loading">
-            <td :colspan="sortableColumns.length + 3" class="utr__state">
+            <td :colspan="sortableColumns.length + 5" class="utr__state utr__fill">
               <LoadingSpinner />
             </td>
           </tr>
           <tr v-else-if="items.length === 0">
-            <td :colspan="sortableColumns.length + 3" class="utr__state">
+            <td :colspan="sortableColumns.length + 5" class="utr__state utr__fill">
               {{ t('admin.dashboard.noDataAvailable') }}
             </td>
           </tr>
@@ -49,17 +56,20 @@
             @click="$emit('select-user', item.user_id, item.email)"
             @keydown.enter="$emit('select-user', item.user_id, item.email)"
           >
-            <td class="utr__rk num" :data-rank="index < 3 ? index + 1 : undefined">{{ String(index + 1).padStart(2, '0') }}</td>
-            <td class="utr__user">
-              <span class="utr__name">{{ nameHead(item) }}<wbr />{{ nameAt(item) }}</span>
-              <span class="utr__id num">#{{ item.user_id }}</span>
+            <td class="utr__rk is-num num" :data-rank="index < 3 ? index + 1 : undefined">{{ String(index + 1).padStart(2, '0') }}</td>
+            <!-- Round 18 (G1): the e-mail and the id a column each; without an e-mail the id shows once, in its column. -->
+            <td class="utr__user" data-testid="ranking-email">
+              <BreakText v-if="item.email" :text="item.email" kind="email" class="utr__name" />
+              <span v-else class="utr__none">—</span>
             </td>
+            <td class="utr__id num" data-testid="ranking-user-id">{{ item.user_id }}</td>
             <td class="is-num num">{{ item.requests.toLocaleString() }}</td>
             <td class="is-num num">{{ fmtTokens(item.input_tokens) }}</td>
             <td class="is-num num">{{ fmtTokens(item.output_tokens) }}</td>
             <td class="is-num num">{{ fmtTokens(item.cache_tokens) }}</td>
             <td class="is-num num is-strong">{{ fmtTokens(item.total_tokens) }}</td>
             <td class="is-num num is-strong">{{ fmtCost(item.actual_cost) }}</td>
+            <td class="utr__fill" aria-hidden="true"></td>
             <td class="utr__go"><Icon name="chevronRight" size="xs" /></td>
           </tr>
         </tbody>
@@ -69,7 +79,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getUserBreakdown, type UserBreakdownParams } from '@/api/admin/dashboard'
 import { rollingWindow } from '@/components/admin/insight/insightTime'
@@ -78,6 +88,7 @@ import type { UserBreakdownItem } from '@/types'
 import Select from '@/components/common/Select.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import Icon from '@/components/icons/Icon.vue'
+import BreakText from '@/components/common/BreakText.vue'
 
 const props = defineProps<{
   startDate: string
@@ -117,10 +128,32 @@ let reqSeq = 0
 
 const fmtTokens = (v: number) => formatCompactNumber(v)
 const fmtCost = (v: number) => formatUsdTotal(v)
-/** The name breaks before its "@" first ("name" over "@domain"), never mid-word. */
-const nameOf = (item: UserBreakdownItem) => item.email || `User #${item.user_id}`
-const nameHead = (item: UserBreakdownItem) => (nameOf(item).indexOf('@') > 0 ? nameOf(item).slice(0, nameOf(item).indexOf('@')) : nameOf(item))
-const nameAt = (item: UserBreakdownItem) => (nameOf(item).indexOf('@') > 0 ? nameOf(item).slice(nameOf(item).indexOf('@')) : '')
+/*
+ * G2: the spare width as an even gap between the data columns (≤ 40px each), measured from the columns' own widths
+ * (less the gap they carry now), again when the box or the rows change.
+ */
+const scrollRef = ref<HTMLElement | null>(null)
+const tableRef = ref<HTMLTableElement | null>(null)
+const gap = ref(0)
+const GAP_MAX = 40
+function fit() {
+  const box = scrollRef.value
+  const row = tableRef.value?.tHead?.rows[0]
+  if (!box || !row) return
+  const cells = [...row.cells].filter((c) => !c.classList.contains('utr__fill') && !c.classList.contains('utr__go'))
+  const natural = cells.reduce((sum, c) => sum + c.getBoundingClientRect().width, 0) - cells.length * gap.value
+  const go = row.cells[row.cells.length - 1]?.getBoundingClientRect().width ?? 0
+  const spare = box.clientWidth - natural - go
+  gap.value = items.value.length ? Math.max(0, Math.min(GAP_MAX, Math.floor(spare / cells.length))) : 0
+}
+let observer: ResizeObserver | null = null
+onMounted(() => {
+  if (typeof ResizeObserver === 'undefined' || !scrollRef.value) return
+  observer = new ResizeObserver(() => fit())
+  observer.observe(scrollRef.value)
+})
+onBeforeUnmount(() => observer?.disconnect())
+watch(items, () => void nextTick(fit), { flush: 'post' })
 
 const setSort = (key: SortKey) => {
   if (sortBy.value === key) return
@@ -177,11 +210,12 @@ defineExpose({ reload: load })
 .utr__table {
   width: 100%;
   min-width: max-content;
+  --utr-pad: calc(12px + var(--utr-gap, 0px) / 2);
   border-collapse: collapse;
   font-size: var(--fs-small);
 }
 .utr__table th {
-  padding: 10px 12px;
+  padding: 10px var(--utr-pad);
   border-bottom: 1px solid var(--line-strong);
   color: var(--ink-3);
   font-size: var(--fs-micro);
@@ -198,7 +232,7 @@ defineExpose({ reload: load })
   color: var(--ink-1);
 }
 .utr__table td {
-  padding: 11px 12px;
+  padding: 11px var(--utr-pad);
   border-top: 1px solid var(--line);
   white-space: nowrap;
 }
@@ -217,29 +251,50 @@ defineExpose({ reload: load })
   font-weight: var(--fw-medium);
 }
 .utr__table .utr__rk {
-  width: 56px;
   padding-left: var(--cell-pad-x, 16px);
+}
+/* Every column shrinks to its content (width: 1px under nowrap); the blank before the chevron takes what the gaps
+   leave (G2), so the chevron stays at the right edge. */
+.utr__table :is(th, td):not(.utr__fill) {
+  width: 1px;
+}
+.utr__table .utr__fill {
+  padding: 0;
+}
+.utr__arrow {
+  display: inline-block;
+  width: 14px;
+  margin-right: 2px;
+  text-align: center;
+  opacity: 0;
+}
+.utr__table th.is-on .utr__arrow {
+  opacity: 1;
 }
 .utr__table .utr__rk:not([data-rank]) {
   color: var(--ink-3);
 }
+/* The e-mail inside 180px, breaking before its "@" first, then at a "." (BreakText). */
 .utr__table .utr__user {
-  min-width: 180px;
-  max-width: 300px;
   white-space: normal;
 }
+.utr__none {
+  color: var(--ink-4);
+}
 .utr__name {
+  display: inline-block;
+  width: max-content;
+  max-width: 180px;
   color: var(--ink-1);
   font-weight: var(--fw-medium);
-  overflow-wrap: anywhere;
 }
-.utr__id {
-  margin-left: 6px;
+.utr__table .utr__id {
   color: var(--ink-3);
 }
 .utr__table .utr__go {
   width: 32px;
   padding-left: 0;
+  padding-right: 12px;
   color: var(--ink-4);
 }
 .utr__row {

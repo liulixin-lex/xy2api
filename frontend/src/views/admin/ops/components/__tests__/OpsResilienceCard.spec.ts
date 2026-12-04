@@ -38,8 +38,11 @@ describe('ops resilience card', () => {
     expect(mocks.stats).toHaveBeenCalledWith('1h')
     expect(w.get('[data-testid="resilience-totals"]').text()).toContain('keepalive_committed 6')
     const heads = w.findAll('[data-testid="resilience-matrix"] thead th').map((th) => th.text())
-    expect(heads).toEqual(['admin.resilience.panel.group', 'undelivered', 'keepalive_committed'])
+    // Round 18 (G1): the group and its platform in columns of their own; the blank column takes the room left (G2).
+    expect(heads).toEqual(['admin.resilience.panel.group', 'admin.ops.board.filter.platform', 'undelivered', 'keepalive_committed', ''])
+    expect(w.findAll('[data-testid="resilience-matrix"] thead th.is-num').map((th) => th.text())).toEqual(['undelivered', 'keepalive_committed'])
     const rows = w.findAll('[data-testid="resilience-matrix"] tbody tr').map((tr) => tr.find('th').text())
+    for (const tr of w.findAll('[data-testid="resilience-matrix"] tbody tr')) expect(tr.find('th').text()).not.toMatch(/OpenAI|Anthropic|openai|anthropic/)
     // The busiest group first, named from the board's groups.
     expect(rows[0]).toContain('G-main')
     expect(rows[1]).toContain('G-side')

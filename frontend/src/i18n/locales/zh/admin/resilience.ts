@@ -191,6 +191,35 @@ export default {
         body_receipt_repeat: '请求体重复接收次数',
         anthropic_response_stage_timeout: 'Claude 响应阶段超时'
       },
+      // Round 18: the matrix's column heads (the full name in the head's tip).
+      metricShort: {
+        keepalive_committed: '心跳提交',
+        first_output_timeout: '首输出超时',
+        budget_exhausted: '预算耗尽',
+        last_resort: '末位兜底',
+        fallback_group: '兜底分组',
+        fallback_return: '切回主组',
+        session_rebind: '会话避让',
+        undelivered: '未送达',
+        cdn_cut: 'CDN 切断',
+        fast_fail: '快速失败',
+        turn_cap: '回合封顶',
+        abuse_guard: '滥用保护',
+        stall: '停滞断流',
+        post_output_failure: '输出后失败',
+        pre_created_delta: '提前正文',
+        relay_keepalive: '伪保活帧',
+        collab_plaintext: '协作明文',
+        collab_call: '协作调用',
+        collab_call_action: '协作动作',
+        state_rejection: '状态拒绝',
+        budget_snapshot: '文本预算',
+        budget_cut_fot: '首输出预算',
+        ttfo_lower_bound: '首输出下界',
+        late_attempt_start: '晚启动',
+        body_receipt_repeat: '重复接收',
+        anthropic_response_stage_timeout: 'Claude 阶段超时'
+      },
       metricHints: {
         budget_snapshot: '每个文本请求建立预算时计一次，此时请求体可能还没收完。细分是配置的预算起算模式（如 body_eof），不代表起算点真的移动了：请求体收得很快时起算点不动，也计入该档。',
         budget_cut_fot: '首输出超时触发时计一次。would=true：记录到剩余预算比计划窗口短，定时器按剩余预算计时；applied=true：这次截短按“预算截断”归因，只在归因模式为 enforce 时出现，默认 observe 下窗口即使被限制也是 applied=false。归因模式为 off 时两个标记都不计算、都是 false，但窗口照样可能被预算缩短：预算 60 秒、第 55 秒启动 15 秒档的尝试，计时器只给 5 秒。',
@@ -233,7 +262,6 @@ export default {
       mode: '请求类型（可选）',
       modeHint: '选择协议后，按该协议的非流式请求解释，与实际选号一致：会因“仅流式”失败的账号显示为跳过；不选则看整体健康。',
       modes: { any: '不限（整体健康）', responses: 'Responses 非流式', chat: 'Chat 非流式' },
-      learned: '仅流式：{protocols}（剩余 {time}）',
       run: '查看',
       running: '查询中…',
       failed: '无法读取韧性 Explain。',
@@ -262,13 +290,15 @@ export default {
       },
       columns: {
         account: '账号',
+        id: 'ID',
         priority: '优先级',
         tier: '档位',
         reason: '原因',
         recoverAt: '恢复时间',
         sessionFailures: '会话失败',
         avoided: '回避',
-        learned: '已学能力'
+        learnedProtocols: '已学仅流式',
+        learnedRemaining: '剩余时间'
       },
       tiers: { none: '健康', soft: '软罚', hard: '硬罚' },
       reasons: {

@@ -23,6 +23,11 @@ export default {
   },
   subscriptionsDesk: {
     platform: 'Platform',
+    // Round 18 (G1): the user and the group split into columns of their own.
+    email: 'Email',
+    username: 'User name',
+    userId: 'User ID',
+    rate: 'Rate',
     bulk: { extend: 'Adjust', reset_quota: 'Reset quota', revoke: 'Revoke', restore: 'Restore' },
     assign: { mode: 'Mode' },
     drawer: {
@@ -51,6 +56,7 @@ export default {
     lastChecked: 'Last checked',
     createdAt: 'Created',
     keyUnavailable: 'Key unreadable; enter it again',
+    keyOk: 'Readable',
     systemMode: 'System mode',
     sections: { run: 'Run' }
   }

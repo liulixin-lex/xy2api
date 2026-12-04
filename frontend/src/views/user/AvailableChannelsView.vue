@@ -10,8 +10,14 @@
     <TablePageLayout class="ld-layout ac-layout" table-layout page-scroll>
       <template #table>
         <!-- The paper's first block: the search (channel, description, platform, group or model) and the count. -->
-        <ListToolRow :search="searchQuery" :placeholder="t('availableChannels.searchPlaceholder')" :range="range" data-testid="channels-tools" @update:search="(v: string) => (searchQuery = v)" />
+        <ListToolRow :search="searchQuery" :placeholder="t('availableChannels.searchPlaceholder')" :range="range" data-testid="channels-tools" @update:search="(v: string) => (searchQuery = v)">
+          <!-- Round 18: the table's optional columns (description, peak window) -->
+          <template #tools>
+            <UsageColumnSettings class="hidden lg:block" :columns="channelColumns.toggleable.value" :is-visible="channelColumns.isVisible" :at-default="channelColumns.atDefault.value" @toggle="channelColumns.toggle" @reset="channelColumns.reset" />
+          </template>
+        </ListToolRow>
         <AvailableChannelsTable
+          :hidden-columns="channelColumns.hidden.value"
           :columns="columnLabels"
           :rows="filteredChannels"
           :loading="loading"
@@ -41,6 +47,8 @@ import UiButton from '@/components/ui/UiButton.vue'
 import ListToolRow from '@/components/desk/list/ListToolRow.vue'
 import '@/components/desk/list/listDesk.css'
 import AvailableChannelsTable from '@/components/channels/AvailableChannelsTable.vue'
+import { useChannelColumns } from '@/components/channels/useChannelColumns'
+import UsageColumnSettings from '@/components/admin/usage/UsageColumnSettings.vue'
 import userChannelsAPI, { type UserAvailableChannel } from '@/api/channels'
 import userGroupsAPI from '@/api/groups'
 import { useAppStore } from '@/stores/app'
@@ -49,6 +57,7 @@ import { platformLabel } from '@/utils/platformColors'
 
 const { t } = useI18n()
 const appStore = useAppStore()
+const channelColumns = useChannelColumns()
 
 const channels = ref<UserAvailableChannel[]>([])
 const userGroupRates = ref<Record<number, number>>({})

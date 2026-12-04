@@ -54,20 +54,21 @@ describe('AccountGroupPills with an older answer', () => {
     expect(value.rows).toEqual([['m', { text: '—', tone: 'muted' }, `—${NBSP}起 · 最晚${NBSP}${formatShortTime(at(120))}`]])
   })
 
+  // Round 18: how many pills show depends on their widths; group 10, the last of ten, is always behind "+N".
   it('names no line under "+N" when the answer does not say which', () => {
-    const rear = [{ group_id: 9, model: 'm', lines: ['cache'], until: at(40), exempt: false, effective: true }] as Quality['rear']
-    const value = card({ group_status: { 9: 'rear' }, rear }, true)
+    const rear = [{ group_id: 10, model: 'm', lines: ['cache'], until: at(40), exempt: false, effective: true }] as Quality['rear']
+    const value = card({ group_status: { 10: 'rear' }, rear }, true)
     noKeys(value)
-    expect(value.rows![0][2]).toBe(`${formatShortTime(at(40))}${NBSP}复核`)
+    expect(value.rows!.at(-1)![2]).toBe(`${formatShortTime(at(40))}${NBSP}复核`)
   })
 
   it.each(['', null, undefined])('finds the model that ends last under "+N" when another has until=%s, before or after it', (until) => {
-    const unknownEnd = { group_id: 9, model: 'a', lines: ['ttfo'], until_line: 'ttfo', until, level: 0, exempt: false, effective: true }
-    const known = { group_id: 9, model: 'b', lines: ['error'], until_line: 'error', until: at(180), level: 4, exempt: false, effective: true }
+    const unknownEnd = { group_id: 10, model: 'a', lines: ['ttfo'], until_line: 'ttfo', until, level: 0, exempt: false, effective: true }
+    const known = { group_id: 10, model: 'b', lines: ['error'], until_line: 'error', until: at(180), level: 4, exempt: false, effective: true }
     const shown = `${zh.admin.schedQuality.dim.error} · ${formatShortTime(at(180))}${NBSP}复核`
     for (const rear of [[unknownEnd, known], [known, unknownEnd]] as Quality['rear'][]) {
-      const value = card({ group_status: { 9: 'rear' }, rear }, true)
-      expect(value.rows![0]).toEqual(['G9', expect.anything(), shown])
+      const value = card({ group_status: { 10: 'rear' }, rear }, true)
+      expect(value.rows!.at(-1)).toEqual(['G10', expect.anything(), shown])
     }
   })
 })

@@ -20,6 +20,9 @@
             <Select v-model="category" :options="categoryOptions" :aria-label="t('supportTickets.filters.allCategories')" data-testid="ticket-category-filter" />
           </div>
         </template>
+        <template #actions>
+          <ListColumnSettings :columns="optional" :is-visible="visibility.isVisible" :at-default="visibility.atDefault.value" test-id="ticket-columns" @toggle="visibility.toggle" @reset="visibility.reset" />
+        </template>
         <template #tags>
           <UiChip v-for="chip in sheetChips" :key="chip.key" :label="chip.label" :value="chip.value" tone="accent" @remove="removeSheetChip(chip.key)" />
         </template>
@@ -34,6 +37,9 @@
       <ListToolRow v-if="!phone" class="tk-tools" :search="keyword" :placeholder="t('supportTickets.filters.keywordPlaceholder')" :range="pageRange" data-testid="ticket-keyword-row" @update:search="onKeyword">
         <UiSegmented v-model="status" size="sm" :options="statusOptions" :aria-label="t('supportTickets.columns.status')" data-testid="ticket-status-filter" />
         <Select v-if="categories.length" v-model="category" size="sm" class="tk-filter" :options="categoryOptions" :aria-label="t('supportTickets.filters.allCategories')" data-testid="ticket-category-filter" />
+        <template #tools>
+          <ListColumnSettings :columns="optional" :is-visible="visibility.isVisible" :at-default="visibility.atDefault.value" test-id="ticket-columns" @toggle="visibility.toggle" @reset="visibility.reset" />
+        </template>
       </ListToolRow>
 
       <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col">
@@ -44,28 +50,21 @@
           :data="tickets"
           :loading="loading"
           row-key="id"
+          :sticky-first-column="false"
           clickable-rows
           @row-click="openTicket"
         >
-          <!-- Two lines: the title (whole, wrapping), then the number and the category. An unread one leads with a dot. -->
-          <template #cell-title="{ row }">
-            <!-- A phone's frozen first column: the identity cell wraps the title whole in the column's width. -->
-            <TableIdentityCell v-if="phone" :primary="row.title" :secondary="`#${row.id} · ${row.category || t('supportTickets.noCategory')}`">
-              <template #primary>
-                <span v-if="row.admin_unread" class="tk-unread" :title="t('supportTickets.newFromUser')" :aria-label="t('supportTickets.newFromUser')" data-testid="ticket-unread"></span>
-                <router-link :to="`/admin/support-tickets/${row.id}`" class="tk-link" @click.stop>{{ row.title }}</router-link>
-              </template>
-            </TableIdentityCell>
-            <div v-else class="ld-c tk-title">
-              <span class="ld-c__p ld-c__p--strong tk-title__p">
-                <span v-if="row.admin_unread" class="tk-unread" :title="t('supportTickets.newFromUser')" :aria-label="t('supportTickets.newFromUser')" data-testid="ticket-unread"></span>
-                <router-link :to="`/admin/support-tickets/${row.id}`" class="tk-link" @click.stop>{{ row.title }}</router-link>
-              </span>
-              <span class="ld-c__s"><span class="ld-num">#{{ row.id }}</span><span class="ld-sep">·</span>{{ row.category || t('supportTickets.noCategory') }}</span>
-            </div>
+          <template #header-unread><span class="sr-only">{{ t('supportTickets.columns.unread') }}</span></template>
+          <template #cell-unread="{ row }">
+            <span v-if="row.admin_unread" class="tk-unread" role="img" :aria-label="t('supportTickets.newFromUser')" data-testid="ticket-unread"></span>
           </template>
+          <template #cell-id="{ value }"><span class="ld-num">#{{ value }}</span></template>
+          <template #cell-title="{ row }">
+            <router-link :to="`/admin/support-tickets/${row.id}`" class="tk-link" data-testid="ticket-row" @click.stop>{{ row.title }}</router-link>
+          </template>
+          <template #cell-category="{ row }">{{ row.category || t('supportTickets.noCategory') }}</template>
           <template #cell-user="{ row }">
-            <span class="tk-user cd-wrap" :class="{ 'is-deleted': row.user?.deleted }"><CdEmail v-if="row.user?.email" :email="row.user.email" /><template v-else>#{{ row.user_id }}</template></span>
+            <BreakText :class="{ 'tk-deleted': row.user?.deleted }" kind="email" :text="row.user?.email || '—'" />
           </template>
           <template #cell-status="{ row }">
             <span class="ld-state" :class="{ 'is-quiet': row.status === 'closed' || row.status === 'replied' }" data-testid="ticket-status" :data-status="row.status">
@@ -75,12 +74,8 @@
           <template #cell-message_count="{ value }">
             <span class="ld-num">{{ value }}</span>
           </template>
-          <template #cell-last_message_at="{ row }">
-            <div class="ld-c">
-              <span class="ld-c__p">{{ formatRelativeTime(row.last_message_at) }}</span>
-              <span class="ld-c__s">{{ row.last_message_role === 'user' ? t('supportTickets.admin.lastFromUser') : t('supportTickets.admin.lastFromAdmin') }}</span>
-            </div>
-          </template>
+          <template #cell-last_message_at="{ value }">{{ formatRelativeTime(value) }}</template>
+          <template #cell-last_message_role="{ row }">{{ row.last_message_role === 'user' ? t('supportTickets.detail.user') : t('supportTickets.detail.staff') }}</template>
           <template #empty>
             <p class="tbl-empty" data-test="table-empty">{{ t('supportTickets.adminEmpty') }}</p>
           </template>
@@ -113,12 +108,12 @@ import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import Select from '@/components/common/Select.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
-import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
+import ListColumnSettings from '@/components/desk/list/ListColumnSettings.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
-import type { Column } from '@/components/common/types'
+import { useTicketColumns } from './useTicketColumns'
 import ListToolRow from '@/components/desk/list/ListToolRow.vue'
-import CdEmail from '@/components/admin/commerceDesk/CdEmail.vue'
-import '@/components/admin/commerceDesk/commerceDesk.css'
+import BreakText from '@/components/common/BreakText.vue'
+import './ticketDesk.css'
 import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import { useTableViewport } from '@/composables/useTableViewport'
@@ -162,13 +157,7 @@ const requests = useSupportTicketRequests(() => JSON.stringify([status.value, ca
 }, () => canView.value)
 const { loading } = requests
 
-const columns = computed<Column[]>(() => [
-  { key: 'title', label: t('supportTickets.columns.ticket') },
-  { key: 'user', label: t('supportTickets.columns.user') },
-  { key: 'status', label: t('supportTickets.columns.status') },
-  { key: 'message_count', label: t('supportTickets.columns.messages'), class: 'text-right', headerClass: 'text-right' },
-  { key: 'last_message_at', label: t('supportTickets.columns.updated') },
-])
+const { columns, optional, visibility } = useTicketColumns(true)
 
 const statusOptions = computed(() => [
   { value: 'open', label: t('supportTickets.filters.open') },
@@ -277,53 +266,6 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.tk-title {
-  min-width: 240px;
-  max-width: 480px;
-  white-space: normal;
-}
-.tk-title__p {
-  display: inline;
-}
-.tk-unread {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-right: 8px;
-  border-radius: 999px;
-  background: var(--err);
-  vertical-align: 2px;
-}
-.tk-link {
-  color: inherit;
-  text-decoration: none;
-}
-.tk-link:hover {
-  text-decoration: underline;
-  text-decoration-color: var(--line-strong);
-  text-underline-offset: 4px;
-}
-.tk-link:focus-visible {
-  border-radius: var(--r-ctl);
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-@media (pointer: coarse) {
-  .tk-link {
-    display: inline-block;
-    min-height: 40px;
-    padding: 10px 0;
-  }
-}
-/* The user's e-mail wraps before its "@" rather than widen the table (commerceDesk .cd-wrap). */
-.tk-user {
-  display: block;
-  --cd-wrap: 220px;
-}
-.tk-user.is-deleted {
-  color: var(--ink-3);
-  text-decoration: line-through;
-}
 .tk-filter {
   width: 160px;
 }

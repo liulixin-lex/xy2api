@@ -125,14 +125,17 @@ afterAll(() => {
 })
 
 describe('AccountsView rows (round 10)', () => {
-  it('writes the priority under the switch only while the priority column is hidden', async () => {
+  // Round 18 (G1): the priority never moves into the scheduling cell; it is its own optional column (until round 18 it
+  // sat under the switch while that column was hidden).
+  it('never writes the priority under the switch; the priority column shows it when chosen', async () => {
     viewport(1440, true)
     const wrapper = mountView()
     await flushPromises()
-    expect(document.querySelectorAll('[data-test="sched-priority"]')).toHaveLength(3)
+    expect(document.querySelectorAll('[data-test="sched-priority"]')).toHaveLength(0)
+    expect(document.querySelectorAll('[data-testid="account-priority-cell"]')).toHaveLength(0)
     wrapper.unmount()
 
-    localStorage.setItem('account-hidden-columns-v2', JSON.stringify(['today_stats', 'id', 'platform_type', 'usage', 'proxy', 'rate_multiplier', 'upstream_balance', 'last_used_at', 'created_at', 'expires_at', 'notes']))
+    localStorage.setItem('account-hidden-columns-v2', JSON.stringify(['today_stats', 'id', 'usage', 'proxy', 'rate_multiplier', 'upstream_balance', 'last_used_at', 'created_at', 'expires_at', 'notes']))
     const shown = mountView()
     await flushPromises()
     expect(document.querySelectorAll('[data-testid="account-priority-cell"]')).toHaveLength(3)

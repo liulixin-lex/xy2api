@@ -37,6 +37,19 @@ describe('payment overview (review 11)', () => {
     expect(w.get('.cell[data-id="orders"] .kpi__sub').text()).toContain('admin.payDesk.today')
   })
 
+  it('keeps counts separate and exposes all amounts when a method has more than two currencies', async () => {
+    api.getDashboard.mockResolvedValue({ data: { ...stats, payment_methods: [{ type: 'alipay', count: 4, amount: { USD: 12, CNY: 30, EUR: 14 } }] } })
+    const w = mount(AdminPaymentDashboardView, { global: { stubs } })
+    await flushPromises()
+    const amounts = w.get('[data-test="pay-method-amounts"]')
+    expect(amounts.findAll('.pd-methods__amt')).toHaveLength(1)
+    expect(amounts.find('[data-test="pay-method-count"]').exists()).toBe(false)
+    expect(w.get('[data-test="pay-method-count"]').text()).toBe('admin.payDesk.ordersN')
+    await amounts.get('button').trigger('click')
+    const labels = [...document.querySelectorAll('[role="tooltip"] dt')].map(el => el.textContent)
+    expect(labels).toEqual(['CNY', 'EUR', 'USD'])
+  })
+
   // The methods' share bars take the method's hue (the same as its tag on the orders list); round 11 D1: the name beside
   // the bar stays in the body ink, the hue said once per line.
   it('colours each payment method in its hue, on its bar alone', async () => {

@@ -112,6 +112,14 @@ provide(TABLE_REGION_KEY, computed(() => (props.tableLayout ? region.value : des
   @apply px-5 py-4 text-fg-primary;
   font-size: var(--fs-small);
 }
+/* Round 18 (G2): DataTable's extra gap between data columns (fitGaps: --dt-gap-half a side) on this padding. :where keeps
+   these as light as the two rules above, so a page's own cell padding (the list desk, the accounts table) still wins. */
+.table-scroll-container :deep(:is(th, td):where(.dt-gl)) {
+  padding-left: calc(1.25rem + var(--dt-gap-half, 0px));
+}
+.table-scroll-container :deep(:is(th, td):where(.dt-gr)) {
+  padding-right: calc(1.25rem + var(--dt-gap-half, 0px));
+}
 
 /* The table layout (mobile list plan). Sections 12px apart below 1024px. In the bounded region the page is the visible
    height less the shell above and below the content (--shell-top, --shell-bottom): dvh follows the browser's address

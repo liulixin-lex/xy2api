@@ -1,14 +1,14 @@
 <template>
-  <div class="text-sm">
-    <div class="flex items-center gap-1.5">
-      <span class="text-gray-500 dark:text-gray-400">{{ t('admin.users.today') }}:</span>
-      <span class="font-medium text-gray-900 dark:text-fg-primary" v-tip="exactMoneyTip(today)">{{ formatCompactMoney(today) }}</span>
+  <!-- Round 18 (G3): right-aligned — the period's name in its own track, the amounts on one right edge; the split's
+       mark before today's name, so it never pushes an amount off that edge. -->
+  <div class="pcost" data-test="platform-usage">
+    <span class="pcost__l">
       <!-- The split by platform is the app's shared tip, in the body and kept on screen: it takes no room while hidden,
            shows on hover or keyboard focus, and a tap shows it at once (7r-3). A 24px target over the 12px icon. -->
       <button
         v-if="hasBreakdown"
         type="button"
-        class="hint-host -m-1.5 inline-flex rounded p-1.5"
+        class="hint-host -m-1.5 mr-0 inline-flex rounded p-1.5 align-middle"
         :aria-label="t('admin.users.platformBreakdown')"
         v-tip="breakdownTip"
         data-test="platform-breakdown"
@@ -16,11 +16,11 @@
       >
         <Icon name="infoCircle" size="xs" class="hint-mark" />
       </button>
-    </div>
-    <div class="mt-0.5 flex items-center gap-1.5">
-      <span class="text-gray-500 dark:text-gray-400">{{ t('admin.users.total') }}:</span>
-      <span class="font-medium text-gray-900 dark:text-fg-primary" v-tip="exactMoneyTip(total)">{{ formatCompactMoney(total) }}</span>
-    </div>
+      {{ t('admin.users.today') }}
+    </span>
+    <span class="pcost__v" v-tip="exactMoneyTip(today)">{{ formatCompactMoney(today) }}</span>
+    <span class="pcost__l">{{ t('admin.users.total') }}</span>
+    <span class="pcost__v" v-tip="exactMoneyTip(total)">{{ formatCompactMoney(total) }}</span>
   </div>
 </template>
 
@@ -101,3 +101,23 @@ function platformLabel(platform: string): string {
   return PLATFORM_LABELS[platform] ?? platform
 }
 </script>
+
+<style scoped>
+.pcost {
+  display: inline-grid;
+  grid-template-columns: auto auto;
+  column-gap: 6px;
+  justify-items: end;
+  font-size: var(--fs-small);
+  line-height: 18px;
+  white-space: nowrap;
+}
+.pcost__l {
+  color: var(--ink-3);
+}
+.pcost__v {
+  color: var(--ink-1);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--fw-medium, 500);
+}
+</style>

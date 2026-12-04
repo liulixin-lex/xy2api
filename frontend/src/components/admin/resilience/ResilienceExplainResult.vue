@@ -16,25 +16,29 @@
         <thead>
           <tr class="border-b border-gray-200 text-gray-500 dark:border-dark-600 dark:text-dark-400">
             <th class="p-2">{{ t('admin.resilience.explain.columns.account') }}</th>
+            <th class="p-2 text-right">{{ t('admin.resilience.explain.columns.id') }}</th>
             <th class="p-2 text-right">{{ t('admin.resilience.explain.columns.priority') }}</th>
             <th class="p-2">{{ t('admin.resilience.explain.columns.tier') }}</th>
             <th class="p-2">{{ t('admin.resilience.explain.columns.reason') }}</th>
             <th class="p-2">{{ t('admin.resilience.explain.columns.recoverAt') }}</th>
             <th class="p-2 text-right">{{ t('admin.resilience.explain.columns.sessionFailures') }}</th>
             <th class="p-2">{{ t('admin.resilience.explain.columns.avoided') }}</th>
-            <th class="p-2">{{ t('admin.resilience.explain.columns.learned') }}</th>
+            <th class="p-2">{{ t('admin.resilience.explain.columns.learnedProtocols') }}</th>
+            <th class="p-2 text-right">{{ t('admin.resilience.explain.columns.learnedRemaining') }}</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="acc in explanation.accounts" :key="acc.account_id" class="border-b border-gray-100 last:border-0 dark:border-dark-700">
-            <td class="p-2">{{ accountLabel(acc) }}</td>
+            <td class="p-2" data-testid="resilience-explain-account">{{ acc.name || '-' }}</td>
+            <td class="p-2 text-right tabular-nums" data-testid="resilience-explain-account-id">{{ acc.account_id }}</td>
             <td class="p-2 text-right tabular-nums">{{ acc.priority }}</td>
             <td class="p-2"><span :class="['rounded-full px-2 py-0.5 font-medium', tierClass(acc.tier)]">{{ t('admin.resilience.explain.tiers.' + acc.tier) }}</span></td>
             <td class="p-2">{{ acc.reason ? reasonLabel(acc.reason) : '-' }}</td>
             <td class="p-2">{{ acc.recover_at ? formatDateTime(acc.recover_at) : '-' }}</td>
             <td class="p-2 text-right tabular-nums">{{ acc.session_failures || '-' }}</td>
             <td class="p-2">{{ acc.avoided ? t('admin.resilience.explain.yes') : '-' }}</td>
-            <td class="p-2" data-testid="resilience-explain-learned">{{ learnedLabel(acc) }}</td>
+            <td class="p-2" data-testid="resilience-explain-learned">{{ learnedOf(acc)?.protocols ?? '-' }}</td>
+            <td class="p-2 text-right tabular-nums" data-testid="resilience-explain-learned-remaining">{{ learnedOf(acc)?.remaining ?? '-' }}</td>
           </tr>
         </tbody>
       </table>
@@ -56,21 +60,18 @@ const { t, te } = useI18n()
 
 const names = computed(() => new Map(props.explanation.accounts.map(a => [a.account_id, a.name])))
 const accountName = (id: number) => `${names.value.get(id) ?? ''} #${id}`.trim()
-const accountLabel = (acc: ResilienceAccountExplanation) => `${acc.name} #${acc.account_id}`.trim()
 
 function reasonLabel(reason: string): string {
   const key = `admin.resilience.explain.reasons.${reason}`
   return te(key) ? t(key) : reason
 }
 
-function learnedLabel(acc: ResilienceAccountExplanation): string {
+/** Round 18 (G1): what an account learned (the protocols it serves stream-only) and the time left, in columns of their own. */
+function learnedOf(acc: ResilienceAccountExplanation): { protocols: string; remaining: string } | null {
   const entries = activeStreamOnly(acc.capability_learned)
-  if (!entries.length) return '-'
+  if (!entries.length) return null
   const { unit, n } = streamOnlyRemaining(entries)
-  return t('admin.resilience.explain.learned', {
-    protocols: streamOnlyProtocols(entries),
-    time: t(`admin.resilience.capability.${unit}`, { n })
-  })
+  return { protocols: streamOnlyProtocols(entries), remaining: t(`admin.resilience.capability.${unit}`, { n }) }
 }
 
 function tierClass(tier: string): string {

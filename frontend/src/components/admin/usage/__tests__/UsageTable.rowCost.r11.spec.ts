@@ -8,6 +8,7 @@ import { nextTick } from 'vue'
 
 import UsageTable from '../UsageTable.vue'
 import Icon from '@/components/icons/Icon.vue'
+import { adminUsageColumns } from '../usageColumns'
 
 const translate = vi.fn((key: string) => key)
 vi.mock('vue-i18n', async () => ({
@@ -51,8 +52,9 @@ function rows(seed: number) {
   })
 }
 
-const COLUMNS = ['user', 'api_key', 'account', 'model', 'endpoint', 'group', 'stream', 'billing_mode', 'tokens', 'cost', 'latency', 'created_at', 'ip_address']
-  .map((key) => ({ key, label: key, sortable: key === 'model' || key === 'created_at' }))
+// Round 18: the page's own one-field columns, the optional ones a page may add included.
+const COLUMNS = adminUsageColumns((key) => key, { tokenSpeed: true }).filter((col) =>
+  ['email', 'api_key', 'account', 'model', 'upstream_model', 'inbound_endpoint', 'upstream_endpoint', 'group', 'stream', 'billing_mode', 'tokens', 'cost', 'latency', 'token_speed', 'created_at', 'ip_address', 'ip_geo'].includes(col.key))
 
 const ADMIN = {
   viewer: 'admin', columns: COLUMNS, showEndToEnd: true, showTokenSpeed: true, showCacheHitRate: true,
@@ -77,7 +79,7 @@ describe('a page of usage rows re-rendered (a sort, a page)', () => {
     await wrapper.setProps({ data: rows(2) as never })
     await nextTick()
     // The words are all still written in every row
-    expect(wrapper.findAll('tbody tr [data-testid="usage-latency-cell"]').filter((c) => c.text().includes('usage.latencyWaitShort'))).toHaveLength(100)
+    expect(wrapper.findAll('tbody tr [data-testid="usage-latency-cell"]').filter((c) => c.text().includes('usage.duration'))).toHaveLength(100)
     // Each fixed word of the cells is translated at most once (already read at mount: none at all here); IpGeoCell, a
     // component of its own, words its button.
     const perKey: Record<string, number> = {}
@@ -95,10 +97,11 @@ describe('a page of usage rows re-rendered (a sort, a page)', () => {
     const tbody = wrapper.get('tbody').element
     const inRows = wrapper.findAllComponents(Icon).filter((c) => tbody.contains(c.element))
     expect(inRows).toHaveLength(0)
-    // The same glyphs are still there: in and out arrows (16px), the two ⓘ marks (14px) in every row
+    // The same glyphs are still there: in and out arrows (14px since round 18, so Token fits its budget), the two ⓘ
+    // marks (14px) in every row
     const first = wrapper.get('tbody tr')
     expect(first.get('[data-testid="usage-token-in-arrow"]').element.tagName.toLowerCase()).toBe('svg')
-    expect(first.get('[data-testid="usage-token-in-arrow"]').classes()).toEqual(expect.arrayContaining(['h-4', 'w-4', 'tok-in']))
+    expect(first.get('[data-testid="usage-token-in-arrow"]').classes()).toEqual(expect.arrayContaining(['h-3.5', 'w-3.5', 'tok-in']))
     expect(first.get('[data-testid="usage-token-out-arrow"] path').attributes('d')).toBe('M5 10l7-7m0 0l7 7m-7-7v18')
     expect(first.get('[data-testid="usage-token-tip"] svg').classes()).toEqual(expect.arrayContaining(['h-3.5', 'w-3.5', 'hint-mark']))
     expect(first.get('[data-testid="usage-tier-details"] svg').classes()).toEqual(expect.arrayContaining(['h-3.5', 'w-3.5', 'hint-mark']))

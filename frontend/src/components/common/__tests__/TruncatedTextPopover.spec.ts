@@ -230,4 +230,70 @@ describe('TruncatedTextPopover', () => {
     expect(popover()!.style.left).toBe('10px')
     expect(popover()!.textContent).toBe(text)
   })
+  // Round 18 (G6): the full text is reachable. Until round 18 the float took no pointer and cut what did not fit its
+  // room, so the end of a long note could not be read.
+  describe('the full text within reach (round 18)', () => {
+    const pointerTo = (type: string, relatedTarget: EventTarget | null) => Object.assign(new Event(type), { pointerType: 'mouse', relatedTarget })
+
+    it('stays open while the mouse moves into the float, and closes when it leaves the float', async () => {
+      const view = await mountText()
+      view.element.dispatchEvent(pointer('pointerenter', 'mouse'))
+      await view.vm.$nextTick()
+      const pop = popover()!
+      view.element.dispatchEvent(pointerTo('pointerleave', pop))
+      await view.vm.$nextTick()
+      expect(popover()).not.toBeNull()
+      pop.dispatchEvent(pointerTo('pointerleave', document.body))
+      await view.vm.$nextTick()
+      expect(popover()).toBeNull()
+    })
+
+    it('scrolls inside instead of cutting: it takes the pointer and its own scroll moves nothing', async () => {
+      const view = await mountText()
+      view.element.dispatchEvent(pointer('pointerenter', 'mouse'))
+      await view.vm.$nextTick()
+      const pop = popover()!
+      const top = pop.style.top
+      pop.dispatchEvent(new Event('scroll'))
+      await view.vm.$nextTick()
+      expect(popover()).not.toBeNull()
+      expect(popover()!.style.top).toBe(top)
+      // A press inside it (to scroll or select) does not close it.
+      pop.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+      await view.vm.$nextTick()
+      expect(popover()).not.toBeNull()
+      const { readFileSync } = await import('node:fs')
+      const { resolve } = await import('node:path')
+      const css = /\.ttp-pop \{([^}]*)\}/.exec(readFileSync(resolve(__dirname, '../TruncatedTextPopover.vue'), 'utf8'))![1]
+      expect(css).toMatch(/overflow-y: auto;/)
+      expect(css).not.toMatch(/pointer-events: none/)
+      expect(css).not.toMatch(/overflow: hidden/)
+    })
+
+    it('scrolls from the keyboard on its mark: arrows, Page Up / Down, Home and End', async () => {
+      const view = await mountText()
+      await view.get('.ttp').trigger('keydown', { key: 'Enter' })
+      const pop = popover()!
+      Object.defineProperty(pop, 'scrollHeight', { configurable: true, value: 600 })
+      Object.defineProperty(pop, 'clientHeight', { configurable: true, value: 200 })
+      await view.get('.ttp').trigger('keydown', { key: 'ArrowDown' })
+      expect(pop.scrollTop).toBe(32)
+      await view.get('.ttp').trigger('keydown', { key: 'PageDown' })
+      expect(pop.scrollTop).toBe(32 + 176)
+      await view.get('.ttp').trigger('keydown', { key: 'Home' })
+      expect(pop.scrollTop).toBe(0)
+      expect(popover()).not.toBeNull()
+    })
+
+    it('is at least 240px wide and shifted inside the viewport', async () => {
+      const view = await mountText()
+      const el = view.element as HTMLElement
+      el.getBoundingClientRect = () => ({ x: 1000, y: 100, left: 1000, top: 100, right: 1020, bottom: 120, width: 20, height: 20, toJSON: () => ({}) })
+      el.dispatchEvent(pointer('pointerenter', 'mouse'))
+      await view.vm.$nextTick()
+      expect(popover()!.style.width).toBe('240px')
+      expect(popover()!.style.left).toBe(`${window.innerWidth - 240 - 8}px`)
+    })
+  })
 })
+

@@ -84,7 +84,14 @@
           @update:search="onSearchInput"
           @clear="clearAllFilters"
         >
-          <Select size="sm" class="kd-filter" :model-value="filterGroupId" :options="groupFilterOptions" :aria-label="t('keys.group')" data-filter="group" @update:model-value="onGroupFilterChange" />
+          <!-- Round 18: the group filter is as wide as its longest choice (up to 280px; past that a name wraps at its natural
+               points only), the same width whatever is chosen: an invisible list of the choices sizes it. -->
+          <span class="kd-gfilter" data-test="keys-group-filter">
+            <span class="kd-gfilter__sizer" aria-hidden="true"><span v-for="o in groupFilterOptions" :key="String(o.value)">{{ o.label }}</span></span>
+            <Select size="sm" class="kd-filter kd-filter--group" :model-value="filterGroupId" :options="groupFilterOptions" :aria-label="t('keys.group')" data-filter="group" @update:model-value="onGroupFilterChange">
+              <template #selected="{ option }"><BreakText :text="String(option?.label ?? '')" kind="name" /></template>
+            </Select>
+          </span>
           <Select size="sm" class="kd-filter" :model-value="filterStatus" :options="statusFilterOptions" :aria-label="t('common.status')" data-filter="status" @update:model-value="onStatusFilterChange" />
           <template #tools>
             <EndpointPopover
@@ -121,16 +128,14 @@
               <span class="ld-num ld-muted">#{{ value }}</span>
             </template>
 
-            <!-- Round 14 (the owner: "the key shows twice; take it out of the name column"): the name column is the name (and
-                 the IP-restriction shield) only; the key has its own column. On a phone, where the key column scrolls
-                 out of sight behind the frozen identity column, the masked value stays under the name unless the key
-                 column is shown. -->
-            <template #cell-name="{ value, row }">
-              <TableIdentityCell v-if="phone" :primary="value" :secondary="isColumnVisible('key') ? undefined : keyMask(row.key)" data-test="key-name" />
+            <!-- Round 14 (the owner: "the key shows twice; take it out of the name column"): the key has its own column.
+                 Round 18 (G1, one field per column): the name cell is the name alone — the IP-restriction shield is a small
+                 mark in the state column, and a hidden key column is not moved under the name (a phone too). A long name
+                 breaks only at a space, a '-' or before a bracket (≤ 2 lines inside the column's cap). -->
+            <template #cell-name="{ value }">
+              <TableIdentityCell v-if="phone" :primary="value" data-test="key-name" />
               <div v-else class="ld-c kd-id" data-test="key-name">
-                <span class="ld-c__p ld-c__p--strong">
-                  {{ value }}<Icon v-if="row.ip_whitelist?.length > 0 || row.ip_blacklist?.length > 0" v-tip="t('keys.ipRestrictionEnabled')" name="shield" size="xs" class="kd-shield" :aria-label="t('keys.ipRestrictionEnabled')" />
-                </span>
+                <BreakText :text="value" kind="name" class="ld-c__p ld-c__p--strong" />
               </div>
             </template>
 
@@ -175,6 +180,8 @@
                     :peak-start="row.group.peak_start"
                     :peak-end="row.group.peak_end"
                     :peak-rate-multiplier="row.group.peak_rate_multiplier"
+                    always-show-rate
+                    :second-line="false"
                   />
                   <span v-else class="ld-muted">{{ t('keys.noGroup') }}</span>
                   <Icon name="chevronDown" size="xs" class="kd-group__i" />
@@ -182,30 +189,46 @@
               </div>
             </template>
 
+            <!-- Round 18 (G1): the group's peak window, which the capsule used to append on a second line; its own optional
+                 column (the drawer shows it too). -->
+            <template #cell-peak="{ row }">
+              <span v-if="groupPeakText(row.group)" class="ld-num kd-peak" data-test="key-peak">{{ groupPeakText(row.group) }}</span>
+              <CellEmpty v-else />
+            </template>
+
+            <!-- "并发" (the full name in the header's tip): a narrow right-aligned figure. -->
+            <template #header-current_concurrency>
+              <span v-tip="t('keys.currentConcurrency')" data-test="concurrency-head">{{ t('keys.concurrencyShort') }}</span>
+            </template>
             <template #cell-current_concurrency="{ value }">
               <span class="ld-num" :class="{ 'ld-muted': !(value ?? 0) }">{{ value ?? 0 }}</span>
             </template>
 
-            <!-- Charged today, then over the 30 days: two labelled lines (round 11, the owner's reference); under them the
-                 quota's bar when a quota is set. -->
+            <!-- Charged today, then over the 30 days: two labelled lines (round 11, the owner's reference), one figure read
+                 in two parts. Round 18 (G5): the key's quota is its own optional column. -->
             <template #cell-usage="{ row }">
               <div class="ld-c ld-c--end kd-usage">
                 <span class="kd-usage__line"><span class="kd-usage__k">{{ t('keys.today') }}</span><span class="ld-num" :class="{ 'amt-paid': (usageStats[row.id]?.today_actual_cost ?? 0) > 0 }">{{ money4(usageStats[row.id]?.today_actual_cost) }}</span></span>
                 <span class="kd-usage__line"><span class="kd-usage__k">{{ t('keys.total') }}</span><span class="ld-num">{{ money4(usageStats[row.id]?.total_actual_cost) }}</span></span>
-                <span v-if="row.quota > 0" class="kd-bar" data-test="key-quota">
-                  <HBar :value="row.quota_used" :max="row.quota" :warn-at="80" :tone="healthyTone(row.quota_used, row.quota)" :aria-label="t('keys.quota')" />
-                  <span class="ld-num">{{ usd(row.quota_used) }} / {{ usd(row.quota) }}</span>
-                </span>
               </div>
             </template>
 
+            <template #cell-quota="{ row }">
+              <span v-if="row.quota > 0" class="kd-bar kd-quota" data-test="key-quota">
+                <HBar :value="row.quota_used" :max="row.quota" :warn-at="80" :tone="healthyTone(row.quota_used, row.quota)" :aria-label="t('keys.quota')" />
+                <span class="ld-num">{{ usd(row.quota_used) }} / {{ usd(row.quota) }}</span>
+              </span>
+              <CellEmpty v-else />
+            </template>
+
+            <!-- Round 18 (G5): the rate windows as one summary line (each window's share used; the amounts and resets in its
+                 tip and in the drawer), the reset under it when something is used: never more than two lines. -->
             <template #cell-rate_limit="{ row }">
-              <div v-if="keyWindows(row).length" class="kd-wins">
-                <span v-for="w in keyWindows(row)" :key="w.id" class="kd-win">
-                  <span class="kd-win__k ld-num">{{ w.id }}</span>
-                  <HBar :value="w.used" :max="w.limit" :warn-at="80" :tone="healthyTone(w.used, w.limit)" />
-                  <span class="ld-num">{{ usd(w.used) }} / {{ usd(w.limit) }}</span>
-                  <span v-if="w.resetAt && formatResetTime(w.resetAt)" class="kd-win__r ld-num">{{ formatResetTime(w.resetAt) }}</span>
+              <div v-if="keyWindows(row).length" class="ld-c ld-c--end kd-wins" data-test="key-rate">
+                <span v-tip="rateWindowsTip(row)" class="kd-wsum" tabindex="0">
+                  <span v-for="w in keyWindows(row)" :key="w.id" class="kd-wsum__w">
+                    <span class="kd-win__k ld-num">{{ w.id }}</span><span class="ld-num" :class="windowShareClass(w)">{{ windowShare(w) }}</span>
+                  </span>
                 </span>
                 <button
                   v-if="keyWindows(row).some((w) => w.used > 0)"
@@ -218,21 +241,30 @@
               <CellEmpty v-else />
             </template>
 
+            <!-- Round 18 (D10): times as the time over the day, as the other lists. -->
             <template #cell-expires_at="{ value }">
-              <span v-if="value" class="ld-num" :class="new Date(value) < now ? 'kd-expired' : 'ld-muted'">{{ formatListDateTime(value) }}</span>
+              <div v-if="value" class="ld-c" :class="new Date(value) < now ? 'kd-expired' : 'ld-muted'">
+                <span class="ld-num">{{ timeOf(value) }}</span>
+                <span class="ld-c__s ld-num kd-day">{{ dayOf(value) }}</span>
+              </div>
               <span v-else class="ld-muted">{{ t('keys.noExpiration') }}</span>
             </template>
 
-            <template #cell-status="{ value }">
-              <span class="ld-state" :class="{ 'is-quiet': value === 'active' }" data-test="key-status">
-                <StatusDot :tone="keyStatusTone(value)" />{{ t('keys.status.' + value) }}
+            <!-- The state, and the IP-restriction shield as its small mark (round 18: out of the name). -->
+            <template #cell-status="{ value, row }">
+              <span class="kd-state">
+                <span class="ld-state" :class="{ 'is-quiet': value === 'active' }" data-test="key-status">
+                  <StatusDot :tone="keyStatusTone(value)" />{{ t('keys.status.' + value) }}
+                </span>
+                <Icon v-if="row.ip_whitelist?.length > 0 || row.ip_blacklist?.length > 0" v-tip="t('keys.ipRestrictionEnabled')" name="shield" size="xs" class="kd-shield" :aria-label="t('keys.ipRestrictionEnabled')" data-test="key-ip-shield" />
               </span>
             </template>
 
-            <template #cell-last_used_at="{ value, row }">
-              <div v-if="value" class="ld-c">
-                <span class="ld-num ld-muted">{{ formatListDateTime(value) }}</span>
-                <span v-if="row.last_used_ip && !isColumnVisible('last_used_ip')" class="ld-c__s ld-num">{{ row.last_used_ip }}</span>
+            <!-- Round 18 (G1): the last use's time only; its IP is the IP column, hidden or not. -->
+            <template #cell-last_used_at="{ value }">
+              <div v-if="value" class="ld-c ld-muted">
+                <span class="ld-num">{{ timeOf(value) }}</span>
+                <span class="ld-c__s ld-num kd-day">{{ dayOf(value) }}</span>
               </div>
               <CellEmpty v-else />
             </template>
@@ -243,7 +275,10 @@
             </template>
 
             <template #cell-created_at="{ value }">
-              <span class="ld-num ld-muted">{{ formatListDateTime(value) }}</span>
+              <div class="ld-c ld-muted">
+                <span class="ld-num">{{ timeOf(value) }}</span>
+                <span class="ld-c__s ld-num kd-day">{{ dayOf(value) }}</span>
+              </div>
             </template>
 
             <!-- From 768px: use the key and edit, each its icon over its word (round 11, the owner's reference), then "⋯"
@@ -980,7 +1015,10 @@ import TableSortHint from '@/components/common/TableSortHint.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
 import { HBar } from '@/components/viz'
 import KeyDrawer from '@/components/user/keys/KeyDrawer.vue'
-import { keyMask, keyStatusTone, keyWindows } from '@/components/user/keys/keyRows'
+import { keyMask, keyStatusTone, keyWindows, type KeyWindow } from '@/components/user/keys/keyRows'
+import BreakText from '@/components/common/BreakText.vue'
+import { formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
+import type { TipCard } from '@/utils/tip'
 import { hhmm } from '@/components/admin/insight/insightTime'
 import '@/components/desk/list/listDesk.css'
 import '@/components/desk/list/formDialog.css'
@@ -1041,15 +1079,26 @@ const appStore = useAppStore()
 const onboardingStore = useOnboardingStore()
 const { copyToClipboard: clipboardCopy } = useClipboard()
 
+/*
+ * Round 18 (the owner's decision 9; G1 one field per column, G2 widths by content, G3 figures right-aligned): by default
+ * 名称 | API 密钥 | 分组 | 并发 | 用量 | 过期时间 | 状态 | 创建时间 | 操作 — the group is its capsule (icon, name, rate pocket:
+ * one field) without the peak window it used to append, the usage is today over 30 days without the quota bar.
+ * Optional: ID, 高峰 (the group's peak window), 密钥额度, 速率限制, 上次使用, 最近 IP. No column takes the table's spare
+ * width (the name was `flex`): DataTable spreads it as gaps and a blank before the actions.
+ */
 const allColumns = computed<Column[]>(() => [
-  { key: 'name', label: t('common.name'), sortable: true, flex: true },
+  // A long name wraps inside 130px at its spaces, '-' and brackets only (BreakText): the rows are two lines tall already
+  // (the usage, the times), so a name on two lines costs no height, and the default columns fit 1536 without a scroll.
+  { key: 'name', label: t('common.name'), sortable: true, wrap: 130 },
   { key: 'id', label: t('keys.id'), sortable: true },
   { key: 'key', label: t('keys.apiKey'), sortable: false },
   { key: 'group', label: t('keys.group'), sortable: true },
-  { key: 'current_concurrency', label: t('keys.currentConcurrency'), sortable: true },
-  // Right-aligned like its figures (two amounts over each other, ending at the cell's right edge).
-  { key: 'usage', label: t('keys.usage'), sortable: false, class: 'text-right' },
-  { key: 'rate_limit', label: t('keys.rateLimitColumn'), sortable: false },
+  { key: 'peak', label: t('keys.peakColumn'), sortable: false },
+  // The full name stays the column's name (the column settings, the sort hint); the header says "并发" with it in a tip.
+  { key: 'current_concurrency', label: t('keys.currentConcurrency'), sortable: true, align: 'right' },
+  { key: 'usage', label: t('keys.usage'), sortable: false, align: 'right' },
+  { key: 'quota', label: t('keys.quotaColumn'), sortable: false, align: 'right' },
+  { key: 'rate_limit', label: t('keys.rateLimitColumn'), sortable: false, align: 'right' },
   { key: 'expires_at', label: t('keys.expiresAt'), sortable: true },
   { key: 'status', label: t('common.status'), sortable: true },
   { key: 'last_used_at', label: t('keys.lastUsedAt'), sortable: true },
@@ -1059,15 +1108,18 @@ const allColumns = computed<Column[]>(() => [
 ])
 
 const ALWAYS_VISIBLE_COLUMNS = new Set(['name', 'actions'])
-const DEFAULT_HIDDEN_COLUMNS = ['id', 'rate_limit', 'last_used_at', 'last_used_ip']
+const DEFAULT_HIDDEN_COLUMNS = ['id', 'peak', 'quota', 'rate_limit', 'last_used_at', 'last_used_ip']
 const HIDDEN_COLUMNS_KEY = 'api-key-hidden-columns'
 const COLUMN_SETTINGS_VERSION_KEY = 'api-key-column-settings-version'
-const COLUMN_SETTINGS_VERSION = 5
+const COLUMN_SETTINGS_VERSION = 6
 const VERSION_NEW_HIDDEN_COLUMNS: Record<number, string[]> = {
   2: ['last_used_ip'],
   3: ['id'],
   // Batch 4: the masked key and its copy sat under the name (undone in 5).
-  4: ['key']
+  4: ['key'],
+  // Round 18: the group's peak window and the key's quota leave the group and usage cells for columns of their own,
+  // hidden by default — a visible group or usage column stays visible as its default part (the capsule; today / 30 days).
+  6: ['peak', 'quota']
 }
 /** Columns a version brings back into view. Round 14: the key leaves the name column for its own column again, so
  *  everyone who had it hidden by version 4's default sees it once more (it can still be hidden). */
@@ -1955,6 +2007,26 @@ const healthyTone = (used: number, limit: number) => (limit > 0 && used / limit 
 const money4 = (n: number | null | undefined) => `$${(Number.isFinite(n) ? (n as number) : 0).toFixed(4)}`
 const usdFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const usd = (n: number | null | undefined) => `$${usdFmt.format(Number.isFinite(n) ? (n as number) : 0)}`
+
+/** The list writes this year's time without its year (formatListDateTime): the time on the first line, the day under it. */
+const timeOf = (value: string) => formatListDateTime(value).split(' ').pop() ?? ''
+const dayOf = (value: string) => formatListDateTime(value).split(' ').slice(0, -1).join(' ')
+
+/** The group's peak window as the capsule wrote it ("20:00-23:00 ×1.2 (UTC+08:00)"), or '' without one. */
+const groupPeakText = (group: ApiKey['group']) =>
+  formatPeakRateWindow(group, serverTimezoneLabel(appStore.cachedPublicSettings?.server_utc_offset))
+
+/** A rate window's share used, whole percent ("24%"); at or over the limit amber, then red, as its bar was. */
+const windowShare = (w: KeyWindow) => `${Math.round(w.limit > 0 ? (w.used / w.limit) * 100 : 0)}%`
+const windowShareClass = (w: KeyWindow) => {
+  const share = w.limit > 0 ? w.used / w.limit : 0
+  return share >= 1 ? 'kd-share--err' : share >= 0.8 ? 'kd-share--warn' : undefined
+}
+/** The summary's tip: each window's amounts and when it resets (the drawer has the same with bars). */
+const rateWindowsTip = (row: ApiKey): TipCard => ({
+  title: t('keys.rateLimitColumn'),
+  rows: keyWindows(row).map((w) => [w.id, `${usd(w.used)} / ${usd(w.limit)}`, w.resetAt ? formatResetTime(w.resetAt) : ''])
+})
 
 /* The drawer: a row click (not on its controls) opens it; J / K walk the page. */
 const drawerId = ref<number | null>(null)

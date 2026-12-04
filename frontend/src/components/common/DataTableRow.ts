@@ -14,6 +14,13 @@ export default defineComponent({
     columns: { type: Array as PropType<Column[]>, required: true },
     /** Each column's cell classes, joined once by the table (not per cell and render). */
     cellClasses: { type: Array as PropType<string[]>, required: true },
+    /**
+     * Each column's wrap box (Column.wrap, round 18 G4): the cell's content goes in a box with these class and style, or
+     * straight in the cell (null). One object per column, shared by every row.
+     */
+    wrapBoxes: { type: Array as PropType<Array<{ col?: number; cap?: number; class: string; style: Record<string, string> } | null>>, default: () => [] },
+    /** The blank's place (round 18 G2): before the column at this index, or after the last one (the column count). */
+    fillerAt: { type: Number, default: -1 },
     /** The built-in check box cell's frozen classes (the table layout), empty otherwise. */
     selectClass: { type: String, default: '' },
     selectable: { type: Boolean, default: false },
@@ -44,6 +51,9 @@ export default defineComponent({
       ]
     }
 
+    /** The row's part of the blank before the actions: no content, the row's background and line. */
+    const filler = () => h('td', { key: '\u0000filler', class: 'dt-filler', 'aria-hidden': 'true' })
+
     return () => {
       const cells: VNode[] = []
       if (props.selectable) {
@@ -65,6 +75,8 @@ export default defineComponent({
         )
       }
       props.columns.forEach((column, colIndex) => {
+        if (colIndex === props.fillerAt) cells.push(filler())
+        const box = props.wrapBoxes[colIndex]
         cells.push(
           h(
             'td',
@@ -72,10 +84,11 @@ export default defineComponent({
               key: column.key,
               class: props.cellClasses[colIndex]
             },
-            renderCell(column)
+            box ? [h('div', { class: box.class, style: box.style, 'data-wcol': box.col }, renderCell(column))] : renderCell(column)
           )
         )
       })
+      if (props.fillerAt === props.columns.length) cells.push(filler())
       return h(
         'tr',
         {

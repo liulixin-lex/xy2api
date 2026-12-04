@@ -692,20 +692,25 @@ describe('RiskControlView runtime sheet (review 11)', () => {
     expect(pager.attributes('data-max')).toBe('100')
   })
 
-  it('breaks a category after its slash and an e-mail before its "@", never inside a word', async () => {
+  // Round 18 (G4; was review 11's <wbr> pieces): the e-mail breaks before its "@" first (two BreakText parts), the
+  // entry only after "/" and ":", and the category stays whole on the score's line.
+  it('breaks an e-mail before its "@" and an entry after "/" and ":", never inside a word; the category stays on one line', async () => {
     const record = {
       id: 1, request_id: 'req-1', user_id: 41, user_email: 'research-lab-oncall@example.test', api_key_id: 3, api_key_name: 'k', group_id: 2, group_name: 'Alpha',
-      endpoint: '/v1/messages', provider: 'anthropic', model: 'claude-test', mode: 'pre_block', action: 'block', flagged: true, highest_category: 'harassment/threatening',
+      endpoint: '/v1beta/models:streamGenerateContent', provider: 'gemini', model: 'gemini-test', mode: 'pre_block', action: 'block', flagged: true, highest_category: 'harassment/threatening',
       highest_score: 0.9, matched_keyword: '', category_scores: {}, threshold_snapshot: {}, input_excerpt: 'x', upstream_latency_ms: 1, error: '',
       violation_count: 1, auto_banned: false, email_sent: false, user_status: 'active', queue_delay_ms: 0, created_at: '2026-11-28T01:11:00Z', engine_meta: null,
     }
     listLogs.mockResolvedValue({ items: [record], total: 1, page: 1, page_size: 20, pages: 1 })
     const wrapper = mountView()
     await flushPromises()
-    const strip = (html: string) => html.replace(/ data-v-[a-z0-9]+=""/g, '')
-    expect(strip(wrapper.get('.rc-c-high .ld-c__p').html())).toContain('harassment/<wbr>threatening')
-    expect(wrapper.get('.rc-c-high .ld-c__p').classes()).toContain('rc-path')
-    expect(strip(wrapper.get('.rc-c-user .ld-c__p').html())).toContain('research-lab-oncall<wbr>@example.test')
+    const email = wrapper.get('[data-test="risk-email"]')
+    expect(email.findAll('.bt-part').map((p) => p.text())).toEqual(['research-lab-oncall', '@example.test'])
+    expect(wrapper.get('[data-test="risk-endpoint"]').findAll('.bt-seg').map((p) => p.text())).toEqual(['/v1beta/', 'models:', 'streamGenerateContent'])
+    const highest = wrapper.get('[data-test="risk-highest"]')
+    expect(highest.classes()).toContain('rc-high')
+    expect(highest.find('wbr').exists()).toBe(false)
+    expect(highest.text()).toBe('harassment/threatening 90.0%')
   })
 })
 
@@ -759,7 +764,7 @@ describe('RiskControlView records paging under the API cap (review 11, G1 #1)', 
       attachTo: document.body,
       global: { plugins: [getActivePinia()!], stubs: { AppLayout: AppLayoutStub, PageBar: PageBarStub, BaseDialog: BaseDialogStub, ModelWhitelistSelector: ModelWhitelistSelectorStub, ProxySelector: true } },
     })
-  const shownRecords = (wrapper: VueWrapper) => wrapper.findAll('.rc-c-user .ld-c__p').map((cell) => cell.text())
+  const shownRecords = (wrapper: VueWrapper) => wrapper.findAll('[data-test="risk-email"]').map((cell) => cell.text())
 
   it('reaches the last record from the real pager after picking its largest page size', async () => {
     const wrapper = mountWithPager()

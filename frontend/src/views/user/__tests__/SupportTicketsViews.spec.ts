@@ -1,3 +1,5 @@
+import DataTable from '@/components/common/DataTable.vue'
+import ListColumnSettings from '@/components/desk/list/ListColumnSettings.vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import SupportTicketsView from '../SupportTicketsView.vue'
@@ -69,6 +71,14 @@ describe('my tickets', () => {
     const wrapper = mount(SupportTicketsView, { global: { stubs } })
     await flushPromises()
     expect(mocks.listMyTickets).toHaveBeenCalledWith({ status: '', page: 1, page_size: 20 })
+    const table = wrapper.getComponent(DataTable)
+    expect(table.props('columns').map(column => column.key)).toEqual(['unread', 'id', 'title', 'category', 'status', 'message_count', 'last_message_at'])
+    expect(table.props('columns').find(column => column.key === 'message_count')?.align).toBe('right')
+    const settings = wrapper.getComponent(ListColumnSettings)
+    settings.vm.$emit('toggle', 'last_message_role')
+    await flushPromises()
+    expect(table.props('columns').at(-1)?.key).toBe('last_message_role')
+    settings.vm.$emit('reset')
     const links = wrapper.findAll('[data-testid="ticket-row"]')
     expect(links).toHaveLength(2)
     expect(links[0].attributes('href')).toBe('/support-tickets/3')

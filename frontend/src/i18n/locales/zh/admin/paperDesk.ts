@@ -23,6 +23,11 @@ export default {
   },
   subscriptionsDesk: {
     platform: '平台',
+    // Round 18 (G1): the user and the group split into columns of their own.
+    email: '邮箱',
+    username: '用户名',
+    userId: '用户 ID',
+    rate: '倍率',
     bulk: { extend: '调整', reset_quota: '重置配额', revoke: '撤销', restore: '恢复' },
     assign: { mode: '方式' },
     drawer: {
@@ -51,6 +56,7 @@ export default {
     lastChecked: '最近检测',
     createdAt: '创建时间',
     keyUnavailable: '密钥无法读取，需重新填写',
+    keyOk: '正常',
     systemMode: '系统模式',
     sections: { run: '运行' }
   }

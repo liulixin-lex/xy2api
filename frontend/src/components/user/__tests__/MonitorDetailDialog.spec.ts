@@ -4,7 +4,9 @@ import MonitorDetailDialog from '../MonitorDetailDialog.vue'
 const mocks = vi.hoisted(() => ({ status: vi.fn(), showError: vi.fn() }))
 vi.mock('@/api/channelMonitor', () => ({ status: mocks.status }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => mocks }))
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+vi.mock('vue-i18n', async () => ({ ...(await vi.importActual<typeof import('vue-i18n')>('vue-i18n')), useI18n: () => ({ t: (key: string) => key }) }))
+// Round 18: the detail also shows a quota monitor's snapshot (MonitorRow.quota.spec.ts); these specs are about loading.
+vi.mock('@/utils/featureFlags', () => ({ isChannelMonitorQuotaVisible: () => false }))
 enableAutoUnmount(afterEach)
 beforeEach(() => vi.clearAllMocks())
 function deferred() {
@@ -19,6 +21,15 @@ function open() {
     global: { stubs: { BaseDialog: { props: ['show'], template: '<div v-if="show"><slot /></div>' } } } })
 }
 describe('monitor detail request ownership', () => {
+  it('offers one balanced break for a long model identifier', async () => {
+    mocks.status.mockResolvedValue(detail('claude-sonnet-4-5-20250929'))
+    const wrapper = open()
+    await flushPromises()
+    const cell = wrapper.get('.md-model')
+    expect(cell.findAll('wbr')).toHaveLength(1)
+    expect(cell.findAll('span').map(part => part.text())).toEqual(['claude-sonnet-', '4-5-20250929'])
+  })
+
   it('keeps the new monitor response when the old response arrives last', async () => {
     const old = deferred()
     mocks.status.mockReturnValueOnce(old.promise).mockResolvedValueOnce(detail('new-model'))

@@ -65,11 +65,13 @@
           <UiSegmented v-if="trendView === 'pulse'" v-model="healthMode" size="sm" :options="healthModeOptions" :aria-label="t('channelMonitorV2.healthMode.label')" />
         </div>
 
-        <!-- Overview KPI: success · TTFT · tokens/s (optional) · cache · (+ RPM when throughput is visible) -->
+        <!-- Overview KPI: success · TTFT · tokens/s (optional) · cache · (+ RPM when throughput is visible). Round 18: the
+             band's tracks and its placeholders follow how many it shows (5, or 3 without throughput), so no quarter
+             stands empty. -->
         <div
           v-if="snapshot || loading"
           class="v2-kpis"
-          :class="showThroughput ? 'v2-kpis--5' : 'v2-kpis--4'"
+          :class="`v2-kpis--${kpiCount}`"
           :aria-label="t('channelMonitorV2.summaryAria')"
           :aria-busy="!snapshot"
         >
@@ -108,7 +110,7 @@
               :title="exactRate(snapshot.metrics.rpm)"
             />
           </template>
-          <div v-for="i in (snapshot ? 0 : showThroughput ? 5 : 4)" v-else :key="i" class="v2-kpi-skel"></div>
+          <div v-for="i in (snapshot ? 0 : kpiCount)" v-else :key="i" class="v2-kpi-skel"></div>
         </div>
 
         <div class="v2-chart">
@@ -134,30 +136,35 @@
         <div class="v2-tabbar">
           <UiSegmented v-model="activeTab" size="sm" :options="tabs" :aria-label="t('channelMonitorV2.tabs.aria')" data-testid="v2-tabs" />
         </div>
-        <div class="v2-tabbody">
+        <!-- The tab's body is the one scroll area of its table, both ways, so the sticky header stays while the rows
+             scroll (round 18: it was stuck to an inner box that never scrolled). Each table's columns are as wide as
+             their content; the room they leave goes to the gaps (at most 40px more each) and then to a blank at the
+             row's end (G2, as DataTable). -->
+        <div ref="tabBodyRef" class="v2-tabbody">
           <SwapIn>
           <div v-if="activeTab === 'models'" class="v2-scroll">
-            <table class="v2-table">
+            <table class="v2-table" data-testid="v2-model-table">
               <thead>
                 <tr>
-                  <th>{{ t('channelMonitorV2.table.platformModel') }}</th>
+                  <th>{{ t('channelMonitorV2.table.platform') }}</th>
+                  <th class="v2-th-mark">{{ t('channelMonitorV2.table.model') }}</th>
                   <th class="is-num">{{ t('channelMonitorV2.metrics.successRate') }}</th>
                   <th class="is-num">{{ t('channelMonitorV2.metrics.ttftP50') }}</th>
                   <th v-if="showThroughput" class="is-num">{{ t('channelMonitorV2.metrics.tps') }}</th>
                   <th class="is-num">{{ t('channelMonitorV2.metrics.cacheRate') }}</th>
                   <th v-if="showThroughput" class="is-num">{{ t('channelMonitorV2.metrics.rpm') }}</th>
+                  <th class="v2-fill" aria-hidden="true"></th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-for="row in modelRows" :key="`${row.platform}:${row.model}`" class="is-click" tabindex="0" @click="drillModel(row)" @keydown.enter="drillModel(row)">
+                  <td class="v2-plat">{{ row.platform }}</td>
                   <td>
-                    <div class="v2-model">
+                    <!-- The model with its health as a small mark before it (the header's word starts where the name does). -->
+                    <span class="v2-model">
                       <i class="v2-dot" :class="HEALTH_DOT[healthMetricBand(row.health, 'overall')]" aria-hidden="true"></i>
-                      <div class="ld-c">
-                        <span class="ld-c__p ld-c__p--strong v2-mono">{{ row.model === '__other__' ? t('channelMonitorV2.otherModels') : row.model }}</span>
-                        <span class="ld-c__s">{{ row.platform }}</span>
-                      </div>
-                    </div>
+                      <span class="v2-mono v2-model__name">{{ row.model === '__other__' ? t('channelMonitorV2.otherModels') : row.model }}</span>
+                    </span>
                   </td>
                   <td class="is-num">
                     <div class="ld-c ld-c--end">
@@ -168,62 +175,69 @@
                   <td class="is-num">
                     <div class="ld-c ld-c--end">
                       <span class="ld-c__p ld-num"><span :class="HEALTH_INK[healthMetricBand(row.health, 'ttft', row.metrics.ttft)]">{{ formatMs(row.metrics.ttft.p50_ms) }}</span></span>
-                      <span class="ld-c__s">{{ latencyDetail(row.metrics.ttft) }}</span>
+                      <span class="ld-c__s" :title="latencyDetail(row.metrics.ttft)">{{ latencyKpiSecondary(row.metrics.ttft) }}</span>
                     </div>
                   </td>
                   <td v-if="showThroughput" class="is-num ld-num" :title="exactTps(row.metrics.tpm)">{{ formatTps(row.metrics.tpm) }}</td>
                   <td class="is-num ld-num"><span :class="HEALTH_INK[healthMetricBand(row.health, 'cache')]">{{ formatPercent(row.metrics.cache_rate) }}</span></td>
                   <td v-if="showThroughput" class="is-num ld-num">{{ formatRate(row.metrics.rpm) }}</td>
+                  <td class="v2-fill" aria-hidden="true"></td>
                 </tr>
               </tbody>
             </table>
           </div>
 
-          <ul v-else-if="activeTab === 'errors'" class="v2-errs">
+          <!-- Error categories: the name, a bar of its share, the share. Round 18: a category opens only when it has
+               details to show (an admin's view: a plain user's would only ever say "none"), so a plain user's list has
+               no chevrons at all; an admin's details lay each field in its own column. -->
+          <ul v-else-if="activeTab === 'errors'" class="v2-errs" :class="{ 'v2-errs--static': !anyErrorDetails }" data-testid="v2-errors">
             <li v-for="row in errorRows" :key="row.category" class="v2-err" :class="{ 'is-ignored': row.ignored }">
-              <button type="button" class="v2-err__row" :aria-expanded="expandedErrors.has(row.category) ? 'true' : 'false'" @click="toggleError(row.category)">
+              <component
+                :is="errorDetails(row).length ? 'button' : 'div'"
+                class="v2-err__row"
+                v-bind="errorDetails(row).length ? { type: 'button', 'aria-expanded': expandedErrors.has(row.category) ? 'true' : 'false' } : {}"
+                data-testid="v2-error-row"
+                @click="errorDetails(row).length && toggleError(row.category)"
+              >
                 <span class="v2-err__name">
                   {{ errorLabel(row.category) }}
                   <span v-if="row.ignored" class="v2-tag">{{ t('channelMonitorV2.ignored') }}</span>
                 </span>
                 <span class="v2-err__bar"><i :class="row.ignored ? 'bg-(--probe-empty)' : 'bg-(--probe-fail)'" :style="{ transform: `scaleX(${Math.max(0.02, row.rate)})` }"></i></span>
                 <span class="v2-err__rate num">{{ formatPercent(row.rate) }}</span>
-                <Icon name="chevronDown" size="sm" class="v2-err__chev" :class="{ 'is-open': expandedErrors.has(row.category) }" />
-              </button>
-              <div v-if="expandedErrors.has(row.category)" class="v2-err__more">
-                <template v-if="isAdmin && (row.details || []).length">
-                  <div v-for="(detail, index) in row.details || []" :key="`${row.category}:${index}:${detail.message}`" class="v2-err__detail">
-                    <div class="v2-err__meta">
-                      <span class="v2-tag" :class="{ capsule: detail.platform }" :data-pf="detail.platform || undefined">{{ detail.platform || '-' }}</span>
-                      <span class="v2-mono">{{ detail.model || '-' }}</span>
-                      <span v-if="detail.status_code">{{ t('channelMonitorV2.errorDetail.http', { code: detail.status_code }) }}</span>
-                      <span v-if="detail.upstream_status_code">{{ t('channelMonitorV2.errorDetail.upstream', { code: detail.upstream_status_code }) }}</span>
-                      <span class="v2-err__count num">×{{ detail.count }}</span>
-                    </div>
-                    <p class="v2-err__msg">{{ detail.message || detail.error_type || t('channelMonitorV2.errorDetail.noMessage') }}</p>
-                  </div>
-                </template>
-                <p v-else class="v2-err__none">{{ t('channelMonitorV2.errorDetail.empty') }}</p>
+                <Icon v-if="errorDetails(row).length" name="chevronDown" size="sm" class="v2-err__chev" :class="{ 'is-open': expandedErrors.has(row.category) }" />
+                <span v-else-if="anyErrorDetails" class="v2-err__chev" aria-hidden="true"></span>
+              </component>
+              <div v-if="errorDetails(row).length && expandedErrors.has(row.category)" class="v2-err__more" data-testid="v2-error-details">
+                <div v-for="(detail, index) in errorDetails(row)" :key="`${row.category}:${index}:${detail.message}`" class="v2-err__detail">
+                  <span class="v2-err__plat"><span class="v2-tag" :class="{ capsule: detail.platform }" :data-pf="detail.platform || undefined">{{ detail.platform || '-' }}</span></span>
+                  <span class="v2-err__model v2-mono">{{ detail.model || '-' }}</span>
+                  <span class="v2-err__code num">{{ detail.status_code ? t('channelMonitorV2.errorDetail.http', { code: detail.status_code }) : '' }}</span>
+                  <span class="v2-err__code num">{{ detail.upstream_status_code ? t('channelMonitorV2.errorDetail.upstream', { code: detail.upstream_status_code }) : '' }}</span>
+                  <span class="v2-err__count num">×{{ detail.count }}</span>
+                  <p class="v2-err__msg">{{ detail.message || detail.error_type || t('channelMonitorV2.errorDetail.noMessage') }}</p>
+                </div>
               </div>
             </li>
           </ul>
 
           <div v-else class="v2-scroll">
-            <table class="v2-table">
+            <table class="v2-table" data-testid="v2-user-table">
               <thead>
                 <tr>
-                  <th class="v2-rank">{{ t('channelMonitorV2.table.rank') }}</th>
+                  <th class="v2-rank is-num">{{ t('channelMonitorV2.table.rank') }}</th>
                   <th>{{ t('channelMonitorV2.table.user') }}</th>
                   <th class="is-num">{{ t('channelMonitorV2.metrics.successRate') }}</th>
                   <th class="is-num">{{ t('channelMonitorV2.metrics.ttftP50') }}</th>
                   <th v-if="showThroughput" class="is-num">{{ t('channelMonitorV2.metrics.tps') }}</th>
                   <th class="is-num">{{ t('channelMonitorV2.metrics.cacheRate') }}</th>
                   <th v-if="showThroughput" class="is-num">{{ t('channelMonitorV2.metrics.rpm') }}</th>
+                  <th class="v2-fill" aria-hidden="true"></th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-for="row in userRows" :key="row.user_id || row.display_label" :class="{ 'is-self': row.is_self }">
-                  <td class="v2-rank"><MonitorRankBadge :rank="row.rank" /></td>
+                  <td class="v2-rank is-num"><MonitorRankBadge :rank="row.rank" /></td>
                   <td>
                     <span class="v2-user">
                       {{ row.display_label }}
@@ -239,12 +253,13 @@
                   <td class="is-num">
                     <div class="ld-c ld-c--end">
                       <span class="ld-c__p ld-num">{{ formatMs(row.metrics.ttft.p50_ms) }}</span>
-                      <span class="ld-c__s">{{ latencyDetail(row.metrics.ttft) }}</span>
+                      <span class="ld-c__s" :title="latencyDetail(row.metrics.ttft)">{{ latencyKpiSecondary(row.metrics.ttft) }}</span>
                     </div>
                   </td>
                   <td v-if="showThroughput" class="is-num ld-num" :title="exactTps(row.metrics.tpm)">{{ formatTps(row.metrics.tpm) }}</td>
                   <td class="is-num ld-num">{{ formatPercent(row.metrics.cache_rate) }}</td>
                   <td v-if="showThroughput" class="is-num ld-num">{{ formatRate(row.metrics.rpm) }}</td>
+                  <td class="v2-fill" aria-hidden="true"></td>
                 </tr>
               </tbody>
             </table>
@@ -289,6 +304,7 @@ import MetricCell from '@/features/channel-monitor-v2/MetricCell.vue'
 import MonitorRankBadge from '@/features/channel-monitor-v2/MonitorRankBadge.vue'
 import MonitorTrendChart from '@/features/channel-monitor-v2/MonitorTrendChart.vue'
 import RelayPulseMatrix from '@/features/channel-monitor-v2/RelayPulseMatrix.vue'
+import { useFitTableGaps } from '@/features/channel-monitor-v2/fitTableGaps'
 import { useAuthStore } from '@/stores/auth'
 import { useAdminAccessStore } from '@/stores/adminAccess'
 import { useAppStore } from '@/stores/app'
@@ -337,6 +353,8 @@ const isAdmin = computed(() => authStore.isAdmin || (authStore.canAccessAdmin &&
 const showThroughput = computed(() => isAdmin.value || !isChannelMonitorThroughputHidden())
 /** Admins always see ranking; users honor the hide-user-ranking system setting. */
 const showUserRanking = computed(() => isAdmin.value || !isChannelMonitorUserRankingHidden())
+/** How many KPI cells the band shows: success, first token and cache, with tokens/s and RPM when throughput is visible. */
+const kpiCount = computed(() => (showThroughput.value ? 5 : 3))
 
 const ranges = computed(() => [
   { value: '90m' as MonitorRange, label: t('channelMonitorV2.ranges.90m') },
@@ -707,12 +725,22 @@ function errorLabel(value: string) {
   const key = `channelMonitorV2.errorCategories.${value}`
   return te(key) ? t(key) : monitorErrorCategoryLabel(value)
 }
+/** A category's details as this viewer gets them (the admin API sends them; a plain user's are always empty). */
+function errorDetails(row: MonitorErrorRow) {
+  return isAdmin.value ? row.details || [] : []
+}
+/** Whether any category opens: without one the list draws no chevron column. */
+const anyErrorDetails = computed(() => errorRows.value.some((row) => errorDetails(row).length > 0))
 function toggleError(category: string) {
   const next = new Set(expandedErrors.value)
   if (next.has(category)) next.delete(category)
   else next.add(category)
   expandedErrors.value = next
 }
+
+/** The breakdown's scroll area: its tables' gaps take the room their columns leave (G2, fitTableGaps). */
+const tabBodyRef = ref<HTMLElement | null>(null)
+useFitTableGaps(tabBodyRef, [activeTab, modelRows, userRows, showThroughput, tabLoading])
 
 let lastRange: MonitorRange = filter.value.range
 watch(

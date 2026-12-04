@@ -45,17 +45,17 @@ describe('AccountNameCell', () => {
     wrapper.unmount()
   })
 
-  // Round 17 (#9): "OpenAI · API Key" in the third ink, neither word coloured (round 9 coloured the platform with its
-  // --pf-ink, round 11 the type with its category's ink).
-  it('writes "platform · type" in the third ink, neither word coloured', () => {
-    const wrapper = mount(AccountNameCell, { props: { account: account as never } })
-    const sub = wrapper.get('[data-test="account-name-sub"]')
-    expect(sub.text()).toBe('OpenAI · admin.accounts.apiKey')
-    expect(sub.findAll('*')).toHaveLength(0)
-    expect(wrapper.find('[data-pf]').exists()).toBe(false)
-    expect(wrapper.find('[data-cat]').exists()).toBe(false)
+  // Round 18 (G1): the name alone — the platform and the type are columns of their own (until round 18 "OpenAI · API Key"
+  // on a second line here); the name breaks only at its natural points (BreakText), never inside a word (G4).
+  it('writes the name alone, breaking only at its natural points', () => {
+    const wrapper = mount(AccountNameCell, { props: { account: { ...account, name: 'claude-max-01 (team@)' } as never } })
+    expect(wrapper.find('[data-test="account-name-sub"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('admin.accounts.apiKey')
+    expect(wrapper.get('[data-test="account-name"]').text().replace(/\u200b/g, '')).toBe('claude-max-01 (team@)')
+    expect(wrapper.find('.bt').exists()).toBe(true)
     const css = readFileSync(resolve(__dirname, '../AccountNameCell.vue'), 'utf8').split('<style scoped>')[1]
-    expect(css).toMatch(/\.account-name__sub \{\s*color: var\(--ink-3\);/)
-    expect(css).not.toMatch(/--pf-ink|cat-ink/)
+    expect(css).not.toMatch(/\.account-name__sub/)
+    // From 768px no break inside a word; a phone's narrow frozen column may still break anywhere (never cut).
+    expect(css.split('@media (max-width: 767px)')[0]).not.toMatch(/overflow-wrap: anywhere/)
   })
 })

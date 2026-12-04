@@ -10,11 +10,12 @@ const css = readFileSync(resolve(process.cwd(), 'src/components/admin/usage/usag
 
 describe('admin usage insight row below 1100px of main column', () => {
   it('stacks the chart and the distribution on the admin paper only', () => {
-    const block = /@container maincol \(min-width: 1000px\) and \(max-width: 1099px\) \{([^}]*\}[^}]*\}[^}]*\})\s*\}/.exec(css)?.[1] ?? ''
+    const block = /@container maincol \(min-width: 1000px\) and \(max-width: 1099px\) \{([^}]*\}[^}]*\})\s*\}/.exec(css)?.[1] ?? ''
     expect(block).toMatch(/\.ux:not\(\.uu\) \.ux-row \{ grid-template-columns: minmax\(0, 1fr\); \}/)
     expect(block).toMatch(/\.ux:not\(\.uu\) \.ux-cell \+ \.ux-cell \{ border-left: 0; border-top: 1px solid var\(--line\); \}/)
-    // stacked, the head is as wide as the paper: the stacked height, not the narrow split's 90px
-    expect(block).toMatch(/\.ux:not\(\.uu\) \.ux-trend__head \{ min-height: 64px; \}/)
+    // Round 18: the reading is one fixed line at any width, so stacked or not the head keeps the shared 50px
+    expect(block).not.toMatch(/ux-trend__head/)
+    expect(css).toMatch(/\.ux-trend__head \{ min-height: 50px; \}/)
   })
   it('keeps the existing stacked layout below 1000px for both pages', () => {
     expect(css).toMatch(/@container maincol \(max-width: 999px\) \{\s*\.ux-row \{ grid-template-columns: minmax\(0, 1fr\); \}/)

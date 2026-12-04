@@ -1,29 +1,26 @@
 <template>
-  <!-- Two lines, whole: the e-mail (a link to the user's overview), then the user name and the id. The cell takes a
-       second line rather than widen the table (.cd-wrap); the e-mail breaks before its "@". -->
-  <div class="ld-c cd-wrap">
-    <button v-if="clickable && email" type="button" class="ld-link ld-c__p aff-user" data-test="affiliate-user" @click="emit('open', id)"><CdEmail :email="email" /></button>
-    <span v-else class="ld-c__p"><CdEmail v-if="email" :email="email" /><template v-else>—</template></span>
-    <span class="ld-c__s"><template v-if="username">{{ username }}<span class="ld-sep">·</span></template><span class="ld-num">#{{ id }}</span></span>
-  </div>
+  <!-- An e-mail alone (round 18, G1: the user name and the id are columns of their own): a link to the user's overview
+       where the list offers one. It breaks only before its '@' and then at a '.' (BreakText), inside the column's cap. -->
+  <button v-if="email" type="button" class="ld-link aff-email" data-test="affiliate-user" @click="emit('open', id)"><BreakText :text="email" kind="email" /></button>
+  <CellEmpty v-else />
 </template>
 
 <script setup lang="ts">
-import CdEmail from '@/components/admin/commerceDesk/CdEmail.vue'
+import BreakText from '@/components/common/BreakText.vue'
+import CellEmpty from '@/components/common/CellEmpty.vue'
 
-defineProps<{ id: number; email?: string; username?: string; clickable?: boolean }>()
+defineProps<{ id: number; email?: string }>()
 const emit = defineEmits<{ open: [id: number] }>()
 </script>
 
 <style scoped>
-.aff-user {
+.aff-email {
   position: relative;
   text-align: left;
-  overflow-wrap: anywhere;
 }
-/* Touch: the 40px target is the ::after around the e-mail; the button's own box keeps to its line, inside the cell. */
+/* Touch: the 40px target is the ::after around the e-mail; the button's own box keeps to its lines, inside the cell. */
 @media (pointer: coarse) {
-  .aff-user::after {
+  .aff-email::after {
     content: '';
     position: absolute;
     inset: -11px 0;

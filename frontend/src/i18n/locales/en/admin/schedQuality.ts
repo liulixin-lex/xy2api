@@ -377,6 +377,10 @@ export default {
       subModel: 'Priority {priority} · {model}',
       expand: 'Details of {name}',
       col: {
+        model: 'Model',
+        priority: 'Priority',
+        member: 'Member',
+        why: 'Why not acted',
         account: 'Account',
         requests: 'Requests',
         slow: 'Slow',

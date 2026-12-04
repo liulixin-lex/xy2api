@@ -1,3 +1,5 @@
+import ListColumnSettings from '@/components/desk/list/ListColumnSettings.vue'
+import DataTable from '@/components/common/DataTable.vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, nextTick } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -36,6 +38,7 @@ const sampleEvent = (patch: Partial<PromptAuditEvent> = {}): PromptAuditEvent =>
 
 describe('Prompt Audit components', () => {
   beforeEach(() => {
+    localStorage.removeItem('prompt-events-hidden-columns')
     vi.restoreAllMocks()
     toast.showError.mockReset()
     toast.showSuccess.mockReset()
@@ -97,24 +100,31 @@ describe('Prompt Audit components', () => {
     expect(emitted.worker_count).toBe(6)
   })
 
-  it('lists events as two-line cells with copy buttons, applies filters at once and opens delete by filter from more', async () => {
+  it('lists event fields in independent columns with copy buttons, applies filters at once and opens delete by filter from more', async () => {
     const event = sampleEvent()
     const wrapper = mount(EventWorkspace, {
       props: { events: [event], total: 1, page: 1, pageSize: 20, filters: emptyEventFilters(), selectedIds: [], loading: false, error: '' },
       global: { stubs: { Pagination: PaginationStub, UiMenu: MenuStub } },
     })
     const who = wrapper.get('[data-test="event-1"]')
-    expect(who.text()).toContain('alice')
     expect(who.text()).toContain('alice@example.test')
     expect(wrapper.get('[data-test="event-key-1"]').text()).toContain('alice-key')
-    expect(wrapper.get('[data-test="event-key-1"]').text()).toContain('Alpha')
-    // The old three-column "label value copy" table is gone: two lines, one copy button per value, no label column.
-    expect(who.findAll('[data-test="copy-value"]')).toHaveLength(2)
-    expect(wrapper.get('[data-test="event-key-1"]').findAll('[data-test="copy-value"]')).toHaveLength(1)
-    expect(who.text()).not.toContain('admin.promptAudit.events.email')
+    const keys = () => wrapper.getComponent(DataTable).props('columns').map(column => column.key)
+    const defaults = ['created_at', 'user_email', 'api_key_name', 'endpoint', 'model', 'decision', 'risk_level', 'preview', 'actions']
+    expect(keys()).toEqual(defaults)
+    expect(who.findAll('[data-test="copy-value"]')).toHaveLength(1)
+    expect(wrapper.get('[data-test="event-key-1"]').text()).toBe('alice-key')
     expect(wrapper.text()).toContain('admin.promptAudit.decisions.critical')
     expect(wrapper.text()).toContain('admin.promptAudit.riskLevels.critical')
+    const settings = wrapper.getComponent(ListColumnSettings)
+    for (const key of ['username', 'group_name', 'group_id', 'protocol', 'stage', 'categories']) settings.vm.$emit('toggle', key)
+    await flushPromises()
+    expect(keys()).toEqual(['created_at', 'user_email', 'username', 'api_key_name', 'group_name', 'group_id', 'endpoint', 'model', 'protocol', 'stage', 'decision', 'risk_level', 'categories', 'preview', 'actions'])
+    expect(wrapper.text()).toContain('Alpha')
     expect(wrapper.text()).toContain('admin.promptAudit.scanners.pii')
+    settings.vm.$emit('reset')
+    await flushPromises()
+    expect(keys()).toEqual(defaults)
 
     // A filter applies at once (no search button): the decision segment emits the search with it.
     const flag = wrapper.get('[data-test="events-decision"]').findAll('button').find((button) => button.text() === 'admin.promptAudit.decisions.flag')
@@ -144,7 +154,7 @@ describe('Prompt Audit components', () => {
     const button = wrapper.get('[data-test="event-1"] [data-test="copy-value"]')
     await button.trigger('click')
     await flushPromises()
-    expect(writeText).toHaveBeenCalledWith('alice')
+    expect(writeText).toHaveBeenCalledWith('alice@example.test')
     expect(button.classes()).toContain('is-done')
     expect(wrapper.get('[data-test="event-1"]').text()).toContain('admin.promptDesk.copied')
     expect(toast.showSuccess).not.toHaveBeenCalled()

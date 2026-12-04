@@ -198,7 +198,8 @@ describe('admin AccountsView group categories', () => {
     const wrapper = mountView()
     await flushPromises()
     // Pills in the groups page order, each with its automatic text (no alias set)
-    expect(pillTexts(wrapper)).toEqual(['Alp', 'Gam'])
+    // Round 18 (G4): a group without an alias shows its whole name on its pill (until round 18 its first three letters).
+    expect(pillTexts(wrapper)).toEqual(['Alpha', 'Gamma'])
 
     await openGroupPicker(wrapper)
     expect(getById).toHaveBeenCalledWith(7)
@@ -217,14 +218,14 @@ describe('admin AccountsView group categories', () => {
     expect(updateAccount).toHaveBeenCalledWith(7, { group_ids: [3, 1, 2] })
     expect(document.querySelector('[data-group-picker]')).toBeNull()
     // The saved groups show at once, in the groups page order
-    expect(pillTexts(wrapper)).toEqual(['Alp', 'Bet', 'Gam'])
+    expect(pillTexts(wrapper)).toEqual(['Alpha', 'Beta', 'Gamma'])
     wrapper.unmount()
   })
 
   it('empties the cell when an edit leaves the account in no group: the answer has no group_ids (7d-1)', async () => {
     const wrapper = mountView()
     await flushPromises()
-    expect(pillTexts(wrapper)).toEqual(['Alp', 'Gam'])
+    expect(pillTexts(wrapper)).toEqual(['Alpha', 'Gamma'])
     // The backend omits an empty group_ids (and an empty limit, here max_sessions).
     const { group_ids: _omitted, ...answer } = { ...listRow, max_sessions: undefined }
     ;(wrapper.vm as unknown as { handleAccountUpdated: (a: unknown) => void }).handleAccountUpdated({ ...answer, name: 'acc-7' })
@@ -300,12 +301,12 @@ describe('admin AccountsView group categories', () => {
     await tick(2, true)
     await clickOutside()
     // Optimistic: only this cell, before the answer.
-    expect(pillTexts(wrapper)).toEqual(['Alp', 'Bet', 'Gam'])
+    expect(pillTexts(wrapper)).toEqual(['Alpha', 'Beta', 'Gamma'])
     expect(document.querySelector('[data-test="group-picker-foot"]')!.textContent).toContain('admin.accounts.groupPicker.saving')
 
     fail({ status: 500, message: 'boom' })
     await flushPromises()
-    expect(pillTexts(wrapper)).toEqual(['Alp', 'Gam'])
+    expect(pillTexts(wrapper)).toEqual(['Alpha', 'Gamma'])
     expect(showError).toHaveBeenCalledTimes(1)
     expect(document.querySelector('[data-group-picker]')).toBeNull()
     wrapper.unmount()

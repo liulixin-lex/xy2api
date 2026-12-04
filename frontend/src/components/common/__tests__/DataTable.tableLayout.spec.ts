@@ -85,7 +85,9 @@ describe('DataTable below 1024px', () => {
     expect(headers[0].classes()).toEqual(expect.arrayContaining(['sticky-col', 'sticky-col-left-first']))
     expect(headers[1].classes()).toEqual(expect.arrayContaining(['sticky-col', 'sticky-col-left-second']))
     expect(headers[2].classes()).not.toContain('sticky-col')
-    expect(headers[3].classes()).toContain('sticky-col-right')
+    // Round 18 (G2): the blank sits between the last data column and the frozen actions.
+    expect(headers[3].classes()).toContain('dt-filler')
+    expect(headers[4].classes()).toContain('sticky-col-right')
     const cells = wrapper.findAll('tbody tr[data-row-id="1"] td')
     expect(cells[0].classes()).toContain('sticky-col-left-first')
     expect(cells[1].classes()).toContain('sticky-col-left-second')
@@ -197,7 +199,9 @@ describe('DataTable below 1024px', () => {
     const heads = box.querySelectorAll<HTMLElement>('thead th')
     heads[0].getBoundingClientRect = rect(0, 44)
     heads[1].getBoundingClientRect = rect(44, 140)
-    heads[3].getBoundingClientRect = rect(346, 44)
+    // heads[3] is the blank before the frozen actions (round 18, G2): it is neither frozen nor counted.
+    heads[3].getBoundingClientRect = rect(300, 46)
+    heads[4].getBoundingClientRect = rect(346, 44)
     box.querySelector<HTMLElement>('thead')!.getBoundingClientRect = rect(0, 390, 0, 45)
     box.getBoundingClientRect = rect(0, 390, 0, 600)
     Object.defineProperty(box, 'clientWidth', { configurable: true, get: () => 390 })
@@ -382,6 +386,15 @@ describe('touch and phone sizes', () => {
     const phone = table.slice(table.indexOf('@media (max-width: 767px) {\n  .dt-layout-table'))
     expect(phone).toMatch(/--table-identity-width: clamp\(120px, 36vw, 160px\);/)
     expect(phone).toMatch(/:deep\(\.sticky-col-right\) \{\s*width: 44px;/)
+    // Fix pass (R-render #5, #11): the frozen identity is at least that wide, never capped or clipped (an order
+    // number's last character was cut, e-mails took four lines); a wrapped identity may take min(60vw, 260px); where
+    // even that leaves more than two lines the identity scrolls with the table (dt-id-scrolls).
+    const identity = /\.dt-layout-table :deep\(\.sticky-col-left\),\s*\.dt-layout-table :deep\(\.sticky-col-left-second\) \{([^}]*)\}/.exec(phone)![1]
+    expect(identity).toMatch(/width: var\(--table-identity-width\);/)
+    expect(identity).not.toMatch(/max-width/)
+    expect(identity).not.toMatch(/overflow: hidden/)
+    expect(phone).toMatch(/:deep\(:is\(\.sticky-col-left, \.sticky-col-left-second\) > \.dt-wrap\) \{\s*max-width: min\(60vw, 260px\) !important;/)
+    expect(phone).toMatch(/\.dt-layout-table\.dt-id-scrolls :deep\(:is\(td, th\):is\(\.sticky-col-left, \.sticky-col-left-second\)\) \{\s*left: auto;/)
   })
   it('gives the toolbar 16px fields and 40px buttons on a touch primary pointer only', () => {
     const toolbar = read('../../layout/TableToolbar.vue')

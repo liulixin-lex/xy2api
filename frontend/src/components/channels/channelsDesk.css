@@ -6,8 +6,14 @@
  */
 .ac-table {
   border-collapse: collapse;
-  table-layout: fixed;
+  table-layout: auto;
   font-size: var(--fs-ui);
+}
+.ac-table thead th:not(.ac-fill) {
+  width: 1px;
+}
+.ac-table td:not(.ac-mcell):not(.ac-desc-cell) {
+  white-space: nowrap;
 }
 .ac-table thead th {
   position: sticky;
@@ -28,18 +34,55 @@
 .ac-table td.ac-name {
   padding-left: 20px;
 }
-.ac-col-name {
-  width: 240px;
-}
-.ac-col-platform {
-  width: 140px;
-}
-.ac-col-groups {
-  width: 34%;
+.ac-th-sub {
+  margin-left: 6px;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
 }
 .ac-table td {
   padding: 12px 16px;
   vertical-align: top;
+}
+/* A row per group: the group's own cells sit close to the next group's (4px) and keep the platform's 12px at its first
+   and last row; each is one line as tall as the capsule, so the capsule, its visibility and its peak window line up. */
+.ac-table td:is(.ac-gcell, .ac-vcell, .ac-pcell) {
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+.ac-table tr.is-gfirst > td:is(.ac-gcell, .ac-vcell, .ac-pcell) {
+  padding-top: 12px;
+}
+.ac-table tr.is-glast > td:is(.ac-gcell, .ac-vcell, .ac-pcell) {
+  padding-bottom: 12px;
+}
+.ac-vcell .ac-glabel,
+.ac-pcell .ac-peak {
+  min-height: 22px;
+}
+.ac-name__t {
+  color: var(--ink-1);
+  font-weight: var(--fw-strong);
+}
+/* The description (an optional column): as wide as it is, up to 240px, then it wraps as prose. */
+.ac-desc-cell .ac-desc {
+  width: max-content;
+  max-width: 240px;
+  margin: 0;
+  color: var(--ink-3);
+  white-space: normal;
+}
+.ac-table thead th:not(:first-child):not(.ac-fill),
+.ac-table td:not(.ac-name, .ac-fill, .ac-state) { padding-left: calc(16px + var(--ac-gap, 0px)); }
+.table-wrapper .ac-table :is(th, td).ac-fill { width: auto; padding: 0; }
+.ac-model-list { position: relative; }
+.ac-measures { position: absolute; inset: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
+.ac-measures__line { display: flex; width: max-content; }
+.ac-measures__line > *, .ac-model-list .ac-chip { white-space: nowrap; }
+.ac-more { font-variant-numeric: tabular-nums; cursor: pointer; min-height: 24px; padding: 2px 8px; }
+.ac-models--expanded { width: max-content; max-width: min(26rem, calc(100vw - 64px)); }
+.ac-table .ac-platform__n {
+  white-space: nowrap;
 }
 .ac-channel + .ac-channel > tr:first-child > td {
   border-top: 1px solid var(--line-strong);
@@ -143,7 +186,13 @@
   font-size: var(--fs-micro);
   text-transform: uppercase;
 }
+/* Round 18 (G6): never taller than the viewport less 8px each side; what does not fit scrolls inside (it takes the
+   pointer, so the wheel scrolls it), without scrolling the page behind. */
 .ac-pop {
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   border-radius: var(--r-float);
   background: var(--surface-elevated);
   box-shadow: var(--shadow-dropdown, var(--drawer-shadow));
@@ -191,6 +240,35 @@
   margin-bottom: 4px;
   color: var(--ink-2);
   font-weight: var(--fw-medium);
+}
+.ac-pop__ivu {
+  margin-left: 6px;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-regular, 400);
+}
+/* The tiers: the tier on the left, its prices right-aligned under their names (input, output) */
+.ac-pop__ivtab {
+  width: 100%;
+  border-collapse: collapse;
+}
+.ac-pop__ivtab th,
+.ac-pop__ivtab td {
+  padding: 2px 0 2px 12px;
+  font-weight: var(--fw-regular, 400);
+  white-space: nowrap;
+}
+.ac-pop__ivtab th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+.ac-pop__ivtab thead th {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  text-align: right;
+}
+.ac-pop__ivtab td {
+  text-align: right;
 }
 
 /* Below 1024: a block per channel */
