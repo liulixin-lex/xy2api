@@ -96,7 +96,11 @@ body { overflow-x: hidden; }
 .cbar:not(.m-open) .cbar__refresh .tgl { display: none !important; }
 .cbar:not(.m-open) .cbar__actions > :not(.btn--primary):not([data-bar-keep]) { display: none !important; }
 .cbar:not(.m-open) .cbar__actions .btn { width: 40px !important; min-width: 40px; height: 40px; padding: 0 !important; justify-content: center; }
-.cbar:not(.m-open) .cbar__actions .btn .btn__label { display: none !important; }
+/* Closed, the actions keep only their icons; their words stay the buttons' accessible names (round 19: display: none
+   left a screen reader an unnamed button). */
+.cbar:not(.m-open) .cbar__actions .btn .btn__label {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+}
 .cbar:not(.m-open) .cbar__scope .seg__opt:not([aria-checked="true"]) { display: none !important; }
 .cbar:not(.m-open) .cbar__scope .seg { cursor: pointer; }
 .cbar.m-fit-1:not(.m-open) .cbar__scope { display: none !important; }
@@ -136,9 +140,9 @@ body { overflow-x: hidden; }
 .cbar.m-open .cbar__actions .btn { height: 40px; padding: 0 14px !important; flex: 1 1 0; justify-content: center; white-space: nowrap; }
 .cbar.m-open .cbar__actions .btn.btn--icon { width: auto !important; }
 .cbar.m-open .cbar__actions .btn--icon::after { content: attr(aria-label); margin-left: 6px; font-size: var(--fs-small); }
-/* The desktop's step-by-step giving way is for a narrow desktop; on a phone folding and opening do that work */
-.cbar[class*="fit-"] .cbar__actions .btn--foldable .btn__label { display: inline; }
-.cbar[class*="fit-"]:not(.m-open) .cbar__actions .btn--foldable .btn__label { display: none; }
+/* The desktop's step-by-step giving way is for a narrow desktop; on a phone folding and opening do that work. Open,
+   every label is back in sight (a folded label is hidden from sight only, round 19). */
+.cbar.m-open .cbar__actions .btn__label { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none; }
 .cbar[class*="fit-"]:not(.m-open) .cbar__actions .btn--foldable { width: 40px; } /* its padding: style.css, beside .btn */
 /* The mist behind the open bar: the ambient light's tint, not a grey screen */
 .m-bar-scrim {

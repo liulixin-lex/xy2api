@@ -16,7 +16,8 @@ import UsageView from '../UsageView.vue'
 import InsightRange from '@/components/admin/insight/InsightRange.vue'
 
 vi.mock('@/stores/adminSettings', () => ({ useAdminSettingsStore: () => ({ usageCacheHitRateEnabled: true, usageTokenSpeedEnabled: true, fetch: vi.fn() }) }))
-vi.mock('@/components/admin/usage/afterPaint', () => ({ afterPaint: (fn: () => void) => fn() }))
+// Round 19: the page takes its afterPaint from useAfterPaint (bound to the page); both run the work at once here.
+vi.mock('@/components/admin/usage/afterPaint', () => ({ afterPaint: (fn: () => void) => fn(), useAfterPaint: () => (fn: () => void) => fn() }))
 
 const api = vi.hoisted(() => {
   vi.stubGlobal('localStorage', { getItem: vi.fn(() => null), setItem: vi.fn(), removeItem: vi.fn() })

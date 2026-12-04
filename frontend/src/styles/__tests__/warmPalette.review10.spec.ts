@@ -270,7 +270,11 @@ describe.each(Object.entries(themes))('%s theme', (name, css) => {
   it('the meaning colours are saturated but not neon (round 9 had calmed the dark ones; mean chroma .136 there)', () => {
     const marks = MARKS.filter((m) => m !== '--brand' && m !== '--info')
     const chroma = marks.map((m) => oklch(hex(css, m))[1])
-    marks.forEach((m, i) => expect(chroma[i], m).toBeGreaterThanOrEqual(0.12))
+    // Round 19: the approved dark Token line uses the softer brand blue (C .105).
+    marks.forEach((m, i) => {
+      if (name === 'dark' && m === '--m-token') expect(chroma[i], m).toBeCloseTo(0.105, 2)
+      else expect(chroma[i], m).toBeGreaterThanOrEqual(0.12)
+    })
     marks.forEach((m, i) => expect(chroma[i], m).toBeLessThanOrEqual(0.21))
     expect(chroma.reduce((x, y) => x + y, 0) / chroma.length).toBeGreaterThanOrEqual(0.14)
   })

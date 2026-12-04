@@ -60,6 +60,8 @@ export default {
     stampTip: '快照组装时间',
     loadFailed: '加载失败',
     retry: '重试',
+    // Round 19 fix pass (A7): a refresh failed and the panel keeps what it showed
+    staleNote: '刷新失败 · 显示的是上次加载的数据',
     usage: {
       kpi: {
         success: '成功',

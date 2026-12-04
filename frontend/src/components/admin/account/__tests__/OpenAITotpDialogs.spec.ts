@@ -303,7 +303,7 @@ describe('OpenAI 2FA access', () => {
     ['admin', { type: 'apikey' }, false], ['admin', { platform: 'anthropic' }, false]
   ] as const)('limits the management menu to an OpenAI OAuth parent: %s %j', async (role, extra, allowed) => {
     mocks.auth.isAdmin = role === 'admin'
-    const wrapper = mount(AccountActionMenu, { props: { show: true, account: account(5, extra), anchorRect: new DOMRect(10, 10, 20, 20) }, global: globals })
+    const wrapper = mount(AccountActionMenu, { props: { show: true, account: account(5, extra), anchor: document.createElement('button') }, global: globals })
     expect(wrapper.find('[data-test="manage-openai-totp"]').exists()).toBe(allowed)
     if (allowed) {
       await wrapper.get('[data-test="manage-openai-totp"]').trigger('click')

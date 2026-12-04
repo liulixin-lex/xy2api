@@ -12,9 +12,12 @@ vi.mock('@/components/usage/UsageExportTasks.vue', async () => {
 })
 
 import UsageView from '../UsageView.vue'
+// Round 19: the page's reads pass { signal } (aborted when a newer read or leaving the page replaces them); call
+// assertions expect it as the last argument.
 
 vi.mock('@/stores/adminSettings', () => ({ useAdminSettingsStore: () => ({ usageCacheHitRateEnabled: true, usageTokenSpeedEnabled: true, fetch: vi.fn() }) }))
-vi.mock('@/components/admin/usage/afterPaint', () => ({ afterPaint: (fn: () => void) => fn() }))
+// Round 19: the page takes its afterPaint from useAfterPaint (bound to the page); both run the work at once here.
+vi.mock('@/components/admin/usage/afterPaint', () => ({ afterPaint: (fn: () => void) => fn(), useAfterPaint: () => (fn: () => void) => fn() }))
 
 const api = vi.hoisted(() => {
   vi.stubGlobal('localStorage', { getItem: vi.fn(() => null), setItem: vi.fn(), removeItem: vi.fn() })
@@ -79,7 +82,7 @@ describe('admin UsageView RPM / TPM (round 17)', () => {
     expect(paper(w).props('ratesPhase')).toBe('loading')
     await flushPromises()
     expect(api.rates).toHaveBeenCalledTimes(1)
-    expect(api.rates).toHaveBeenCalledWith()
+    expect(api.rates).toHaveBeenCalledWith(expect.objectContaining({ signal: expect.any(AbortSignal) }))
     expect(api.dashboardStats).not.toHaveBeenCalled()
     expect(paper(w).props('rates')).toEqual({ rpm: 412, tpm: 5_831_200 })
     expect(paper(w).props('ratesPhase')).toBe('loaded')

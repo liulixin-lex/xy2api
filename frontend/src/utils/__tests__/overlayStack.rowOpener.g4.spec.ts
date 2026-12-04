@@ -2,9 +2,10 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import { closeOverlay, openOverlay } from '../overlayStack'
 
-// Round 11, G4: a table that reuses its rows (DataTable reuseRows) writes another record into the same elements. A layer
-// opened from a control in a row returns focus to that record's row (data-row-id), never to the control now showing
-// another record, and never to the same control of a different record.
+// Round 11, G4, rewritten in round 19 (R4): rows are keyed by their record (DataTable's data-row-id), no longer reused by
+// place. A layer opened from a control in a row returns focus to that control while it is there, wherever its row went
+// (records arriving above it, a sort); when the control was re-rendered, to its copy in the record's own row, never to
+// the same control of another record; and to no row at all once the record has left the page.
 afterEach(() => {
   document.body.innerHTML = ''
 })
@@ -37,20 +38,58 @@ function dialog() {
   return { open: () => { openOverlay(token, { root: () => root, panel: () => panel, modal: false }); panel.focus() }, close: () => closeOverlay(token) }
 }
 
+/** A record's row as DataTable keys it: inserted above `before` (null: at the end). */
+function row(body: HTMLElement, key: string, before: Element | null = null) {
+  const tr = document.createElement('tr')
+  tr.dataset.rowId = key
+  const button = document.createElement('button')
+  button.dataset.testid = 'tip'
+  tr.appendChild(button)
+  body.insertBefore(tr, before)
+  return tr
+}
+
 describe('focus back into the opener\'s record', () => {
-  it('goes to the record\'s own row once its row element shows another record', () => {
+  it('returns to the opener itself after records arrived above its row', () => {
     const body = table(['a', 'b'])
+    const opener = tip('b')
+    opener.focus()
+    const layer = dialog()
+    layer.open()
+    // A refresh brings two records on top: rows are inserted above, the opener's row is untouched.
+    row(body, 'd', body.firstElementChild)
+    row(body, 'c', body.firstElementChild)
+    layer.close()
+    expect(document.activeElement).toBe(opener)
+    expect(opener.closest('tr')!.dataset.rowId).toBe('b')
+  })
+
+  it('returns to the opener after a sort moved its row', () => {
+    const body = table(['a', 'b', 'c'])
     const opener = tip('a')
     opener.focus()
     const layer = dialog()
     layer.open()
-    // The rows are reused: the first row now shows b, the second a.
-    const [first, second] = body.querySelectorAll('tr')
-    first.dataset.rowId = 'b'
-    second.dataset.rowId = 'a'
+    body.appendChild(opener.closest('tr')!)
     layer.close()
-    expect(document.activeElement).toBe(tip('a'))
-    expect(document.activeElement).not.toBe(opener)
+    expect(document.activeElement).toBe(opener)
+  })
+
+  it('goes to the re-rendered opener in its record\'s row, not to the same control of a record above it', () => {
+    const body = table(['a', 'b'])
+    tip('b').focus()
+    const layer = dialog()
+    layer.open()
+    // The opener's cell re-renders (a new element with the same data-*), and a record arrives on top: the first
+    // [data-testid="tip"] in the page is now the new record's.
+    const own = body.querySelector<HTMLElement>('tr[data-row-id="b"]')!
+    const copy = document.createElement('button')
+    copy.dataset.testid = 'tip'
+    own.replaceChildren(copy)
+    row(body, 'z', body.firstElementChild)
+    layer.close()
+    expect(document.activeElement).toBe(copy)
+    expect(document.activeElement).not.toBe(tip('z'))
   })
 
   it('stays out of other records\' rows when the record has left the page', () => {
@@ -58,19 +97,26 @@ describe('focus back into the opener\'s record', () => {
     tip('a').focus()
     const layer = dialog()
     layer.open()
-    body.querySelectorAll('tr').forEach((tr, i) => { tr.dataset.rowId = ['c', 'd'][i] })
+    // A refresh: a and b leave, c and d arrive.
+    body.replaceChildren()
+    row(body, 'c')
+    row(body, 'd')
     layer.close()
     expect((document.activeElement as HTMLElement).closest('tr')).toBeNull()
   })
 
-  it('returns to the opener itself while its row keeps its record (rows kept by record, as before)', () => {
-    table(['a', 'b'])
-    const opener = tip('b')
+  it('does not count a row element that came to show another record as the opener\'s (a table outside DataTable)', () => {
+    const body = table(['a', 'b'])
+    const opener = tip('a')
     opener.focus()
     const layer = dialog()
     layer.open()
+    const [first, second] = body.querySelectorAll('tr')
+    first.dataset.rowId = 'b'
+    second.dataset.rowId = 'a'
     layer.close()
-    expect(document.activeElement).toBe(opener)
+    expect(document.activeElement).toBe(tip('a'))
+    expect(document.activeElement).not.toBe(opener)
   })
 
   it('leaves openers outside any row as they were', () => {

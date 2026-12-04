@@ -1,7 +1,8 @@
 // Round 11 (A0 P2-02): a click that reloads the usage list paints its own answer first; the reload starts once that
 // frame is out (a quick answer no longer lands its full-table render in the click's frame).
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { afterPaint } from '../afterPaint'
+import { effectScope } from 'vue'
+import { afterPaint, useAfterPaint } from '../afterPaint'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -31,6 +32,36 @@ describe('afterPaint', () => {
     expect(work).not.toHaveBeenCalled()
     vi.runAllTimers()
     expect(work).toHaveBeenCalledTimes(1)
+  })
+
+  // Round 19 (R21): queued work belongs to the page; leaving it within that frame drops the work.
+  it('drops the work when cancelled, before or after the frame', () => {
+    vi.useFakeTimers()
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb))
+    vi.stubGlobal('cancelAnimationFrame', () => {})
+    const work = vi.fn()
+    afterPaint(work)()
+    const cancel = afterPaint(work)
+    frames.forEach((frame) => frame(0))
+    cancel()
+    vi.runAllTimers()
+    expect(work).not.toHaveBeenCalled()
+  })
+
+  it('useAfterPaint drops what is queued when its scope goes', () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('requestAnimationFrame', undefined)
+    const work = vi.fn()
+    const scope = effectScope()
+    const paint = scope.run(() => useAfterPaint())!
+    paint(work)
+    scope.stop()
+    vi.runAllTimers()
+    expect(work).not.toHaveBeenCalled()
+    paint(work) // after the page went: nothing is queued at all
+    vi.runAllTimers()
+    expect(work).not.toHaveBeenCalled()
   })
 })
 

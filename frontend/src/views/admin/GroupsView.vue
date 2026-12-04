@@ -9,7 +9,7 @@
       :ring="false"
       :refreshing="loading"
       @update:auto-refresh="setLive"
-      @refresh="reloadGroups"
+      @refresh="refreshGroups"
     >
       <template v-if="!phone && barChips.length" #filters>
         <AccountBarChips :chips="barChips" @remove="removeGroupFilter" />
@@ -4679,9 +4679,10 @@ const liveGroups = useLiveTable<LiveGroup>({
     {
       name: "capacity",
       intervalMs: 5000,
-      fetch: async (ids) => {
+      fetch: async (ids, signal) => {
         if (!hasVisibleCapacityColumn.value) return [];
-        const data = await adminAPI.groups.getCapacitySummary();
+        // Round 19: aborted on the wire when a load or leaving the page replaces it.
+        const data = await adminAPI.groups.getCapacitySummary({ signal });
         const byGroup = new Map(data.map((item) => [item.group_id, {
           concurrencyUsed: item.concurrency_used,
           concurrencyMax: item.concurrency_max,
@@ -4697,9 +4698,9 @@ const liveGroups = useLiveTable<LiveGroup>({
     {
       name: "usage",
       intervalMs: 30_000,
-      fetch: async (ids) => {
+      fetch: async (ids, signal) => {
         if (!hasVisibleUsageSummaryConsumer.value) return [];
-        const data = await adminAPI.groups.getUsageSummary();
+        const data = await adminAPI.groups.getUsageSummary({ signal });
         const byGroup = new Map(data.map((item) => [item.group_id, item]));
         return ids.map((id) => [id, { usage_summary: groupUsageOrDefault(byGroup.get(Number(id))) }] as const);
       },
@@ -4716,7 +4717,7 @@ const liveGroups = useLiveTable<LiveGroup>({
           while (next < openai.length && !signal.aborted) {
             const id = openai[next++];
             try {
-              policies.set(id, (await schedQualityAPI.getGroupPolicy(id)).policy);
+              policies.set(id, (await schedQualityAPI.getGroupPolicy(id, { signal })).policy);
             } catch {
               policies.set(id, null);
             }
@@ -4755,6 +4756,8 @@ const showLoadError = (error: unknown) => {
 };
 /** A silent reload: rows stay on screen and are replaced in place. */
 const reloadGroups = () => liveGroups.reload().catch(showLoadError);
+/** The bar's manual refresh, round 19: the same query read again (stale while revalidate): the rows stay undimmed. */
+const refreshGroups = () => liveGroups.reload({ revalidate: true }).catch(showLoadError);
 const applyPending = () => liveGroups.applyPending().catch(showLoadError);
 /** A filter or search change: back to the first row (the paper's head under the bar when the page scrolls), then reload. */
 const applyGroupFilters = () => {

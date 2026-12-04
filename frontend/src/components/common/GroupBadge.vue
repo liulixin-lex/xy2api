@@ -1,5 +1,13 @@
 <template>
-  <span class="group-badge capsule" :class="{ 'group-badge--tagged': showLabel || showsPeak }" :data-platform="platform || undefined" :data-pf="platform || undefined" :title="subscriptionTip || undefined">
+  <span
+    class="group-badge capsule"
+    :class="{ 'group-badge--tagged': showLabel || showsPeak }"
+    :data-platform="platform || undefined"
+    :data-group-plan="tone === 'platform' && platform ? subscriptionType : undefined"
+    :data-pf="tone === 'platform' ? platform || undefined : undefined"
+    :data-cat="tone === 'usage' ? 6 : undefined"
+    :title="subscriptionTip || undefined"
+  >
     <!-- The icon, the name and the rate: one piece where a cell needs them kept together (the keys table: display
          contents everywhere else, so the capsule lays them out as before) -->
     <span class="group-badge__main">
@@ -27,7 +35,7 @@
 </template>
 
 <script setup lang="ts">
-/** A group: a capsule in its platform's colour (data-pf; styles/capsule.css), the rate in a small window at its right
+/** A group: a capsule in its platform's colour, or usage-table indigo (round 19), the rate in a small window at its right
  *  end. Round 14, as upstream sub2api: the window is a shade of the capsule's own hue and the figures are in the
  *  capsule's own ink (round 13's white window with the rate band's ink read as a patch of another colour). */
 import { computed } from 'vue'
@@ -41,6 +49,7 @@ import BreakText from './BreakText.vue'
 interface Props {
   name: string
   platform?: GroupPlatform
+  tone?: 'platform' | 'usage'
   subscriptionType?: SubscriptionType
   rateMultiplier?: number
   userRateMultiplier?: number | null // 用户专属倍率
@@ -70,6 +79,7 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  tone: 'platform',
   subscriptionType: 'standard',
   showRate: true,
   daysRemaining: null,
@@ -160,7 +170,7 @@ const labelTone = computed(() => {
 </script>
 
 <style scoped>
-/* The capsule's colours (wash, ink, hairline) come from .capsule and the platform hook (styles/capsule.css); here only its
+/* The capsule's colours come from .capsule and its data-pf or data-cat hook (styles/capsule.css); here only its
    shape, a little rounder and bolder than a tag (--chip-radius), and its pieces. */
 .group-badge {
   gap: 6px;
@@ -184,7 +194,7 @@ const labelTone = computed(() => {
   flex: none;
   color: var(--ink-2);
 }
-.group-badge[data-pf] .group-badge__icon {
+.group-badge:is([data-pf], [data-cat]) .group-badge__icon {
   color: var(--cap-ink);
 }
 /* The rate (or a subscription's days) in a small window at the capsule's right end (round 11, the owner's reference;

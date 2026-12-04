@@ -63,15 +63,21 @@
 
 .tgl { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; min-height: 32px; font-size: var(--fs-small); color: var(--ink-2); position: relative; }
 .tgl::after { content: ""; position: absolute; inset: -6px -4px; }
-.tgl__track { width: 26px; height: 14px; border-radius: var(--r-round); background: var(--ink-4); position: relative; transition: background-color var(--motion-fast); flex: none; }
-.tgl__knob { position: absolute; left: 2px; top: 2px; width: 10px; height: 10px; border-radius: var(--r-round); background: var(--surface-elevated); transition: transform var(--spring-elastic-dur, var(--motion-base)) var(--spring-elastic, var(--ease-move)); }
-.tgl[aria-checked="true"] .tgl__track { background: var(--switch-on); }   /* 第十轮：开着是状态，用成功绿（同账号表的调度开关，--switch-on），不用交互色 */
+.tgl__track { width: 26px; height: 14px; border-radius: var(--r-round); background: var(--color-switch-off); position: relative; transition: background-color var(--motion-fast); flex: none; }
+.tgl__knob { position: absolute; left: 2px; top: 2px; width: 10px; height: 10px; border-radius: var(--r-round); background: var(--color-switch-thumb); box-shadow: var(--switch-thumb-shadow); transition: transform var(--spring-elastic-dur, var(--motion-base)) var(--spring-elastic, var(--ease-move)); }
+.tgl[aria-checked="true"] .tgl__track { background: var(--switch-on); }
+/* Round 19: plain knobs keep upstream's shadow under the liquid material in both themes. */
+:root[data-fx~="liquid"] .tgl:not(.tgl--neutral) .tgl__knob { box-shadow: var(--switch-thumb-shadow); }
+@media (hover: hover) {
+  .tgl:not(.tgl--neutral):not(:disabled):hover .tgl__track { background: var(--color-switch-off-hover); }
+  .tgl:not(.tgl--neutral):not(:disabled)[aria-checked="true"]:hover .tgl__track { background: var(--color-switch-on-hover); }
+}
 .tgl[aria-checked="true"] .tgl__knob { transform: translateX(12px); }
 .tgl[aria-checked="true"] .tgl__label { color: var(--ink-1); }
 .tgl:focus-visible .tgl__track { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 /* 中性开关：开是常态（例如表格里一整列「可调度」），开时用墨色，不上强调色；关是空心轨道 */
 .tgl--neutral .tgl__track { background: var(--grid); box-shadow: inset 0 0 0 1px var(--line-strong); }
-.tgl--neutral .tgl__knob { background: var(--ink-3); }
+.tgl--neutral .tgl__knob { background: var(--ink-3); box-shadow: none; }
 .tgl--neutral[aria-checked="true"] .tgl__track { background: var(--ink-2); box-shadow: none; }
 .tgl--neutral[aria-checked="true"] .tgl__knob { background: var(--surface-base); }
 .tgl--sm { min-height: 20px; }

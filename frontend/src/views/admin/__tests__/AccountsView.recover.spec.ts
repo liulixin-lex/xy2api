@@ -178,7 +178,8 @@ function mountView() {
 type View = { openMenu: (a: unknown, e: unknown) => void; handleShowTempUnsched: (a: unknown) => void; reload: () => Promise<void>; rows: Array<{ id: number; name: string }> }
 const vm = (wrapper: ReturnType<typeof mountView>) => wrapper.vm as unknown as View
 async function openMenuFor(wrapper: ReturnType<typeof mountView>, id: number) {
-  vm(wrapper).openMenu(vm(wrapper).rows.find((a) => a.id === id), { currentTarget: document.body })
+  const opener = wrapper.get(`[data-test="row"][data-id="${id}"]`).element
+  vm(wrapper).openMenu(vm(wrapper).rows.find((a) => a.id === id), { currentTarget: opener })
   await flushPromises()
 }
 /** The live table's rows refresh: every row on the page, by id (the active load sends no ids). */

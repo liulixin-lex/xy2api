@@ -18,12 +18,15 @@
  *   made once both are back.
  * - A newer run aborts an older one, and an answer for filters that are no longer current is dropped. A failed status
  *   count keeps its previous value; a failed overload read (no dashboard access) shows "—".
+ * - Round 19: counts equal to the ones on screen keep their object (the strip does not re-render); the overload read is
+ *   one at a time (a manual refresh and the run after its load share it) and leaving the page aborts it. The strip
+ *   still costs eight list counts and the dashboard stats per read: one request per beat needs a counts endpoint.
  * - One more count without any status, `all`: "All" while a status is the filter (the list's own total is then that
  *   status's), so "All" never reads as one of the segments.
  */
 import { onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { adminAPI } from '@/api/admin'
-import type { LiveTask } from '@/composables/useLiveTable'
+import { sameValue, type LiveTask } from '@/composables/useLiveTable'
 import type { AccountListFilters } from './accountFilters'
 
 export const STRIP_STATUSES = ['active', 'error', 'rate_limited', 'temp_unschedulable', 'unschedulable', 'inactive', 'disabled'] as const
@@ -91,7 +94,7 @@ export function useAccountStatusCounts(options: StatusCountsOptions) {
       })
       const whole = results[STRIP_STATUSES.length]
       all.value = whole.status === 'fulfilled' && typeof whole.value === 'number' ? whole.value : same ? all.value : null
-      counts.value = next
+      if (!sameValue(counts.value, next)) counts.value = next
       shownFor.value = key
       readAt = Date.now()
     } finally {
@@ -103,17 +106,27 @@ export function useAccountStatusCounts(options: StatusCountsOptions) {
     }
   }
 
-  async function readOverload() {
+  let overloadRead: { controller: AbortController; done: Promise<void> } | null = null
+  const overloadController = () => overloadRead?.controller ?? null
+  function readOverload(): Promise<void> {
     if (!options.canReadOverload()) {
       overload.value = null
-      return
+      return Promise.resolve()
     }
-    try {
-      const stats = await adminAPI.dashboard?.getStats()
-      if (!disposed) overload.value = typeof stats?.overload_accounts === 'number' ? stats.overload_accounts : null
-    } catch {
-      if (!disposed) overload.value = null
-    }
+    if (overloadRead) return overloadRead.done
+    const controller = new AbortController()
+    const done = (async () => {
+      try {
+        const stats = await adminAPI.dashboard?.getStats({ signal: controller.signal })
+        if (!controller.signal.aborted && !disposed) overload.value = typeof stats?.overload_accounts === 'number' ? stats.overload_accounts : null
+      } catch {
+        if (!controller.signal.aborted && !disposed) overload.value = null
+      } finally {
+        if (overloadController() === controller) overloadRead = null
+      }
+    })()
+    overloadRead = { controller, done }
+    return done
   }
 
   const onScreen = () => options.visible() && !(typeof document !== 'undefined' && document.hidden)
@@ -169,6 +182,7 @@ export function useAccountStatusCounts(options: StatusCountsOptions) {
   onScopeDispose(() => {
     disposed = true
     controller?.abort()
+    overloadRead?.controller.abort()
     if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', comeBack)
   })
 

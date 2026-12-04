@@ -77,9 +77,10 @@
 
 <script setup lang="ts">
 import type { CSSProperties } from 'vue'
+import { followAnchor, overlayPosition } from '@/utils/tip'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
 import { useI18n } from 'vue-i18n'
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import Icon from '@/components/icons/Icon.vue'
 import { monitorIntlLocale } from '@/features/channel-monitor-v2/monitorFormat'
 
@@ -123,9 +124,7 @@ const selectionLabel = computed(() => {
  * and the room above is larger; shifted left to stay 8px inside the window (never only clamped at its left edge, which
  * squeezed the list against the right edge); as tall as the room on its side allows, scrolling inside past that.
  */
-const placement = ref<{ left: number; top: number; minWidth: number; maxWidth: number; maxHeight: number | null; placed: boolean }>({
-  left: 0,
-  top: 0,
+const placement = ref<{ minWidth: number; maxWidth: number; maxHeight: number | null; placed: boolean }>({
   minWidth: 200,
   maxWidth: 0,
   maxHeight: null,
@@ -136,8 +135,6 @@ const dropdownStyle = computed<CSSProperties>(() => {
   const p = placement.value
   return {
     position: 'fixed' as const,
-    left: `${p.left}px`,
-    top: `${p.top}px`,
     minWidth: `${p.minWidth}px`,
     maxWidth: p.maxWidth ? `${p.maxWidth}px` : undefined,
     maxHeight: p.maxHeight != null ? `${p.maxHeight}px` : undefined,
@@ -167,7 +164,6 @@ function toggleOpen() {
 function open() {
   placement.value = { ...placement.value, placed: false }
   isOpen.value = true
-  void nextTick(() => positionDropdown())
 }
 
 function close() {
@@ -181,35 +177,33 @@ const menuLayer = useOverlayLayer(isOpen, { root: dropdownRef, modal: false, flo
 /** The list's natural height (its CSS cap, min(50vh, 360px)), before any room-based cap of ours. */
 const CSS_MAX_HEIGHT = () => Math.min(window.innerHeight * 0.5, 360)
 
-function positionDropdown() {
-  const trigger = triggerRef.value
-  const dropdown = dropdownRef.value
-  if (!trigger || !dropdown) return
-  const rect = trigger.getBoundingClientRect()
-  const pad = 8
-  const gap = 4
-  const vw = window.innerWidth
-  const vh = window.innerHeight
-  const maxWidth = Math.max(0, vw - pad * 2)
-  const minWidth = Math.min(Math.max(200, rect.width), maxWidth)
-  // Measure at the widths it may take; its full height is its scroll height, whatever cap it has now.
-  dropdown.style.minWidth = `${minWidth}px`
-  dropdown.style.maxWidth = `${maxWidth}px`
-  const width = dropdown.offsetWidth
-  const height = Math.min(dropdown.scrollHeight, CSS_MAX_HEIGHT())
-  const roomBelow = vh - pad - (rect.bottom + gap)
-  const roomAbove = rect.top - gap - pad
-  const below = height <= roomBelow || roomBelow >= roomAbove
-  const maxHeight = Math.max(0, Math.floor(below ? roomBelow : roomAbove))
-  const shown = Math.min(height, maxHeight)
-  placement.value = {
-    left: Math.round(Math.min(Math.max(pad, rect.left), Math.max(pad, vw - pad - width))),
-    top: Math.round(below ? rect.bottom + gap : rect.top - gap - shown),
-    minWidth,
-    maxWidth,
-    maxHeight: height > maxHeight ? maxHeight : null,
-    placed: true,
-  }
+function followDropdown(trigger: HTMLElement, dropdown: HTMLElement) {
+  const move = overlayPosition(dropdown)
+  return followAnchor(trigger, (rect) => {
+    const pad = 8
+    const gap = 4
+    const vw = window.innerWidth
+    const vh = window.innerHeight
+    const maxWidth = Math.max(0, vw - pad * 2)
+    const minWidth = Math.min(Math.max(200, rect.width), maxWidth)
+    const width = Math.min(maxWidth, Math.max(minWidth, dropdown.offsetWidth))
+    const height = Math.min(dropdown.scrollHeight, CSS_MAX_HEIGHT())
+    const roomBelow = vh - pad - (rect.bottom + gap)
+    const roomAbove = rect.top - gap - pad
+    const below = height <= roomBelow || roomBelow >= roomAbove
+    const maxHeight = Math.max(0, Math.floor(below ? roomBelow : roomAbove))
+    const shown = Math.min(height, maxHeight)
+    const x = Math.round(Math.min(Math.max(pad, rect.left), Math.max(pad, vw - pad - width)))
+    const y = Math.round(below ? rect.bottom + gap : rect.top - gap - shown)
+    const cap = height > maxHeight ? maxHeight : null
+    return () => {
+      const last = placement.value
+      if (!last.placed || last.minWidth !== minWidth || last.maxWidth !== maxWidth || last.maxHeight !== cap) {
+        placement.value = { minWidth, maxWidth, maxHeight: cap, placed: true }
+      }
+      move(x, y)
+    }
+  }, close, [dropdown])
 }
 
 function formatCount(value: number) {
@@ -228,39 +222,19 @@ function onDocumentMouseDown(event: MouseEvent) {
 }
 
 
-function onWindowChange(event?: Event) {
-  // the list's own scrolling moves nothing
-  if (event?.type === 'scroll' && event.target instanceof Node && dropdownRef.value?.contains(event.target)) return
-  if (isOpen.value) positionDropdown()
-}
-
-// The options can change while the list is open (the platform cascade): place it again for its new height.
-watch(
-  () => props.options.length,
-  () => {
-    if (isOpen.value) void nextTick(positionDropdown)
-  },
-)
-
-watch(isOpen, async (open) => {
-  if (open) {
-    await nextTick()
-    positionDropdown()
-    document.addEventListener('mousedown', onDocumentMouseDown)
-    window.addEventListener('resize', onWindowChange)
-    window.addEventListener('scroll', onWindowChange, true)
-  } else {
+let follower: ReturnType<typeof followAnchor> | undefined
+watch(() => props.options, () => follower?.schedule(), { flush: 'post' })
+watch([isOpen, triggerRef, dropdownRef], ([open, trigger, dropdown], _, onCleanup) => {
+  if (!open || !trigger || !dropdown) return
+  follower = followDropdown(trigger, dropdown)
+  follower.place()
+  document.addEventListener('mousedown', onDocumentMouseDown)
+  onCleanup(() => {
+    follower?.stop()
+    follower = undefined
     document.removeEventListener('mousedown', onDocumentMouseDown)
-    window.removeEventListener('resize', onWindowChange)
-    window.removeEventListener('scroll', onWindowChange, true)
-  }
-})
-
-onBeforeUnmount(() => {
-  document.removeEventListener('mousedown', onDocumentMouseDown)
-  window.removeEventListener('resize', onWindowChange)
-  window.removeEventListener('scroll', onWindowChange, true)
-})
+  })
+}, { flush: 'post' })
 </script>
 
 <style scoped>

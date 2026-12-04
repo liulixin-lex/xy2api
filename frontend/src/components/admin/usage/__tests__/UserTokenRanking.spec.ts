@@ -3,6 +3,8 @@ import { mount, flushPromises } from '@vue/test-utils'
 
 import UserTokenRanking from '../UserTokenRanking.vue'
 import { applyAppStyles, contrast, MEASURED_PAPER, parseColor, sameColor, setTheme, textColor, type Theme } from '@/__tests__/helpers/appStyles'
+// Round 19: the page's reads pass { signal } (aborted when a newer read or leaving the page replaces them); call
+// assertions expect it as the last argument.
 
 const getUserBreakdown = vi.fn()
 
@@ -59,7 +61,7 @@ describe('UserTokenRanking', () => {
       end_date: '2026-07-08',
       sort_by: 'total_tokens',
       limit: 50,
-    }))
+    }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
 
     const rows = wrapper.findAll('tbody tr')
     expect(rows).toHaveLength(2)
@@ -97,7 +99,7 @@ describe('UserTokenRanking', () => {
     await flushPromises()
     expect(wrapper.findAll('thead th.is-sort').map((th) => th.text())).toEqual(before)
     expect(wrapper.get('[data-testid="ranking-sort-requests"]').classes()).toContain('is-on')
-    expect(getUserBreakdown).toHaveBeenLastCalledWith(expect.objectContaining({ sort_by: 'requests' }))
+    expect(getUserBreakdown).toHaveBeenLastCalledWith(expect.objectContaining({ sort_by: 'requests' }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
   })
 
   it('opens a row from the keyboard too: rows take focus and Enter selects the user', async () => {
@@ -118,7 +120,49 @@ describe('UserTokenRanking', () => {
     await flushPromises()
 
     expect(getUserBreakdown).toHaveBeenCalledTimes(2)
-    expect(getUserBreakdown).toHaveBeenLastCalledWith(expect.objectContaining({ user_id: 9 }))
+    expect(getUserBreakdown).toHaveBeenLastCalledWith(expect.objectContaining({ user_id: 9 }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
+  })
+
+  // Round 19 (R8, R10): stale-while-revalidate.
+  it('keeps its rows through a refresh of the same query, with no spinner, and when that refresh fails', async () => {
+    const wrapper = mountRanking()
+    await flushPromises()
+    const reload = () => (wrapper.vm as unknown as { reload: () => Promise<void> }).reload()
+    let answer!: (v: unknown) => void
+    getUserBreakdown.mockReturnValueOnce(new Promise((res) => { answer = res }))
+    void reload()
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'LoadingSpinner' }).exists()).toBe(false)
+    expect(wrapper.findAll('tbody tr').length).toBe(2)
+    answer({ users: [item(1, 100), item(2, 50)] })
+    await flushPromises()
+
+    getUserBreakdown.mockRejectedValueOnce(new Error('down'))
+    await reload()
+    await flushPromises()
+    expect(wrapper.findAll('tbody tr').length).toBe(2)
+  })
+
+  it('shows the spinner for a new query, clears the rows when it fails, and aborts the read it replaced', async () => {
+    const wrapper = mountRanking()
+    await flushPromises()
+    const signals: AbortSignal[] = []
+    getUserBreakdown.mockImplementation((_p: unknown, options: { signal: AbortSignal }) => {
+      signals.push(options.signal)
+      return new Promise(() => {})
+    })
+    await wrapper.setProps({ filters: { user_id: 9 } })
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'LoadingSpinner' }).exists()).toBe(true)
+    await wrapper.setProps({ filters: { user_id: 10 } })
+    await flushPromises()
+    expect(signals[0].aborted).toBe(true)
+
+    getUserBreakdown.mockReset().mockRejectedValue(new Error('down'))
+    await wrapper.setProps({ filters: { user_id: 11 } })
+    await flushPromises()
+    expect(signals[1].aborted).toBe(true)
+    expect(wrapper.text()).toContain('admin.dashboard.noDataAvailable')
   })
 })
 

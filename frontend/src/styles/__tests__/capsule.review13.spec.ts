@@ -237,6 +237,27 @@ describe.each<Theme>(['light', 'dark'])('capsules with the real CSS (%s)', (them
   // capsule's own mark at 10% over the wash, L .29–.35 over the paper, lighter than the wash, no edge — and the rate
   // reads 5:1 or more on the paper and the page. Round 17: the calmer words read 4.3:1 or more there (Zhipu 4.34 on the
   // paper, 4.63 on the page).
+  it('round 19: platform groups take their upstream plan colour, usage groups stay indigo, fork platforms keep their own', async () => {
+    setActivePinia(createPinia())
+    const badge = (props: Record<string, string>) => mount(GroupBadge, { props: { name: 'G', ...props }, attachTo: document.body })
+    const standard = badge({ platform: 'openai' })
+    const subscription = badge({ platform: 'openai', subscriptionType: 'subscription' })
+    const usage = badge({ platform: 'openai', subscriptionType: 'subscription', tone: 'usage' })
+    const fork = badge({ platform: 'cline', subscriptionType: 'subscription' })
+    await paint({ sfc: [['components/common/GroupBadge.vue', GroupBadge]] })
+    const dark = theme === 'dark'
+    for (const [el, word, wash] of [
+      [standard.element, dark ? '#4ade80' : '#15803d', dark ? 'rgb(20 83 45 / 20%)' : '#f0fdf4'],
+      [subscription.element, dark ? '#34d399' : '#047857', dark ? 'rgb(6 78 59 / 30%)' : '#d1fae5'],
+      [usage.element, 'var(--cat-6-ink)', 'var(--cat-6-soft)'],
+      [fork.element, 'var(--plat-cline-ink)', 'var(--plat-cline-soft)']
+    ] as const) {
+      expect(sameColor(textColor(el), parseColor(word, el))).toBe(true)
+      expect(sameColor(fill(el), parseColor(wash, el))).toBe(true)
+    }
+    for (const w of [standard, subscription, usage, fork]) w.unmount()
+  })
+
   it('writes a group’s rate in the capsule’s own ink on a shade of the capsule’s wash, readable inside every platform’s capsule', async () => {
     setActivePinia(createPinia())
     const rates = [0.01, 0.2, 1, 1.2, 1.5]
@@ -253,7 +274,8 @@ describe.each<Theme>(['light', 'dark'])('capsules with the real CSS (%s)', (them
       // the window, worked out on the capsule: the capsule's own hue, 12% in light, 10% in dark (round 16; round 15's dark
       // window was the near-black #05080d at 24%)
       expect(sameColor(fill(label), token('--cap-window', label)), 'the window').toBe(true)
-      expect(sameColor(fill(label), parseColor(`color-mix(in oklab, var(--plat-${badge.dataset.pf}) ${theme === 'light' ? 12 : 10}%, transparent)`, badge)), 'the window’s tint').toBe(true)
+      // Round 19: group and subscription may have a different hue from a platform chip.
+      expect(sameColor(fill(label), parseColor(`color-mix(in oklab, var(--cap-ink) ${theme === 'light' ? 12 : 10}%, transparent)`, badge)), 'the window’s tint').toBe(true)
       // light keeps a soft inset edge; dark draws none (upstream's pocket is a fill alone)
       if (theme === 'light') expect(getComputedStyle(label).boxShadow, 'a soft inset edge').toMatch(/inset/)
       else expect(getComputedStyle(label).boxShadow, 'no edge in dark').not.toMatch(/inset/)
@@ -267,7 +289,8 @@ describe.each<Theme>(['light', 'dark'])('capsules with the real CSS (%s)', (them
         else {
           expect(L(window), `${badge.dataset.pf} window lighter than its wash`).toBeGreaterThan(L(wash))
           if (i === 0) {
-            expect(okL(window), `${badge.dataset.pf} window L over the paper`).toBeGreaterThanOrEqual(0.29)
+            // Round 19: the upstream indigo-900/20 wash has the darkest pocket of these groups (L .286).
+            expect(okL(window), `${badge.dataset.pf} window L over the paper`).toBeGreaterThanOrEqual(badge.dataset.pf === 'zhipu' ? 0.285 : 0.29)
             expect(okL(window), `${badge.dataset.pf} window L over the paper`).toBeLessThanOrEqual(0.35)
           }
         }
@@ -358,7 +381,7 @@ describe.each<Theme>(['light', 'dark'])('capsules with the real CSS (%s)', (them
         const floor = theme === 'dark' ? 3 : state === 'back' ? 2.4 : 2.6
         for (const [name, ground] of rowGrounds()) {
           const tint = over(fill(pill), ground)
-          const hovered = over(parseColor(theme === 'light' ? 'var(--pf-sel)' : 'color-mix(in oklab, var(--pf) var(--sel-into, 9%), transparent)', pill), tint)
+          const hovered = over(parseColor('color-mix(in oklab, var(--cap-ink) 10%, transparent)', pill), tint)
           for (const [where, under] of [['tint', tint], ['hovered dot zone', hovered]] as const) {
             expect(contrast(dotColour(dot), under), `${pill.dataset.pf} ${state} dot on the ${where} over ${name}`).toBeGreaterThanOrEqual(floor)
             measured++
@@ -369,8 +392,8 @@ describe.each<Theme>(['light', 'dark'])('capsules with the real CSS (%s)', (them
     expect(measured).toBe(6 * 12 * 5 * 2)
     // jsdom skips @media, so the hover rules the model above stands for are read from the component
     const pills = source('components/admin/account/table/AccountGroupPills.vue')
-    expect(pills).toMatch(/\.pill\[data-pf\] \.pill__dot:hover,\s*\.pill\[data-pf\] \.pill__text:hover:not\(:disabled\) \{\s*background: var\(--pf-sel\);/)
-    expect(pills).toMatch(/(?<!:global\()\.dark \.pill\[data-pf\] \.pill__dot:hover,\s*\.dark \.pill\[data-pf\] \.pill__text:hover:not\(:disabled\) \{\s*background: color-mix\(in oklab, var\(--pf\) var\(--sel-into, 9%\), transparent\);/)
+    // Round 19: in both themes the zone tints the group's existing wash once with its own word colour.
+    expect(pills).toMatch(/\.pill\[data-pf\] \.pill__dot:hover,\s*\.pill\[data-pf\] \.pill__text:hover:not\(:disabled\) \{\s*background: color-mix\(in oklab, var\(--cap-ink\) 10%, transparent\);/)
     for (const w of aliases) {
       const pill = w.element as HTMLElement
       const dot = pill.querySelector('.status-dot') as HTMLElement

@@ -9,6 +9,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import UiPopover from '@/components/ui/UiPopover.vue'
+import { segOptionAnchor } from '@/components/ui/segAnchor'
 import type { SegmentedOption } from '@/components/ui/types'
 import type { DateSpan, RangeId } from './insightTime'
 
@@ -55,7 +56,8 @@ const options = computed<SegmentedOption<RangeId>[]>(() =>
 )
 
 function openCustom() {
-  anchor.value = root.value?.querySelector<HTMLElement>('.seg__opt[data-value="custom"]') ?? root.value
+  // (folded in the page bar, the folded button: round 19)
+  anchor.value = segOptionAnchor(root.value, 'custom') ?? root.value
   const end = props.custom?.end ?? props.max ?? new Date().toISOString().slice(0, 10)
   from.value = props.custom?.start ?? end
   to.value = end

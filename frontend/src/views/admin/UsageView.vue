@@ -34,6 +34,7 @@
       :range-text="rangeText"
       :models="insightModels"
       :models-loading="modelStatsLoading"
+      :models-failed="modelsFailed[modelDistributionSource]"
       :groups="groupStats"
       :endpoints="insightEndpoints"
       :filters="filters"
@@ -172,7 +173,7 @@
           :sort="tableSort"
           :scroll-label="t('usage.tabs.usage')"
           :head-filters="headFilters"
-          :picks="cellPicks"
+          :picks="hoverPicks ? cellPicks : undefined"
           @sort="handleSort"
           @head-pick="onHeadPick"
           @head-clear="onHeadClear"
@@ -225,6 +226,8 @@
     <OpsErrorDetailModal v-model:show="showErrorModal" :error-id="selectedErrorId" :error-type="'request'" />
     <UsageRequestDrawer
       :row="openRow"
+      :picks="hoverPicks ? undefined : cellPicks"
+      @cell-pick="onCellPick"
       :list="openList"
       :index="openIndex"
       :show-token-speed="adminSettingsStore.usageTokenSpeedEnabled"
@@ -257,7 +260,8 @@ import { useQuerySync } from '@/components/admin/usage/useQuerySync'
 import { useAdminSettingsStore } from '@/stores/adminSettings'
 import { useAppStore } from '@/stores/app'; import { adminAPI } from '@/api/admin'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
-import { useLiveTable, type LiveStatus } from '@/composables/useLiveTable'
+import { sameValue, useLiveTable, type LiveStatus } from '@/composables/useLiveTable'
+import { IDLE, clock, resourceKey, useRequestSlot, type RunContext } from '@/composables/useRefreshScheduler'
 import { requestTypeToLegacyStream } from '@/utils/usageRequestType'
 import AppLayout from '@/components/layout/AppLayout.vue'; import Pagination from '@/components/common/Pagination.vue'
 import PageBar from '@/components/layout/PageBar.vue'
@@ -272,10 +276,11 @@ import { addDays, defaultGran, hhmm, localDate, rangeParams, rollingWindow, shor
 import type { InsightMetric } from '@/components/admin/insight/insightFormat'
 import type { MorphMode } from '@/components/viz'
 import { useTableViewport } from '@/composables/useTableViewport'
+import { useMediaQuery } from '@vueuse/core'
 import UsageInsightPaper from '@/components/admin/usage/UsageInsightPaper.vue'
 import UsageRequestDrawer from '@/components/admin/usage/UsageRequestDrawer.vue'
 import '@/components/admin/usage/usage.css'
-import { afterPaint } from '@/components/admin/usage/afterPaint'
+import { useAfterPaint } from '@/components/admin/usage/afterPaint'
 import { vSwapIn } from '@/utils/swapIn'
 import { useUsageStatsState } from './usageStatsState'
 import UsageFilters from '@/components/admin/usage/UsageFilters.vue'
@@ -291,7 +296,7 @@ import {
   adminErrorColumns, adminUsageColumns, migrateAdminErrorHidden, migrateAdminUsageHidden, migrateAdminUsageNarrowHidden,
   versionedColumnMigration,
 } from '@/components/admin/usage/usageColumns'
-import type { CellPickKind, CellPicks, HeadFilterOption, HeadFilterSpec } from '@/components/admin/usage/headFilter'
+import { HOVER_PICK_QUERY, type CellPickKind, type CellPicks, type HeadFilterOption, type HeadFilterSpec } from '@/components/admin/usage/headFilter'
 import { groupLabel } from '@/components/admin/usage/usageRow'
 import UsageColumnSettings from '@/components/admin/usage/UsageColumnSettings.vue'
 import TableSortHint from '@/components/common/TableSortHint.vue'
@@ -317,6 +322,8 @@ type EndpointSource = 'inbound' | 'upstream' | 'path'
 type ModelDistributionSource = 'requested' | 'upstream' | 'mapping'
 const adminSettingsStore = useAdminSettingsStore()
 const route = useRoute()
+// Round 19 (R21): a click's deferred reload belongs to the page: leaving it within that frame drops the reload.
+const afterPaint = useAfterPaint()
 const usageStats = ref<AdminUsageStatsResponse | null>(null); const exporting = ref(false)
 const trendData = ref<TrendDataPoint[]>([]); const requestedModelStats = ref<ModelStat[]>([]); const upstreamModelStats = ref<ModelStat[]>([]); const mappingModelStats = ref<ModelStat[]>([]); const groupStats = ref<GroupStat[]>([]); const chartsLoading = ref(false); const modelStatsLoading = ref(false); const granularity = ref<'day' | 'hour'>('hour')
 const modelDistributionSource = ref<ModelDistributionSource>('requested')
@@ -548,6 +555,8 @@ const buildUsageListParams = (
 // and ranking tabs the list's 5 s check is held (the cards go on) and runs at once on the way back (spec 8.5a).
 type DetailTab = 'usage' | 'errors' | 'ranking'
 const activeTab = ref<DetailTab>('usage')
+/** The stats cards' and the RPM / TPM cell's beat. */
+const STATS_BEAT_MS = 30_000
 const usageTableRef = ref<InstanceType<typeof UsageTable> | null>(null)
 const usageRowId = (row: AdminUsageLog) => `${row.source ?? 'usage'}:${row.id}`
 // The user-wait card's state for the current filter (see usageStatsState.ts): the list and the stats requests report
@@ -576,7 +585,8 @@ const liveUsage = useLiveTable<AdminUsageLog>({
       if (!signal.aborted) usageAnswer.value = { ...asked, rows: answer.items.length, total: answer.total }
       return answer
     } catch (error) {
-      if (!signal.aborted) list?.failed()
+      // Round 19 fix pass (A6): a refresh read this filter's stats alongside its list: they were asked, not blocked.
+      if (!signal.aborted && statsAlongsideFor !== JSON.stringify(asked.filters)) list?.failed()
       throw error
     }
   },
@@ -588,9 +598,9 @@ const liveUsage = useLiveTable<AdminUsageLog>({
     pageSize: () => pagination.page_size
   },
   tasks: [
-    { name: 'stats', intervalMs: 30_000, run: (signal) => runStatsTask(signal) },
+    { name: 'stats', intervalMs: STATS_BEAT_MS, run: (signal, ctx) => runStatsTask(signal, ctx) },
     // Round 17: the RPM / TPM cell on the same 30 s beat (and paused with it)
-    { name: 'rates', intervalMs: 30_000, run: () => loadSiteRates() }
+    { name: 'rates', intervalMs: STATS_BEAT_MS, run: (signal, ctx) => runRatesTask(signal, ctx) }
   ]
 })
 const { rows: usageRows, loading: usageLoading, total: usageTotal, pending, pendingMore, status: liveStatus, transitioning: usageTransitioning } = liveUsage
@@ -632,8 +642,15 @@ const usageRowClass = (row: AdminUsageLog) => [
   openRow.value && usageRowId(openRow.value) === usageRowId(row) ? 'is-active' : ''
 ].filter(Boolean).join(' ') || undefined
 const logLoadError = (error: unknown) => console.error('Failed to load usage logs:', error)
-const reloadUsage = () => liveUsage.reload().catch(logLoadError)
-const applyPending = () => liveUsage.applyPending().catch(logLoadError)
+// A load of these follows the list with its stats (no read alongside it: see readStatsAlongside).
+const reloadUsage = () => {
+  statsAlongsideFor = ''
+  return liveUsage.reload().catch(logLoadError)
+}
+const applyPending = () => {
+  statsAlongsideFor = ''
+  return liveUsage.applyPending().catch(logLoadError)
+}
 
 /*
  * Round 17 (owner: the usage pages get an RPM / TPM cell, and accepted that it ignores the page's filters): the site's
@@ -646,22 +663,44 @@ const siteRates = ref<{ rpm: number | null; tpm: number | null } | null>(null)
 const siteRatesPhase = ref<'loading' | 'loaded' | 'failed'>('loading')
 let siteRatesAt = 0
 let siteRatesSeq = 0
-const loadSiteRates = async (force = false) => {
+// Round 19 (R8, R21): leaving the page aborts the read on the wire. Round 19 fix pass (A5): a read while one is on its
+// way joins it (the manual refresh and the run after its list ask once).
+const ratesSlot = useRequestSlot<{ rpm: number; tpm: number }>()
+const RATES_KEY = 'admin/usage/rates'
+/** Resolves to the read's failure (the latest read's only), else undefined. `auto`: the beat's read (see runRatesTask). */
+const loadSiteRates = async (force = false, auto?: { signal: AbortSignal; settled: () => Promise<void> }): Promise<unknown> => {
   if (!force && Date.now() - siteRatesAt < 20_000) return
+  if (auto && ratesSlot.key === RATES_KEY) return // the read on its way is this one
   siteRatesAt = Date.now()
   const seq = ++siteRatesSeq
   try {
-    const s = await adminAPI.usage.getRates()
-    if (seq !== siteRatesSeq) return
-    siteRates.value = { rpm: s.rpm ?? null, tpm: s.tpm ?? null }
+    const answer = await ratesSlot.run(RATES_KEY, (signal) => adminAPI.usage.getRates({ signal }))
+    if (!answer || seq !== siteRatesSeq) return
+    if (auto) {
+      await auto.settled()
+      if (auto.signal.aborted || seq !== siteRatesSeq) return
+    }
+    const s = answer.value
+    const next = { rpm: s.rpm ?? null, tpm: s.tpm ?? null }
+    if (!sameValue(siteRates.value, next)) siteRates.value = next
     siteRatesPhase.value = 'loaded'
   } catch (error) {
-    if (seq !== siteRatesSeq) return
+    if (seq !== siteRatesSeq || auto?.signal.aborted) return
     // siteRatesAt stays: the throttle holds after a failure too (no retry on every list load)
     siteRates.value = null
     siteRatesPhase.value = 'failed'
     console.error('Failed to load the site RPM / TPM:', error)
+    return error
   }
+}
+/**
+ * Round 19 fix pass (A3): the RPM / TPM task hands a failed read to the scheduler, which backs the beat off; a permanent
+ * one (a 4xx other than 408 / 429) is not asked again on the beat until the next list load or manual refresh. The
+ * beat's answer waits for a scroll to stop (≤ 1 s) and is dropped once its run is aborted.
+ */
+const runRatesTask = async (signal: AbortSignal, ctx: RunContext) => {
+  const error = await loadSiteRates(false, ctx.auto ? { signal, settled: ctx.settled } : undefined)
+  if (error !== undefined) throw error
 }
 
 // The endpoint distribution charts come from the stats answer but follow only page opens, filter changes and manual
@@ -676,8 +715,38 @@ const askEndpointStats = (noCache = false) => {
   endpointStatsLoading.value = true
   if (noCache) statsNoCache = true
 }
-const runStatsTask = async (signal: AbortSignal) => {
+/**
+ * Round 19 fix pass (A6): the stats the manual refresh read alongside its list (the stats on screen were that query's).
+ * The run after the list takes this read (on its way or answered) instead of asking again; any other run drops it.
+ */
+let statsAlongside: { key: string; at: number; done: Promise<void> } | null = null
+let statsAlongsideCtl: AbortController | null = null
+/** The filters whose stats a refresh read alongside the list, until a load that follows the list again. */
+let statsAlongsideFor = ''
+const readStatsAlongside = () => {
+  statsAlongsideCtl?.abort()
+  const controller = new AbortController()
+  statsAlongsideCtl = controller
+  const done = readStats(controller.signal)
+  // Its failure is the card's (failed); the run that takes it hands it to the scheduler.
+  done.catch(() => undefined)
+  statsAlongsideFor = JSON.stringify(filters.value)
+  statsAlongside = { key: statsAlongsideFor, at: clock(), done }
+}
+const runStatsTask = async (signal: AbortSignal, ctx?: RunContext) => {
+  const asked = statsAlongside
+  statsAlongside = null
+  if (asked && !ctx?.auto && asked.key === JSON.stringify(filters.value) && clock() - asked.at < STATS_BEAT_MS - 1000) return asked.done
+  // The stats follow a list load: while the current list's load failed (it is retried on its back-off) they are not
+  // asked, and the card says so (blocked); the load that succeeds runs them. Round 19: said here, where until now the
+  // retry's timer firing before the 30 s beat kept it (the retry now has jitter).
+  if (liveUsage.loadFailed.value) return IDLE
+  return readStats(signal, ctx)
+}
+const readStats = async (signal: AbortSignal, ctx?: RunContext) => {
   const run = statsCard.statsStarted()
+  // The filters this read is for: an answer for others is not written (a read alongside a list has no run to abort).
+  const askedFor = JSON.stringify(filters.value)
   const withEndpoints = endpointStatsDue
   const noCache = statsNoCache
   const requestType = filters.value.request_type
@@ -688,25 +757,32 @@ const runStatsTask = async (signal: AbortSignal) => {
       stream: legacyStream === null ? undefined : legacyStream,
       ...(noCache ? { nocache: 1 } : {}),
     })
-    const s = await adminAPI.usage.getStats(ask)
-    if (signal.aborted || !run.latest()) return // a load started: the filter may have changed
+    // Round 19 (R8): the request itself is aborted when a load replaces it; the beat's answer waits for a scroll to stop.
+    const s = await adminAPI.usage.getStats(ask, { signal })
+    if (!signal.aborted) await ctx?.settled()
+    // a load started (the filter may have changed), or the filters moved since this read was asked
+    if (signal.aborted || !run.latest() || JSON.stringify(filters.value) !== askedFor) return
     if (noCache) statsNoCache = false
     // The KPI digits roll when an answer refreshes the same query (the 30 s beat, "refresh"), not for a new query.
     const key = JSON.stringify(filters.value)
     insightRoll.value = key === statsKey && !isMotionReduced()
     statsKey = key
-    usageStats.value = s
+    // Round 19: an equal answer keeps what is on screen (the band and the charts do not re-render).
+    if (!sameValue(usageStats.value, s)) usageStats.value = s
     statsAt.value = new Date()
     run.loaded()
     if (!withEndpoints) return
-    inboundEndpointStats.value = s.endpoints || []
-    upstreamEndpointStats.value = s.upstream_endpoints || []
-    endpointPathStats.value = s.endpoint_paths || []
+    const keep = <T>(target: { value: T[] }, next: T[] | undefined) => {
+      if (!sameValue(target.value, next || [])) target.value = next || []
+    }
+    keep(inboundEndpointStats, s.endpoints)
+    keep(upstreamEndpointStats, s.upstream_endpoints)
+    keep(endpointPathStats, s.endpoint_paths)
     endpointWindow.value = windowOf(ask)
     endpointStatsDue = false
     endpointStatsLoading.value = false
   } catch (error) {
-    if (signal.aborted || !run.latest()) return
+    if (signal.aborted || !run.latest() || JSON.stringify(filters.value) !== askedFor) return
     run.failed()
     console.error('Failed to load usage stats:', error)
     if (withEndpoints) endpointStatsLoading.value = false
@@ -721,6 +797,12 @@ const invalidateModelStatsCache = () => {
   loadedModelSources.mapping = false
 }
 
+const modelSlot = useRequestSlot<Awaited<ReturnType<typeof adminAPI.dashboard.getModelStats>>>()
+const modelLists = { requested: requestedModelStats, upstream: upstreamModelStats, mapping: mappingModelStats }
+/** The query each source's distribution on screen was read for ('' for none). */
+const modelShownFor: Record<ModelDistributionSource, string> = { requested: '', upstream: '', mapping: '' }
+/** Round 19 fix pass (A7): each source's last read failed (a refresh keeps the rows; the paper says they are old). */
+const modelsFailed = reactive<Record<ModelDistributionSource, boolean>>({ requested: false, upstream: false, mapping: false })
 const loadModelStats = async (source: ModelDistributionSource, force = false) => {
   if (!force && loadedModelSources[source]) {
     return
@@ -728,6 +810,7 @@ const loadModelStats = async (source: ModelDistributionSource, force = false) =>
 
   const seq = ++modelStatsReqSeq
   modelStatsLoading.value = true
+  let key = ''
   try {
     const requestType = filters.value.request_type
     const legacyStream = requestType ? requestTypeToLegacyStream(requestType) : filters.value.stream
@@ -747,37 +830,44 @@ const loadModelStats = async (source: ModelDistributionSource, force = false) =>
     }
 
     const ask = ranged({ ...baseParams, model_source: source })
-    const response = await adminAPI.dashboard.getModelStats(ask)
+    // Round 19 (R8): one read at a time; a newer one (another source or query) aborts this one on the wire. The key is
+    // the query, not the rolling window's exact times, which move with every read.
+    key = resourceKey('dashboard/models', { ...baseParams, model_source: source, range: rangeId.value })
+    const answer = await modelSlot.run(key, (signal) => adminAPI.dashboard.getModelStats(ask, { signal }))
 
-    if (seq !== modelStatsReqSeq) return
+    if (!answer || seq !== modelStatsReqSeq) return
+    const response = answer.value
     modelWindows[source] = windowOf(ask)
 
     const models = response.models || []
-    if (source === 'requested') {
-      requestedModelStats.value = models
-    } else if (source === 'upstream') {
-      upstreamModelStats.value = models
-    } else {
-      mappingModelStats.value = models
-    }
+    const list = modelLists[source]
+    // Round 19: an equal answer keeps the list on screen (the distribution does not re-render).
+    if (!sameValue(list.value, models)) list.value = models
+    modelShownFor[source] = key
+    modelsFailed[source] = false
     loadedModelSources[source] = true
   } catch (error) {
     if (seq !== modelStatsReqSeq) return
     console.error('Failed to load model stats:', error)
-    if (source === 'requested') {
-      requestedModelStats.value = []
-    } else if (source === 'upstream') {
-      upstreamModelStats.value = []
-    } else {
-      mappingModelStats.value = []
+    // Round 19 (R10): a failed refresh keeps the distribution it was refreshing; a new query's failure clears it.
+    if (modelShownFor[source] !== key) {
+      modelLists[source].value = []
+      modelWindows[source] = null
+      modelShownFor[source] = ''
     }
-    modelWindows[source] = null
+    modelsFailed[source] = true
     loadedModelSources[source] = false
   } finally {
     if (seq === modelStatsReqSeq) modelStatsLoading.value = false
   }
 }
 
+type Snapshot = Awaited<ReturnType<typeof adminAPI.dashboard.getSnapshotV2>>
+const trendSlot = useRequestSlot<Snapshot>()
+const groupSlot = useRequestSlot<Snapshot>()
+/** The query the trend and the group distribution on screen were read for ('' for none). */
+let trendShownFor = ''
+let groupsShownFor = ''
 const loadChartData = async () => {
   const seq = ++chartReqSeq
   chartsLoading.value = true
@@ -812,41 +902,54 @@ const loadChartData = async () => {
   const days = rolling ? spanOf('h24', new Date()) : { start: filters.value.start_date || startDate.value, end: filters.value.end_date || endDate.value }
   const groupAsk = rolling ? ranged({ ...base, start_date: days.start, end_date: days.end, include_trend: false, include_group_stats: true }) : null
   const live = () => seq === chartReqSeq
+  // Round 19: the query the panels show (the rolling window's exact times left out: they move with every read). A
+  // refresh of it that fails keeps the panel's data and marks the panel; a new query that fails clears it (R10).
+  const key = resourceKey('dashboard/charts', { ...base, start_date: days.start, end_date: days.end, gran: granularity.value, range: rangeId.value })
   const commitGroups = (groups: GroupStat[] | undefined) => {
-    groupStats.value = groups || []
+    if (!sameValue(groupStats.value, groups || [])) groupStats.value = groups || []
     groupWindow.value = groupAsk ? windowOf(groupAsk) : null
     groupsFailed.value = false
+    groupsShownFor = key
   }
   const failGroups = () => {
-    groupStats.value = []
-    groupWindow.value = null
+    if (groupsShownFor !== key) {
+      groupStats.value = []
+      groupWindow.value = null
+      groupsShownFor = ''
+    }
     groupsFailed.value = true
   }
-  const trendDone = adminAPI.dashboard.getSnapshotV2({
+  // Round 19 (R8): a read of another query aborts this one on the wire, and so does leaving the page. Round 19 fix pass
+  // (A5): keyed by that query, so the same read again (a second refresh) joins the one on its way.
+  const trendDone = trendSlot.run(key, (signal) => adminAPI.dashboard.getSnapshotV2({
     ...base,
     start_date: days.start,
     end_date: days.end,
     granularity: rolling ? 'hour' : granularity.value,
     include_trend: true,
     include_group_stats: !rolling
-  }).then(
+  }, { signal })).then(
     (answer) => {
-      if (!live()) return
-      trendData.value = answer.trend || []
+      if (!answer || !live()) return
+      if (!sameValue(trendData.value, answer.value.trend || [])) trendData.value = answer.value.trend || []
       trendFailed.value = false
-      if (!groupAsk) commitGroups(answer.groups)
+      trendShownFor = key
+      if (!groupAsk) commitGroups(answer.value.groups)
     },
     (error) => {
       if (!live()) return
       console.error('Failed to load the usage trend:', error)
-      trendData.value = []
+      if (trendShownFor !== key) {
+        trendData.value = []
+        trendShownFor = ''
+      }
       trendFailed.value = true
       if (!groupAsk) failGroups()
     }
   )
   const groupsDone = groupAsk
-    ? adminAPI.dashboard.getSnapshotV2(groupAsk).then(
-      (answer) => { if (live()) commitGroups(answer.groups) },
+    ? groupSlot.run(key, (signal) => adminAPI.dashboard.getSnapshotV2(groupAsk, { signal })).then(
+      (answer) => { if (answer && live()) commitGroups(answer.value.groups) },
       (error) => {
         if (!live()) return
         console.error('Failed to load the group distribution:', error)
@@ -883,7 +986,12 @@ const refreshNow = () => {
   void adminSettingsStore.fetch(true)
   invalidateModelStatsCache()
   askEndpointStats(true)
-  void reloadUsage()
+  // Round 19 fix pass (A6): the stats on screen are this query's: they are read now, alongside the list, so a slow list
+  // does not hold them and a failed one does not stop them. A new query's stats still follow its list (blocked state).
+  const statsSameQuery = statsKey === JSON.stringify(filters.value)
+  // Round 19: the same query read again (stale while revalidate): the rows stay undimmed, only the progress bar runs
+  void liveUsage.reload({ revalidate: true }).catch(logLoadError)
+  if (statsSameQuery) readStatsAlongside()
   loadModelStats(modelDistributionSource.value, true)
   loadChartData()
   if (activeTab.value === 'errors') loadAdminErrors()
@@ -985,7 +1093,7 @@ const errVisibleColumnKeys = computed(() =>
 
 /*
  * Round 18 (owner decision 1, 表头筛选 + 点选下钻): on the usage tab every column whose filter exists carries a funnel in its
- * header (from 1024px); the 筛选 popover in the list's head keeps only the filters without a shown column, and the
+ * header (round 19: at every width); the desktop filter popover keeps only the filters without a shown column, and the
  * chips in the bar still show every filter set (one on a hidden column too).
  */
 const HEAD_FIELDS: Record<string, string> = {
@@ -1038,7 +1146,7 @@ const HEAD_PLACEHOLDERS: Record<string, string> = {
   account_id: 'admin.usage.searchAccountPlaceholder',
 }
 const headFilters = computed<Record<string, HeadFilterSpec> | undefined>(() => {
-  if (activeTab.value !== 'usage' || !desktopView.value) return undefined
+  if (activeTab.value !== 'usage') return undefined
   const out: Record<string, HeadFilterSpec> = {}
   for (const col of visibleColumns.value) {
     const field = HEAD_FIELDS[col.key]
@@ -1062,18 +1170,15 @@ const onHeadClear = (columnKey: string) => {
   const field = HEAD_FIELDS[columnKey]
   if (field) usageFiltersRef.value?.clearField(field)
 }
-/** "Only this one" on the e-mail, key, account, model and group cells: the value each filters on now. */
-const cellPicks = computed<CellPicks | undefined>(() =>
-  desktopView.value
-    ? {
-        user: { value: filters.value.user_id },
-        api_key: { value: filters.value.api_key_id },
-        account: { value: filters.value.account_id },
-        model: { value: filters.value.model },
-        group: { value: filters.value.group_id },
-      }
-    : undefined
-)
+/** Round 19: the same filter actions live in the cells with a mouse and in the detail drawer on touch. */
+const hoverPicks = useMediaQuery(HOVER_PICK_QUERY)
+const cellPicks = computed<CellPicks>(() => ({
+  user: { value: filters.value.user_id },
+  api_key: { value: filters.value.api_key_id },
+  account: { value: filters.value.account_id },
+  model: { value: filters.value.model },
+  group: { value: filters.value.group_id },
+}))
 const onCellPick = (kind: CellPickKind, row: AdminUsageLog) => {
   const f = usageFiltersRef.value
   if (!f) return
@@ -1159,6 +1264,8 @@ const toRFC3339 = (d: string | undefined, endOfDay = false): string | undefined 
  * earlier filter or page answering late cannot replace the one the head shows.
  */
 let errSeq = 0
+// Round 19 (R8, R21): each read replaces the last on the wire too; leaving the page aborts it.
+const errSlot = useRequestSlot<Awaited<ReturnType<typeof listErrorLogs>>>()
 const loadAdminErrors = async () => {
   const seq = ++errSeq
   errLoading.value = true
@@ -1167,11 +1274,10 @@ const loadAdminErrors = async () => {
     const window = rangeId.value === 'h24'
       ? rollingWindow(Date.now())
       : { start_time: toRFC3339(filters.value.start_date), end_time: toRFC3339(filters.value.end_date, true) }
-    const resp = await listErrorLogs({
+    const query = {
       page: errPage.value,
       page_size: Math.min(errPageSize.value, ERR_PAGE_SIZE_MAX),
-      view: 'all',
-      ...window,
+      view: 'all' as const,
       user_id: filters.value.user_id ?? undefined,
       api_key_id: filters.value.api_key_id ?? undefined,
       account_id: filters.value.account_id ?? undefined,
@@ -1182,8 +1288,13 @@ const loadAdminErrors = async () => {
       status_codes: filters.value.status_code != null ? String(filters.value.status_code) : undefined,
       sort_by: errSortBy.value,
       sort_order: errSortOrder.value,
-    })
-    if (seq !== errSeq) return
+    }
+    // Round 19 fix pass (A5): keyed by the query (the rolling window's exact times left out), so the same read again
+    // joins the one on its way; another query replaces it.
+    const key = resourceKey('ops/errors', { ...query, range: rangeId.value, start_date: filters.value.start_date, end_date: filters.value.end_date })
+    const answer = await errSlot.run(key, (signal) => listErrorLogs({ ...query, ...window }, { signal }))
+    if (!answer || seq !== errSeq) return
+    const resp = answer.value
     errRows.value = resp.items
     errTotal.value = resp.total
     if (resp.page_size > 0) errPageSize.value = resp.page_size
@@ -1241,6 +1352,9 @@ const filterFromInsight = (f: { model?: string; group_id?: number }) => {
 /** Yesterday's hours, for the trend's comparison line: today, without filters. */
 const yesterdayTrend = ref<TrendDataPoint[] | null>(null)
 let ydaySeq = 0
+// Round 19: the same day's read joins the one on its way; leaving the page aborts it. A failed refresh keeps the line.
+const ydaySlot = useRequestSlot<Awaited<ReturnType<typeof adminAPI.dashboard.getUsageTrend>>>()
+let ydayShownFor = ''
 const loadYesterday = async () => {
   const s = ++ydaySeq
   // Yesterday's line is the site's whole day: only a query with no filter the trend follows may compare with it.
@@ -1248,14 +1362,18 @@ const loadYesterday = async () => {
     !filters.value.upstream_model_mismatch && filters.value.stream == null
   if (rangeId.value !== 'today' || !plain) {
     yesterdayTrend.value = null
+    ydayShownFor = ''
     return
   }
   const y = addDays(todayDate, -1)
   try {
-    const r = await adminAPI.dashboard.getUsageTrend({ start_date: y, end_date: y, granularity: 'hour' })
-    if (s === ydaySeq) yesterdayTrend.value = r.trend ?? []
+    const answer = await ydaySlot.run(y, (signal) => adminAPI.dashboard.getUsageTrend({ start_date: y, end_date: y, granularity: 'hour' }, { signal }))
+    if (!answer || s !== ydaySeq) return
+    const next = answer.value.trend ?? []
+    if (!sameValue(yesterdayTrend.value, next)) yesterdayTrend.value = next
+    ydayShownFor = y
   } catch {
-    if (s === ydaySeq) yesterdayTrend.value = null
+    if (s === ydaySeq && ydayShownFor !== y) yesterdayTrend.value = null
   }
 }
 
@@ -1322,6 +1440,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   unmounted = true
   window.clearTimeout(chartTimer)
+  statsAlongsideCtl?.abort()
 })
 
 watch(modelDistributionSource, (source) => {

@@ -8,7 +8,7 @@
  *   3 yellow (gold words), 4 pink, 5 orange, 6 indigo, 7 green, 8 red (3 was teal, 5 aqua, 8 coral);
  * - ok / warn / err: the status colours, for a value that is itself a state or a failure;
  * - off: a state that is switched off (the quiet ink);
- * - 0: no colour, the neutral tag. An unknown value is always 0.
+ * - 0: the neutral tag. Values without a mapping are neutral.
  *
  * Draw a label with components/common/CategoryTag.vue (kind + value); anything else that needs the tone asks here:
  * categoryCat() for a hot table's own span (no component per row), categoryTone() for a segmented control's option,
@@ -55,16 +55,11 @@ export const CATEGORY_TONES = {
   proxyProtocol: { http: 1, https: 3, socks5: 6, socks5h: 2 },
   /** An account's type. */
   accountType: { oauth: 1, apikey: 3, 'setup-token': 6, upstream: 2, bedrock: 5, service_account: 4 },
-  /** A usage record's request type (a rejected cyber request reads as a failure). Round 14 (the owner: "some capsules
-   *  are coloured, some still are not"): a plain sync request is coloured too, light violet beside the stream's blue,
-   *  and WebSocket v2 moves to indigo; a live request takes hue 3 (gold; green is the usual billing mode's, in the
-   *  column beside). */
-  requestType: { sync: 2, stream: 1, ws_v2: 6, live: 3, cyber: M.failure, unknown: 5 },
-  /** How a request or a model is billed. Round 13 (as upstream, every mode in its colour, the usual one too): by token
-   *  green, so the usual row reads the owner's fresh blue and green (the stream tag's blue beside it); per request
-   *  indigo, image pink, video red. It sits next to the request type in the usage table, so it
-   *  takes none of that column's hues (1, 2, 3, 5). */
-  billingMode: { token: 7, per_request: 6, image: 4, video: 8 },
+  /** Round 19, as upstream sub2api's usage table: sync gray, stream blue, WebSocket violet, live green,
+   *  rejected cyber requests red and the explicit unknown type amber. */
+  requestType: { sync: 0, stream: 1, ws_v2: 2, live: 7, cyber: M.failure, unknown: 3 },
+  /** Round 19, as upstream sub2api's usage table: by token blue, per request violet, image pink, video amber. */
+  billingMode: { token: 1, per_request: 2, image: 4, video: 3 },
   /** An error request's kind (the user's error requests, round 14): a client's own fault in a category hue, a limit
    *  or a busy upstream the warning yellow, a failure on the way the error red; "other" stays neutral. */
   errorCategory: {

@@ -43,12 +43,15 @@ function engine(options: Partial<LiveTableOptions<Row>> & Pick<LiveTableOptions<
 
 beforeEach(() => {
   vi.useFakeTimers()
+  // Round 19: retries wait their back-off plus up to a fifth more at random; no jitter here keeps the waits exact.
+  vi.spyOn(Math, 'random').mockReturnValue(0)
   hidden = false
   Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden })
 })
 afterEach(() => {
   scope.stop()
   vi.useRealTimers()
+  vi.restoreAllMocks()
 })
 
 describe('field-by-field merge', () => {
@@ -400,19 +403,42 @@ describe('frozen membership', () => {
 
   it('does not re-sort when the run after a load starts more than 10 s after it', async () => {
     let current = page(row(1), row(2))
-    const fetch = vi.fn(async (ids: LiveRowId[]): Promise<LivePatches<Row>> => ids.map((id) => [id, { usage: { today: Number(id) } }] as const))
+    let fail = false
+    const fetch = vi.fn(async (ids: LiveRowId[]): Promise<LivePatches<Row>> => {
+      if (fail) throw new Error('down')
+      return ids.map((id) => [id, { usage: { today: Number(id) } }] as const)
+    })
     const table = engine({ fetchPage: async () => current, sources: [{ intervalMs: 30_000, fetch }] })
     await table.reload()
     await vi.advanceTimersByTimeAsync(0)
     table.sortBy((a, b) => (b.usage?.today ?? 0) - (a.usage?.today ?? 0))
     current = page(row(3), row(4))
-    table.pause() // a dialog is open: the run after the load waits
+    // Round 19 (R7): pausing no longer holds back the run after a load; a failing one does (retried on its beat).
+    fail = true
     await table.reload()
-    await vi.advanceTimersByTimeAsync(11_000)
-    table.resume()
     await vi.advanceTimersByTimeAsync(0)
+    fail = false
+    await vi.advanceTimersByTimeAsync(30_000)
     expect(table.record(4)!.usage!.today).toBe(4) // the values landed
     expect(table.ids.value).toEqual([3, 4]) // without re-ordering the page
+  })
+
+  it('runs the partial sources and tasks after a load while paused, and re-sorts once (round 19, R7)', async () => {
+    let current = page(row(1), row(2))
+    const fetch = vi.fn(async (ids: LiveRowId[]): Promise<LivePatches<Row>> => ids.map((id) => [id, { usage: { today: Number(id) } }] as const))
+    const stats = vi.fn(async () => undefined)
+    const table = engine({ fetchPage: async () => current, sources: [{ intervalMs: 30_000, fetch }], tasks: [{ intervalMs: 30_000, run: stats }] })
+    await table.reload()
+    await vi.advanceTimersByTimeAsync(0)
+    table.sortBy((a, b) => (b.usage?.today ?? 0) - (a.usage?.today ?? 0))
+    table.pause() // auto refresh off: a manual refresh or a new filter still updates every part of the page
+    current = page(row(3), row(4))
+    await table.reload()
+    await vi.advanceTimersByTimeAsync(0)
+    expect([fetch.mock.calls.length, stats.mock.calls.length]).toEqual([2, 2])
+    expect(table.ids.value).toEqual([4, 3])
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect([fetch.mock.calls.length, stats.mock.calls.length]).toEqual([2, 2]) // and no beat while paused
   })
 
   it('does not bring back a removed row from a membership check sent before the removal', async () => {
@@ -459,6 +485,55 @@ describe('frozen membership', () => {
     await Promise.all([slow, latest])
     expect(table.ids.value).toEqual([2])
     expect(table.transitioning.value).toBe(false)
+  })
+
+  // Round 19 (stale while revalidate): a manual refresh reads the query on screen again; its rows stay undimmed. A
+  // new page, filter or sort that has not landed keeps them dimmed, through a refresh and through the engine's retries.
+  it('does not dim the rows while the same query is read again, unless a new query has not landed yet', async () => {
+    let fail = false
+    const answers: ReturnType<typeof deferred<LivePage<Row>>>[] = []
+    const table = engine({
+      fetchPage: async () => {
+        if (fail) throw new Error('offline')
+        const next = deferred<LivePage<Row>>()
+        answers.push(next)
+        return next.promise
+      },
+    })
+    const first = table.reload()
+    await vi.advanceTimersByTimeAsync(0)
+    answers[0].resolve(page(row(1)))
+    await first
+
+    const refresh = table.reload({ revalidate: true })
+    expect([table.loading.value, table.transitioning.value]).toEqual([true, false])
+    await vi.advanceTimersByTimeAsync(0)
+    answers[1].resolve(page(row(2), row(1)))
+    await refresh
+    expect([table.ids.value, table.loading.value]).toEqual([[2, 1], false])
+
+    void table.reload() // another filter, still on its way…
+    expect(table.transitioning.value).toBe(true)
+    const late = table.reload({ revalidate: true }) // …and a refresh on top of it reads that filter: still dimmed
+    expect(table.transitioning.value).toBe(true)
+    await vi.advanceTimersByTimeAsync(0)
+    answers[3].resolve(page(row(5)))
+    await late
+    expect([table.ids.value, table.transitioning.value]).toEqual([[5], false])
+
+    // A failed refresh is retried undimmed; a failed new filter is retried dimmed.
+    fail = true
+    await expect(table.reload({ revalidate: true })).rejects.toThrow('offline')
+    fail = false
+    await vi.advanceTimersByTimeAsync(3000)
+    expect([table.loading.value, table.transitioning.value]).toEqual([true, false])
+    answers[4].resolve(page(row(5)))
+    await vi.advanceTimersByTimeAsync(0)
+    fail = true
+    await expect(table.reload()).rejects.toThrow('offline')
+    fail = false
+    await vi.advanceTimersByTimeAsync(3000)
+    expect([table.loading.value, table.transitioning.value]).toEqual([true, true])
   })
 
   it('in log mode follows the server\'s page while enabled, otherwise counts new rows and flags a full page as "N+"', async () => {

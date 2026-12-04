@@ -87,14 +87,14 @@ describe('a long ⓘ description is held open (review 10 #3)', () => {
     expect(shown()).toBe(false)
   })
 
-  it('a scroll of the page or a focus moving on puts it away', () => {
+  it('round 19: a held tip follows the page and closes when focus moves on', () => {
+    vi.useFakeTimers()
     const other = document.createElement('input')
     document.body.appendChild(other)
     const { button } = mountInfo()
     tap(button)
     window.dispatchEvent(new Event('scroll'))
-    expect(shown()).toBe(false)
-    tap(button)
+    vi.advanceTimersToNextFrame()
     expect(shown()).toBe(true)
     other.focus()
     expect(shown()).toBe(false)

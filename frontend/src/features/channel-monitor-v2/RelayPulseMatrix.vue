@@ -334,21 +334,26 @@ const alignedRows = computed(() => {
   })
 })
 
+/*
+ * Round 19 (P1, the owner: "刷新和滚动流畅丝滑，毫无卡顿"): the wheel belongs to the page. A plain vertical wheel over the
+ * matrix scrolls (the matrix's own rows, then the page) and is never held back (round 18 zoomed on it: the page did not
+ * scroll with the pointer over the matrix, 18.9 fps). Ctrl/⌘ + wheel (a trackpad pinch sends the same) zooms the range
+ * around the pointer. A sideways swipe (or Shift + wheel) pans a zoomed pulse; unzoomed, it scrolls the matrix sideways
+ * as any box does. Only a vertical move is ever left to the browser undecided: nothing here cancels one.
+ */
 function onMatrixWheel(event: WheelEvent) {
-  const track = scrollRef.value
-  const target = event.target as HTMLElement | null
-  const pulse = target?.closest('.pulse-track') as HTMLElement | null
-  const overMatrix = Boolean(target?.closest('.matrix-scroll'))
-  // Plain vertical wheel over the matrix zooms X (narrower range → wider cells).
-  // Shift+wheel or horizontal delta pans; leave non-matrix page scroll alone.
-  const isPan = event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)
-  if (!overMatrix && !pulse) return
-  // When not zoomed and user scrolls vertically outside pulse, still zoom if over matrix body.
-  if (!overMatrix && !isPan) return
+  const pulse = (event.target as HTMLElement | null)?.closest<HTMLElement>('.pulse-track') ?? null
+  if (event.ctrlKey || event.metaKey) {
+    event.preventDefault()
+    zoom.value = applyWheelZoom(zoom.value, { deltaY: event.deltaY, deltaX: 0, shiftKey: false }, clientXRatio(event.clientX, pulse || scrollRef.value))
+    return
+  }
+  const sideways = event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)
+  if (!sideways || !pulse || zoom.value.span >= 1) return
   event.preventDefault()
-  const ratioEl = pulse || track
-  const ratio = clientXRatio(event.clientX, ratioEl)
-  zoom.value = applyWheelZoom(zoom.value, event, ratio)
+  // Shift + wheel moves on either axis (Chromium on Windows turns it into deltaX): the larger one pans.
+  const delta = Math.abs(event.deltaX) >= Math.abs(event.deltaY) ? event.deltaX : event.deltaY
+  zoom.value = applyWheelZoom(zoom.value, { deltaX: delta, deltaY: 0, shiftKey: false }, clientXRatio(event.clientX, pulse))
 }
 
 function resetMatrixZoom() {

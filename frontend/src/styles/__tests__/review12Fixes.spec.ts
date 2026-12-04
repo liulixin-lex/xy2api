@@ -14,7 +14,7 @@
  *   H 73, chroma .13, as upstream's text-amber-600), round 14's olive gold #b28100 (H 82 at L .635) having read earthy.
  * - the accounts switch's on-track is a calmer pure green (graphite-light.css, round 14: 「对卡片 2.9:1」), so its white knob
  *   reads 2.8:1 or more on it at rest in light; under the pointer and off it keeps 3:1.
- * The kit toggle and the shared .switch keep their knob at 3:1 on the track — round 14 did not reverse that.
+ * Round 19 adopts upstream's teal and grey tracks, white knob and shadow even on its pale light off track.
  * Colours are read from the stylesheets and mixed the way the browser mixes them (color-mix in oklab).
  */
 import { readFileSync } from 'node:fs'
@@ -68,21 +68,26 @@ const tok = (t: Theme, name: string) => colour(t, `var(${name})`)
 
 describe('round 12 review fixes (lane A)', () => {
   describe.each(['light', 'dark'] as const)('%s theme', (t) => {
-    it('must-fix 3: the accounts switch knob reads on its track, on (round 14: 2.8:1 light), on under the pointer and off (3:1)', () => {
+    it('round 19: upstream’s white knob on teal or grey, each track with its own hover shade', () => {
       const on = tok(t, '--color-switch-on'), hover = tok(t, '--color-switch-on-hover'), off = tok(t, '--color-switch-off')
-      expect(contrast(tok(t, '--color-switch-thumb'), on), `on ${on}`).toBeGreaterThanOrEqual(t === 'light' ? 2.8 : 3)
+      expect([on, hover]).toEqual(['#14b8a6', '#0d9488'])
+      expect([off, tok(t, '--color-switch-off-hover')]).toEqual(t === 'light' ? ['#e5e7eb', '#d1d5db'] : ['#475569', '#64748b'])
+      // One white knob in both states (round 19: the off knob's own token went with round 12's hollow ring).
+      expect(tok(t, '--color-switch-thumb')).toBe('#ffffff')
+      expect(contrast(tok(t, '--color-switch-thumb'), on), `on ${on}`).toBeGreaterThanOrEqual(2.48)
       expect(contrast(tok(t, '--color-switch-thumb'), hover), `on, hovered ${hover}`).toBeGreaterThanOrEqual(3)
-      expect(contrast(tok(t, '--color-switch-thumb-off'), off), `off ${off}`).toBeGreaterThanOrEqual(3)
+      expect(contrast(tok(t, '--color-switch-thumb'), off), `off ${off}`).toBeGreaterThanOrEqual(t === 'light' ? 1.23 : 7.5)
+      expect(base['--switch-width']).toBe('36px')
+      expect(base['--switch-height']).toBe('20px')
     })
 
-    it('must-fix 3: the kit toggle and the shared .switch (knob --surface-elevated on --switch-on / --ink-4) read 3:1 or more', () => {
-      // Round 14: --ok is a light dot colour now (Tailwind 500, under 3:1 under a white knob); both switches paint their
-      // on track with the switch's own token, as the accounts switch does
+    it('round 19: the kit and shared switches use the same track, knob and shadow as the accounts switch', () => {
       expect(read('styles/theme/kit.css')).toMatch(/\.tgl\[aria-checked="true"\] \.tgl__track \{ background: var\(--switch-on\); \}/)
       expect(read('style.css')).toMatch(/\.switch-active \{\s*background-color: var\(--switch-on\);/)
-      const knob = tok(t, '--surface-elevated')
-      expect(contrast(knob, tok(t, '--switch-on'))).toBeGreaterThanOrEqual(3)
-      expect(contrast(knob, tok(t, '--ink-4'))).toBeGreaterThanOrEqual(3)
+      for (const file of ['styles/theme/kit.css', 'style.css']) {
+        const css = read(file)
+        for (const name of ['--color-switch-off', '--color-switch-on-hover', '--color-switch-off-hover', '--color-switch-thumb', '--switch-thumb-shadow']) expect(css).toContain(`var(${name})`)
+      }
     })
 
     it('must-fix 4, round 14: the faintest ink reads 3.3:1 (light) / 4.5:1 (dark) or more on every row state (plain, hover, ticked, ticked + hover, target)', () => {

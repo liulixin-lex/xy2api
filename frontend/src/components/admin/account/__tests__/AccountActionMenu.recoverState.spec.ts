@@ -24,7 +24,7 @@ const account = { id: 1, name: 'acc-1', platform: 'openai', type: 'oauth', statu
 
 function open(props: { recoverable?: boolean; recovering?: boolean } = {}) {
   return mount(AccountActionMenu, {
-    props: { show: true, account, anchorRect: new DOMRect(100, 100, 24, 24), ...props },
+    props: { show: true, account, anchor: document.createElement('button'), ...props },
     global: { plugins: [getActivePinia()!], stubs: { Icon: true } },
     attachTo: document.body
   })
@@ -76,7 +76,7 @@ describe('AccountActionMenu — recover state (contract delta F1, F2)', () => {
   // Round 10: the row menu is a menu for assistive tech and for the layout checks (a layer over the table).
   it('is a menu of menu items', () => {
     open({ recoverable: true })
-    expect(document.body.querySelector('.action-menu-content [role="menu"]')).not.toBeNull()
+    expect(document.body.querySelector('.action-menu-content[role="menu"]')).not.toBeNull()
     expect(items().length).toBeGreaterThan(3)
     expect(items().every((item) => item.getAttribute('role') === 'menuitem')).toBe(true)
   })

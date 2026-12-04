@@ -24,6 +24,7 @@ describe('admin group usage summary API', () => {
 
     await expect(getUsageSummary()).resolves.toEqual(summary)
 
-    expect(get).toHaveBeenCalledWith('/admin/groups/usage-summary')
+    // Round 19: the read takes an AbortSignal (the groups page aborts it when a load or leaving replaces it).
+    expect(get).toHaveBeenCalledWith('/admin/groups/usage-summary', { signal: undefined })
   })
 })

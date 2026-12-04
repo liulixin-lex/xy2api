@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import AccountActionMenu from '../AccountActionMenu.vue'
 import type { Account } from '@/types'
 
@@ -21,22 +22,25 @@ let menuHeight: number
 let resizeMenu: ResizeObserverCallback
 
 const getMenu = () => document.body.querySelector<HTMLElement>('.action-menu-content')!
-const getTop = () => Number.parseFloat(getMenu().style.top)
-const getLeft = () => Number.parseFloat(getMenu().style.left)
+const position = () => getMenu().style.translate.split(' ').map(parseFloat)
+const frame = async () => { vi.advanceTimersToNextFrame(); await nextTick() }
 
 function setViewport(width: number, height: number) {
   vi.stubGlobal('innerWidth', width)
   vi.stubGlobal('innerHeight', height)
   window.dispatchEvent(new Event('resize'))
 }
-
-async function mountMenu(anchorRect = new DOMRect(950, 720, 32, 24)) {
+function trigger(rect: DOMRect) {
+  const anchor = document.body.appendChild(document.createElement('button'))
+  anchor.getBoundingClientRect = () => rect
+  return anchor
+}
+async function mountMenu(anchor = trigger(new DOMRect(950, 720, 32, 24))) {
   const wrapper = mount(AccountActionMenu, {
-    // A rate-limited account: 恢复状态 is on the menu (contract delta F1).
-    props: { show: true, account, anchorRect, recoverable: true },
+    props: { show: true, account, anchor, recoverable: true },
     global: { stubs: { Icon: true } }
   })
-  await flushPromises()
+  await nextTick()
   return wrapper
 }
 
@@ -44,114 +48,108 @@ enableAutoUnmount(afterEach)
 
 describe('AccountActionMenu viewport positioning', () => {
   beforeEach(() => {
+    vi.useFakeTimers()
     menuHeight = 305
     setViewport(1024, 768)
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      if (!this.classList.contains('action-menu-content')) return new DOMRect()
-      // Its max-height: the room under the 65px page header, 8px above the bottom.
-      return new DOMRect(0, 0, Math.min(208, window.innerWidth - 16), Math.min(menuHeight, window.innerHeight - 73))
+    vi.stubGlobal('matchMedia', (media: string) => ({
+      matches: media.includes('not all') && window.innerWidth > 820, media,
+      addEventListener: vi.fn(), removeEventListener: vi.fn()
+    }))
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(208)
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return Math.min(menuHeight, parseFloat(this.style.maxHeight) || Infinity)
     })
     vi.stubGlobal('ResizeObserver', class {
       constructor(callback: ResizeObserverCallback) { resizeMenu = callback }
       observe = vi.fn()
       disconnect = vi.fn()
-      unobserve = vi.fn()
     })
+    document.documentElement.dataset.motion = 'reduce'
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
+    delete document.documentElement.dataset.motion
+    document.body.replaceChildren()
   })
 
   it('measures a long OAuth menu and opens above the last row', async () => {
     await mountMenu()
-
-    expect(getTop()).toBe(720 - 305 - 4)
-    expect(getLeft()).toBe(982 - 208)
-    expect(getTop() + menuHeight).toBeLessThanOrEqual(window.innerHeight - 8)
+    expect(position()).toEqual([982 - 208, 720 - 305 - 6])
     expect(getMenu().textContent).toContain('admin.accounts.recoverState')
   })
 
   it('opens below the trigger when the complete menu fits', async () => {
-    await mountMenu(new DOMRect(500, 100, 32, 24))
-
-    expect(getTop()).toBe(128)
-    expect(getLeft()).toBe(324)
+    await mountMenu(trigger(new DOMRect(500, 100, 32, 24)))
+    expect(position()).toEqual([324, 130])
   })
 
-  it('centers a mobile menu on its trigger and flips above the last row', async () => {
+  it.each([0, 179, 370])('opens the phone sheet at either edge or in the middle (round 19, x=%i)', async (x) => {
     setViewport(390, 600)
-    await mountMenu(new DOMRect(179, 550, 32, 24))
-
-    expect(getTop()).toBe(241)
-    expect(getLeft()).toBe(91)
+    const wrapper = await mountMenu(trigger(new DOMRect(x, 550, 24, 24)))
+    expect(getMenu().style.translate).toBe('')
+    const scrim = document.querySelector<HTMLElement>('.m-pop-scrim.is-on')!
+    expect(scrim).not.toBeNull()
+    scrim.click()
+    expect(wrapper.emitted('close')).toHaveLength(1)
   })
 
-  it.each([0, 370])('keeps mobile menus within the horizontal margins at x=%i', async (x) => {
-    setViewport(390, 600)
-    await mountMenu(new DOMRect(x, 100, 24, 24))
-
-    expect(getLeft()).toBeGreaterThanOrEqual(8)
-    expect(getLeft() + 208).toBeLessThanOrEqual(382)
-  })
-
-  it('constrains an oversized menu under the page header and preserves the recover-state action (7q-10)', async () => {
-    setViewport(180, 220)
-    const wrapper = await mountMenu(new DOMRect(150, 180, 24, 24))
-
-    expect(getTop()).toBe(65)
-    expect(getLeft()).toBe(8)
-    expect(getMenu().style.maxHeight).toBe('147px')
-    expect(getMenu().style.maxWidth).toBe('164px')
-    expect(getMenu().classList.contains('overflow-y-auto')).toBe(true)
+  it('scrolls an oversized desktop menu under the header and preserves its recover action (7q-10)', async () => {
+    setViewport(821, 220)
+    const wrapper = await mountMenu(trigger(new DOMRect(10, 180, 24, 24)))
+    expect(position()).toEqual([8, 65])
+    expect(getMenu().style.maxHeight).toBe('109px')
+    expect(getMenu().style.overflowY).toBe('auto')
     expect(getMenu().classList.contains('overscroll-contain')).toBe(true)
-
-    const recover = Array.from(getMenu().querySelectorAll('button'))
-      .find(button => button.textContent?.includes('admin.accounts.recoverState'))!
-    recover.click()
+    getMenu().querySelector<HTMLElement>('[data-test="menu-recover-state"]')!.click()
     expect(wrapper.emitted('recover-state')).toEqual([[account]])
     expect(wrapper.emitted('close')).toHaveLength(1)
   })
 
-  it('repositions when menu content grows', async () => {
-    await mountMenu()
+  it('repositions when menu content grows, and caps it when the viewport shrinks', async () => {
+    const anchor = trigger(new DOMRect(950, 720, 32, 24))
+    await mountMenu(anchor)
     menuHeight = 420
     resizeMenu([], {} as ResizeObserver)
-    await flushPromises()
-
-    expect(getTop()).toBe(296)
+    await frame()
+    expect(position()).toEqual([774, 294])
+    anchor.getBoundingClientRect = () => new DOMRect(800, 180, 24, 24)
+    setViewport(821, 240)
+    await frame()
+    expect(position()).toEqual([605, 65])
+    expect(getMenu().style.maxHeight).toBe('109px')
   })
 
-  it('repositions and updates size limits after a viewport resize', async () => {
-    await mountMenu()
-    setViewport(320, 240)
-    await flushPromises()
-
-    expect(getTop()).toBe(65)
-    expect(getLeft()).toBe(104)
-    expect(getMenu().style.maxHeight).toBe('167px')
-    expect(getMenu().style.maxWidth).toBe('304px')
+  it('follows the visible opener on scroll and closes when it leaves view (round 19)', async () => {
+    const anchor = trigger(new DOMRect(500, 600, 32, 24))
+    const wrapper = await mountMenu(anchor)
+    const [, top] = position()
+    anchor.getBoundingClientRect = () => new DOMRect(500, 544, 32, 24)
+    window.dispatchEvent(new Event('scroll'))
+    await frame()
+    expect(position()[1]).toBe(top - 56)
+    expect(wrapper.emitted('close')).toBeUndefined()
+    anchor.getBoundingClientRect = () => new DOMRect(500, -30, 32, 24)
+    window.dispatchEvent(new Event('scroll'))
+    await frame()
+    expect(wrapper.emitted('close')).toHaveLength(1)
   })
 
   it('remeasures after reopening on another row', async () => {
     const wrapper = await mountMenu()
     await wrapper.setProps({ show: false })
     expect(getMenu()).toBeNull()
-    await wrapper.setProps({ show: true, anchorRect: new DOMRect(400, 100, 32, 24) })
-    await flushPromises()
-
-    expect(getTop()).toBe(128)
-    expect(getLeft()).toBe(224)
+    await wrapper.setProps({ show: true, anchor: trigger(new DOMRect(400, 100, 32, 24)) })
+    await nextTick()
+    expect(position()).toEqual([224, 130])
   })
 
-  it('still closes on Escape and backdrop clicks', async () => {
+  it('still closes on Escape and outside presses', async () => {
     const wrapper = await mountMenu()
-    // Escape reaches the overlay stack through the document, where the menu is the top (sub-)layer.
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
-    const backdrop = getMenu().previousElementSibling as HTMLElement
-    backdrop.click()
-
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
     expect(wrapper.emitted('close')).toHaveLength(2)
   })
 })

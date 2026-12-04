@@ -102,19 +102,20 @@
      （L .715–.80，对纸 6.9–10.3:1），色相收纯：缓存是蓝（H 257），不是上游偏青的 sky-400。
      第十七轮「方案二」：字再收一档（L −.06、彩度 ×.68，对浮层 ≥ 5.0:1）；Token 绿的线和字一起收（L −.06、彩度 ×.70）；
      面积图的填充减半（.22 / .19 → .11 / .09）：颜色只做点缀 */
-  --m-token: oklch(66.0% 0.123 150.0);
+  /* Round 19: Token uses brand blue; cache keeps its own blue for the read share. */
+  --m-token: oklch(68% 0.105 255);
   --m-request: #727bed;
   --m-cost: #ee7a1f;
   --m-cache: #4e93f4;
-  --m-token-ink: oklch(74.0% 0.126 150.1);
+  --m-token-ink: oklch(77% 0.075 255);
   --m-request-ink: oklch(65.5% 0.102 276.9);
   --m-cost-ink: oklch(69.5% 0.105 52.0);
   --m-cache-ink: oklch(67.9% 0.092 257.1);
   --m-other: #2b333d;
   --m-ghost: rgba(var(--line-rgb), .30);
   --m-spaghetti: rgba(var(--line-rgb), .12);
-  --area-top: .11;
-  --area-top-spark: .09;
+  --area-top: .09;
+  --area-top-spark: .07;
   --ribbon-a: .46;
   --ribbon-b: .15;
   --rank-mix: #b3b8bf;            /* 名次阶梯往冷银收 */
@@ -143,8 +144,6 @@
   --info: #65a7fa;
   --info-ink: oklch(67.9% 0.092 257.1);
   --info-soft: color-mix(in oklab, #055fc3 9%, transparent);
-  /* 开关打开：柔和的绿（对纸 7.1:1），一列开关不再是一条高饱和的亮绿 */
-  --switch-on: oklch(63.9% 0.098 150.0);
   /* 大号数字：健康的值用更亮的薄荷，其余就是状态色本身（对纸 ≥ 7:1）。第十六轮：就是状态色的字（上游 -400 一档） */
   /* 第十七轮（方案二）：大号数字跟着状态色的字一起降一档，不再比字更亮 */
   --ok-display: oklch(74.0% 0.126 150.1);

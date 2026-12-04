@@ -15,7 +15,8 @@ import UsageView from '../UsageView.vue'
 import InsightRange from '@/components/admin/insight/InsightRange.vue'
 
 vi.mock('@/stores/adminSettings', () => ({ useAdminSettingsStore: () => ({ usageCacheHitRateEnabled: true, usageTokenSpeedEnabled: true, fetch: vi.fn() }) }))
-vi.mock('@/components/admin/usage/afterPaint', () => ({ afterPaint: (fn: () => void) => fn() }))
+// Round 19: the page takes its afterPaint from useAfterPaint (bound to the page); both run the work at once here.
+vi.mock('@/components/admin/usage/afterPaint', () => ({ afterPaint: (fn: () => void) => fn(), useAfterPaint: () => (fn: () => void) => fn() }))
 
 const api = vi.hoisted(() => {
   vi.stubGlobal('localStorage', { getItem: vi.fn(() => null), setItem: vi.fn(), removeItem: vi.fn() })
@@ -241,15 +242,24 @@ describe('admin UsageView · round 17 review', () => {
     w.unmount()
   })
 
+  // Round 19 fix pass (A5): a read identical to the one on its way joins it (the refresh asks nothing new and takes its
+  // answer); a read for another query replaces it, and the replaced read's late answer is still dropped.
   it('drops an answer that comes back after a newer read was asked', async () => {
     const stale = [{ date: '2026-12-03 08:00', requests: 1 }]
     let answerStale!: (v: object) => void
     api.getSnapshotV2.mockImplementation((p: Params) => (p.include_trend ? new Promise((res) => { answerStale = res }) : Promise.resolve({ groups: [] })))
     const w = await opened()
+    const trendReads = () => api.getSnapshotV2.mock.calls.filter(([p]) => (p as Params).include_trend).length
+    const asked = trendReads()
+    ;(w.vm as unknown as { refreshData: () => void }).refreshData() // the same query: joins the read on its way
+    await flushPromises()
+    expect(trendReads()).toBe(asked)
+
     const fresh = [{ date: '2026-12-03 10:00', requests: 5 }]
     api.getSnapshotV2.mockImplementation((p: Params) => Promise.resolve(p.include_trend ? { trend: fresh } : { groups: [] }))
-    ;(w.vm as unknown as { refreshData: () => void }).refreshData()
+    paper(w).vm.$emit('filter', { model: 'gpt-x' }) // another query: replaces it
     await flushPromises()
+    expect(trendReads()).toBe(asked + 1)
     answerStale({ trend: stale })
     await flushPromises()
     expect(paper(w).props('trend')).toEqual(fresh)
@@ -297,7 +307,9 @@ describe('admin UsageView · round 17 review', () => {
     await flushPromises()
     expect(paper(w).props('groups')).toEqual(groups)
     expect(paper(w).props('groupsFailed')).toBe(false)
-    expect(paper(w).props('trend')).toEqual([])
+    // Round 19 (R10): a failed refresh of the same query keeps the trend on screen and marks its panel (until round 19
+    // the trend was emptied); a new query that fails still clears it (the calendar-range case above).
+    expect(paper(w).props('trend')).toEqual(trend)
     expect(paper(w).props('trendFailed')).toBe(true)
     w.unmount()
   })

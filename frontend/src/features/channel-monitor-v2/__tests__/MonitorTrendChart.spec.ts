@@ -59,17 +59,53 @@ describe('MonitorTrendChart (components/viz)', () => {
     expect(read()).toContain('300ms')
   })
 
-  it('滚轮在页面一侧缩放时间窗:交给图的桶变少,重置后回到全部;换了数据缩放归位', async () => {
+  // Round 19 (P1): the wheel belongs to the page. A plain vertical wheel scrolls it (never cancelled); Ctrl/⌘ + wheel
+  // zooms the time range; a sideways swipe pans a zoomed range only.
+  it('Ctrl/⌘ + 滚轮缩放时间窗:交给图的桶变少,重置后回到全部;换了数据缩放归位', async () => {
     const wrapper = mountChart(40)
     const values = () => (wrapper.findAllComponents(AreaChartStub)[0].props('data') as { values: unknown[] }).values.length
-    await wrapper.find('.v2-trend').trigger('wheel', { deltaY: -400 })
+    const zoomIn = async (init: WheelEventInit) => {
+      wrapper.find('.v2-trend').element.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -400, ...init }))
+      await wrapper.vm.$nextTick()
+    }
+    await zoomIn({ ctrlKey: true })
     expect(values()).toBeLessThan(40)
     expect(wrapper.findAllComponents(AreaChartStub)[0].props('mode')).toBe('none')
     await wrapper.find('button.btn').trigger('click')
     expect(values()).toBe(40)
 
-    await wrapper.find('.v2-trend').trigger('wheel', { deltaY: -400 })
+    await zoomIn({ metaKey: true })
+    expect(values()).toBeLessThan(40)
     await wrapper.setProps({ trend: Array.from({ length: 30 }, (_, i) => point(i, 0, 0.3, 500)) as never })
     expect(values()).toBe(30)
+  })
+
+  it('普通竖向滚轮交给页面滚动:不缩放、不拦截;横向滑动只在放大后平移', async () => {
+    const wrapper = mountChart(40)
+    const values = () => (wrapper.findAllComponents(AreaChartStub)[0].props('data') as { values: unknown[] }).values.length
+    const first = () => (wrapper.findAllComponents(AreaChartStub)[0].props('data') as { labels?: string[] }).labels?.[0]
+    const wheel = (init: WheelEventInit) => {
+      const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init })
+      wrapper.find('.v2-trend').element.dispatchEvent(event)
+      return event
+    }
+    // A plain vertical wheel: the page scrolls, the chart stays whole.
+    expect(wheel({ deltaY: -400 }).defaultPrevented).toBe(false)
+    expect(wheel({ deltaY: 300 }).defaultPrevented).toBe(false)
+    // Unzoomed, a sideways swipe is the browser's too.
+    expect(wheel({ deltaX: 300, deltaY: 10 }).defaultPrevented).toBe(false)
+    await wrapper.vm.$nextTick()
+    expect(values()).toBe(40)
+    // Zoomed: a sideways swipe pans the range (the first bucket shown moves), a vertical one still scrolls the page.
+    expect(wheel({ deltaY: -400, ctrlKey: true }).defaultPrevented).toBe(true)
+    await wrapper.vm.$nextTick()
+    const zoomed = values()
+    expect(zoomed).toBeLessThan(40)
+    const before = first()
+    expect(wheel({ deltaX: 300, deltaY: 10 }).defaultPrevented).toBe(true)
+    await wrapper.vm.$nextTick()
+    expect(values()).toBe(zoomed)
+    expect(first()).not.toBe(before)
+    expect(wheel({ deltaY: 300 }).defaultPrevented).toBe(false)
   })
 })

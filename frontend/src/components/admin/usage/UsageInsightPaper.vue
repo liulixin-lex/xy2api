@@ -19,7 +19,7 @@
         <SubLine :id="id" />
       </template>
       <template v-for="id in METRIC_ORDER" :key="`spark-${id}`" #[`spark-${id}`]>
-        <Spark :data="sparkData(id)" :cursor="view.pin" :mode="sparkMode" />
+        <Spark :data="sparks[id]" :cursor="view.pin" :mode="sparkMode" />
       </template>
       <template #cell-stat>
         <div class="ux-stat" data-stat="dur">
@@ -136,7 +136,10 @@
             >{{ sourceLabel }}<Icon name="chevronDown" size="xs" /></button>
             <UiMenu v-model:open="srcOpen" :anchor="srcBtn" :items="sourceItems" placement="bottom-start" @select="pickSource" />
           </div>
-          <span class="cell-head__spacer"></span>
+          <!-- Round 19 fix pass (A7): the refresh failed and the rows below are the last loaded ones (approved: they
+               stay); one quiet note in the head's free space, written whole, so nothing below moves -->
+          <span v-if="distStale" class="ux-stale" data-testid="usage-dist-stale">{{ t('admin.insight.staleNote') }}</span>
+          <span v-else class="cell-head__spacer"></span>
           <span v-if="distScopeAll" class="scope-tag">{{ t('admin.insight.usage.dist.all') }}</span>
         </header>
         <FlowList
@@ -272,6 +275,8 @@ const props = defineProps<{
   /** The trend's read failed; the groups' read failed (round 17 review: each panel says so on its own) */
   trendFailed?: boolean
   groupsFailed?: boolean
+  /** Round 19 fix pass (A7): the shown model source's last read failed */
+  modelsFailed?: boolean
   /**
    * The rolling window each distribution was read over (the last 24 hours; null for a read by dates). A row's drawer
    * reads its users over the same window, so they add up to the row's figure; a window computed when the drawer opens
@@ -420,6 +425,11 @@ function sparkData(id: InsightMetric) {
   const v = view.value
   return { values: trendOff.value.length ? [] : series(id), slots: v.times.length, partial: v.partial, color: METRICS[id].color }
 }
+// Round 19: moving the cursor or refreshing the table reuses the series for this view.
+const sparks = computed(() => ({
+  requests: sparkData('requests'), tokens: sparkData('tokens'), cost: sparkData('cost'),
+}))
+
 /** Yesterday at the same hour (today, no filters). */
 const compareRows = computed(() => {
   if (props.range !== 'today' || !props.yesterday || props.gran !== 'hour') return null
@@ -552,6 +562,8 @@ const distSpace = computed(() => (dist.value === 'model' ? `usage.model.${props.
    the same rows hands back the same array, so the list stays as it is and the click paints at once. */
 let lastDistKey = ''
 let lastDist: FlowRow[] = []
+/** The distribution on screen kept its rows through a failed refresh (a new query's failure shows no rows). */
+const distStale = computed(() => distRows.value.length > 0 && (dist.value === 'group' ? !!props.groupsFailed : dist.value === 'model' && !!props.modelsFailed))
 const distRows = computed<FlowRow[]>(() => {
   const rows = buildDistRows()
   const key = JSON.stringify(rows)
@@ -775,5 +787,20 @@ watch(contribRow, (row) => contrib.value && !row && closeContrib())
   .ux .ux-kpis > [data-kpi="rate"] .ux-stat__k .kpi__name { grid-area: name; }
   .ux .ux-kpis > [data-kpi="rate"] .ux-stat__v { grid-area: val; font-size: 22px; }
   .ux .ux-kpis > [data-kpi="rate"] .ux-stat__sub { grid-area: sub; margin-top: 2px; gap: 0 8px; }
+}
+</style>
+
+<style scoped>
+/* Round 19 fix pass (A7): muted, in the head's free space. Written whole (the project cuts no text with an ellipsis,
+   review 4 #23): short of room it wraps to a second, balanced line, still lower than the head's controls, so the rows
+   below never move. */
+.ux-stale {
+  flex: 1 1 0;
+  min-width: 8em;
+  text-align: right;
+  text-wrap: balance;
+  line-height: 1.2;
+  font-size: var(--fs-micro);
+  color: var(--ink-3);
 }
 </style>

@@ -42,7 +42,7 @@ describe('UsageRequestDrawer', () => {
     await flushPromises()
     const nodes = Array.from(document.querySelectorAll('.uq-node .uq-node__v')).map((n) => n.textContent)
     expect(nodes).toEqual(['claude-x', 'claude-x-stable', 'claude-x-2026'])
-    expect(document.querySelector('[data-testid="usage-detail-account"] dd')?.textContent).toBe('acc-2')
+    expect(document.querySelector('[data-testid="usage-detail-account"] dd')?.textContent?.trim()).toBe('acc-2')
     expect(document.querySelector('[data-testid="usage-detail-group"] dt')?.textContent).toBe('admin.insight.usage.drawer.group')
     expect(document.querySelector('.uq-node__s')).toBeNull()
     expect(document.querySelector('[data-testid="usage-detail-user-id"] .uq-id__v')?.textContent).toBe(String(row.user_id))
@@ -105,6 +105,29 @@ describe('UsageRequestDrawer', () => {
     ;(document.querySelector('[data-testid="usage-detail-request_id"] button') as HTMLButtonElement).click()
     await flushPromises()
     expect(writeText).toHaveBeenCalledWith('req-1')
+  })
+
+  // Round 19: touch detail actions provide the same filters as hover cell actions and close after applying.
+  it('offers only-this actions for the filterable identity fields and emits the selected row', async () => {
+    api.get.mockResolvedValue({ data: [] })
+    const w = mount(UsageRequestDrawer, {
+      props: {
+        row: { ...row, account_id: 2, origin_group_id: 6, origin_group_name: 'Original' } as never,
+        list: ['usage:42'],
+        index: 0,
+        picks: { user: { value: undefined }, account: { value: undefined }, model: { value: undefined }, group: { value: 3 } },
+      },
+      attachTo: document.body,
+    })
+    wrappers.push(w)
+    await flushPromises()
+    expect(Array.from(document.querySelectorAll('[data-pick]'), (b) => b.getAttribute('data-pick')).sort())
+      .toEqual(['account', 'group', 'model', 'user'])
+    expect(document.querySelector('[data-testid="usage-detail-group"] button')).toBeNull()
+    expect(document.querySelector('[data-testid="usage-detail-fallback"] button')?.textContent).toBe('admin.usage.pick.clear')
+    ;(document.querySelector('[data-pick="model"]') as HTMLButtonElement).click()
+    expect(w.emitted('cellPick')).toEqual([['model', w.props('row')]])
+    expect(w.emitted('close')).toHaveLength(1)
   })
 
   // Review item 21: a lookup that fails is not "expired"; expired only past the server's 7-day window.

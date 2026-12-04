@@ -11,8 +11,7 @@ vi.mock('vue-i18n', async () => ({
 import AccountSwitch from '../AccountSwitch.vue'
 import AccountSchedCell from '../AccountSchedCell.vue'
 
-// Round 17 (#14, 「淡蓝 2」): the IQ column's switch is a light blue when on — #8ebdf3 in light, #8fbcef in dark — its
-// knob unchanged; the scheduling switch keeps the shared green (the owner may still pick the brand blue: one line).
+// Round 19: upstream geometry, white knob and shared teal. IQ keeps round 17's light blue.
 const css = readFileSync(resolve(__dirname, '../AccountSwitch.vue'), 'utf8').split('<style scoped>')[1]
 const rule = (selector: string) => {
   const at = css.indexOf(`\n${selector} {`)
@@ -25,17 +24,20 @@ describe('AccountSwitch tones (round 17)', () => {
     expect(mount(AccountSwitch, { props: { checked: true, label: 'pin' } }).attributes('data-tone')).toBeUndefined()
   })
 
-  it('paints the IQ tone light blue in light and dark, the scheduling tone and the untoned switch the shared green', () => {
+  it('round 19: IQ keeps its blues and both scheduling and the untoned switch use the shared teal', () => {
     expect(rule(".account-switch[data-tone='iq']")).toMatch(/--acc-switch-on: #8ebdf3;/)
     expect(rule(".dark .account-switch[data-tone='iq']")).toMatch(/--acc-switch-on: #8fbcef;/)
-    expect(rule(".account-switch[data-tone='sched']")).toMatch(/--acc-switch-on: var\(--color-switch-on\);/)
+    expect(rule(".account-switch[data-tone='sched']")).toBeNull()
     expect(rule('.account-switch')).toMatch(/--acc-switch-on: var\(--color-switch-on\);\s*--acc-switch-on-hover: var\(--color-switch-on-hover\);/)
     expect(rule(".account-switch[aria-checked='true']")).toMatch(/background: var\(--acc-switch-on\);/)
     // The knob is the shared one whatever the tone.
-    expect(rule(".account-switch[aria-checked='true'] .account-switch__thumb")).toMatch(/background: var\(--color-switch-thumb\);/)
+    expect(rule('.account-switch__thumb')).toMatch(/background: var\(--color-switch-thumb\);/)
+    expect(rule('.account-switch__thumb')).toContain('box-shadow: var(--switch-thumb-shadow)')
+    expect(rule('.account-switch__thumb')).toMatch(/width: 16px;\s*height: 16px;/)
+    expect(rule(".account-switch[aria-checked='true'] .account-switch__thumb")).toContain('translateX(16px)')
+    expect(rule('.account-switch')).toContain('border: 2px solid transparent')
     expect(css.match(/#8ebdf3|#8fbcef/g)).toHaveLength(2)
-    // A toned switch is a step deeper under the pointer from its own fill.
-    expect(rule('.account-switch[data-tone]')).toMatch(/--acc-switch-on-hover: color-mix\(in oklab, var\(--acc-switch-on\) 86%, var\(--ink-1\)\);/)
+    expect(rule(".account-switch[data-tone='iq']")).toMatch(/--acc-switch-on-hover: color-mix\(in oklab, var\(--acc-switch-on\) 86%, var\(--ink-1\)\);/)
   })
 
   it('gives the scheduling column its own tone', () => {

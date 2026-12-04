@@ -249,6 +249,28 @@ describe('KpiBand · fitting the figures', () => {
     expect(new Set(fontSizes(w))).toEqual(new Set(['12.16px']))
   })
 
+  it('round 19: equal displayed texts reuse widths and a changed figure measures its own cell', async () => {
+    stubLayout({ tokens: 80, cost: 50 })
+    const w = band({ values: { tokens: 3_100_000, cost: 1 } })
+    await nextTick()
+    const countReads = (id: string) => {
+      const el = w.get(`[data-kpi="${id}"] .kpi__num`).element
+      const read = vi.fn(el.getBoundingClientRect.bind(el))
+      el.getBoundingClientRect = read
+      return read
+    }
+    const token = countReads('tokens')
+    const cost = countReads('cost')
+    await w.setProps({ values: { tokens: 3_100_001, cost: 1.001 } })
+    expect(token).not.toHaveBeenCalled()
+    expect(cost).not.toHaveBeenCalled()
+    await w.setProps({ values: { tokens: 3_100_001, cost: 2 } })
+    expect(token).not.toHaveBeenCalled()
+    expect(cost).toHaveBeenCalledOnce()
+    await w.setProps({ values: { tokens: 3_100_001, cost: 1 } })
+    expect(cost).toHaveBeenCalledOnce()
+  })
+
   it('grows back once the figures fit again', async () => {
     const natural: Record<string, number> = { tokens: 130 }
     stubLayout(natural)

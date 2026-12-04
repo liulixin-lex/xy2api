@@ -60,6 +60,8 @@ export default {
     stampTip: 'Snapshot assembled at',
     loadFailed: 'Failed to load',
     retry: 'Retry',
+    // Round 19 fix pass (A7): a refresh failed and the panel keeps what it showed
+    staleNote: 'Refresh failed · showing the last loaded data',
     usage: {
       kpi: {
         success: 'Success',

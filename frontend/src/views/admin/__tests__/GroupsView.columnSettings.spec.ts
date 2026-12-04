@@ -4,6 +4,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import type { AdminGroup } from '@/types'
 import GroupsView from '../GroupsView.vue'
 import { PageBarStub } from './groupsViewTestHelpers'
+// Round 19: the page's reads pass { signal } (aborted when a newer read or leaving the page replaces them); call
+// assertions expect it as the last argument.
 
 const {
   listGroups,
@@ -481,7 +483,7 @@ describe('admin GroupsView column settings', () => {
     await openColumnSettings(wrapper)
     await clickColumnToggle(wrapper, 'Usage')
     expect(getUsageSummary).toHaveBeenCalledTimes(1)
-    expect(getUsageSummary).toHaveBeenCalledWith()
+    expect(getUsageSummary).toHaveBeenCalledWith(expect.objectContaining({ signal: expect.any(AbortSignal) }))
     expect(getCapacitySummary).not.toHaveBeenCalled()
 
     await clickColumnToggle(wrapper, 'Capacity')

@@ -202,9 +202,8 @@ describe('FlowList', () => {
   it('refits only when a row text changes, not for new row objects with the same texts', async () => {
     const w = mountList()
     await nextTick()
-    const host = w.element.parentElement as HTMLElement
-    const reads = vi.fn(() => 400)
-    Object.defineProperty(host, 'clientWidth', { configurable: true, get: reads })
+    // Round 19: the row text itself is measured, using the already observed container width.
+    const reads = vi.spyOn(w.get('.flow__rows').element, 'getBoundingClientRect').mockReturnValue({ width: 400 } as DOMRect)
     await w.setProps({ rows: rows.map((r) => ({ ...r, share: r.share })) })
     await nextTick()
     expect(reads).not.toHaveBeenCalled()

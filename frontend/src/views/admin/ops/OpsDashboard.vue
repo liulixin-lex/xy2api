@@ -310,6 +310,7 @@ import OpsSettingsDialog from './components/OpsSettingsDialog.vue'
 import OpsAlertRulesCard from './components/OpsAlertRulesCard.vue'
 import { axisFor, bucketMs, hhmm, joinBuckets, mdhm } from './utils/opsBoard'
 import { platformName } from './utils/opsNames'
+import { segOptionAnchor } from '@/components/ui/segAnchor'
 import './ops.css'
 
 const route = useRoute()
@@ -616,7 +617,8 @@ const customAnchor = ref<HTMLElement | null>(null)
 function onRange(v: TimeRange) {
   if (v === 'custom') {
     const root = scopeSeg.value?.$el as HTMLElement | undefined
-    customAnchor.value = root?.querySelector<HTMLElement>('.seg__opt[data-value="custom"]') ?? root ?? null
+    // (folded in the page bar, the folded button: round 19)
+    customAnchor.value = segOptionAnchor(root, 'custom') ?? root ?? null
     customOpen.value = true
     return
   }
@@ -630,7 +632,7 @@ function onRange(v: TimeRange) {
 function onRangeClick(e: MouseEvent) {
   const opt = (e.target as Element | null)?.closest<HTMLElement>('.seg__opt[data-value="custom"]')
   if (!opt || timeRange.value !== 'custom') return
-  customAnchor.value = opt
+  customAnchor.value = segOptionAnchor(scopeSeg.value?.$el as HTMLElement | undefined, 'custom') ?? opt
   customOpen.value = true
 }
 

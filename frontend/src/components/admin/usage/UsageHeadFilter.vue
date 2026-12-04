@@ -118,7 +118,8 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import UiPopover from '@/components/ui/UiPopover.vue'
-import type { HeadFilterOption, HeadFilterSpec } from './headFilter'
+import { usePhoneShell } from '@/components/layout/phoneShell'
+import { HOVER_PICK_QUERY, type HeadFilterOption, type HeadFilterSpec } from './headFilter'
 
 const props = withDefaults(
   defineProps<{
@@ -158,8 +159,9 @@ const inputRef = ref<HTMLInputElement | null>(null)
 const listRef = ref<HTMLElement | null>(null)
 /** The fixed-option list's height when it opened: narrowing it by typing leaves the picker's size (and place) as it was. */
 const lockedHeight = ref<number | null>(null)
-/** The picker sits under the header cell, not under the small funnel. */
-const anchorEl = computed<HTMLElement | null>(() => (funnelRef.value?.closest('th') as HTMLElement | null) ?? funnelRef.value)
+/** The dropdown aligns with the whole column. A sheet only needs the invoking button, for focus return. */
+const sheet = usePhoneShell()
+const anchorEl = computed(() => (sheet.value ? funnelRef.value : funnelRef.value?.closest('th') ?? funnelRef.value))
 const open = ref(false)
 const query = ref('')
 const cursor = ref(0)
@@ -219,11 +221,11 @@ function onInput() {
   searchTimer = setTimeout(runSearch, 250)
 }
 
-function toggle() {
+function toggle(event: MouseEvent) {
   if (open.value) close(true)
-  else openPicker()
+  else openPicker(event.detail === 0 || window.matchMedia(HOVER_PICK_QUERY).matches)
 }
-async function openPicker() {
+async function openPicker(focusSearch = true) {
   query.value = ''
   cursor.value = 0
   found.value = []
@@ -236,7 +238,8 @@ async function openPicker() {
   // keeps the height it was placed with.
   requestAnimationFrame(() => {
     if (!props.filter?.search && listRef.value) lockedHeight.value = listRef.value.offsetHeight
-    inputRef.value?.focus({ preventScroll: true })
+    // Round 19: tapping the funnel lets the user choose a row without raising the software keyboard.
+    if (focusSearch) inputRef.value?.focus({ preventScroll: true })
   })
 }
 /** Closes; `refocus` gives the keyboard back to the funnel (Esc, Tab out, a pick), not after a press elsewhere. */
@@ -298,7 +301,7 @@ function onKeydown(e: KeyboardEvent) {
     close(true)
     return
   }
-  if (e.key === 'Tab') {
+  if (e.key === 'Tab' && !sheet.value) {
     // The picker has two stops (the text box, "clear"): leaving them closes it and goes back to the funnel.
     const clearBtn = (e.currentTarget as HTMLElement).querySelector<HTMLButtonElement>('.uhf-pick__clear')
     const last = clearBtn && !clearBtn.disabled ? clearBtn : inputRef.value
@@ -368,4 +371,28 @@ defineExpose({ open: openPicker, close })
 .uhf-pick__clear:hover { background: var(--surface-hover); }
 .uhf-pick__clear:disabled { cursor: default; color: var(--ink-4); background: none; }
 .uhf-pick__clear:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+
+/* Round 19: expand the hit area without contributing to column or header sizing. */
+@media (width < 1024px) {
+  /* Use the last 4px of cell padding for the funnel on compact headers such as request type. */
+  .uhf { margin-inline-end: -4px; }
+  .uhf--end { margin-inline: -4px 0; }
+}
+@media (pointer: coarse), (hover: none) {
+  .uhf__funnel::before { inset: -10px; }
+}
+@media (max-width: 820px), (pointer: coarse), (hover: none) {
+  .uhf-pick__keys { display: none; }
+  .uhf-pick__opt, .uhf-pick__clear { min-height: 44px; box-sizing: border-box; }
+  .uhf-pick__search { height: 44px; }
+  .uhf-pick__foot { justify-content: flex-end; padding-block: 0; }
+}
+@media (max-width: 820px) {
+  /* UiPopover supplies the sheet insets and grab. Only the anchored picker has a 300px width. */
+  .uhf-pop.pop { width: auto; padding: 0 10px 8px; }
+}
+@media (min-width: 601px) and (max-width: 820px) {
+  /* The tablet shell centres its sheets between two zero insets. Keep the phone's normal gutters here too. */
+  .uhf-pop.pop { width: calc(100% - 16px - var(--m-safe-l) - var(--m-safe-r)); }
+}
 </style>

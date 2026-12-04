@@ -1,5 +1,5 @@
 <template>
-  <div ref="barsRef" class="bars" :class="{ 'is-stuck': stuck, 'has-title-row': titleRow, 'is-wrapped': wrapped, 'is-m': phone }" :data-metric="shellMetric || undefined">
+  <div ref="barsRef" class="bars" :class="{ 'is-stuck': stuck, 'has-title-row': titleRow, 'is-m': phone }" :data-metric="shellMetric || undefined">
     <!-- A phone: the expanded bar's mist; a tap on it folds the bar (inside the bars, under them: the column's own
          stacking context) -->
     <div v-if="phone" class="m-bar-scrim" :class="{ 'is-on': barOpen }" aria-hidden="true" @click="setBar(false)" @wheel.prevent @touchmove.prevent></div>
@@ -82,7 +82,7 @@
       <span class="cbar__progress" aria-hidden="true"></span>
     </div>
 
-    <div ref="tbarRef" class="tbar header-tools" :class="{ 'fit-who': whoFolded }" role="toolbar" :aria-label="t('nav.tools')">
+    <div ref="tbarRef" class="tbar header-tools" :class="{ 'fit-who': whoFolded, 'fit-words': wordsFolded, 'fit-tools': toolsFolded }" role="toolbar" :aria-label="t('nav.tools')">
       <!-- A phone keeps the avatar only: the other tools are in the "all" sheet's head (PhoneNavTools) -->
       <template v-if="!phone">
       <!-- Page search (Ctrl/⌘K) -->
@@ -162,7 +162,7 @@
       <button
         ref="appearanceRef"
         type="button"
-        class="tool tool--icon header-hit"
+        class="tool tool--icon tool--appearance header-hit"
         :aria-label="t('nav.appearance')"
         :title="t('nav.appearance')"
         :aria-expanded="appearanceOpen ? 'true' : 'false'"
@@ -172,7 +172,7 @@
       >
         <Icon :name="isDark ? 'moon' : 'sun'" size="sm" />
       </button>
-      <UiPopover v-model:open="appearanceOpen" :anchor="appearanceRef" placement="bottom-end" padded :aria-label="t('nav.appearance')">
+      <UiPopover v-model:open="appearanceOpen" :anchor="appearanceAnchor" placement="bottom-end" padded :aria-label="t('nav.appearance')">
         <AppearancePanel />
       </UiPopover>
       </template>
@@ -221,9 +221,10 @@
           </div>
           <div class="menu__sep" role="separator"></div>
 
-          <!-- Balance here wherever the bar does not show it whole (below 640px no balance, below 1440px no frozen
-               amount beside it), so a touch screen reaches it with a tap. -->
-          <div class="user-menu__balance min-[1440px]:hidden">
+          <!-- Balance here wherever the bar does not show it whole (below 640px no balance, below 1440px or with the
+               tools' words folded no frozen amount beside it), so a touch screen reaches it with a tap. Round 19: the
+               words fold after the account button (fit-words, not fit-who), and only then does the bar lose it. -->
+          <div class="user-menu__balance" :class="{ 'min-[1440px]:hidden': !wordsFolded }">
             <span class="user-menu__meta">{{ t('common.balance') }}</span>
             <span class="num user-menu__amount">{{ formatHeaderMoney(availableBalance) }}</span>
             <span v-if="frozenBalance > 0" class="num user-menu__frozen">{{ balanceFrozenText }} {{ formatHeaderMoney(frozenBalance) }}</span>
@@ -260,6 +261,56 @@
               <Icon name="book" size="sm" class="menu__icon" />
               {{ t('nav.docs') }}
             </a>
+            <!-- Round 19 (item 5): once the bar is short of room the docs, the model plaza, the appearance and the language
+                 leave the tools bar (fit-tools) and are here instead. -->
+            <template v-if="toolsFolded">
+              <a v-if="docUrl" :href="docUrl" target="_blank" rel="noopener noreferrer" role="menuitem" class="menu__item" data-test="menu-folded-docs" @click="closeDropdown">
+                <Icon name="book" size="sm" class="menu__icon" />
+                {{ t('nav.docs') }}
+              </a>
+              <router-link
+                v-if="modelPlazaEnabled"
+                :to="{ path: '/model-plaza', query: { embedded: '1' } }"
+                role="menuitem" class="menu__item"
+                data-test="menu-folded-plaza"
+                @click="closeDropdown"
+              >
+                <Icon name="grid" size="sm" class="menu__icon" />
+                {{ t('nav.modelPlaza') }}
+              </router-link>
+              <button
+                type="button"
+                role="menuitem"
+                class="menu__item"
+                aria-haspopup="dialog"
+                data-test="menu-folded-appearance"
+                @click="openAppearanceFromMenu"
+              >
+                <Icon :name="isDark ? 'moon' : 'sun'" size="sm" class="menu__icon" />
+                {{ t('nav.appearance') }}
+              </button>
+              <div class="user-menu__group" role="group" :aria-label="t('nav.language')" data-test="menu-folded-language">
+                <span class="user-menu__group-label" aria-hidden="true">
+                  <Icon name="globe" size="sm" class="menu__icon" />
+                  {{ t('nav.language') }}
+                </span>
+                <button
+                  v-for="l in availableLocales"
+                  :key="l.code"
+                  type="button"
+                  role="menuitemradio"
+                  class="menu__item user-menu__choice"
+                  :class="{ 'is-checked': l.code === currentLocale }"
+                  :aria-checked="l.code === currentLocale ? 'true' : 'false'"
+                  :disabled="switchingLocale"
+                  :data-locale="l.code"
+                  @click="pickLocale(l.code)"
+                >
+                  {{ l.name }}
+                </button>
+              </div>
+              <div class="menu__sep" role="separator"></div>
+            </template>
             <router-link to="/profile" role="menuitem" class="menu__item" @click="closeDropdown">
               <Icon name="user" size="sm" class="menu__icon" />
               {{ t('nav.profile') }}
@@ -345,6 +396,7 @@ import UiPopover from '@/components/ui/UiPopover.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
 import AppearancePanel from './AppearancePanel.vue'
 import { sanitizeUrl } from '@/utils/url'
+import { availableLocales, getLocale, setLocale } from '@/i18n'
 import { useAppearance } from '@/composables/useAppearance'
 import { useCommandPalette } from '@/composables/useCommandPalette'
 import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
@@ -476,6 +528,9 @@ const appearanceOpen = ref(false)
 const balanceRef = ref<HTMLButtonElement | null>(null)
 const appearanceRef = ref<HTMLButtonElement | null>(null)
 const userMenuButtonRef = ref<HTMLButtonElement | null>(null)
+/** Folded into the account menu (fit-tools), the appearance panel opens from the account button. (A full refit replays
+ *  the levels from the unfolded bar within one frame: an open panel only follows its anchor, it does not close.) */
+const appearanceAnchor = computed(() => (toolsFolded.value ? userMenuButtonRef.value : appearanceRef.value))
 const contactInfo = computed(() => appStore.contactInfo)
 const docUrl = computed(() => sanitizeUrl(appStore.docUrl))
 const modelPlazaEnabled = computed(() => isFeatureFlagEnabled(FeatureFlags.modelPlaza))
@@ -538,6 +593,29 @@ const title = computed(() => state.title || pageTitle.value)
 
 function toggleDropdown() {
   dropdownOpen.value = !dropdownOpen.value
+  // (the folded appearance panel hangs from the same button)
+  if (dropdownOpen.value) appearanceOpen.value = false
+}
+
+/** The appearance panel from the account menu (fit-tools): the menu goes, the panel opens from the account button. */
+function openAppearanceFromMenu() {
+  userMenuButtonRef.value?.focus({ preventScroll: true })
+  closeDropdown()
+  appearanceOpen.value = true
+}
+
+/* The language from the account menu (fit-tools): the switcher's choices, the current one marked; the menu stays open
+   so the new language shows at once. */
+const currentLocale = computed(() => getLocale())
+const switchingLocale = ref(false)
+async function pickLocale(code: string) {
+  if (switchingLocale.value || code === currentLocale.value) return
+  switchingLocale.value = true
+  try {
+    await setLocale(code)
+  } finally {
+    switchingLocale.value = false
+  }
 }
 
 function closeDropdown() {
@@ -594,23 +672,37 @@ watch(
   () => ringKey.value++
 )
 
-/* ---- When the bar runs out of room it gives way step by step, never cutting the title or an action:
+/* ---- When the bar runs out of room it gives way step by step, never cutting the title, the primary action or the
+   range it is on. Round 19 (item 5, the owner's approved order): both bars stay one 48px row at every desktop width,
+   nothing goes to a second row —
    1 "updated at" keeps only the time · 2 "auto" keeps only the switch · 3 the account button keeps only its square
-   (round 17, T1: its name and role, on the tools bar beside, give their room before a page control loses anything) ·
-   4 secondary buttons keep only their icon (.btn--foldable with a .btn__label) · 5 "updated at" folds away · 6 the
-   title moves to a row of its own under the bars, whole. ---- */
+   (fit-who, on the tools bar), then the tools bar's words fold too (⌘K, "docs", "model plaza", the frozen amount: icons
+   alone; fit-words) — two halves of the step, the square first, so a width that folded only the account button in
+   round 18 (the dashboard at 1640) looks exactly as it did · 4 secondary buttons keep only their icon (.btn--foldable
+   with a .btn__label) · 5, also in two halves: "updated at" folds away (fit-6), and only if that is not room enough do
+   the docs, the model plaza, the language and the appearance move into the account menu (fit-tools; at 1280 the
+   usage page needed the first half alone) · 6 the
+   range keeps only the option it is on, a chevron opens the rest (fit-range: shellBar rangeFolded, UiSegmented).
+   Past every approved step (review: the English dashboard at 821px), before the title would take a row of its own,
+   the gaps between the bar's groups narrow from 12px to 8px (fit-tight: the Chinese user dashboard at 821px and 1024px
+   was 5–10px short, and keeps "create API key" whole with it); then the buttons still showing their words fold to their
+   icons too — the page's other buttons first (fit-labels), its primary action last (fit-primary). Only past that does
+   the title take a row of its own under the bars; nothing is cut short with an ellipsis on the way (the project writes
+   text whole, review 4 #23: the range keeps its whole name). ---- */
 const FIT_STEPS = [
   [],
   ['fit-1'],
   ['fit-1', 'fit-2'],
   ['fit-1', 'fit-2', 'fit-who'],
-  ['fit-1', 'fit-2', 'fit-who', 'fit-3'],
-  ['fit-1', 'fit-2', 'fit-who', 'fit-3', 'fit-6'],
-  // (a narrow desktop, 821–1279px, a page with many controls): the range, filters and actions go to a second row of
-  // the same glass, labels and the account name back; then, if that row still overflows, folded as above.
-  ['fit-wrap'],
-  ['fit-wrap', 'fit-1', 'fit-2', 'fit-3'],
-  ['fit-1', 'fit-2', 'fit-who', 'fit-3', 'fit-6', 'fit-title']
+  ['fit-1', 'fit-2', 'fit-who', 'fit-words'],
+  ['fit-1', 'fit-2', 'fit-who', 'fit-words', 'fit-3'],
+  ['fit-1', 'fit-2', 'fit-who', 'fit-words', 'fit-3', 'fit-6'],
+  ['fit-1', 'fit-2', 'fit-who', 'fit-words', 'fit-3', 'fit-6', 'fit-tools'],
+  ['fit-1', 'fit-2', 'fit-who', 'fit-words', 'fit-3', 'fit-6', 'fit-tools', 'fit-range'],
+  ['fit-1', 'fit-2', 'fit-who', 'fit-words', 'fit-3', 'fit-6', 'fit-tools', 'fit-range', 'fit-tight'],
+  ['fit-1', 'fit-2', 'fit-who', 'fit-words', 'fit-3', 'fit-6', 'fit-tools', 'fit-range', 'fit-tight', 'fit-labels'],
+  ['fit-1', 'fit-2', 'fit-who', 'fit-words', 'fit-3', 'fit-6', 'fit-tools', 'fit-range', 'fit-tight', 'fit-labels', 'fit-primary'],
+  ['fit-1', 'fit-2', 'fit-who', 'fit-words', 'fit-3', 'fit-6', 'fit-tools', 'fit-range', 'fit-tight', 'fit-labels', 'fit-primary', 'fit-title']
 ]
 /** A phone's folded bar: the range it is on, then the kept action, give way before the title takes a row of its own
  *  (open, the bar wraps and holds everything). */
@@ -623,12 +715,44 @@ const FILTER_SLACK = 2
 let fitting = false
 const fitClasses = computed(() => steps.value[Math.min(fitLevel.value, steps.value.length - 1)])
 const titleRow = computed(() => fitClasses.value.includes('fit-title'))
-const wrapped = computed(() => fitClasses.value.includes('fit-wrap'))
-/** The account button folds to its square (on the tools bar: its name and role are what the page bar is short of). */
+/** The account button folds to its square (on the tools bar: its words are what the page bar is short of). */
 const whoFolded = computed(() => fitClasses.value.includes('fit-who'))
+/** Then the tools fold to their icons: ⌘K, "docs", "model plaza" and the frozen amount give their words. */
+const wordsFolded = computed(() => fitClasses.value.includes('fit-words'))
+/** The docs, the model plaza, the language and the appearance leave the tools bar for the account menu. */
+const toolsFolded = computed(() => fitClasses.value.includes('fit-tools'))
+/* Round 19 (review): folding the tools into the account menu (fit-tools) hides the docs, the model plaza, the language
+   and the appearance; focus on one of them fell to the page's body. It goes to the account button, where they are now. */
+watch(toolsFolded, (folded) => {
+  const active = document.activeElement
+  if (!folded || !active || !tbarRef.value?.contains(active)) return
+  if (!active.closest('.tool--docs, .tool--plaza, .tool--lang, .tool--appearance')) return
+  void nextTick(() => userMenuButtonRef.value?.focus({ preventScroll: true }))
+})
+// The range folds in its own component (UiSegmented in the scope slot), in the same flush as the level that asks for
+// it, so the fit pass measures it folded.
+watch(
+  () => fitClasses.value.includes('fit-range'),
+  (folded) => (state.rangeFolded = folded),
+  { immediate: true, flush: 'sync' }
+)
 let fitFrame = 0
 /** Whether the next fit starts over from the unfolded bar (its content or size changed), or only checks the level it is at. */
 let fitFull = false
+/**
+ * Round 19: how far the bar's last control runs into its end padding. The flex row's scrollWidth leaves that padding
+ * out, so a primary button that ate the bar's 8px end padding read as fitting and sat against the rounded edge (the
+ * list pages at 980px, round 18 too).
+ */
+function endOverrun(main: HTMLElement) {
+  const end = main.getBoundingClientRect().right - (parseFloat(getComputedStyle(main).paddingRight) || 0)
+  let last = -Infinity
+  for (const el of main.children) {
+    const r = el.getBoundingClientRect()
+    if (r.width) last = Math.max(last, r.right)
+  }
+  return last === -Infinity ? 0 : last - end
+}
 async function fit() {
   fitFrame = 0
   const full = fitFull
@@ -642,7 +766,8 @@ async function fit() {
   // a chip that fits read one pixel over on each, so the bar climbed every level for it and gave the title a row of its
   // own (round 15: the accounts page filtered to Gemini). Two pixels of a chip's 4px end padding are not a cut chip.
   const filters = targets.filters.value
-  const fits = () => main.scrollWidth <= main.clientWidth + 1 && (!filters || filters.scrollWidth <= filters.clientWidth + FILTER_SLACK)
+  const fits = () =>
+    main.scrollWidth <= main.clientWidth + 1 && (phone.value || endOverrun(main) <= 1) && (!filters || filters.scrollWidth <= filters.clientWidth + FILTER_SLACK)
   const list = steps.value
   let from = 0
   if (!full) {

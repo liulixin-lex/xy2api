@@ -57,8 +57,17 @@ const color = computed(() => {
   return c || 'var(--ink-3)'
 })
 
+// Compare a value snapshot so replacing the API object and editing a reactive array in
+// place both work. Colour and cursor changes have no bearing on the path geometry.
+const series = computed<SparkData>((old) => {
+  const { values, compare, slots, minZero } = props.data
+  const next = { values: [...values], compare: compare ? [...compare] : undefined, slots, minZero }
+  return old && old.slots === slots && old.minZero === minZero &&
+    sameValues(old.values, next.values) && sameValues(old.compare, next.compare) ? old : next
+})
+
 const geom = computed(() => {
-  const d = props.data
+  const d = series.value
   const w = W.value
   const h = H.value
   const n = Math.max(d.slots ?? d.values.length, isRow.value ? 1 : 2)
@@ -85,8 +94,8 @@ const target = computed<MorphState>(() => {
   const { X, Y } = geom.value
   const map = (a: ReadonlyArray<number | null> | null | undefined): Slot[] =>
     (a ?? []).map((v, i) => (v == null || !Number.isFinite(v) ? null : { x: X(i), y: Y(v) }))
-  const s: MorphState = { v: map(props.data.values) }
-  if (props.data.compare && !isRow.value) s.c = map(props.data.compare)
+  const s: MorphState = { v: map(series.value.values) }
+  if (series.value.compare && !isRow.value) s.c = map(series.value.compare)
   return s
 })
 
@@ -94,16 +103,16 @@ const frame = shallowRef<MorphFrame | null>(null)
 const morph = new Morpher((f) => (frame.value = f))
 const sameValues = (a: ReadonlyArray<number | null> | null | undefined, b: ReadonlyArray<number | null> | null | undefined) =>
   a === b || (!!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]))
-/** The series drawn: what makes the shape move (never the cursor) */
-const sameSeries = (a: SparkData, b: SparkData | null) =>
-  !!b && sameValues(a.values, b.values) && sameValues(a.compare, b.compare) && a.slots === b.slots && a.partial === b.partial
-let lastData: SparkData | null = null
+let lastSeries: SparkData | undefined
+let entered = false
 onMounted(() => {
   watch(
     target,
     (s) => {
-      const mode: MorphMode = sameSeries(props.data, lastData) ? 'none' : props.mode
-      lastData = props.data
+      const hasSamples = series.value.values.some(v => v != null && Number.isFinite(v))
+      const mode: MorphMode = lastSeries === series.value || (entered && props.mode === 'grow') ? 'none' : props.mode
+      if (hasSamples) entered = true
+      lastSeries = series.value
       morph.set(s, mode, H.value)
     },
     { immediate: true }
@@ -117,14 +126,11 @@ const drawn = computed(() => {
   if (!f) return null
   const v = f.state.v ?? []
   const lt = lineWithTail(v, !!props.data.partial && !isRow.value)
-  const i = cursorAt.value
-  const dot = i != null && i >= 0 ? (v[i] ?? null) : null
   return {
     solid: lt.solid,
     tail: lt.tail,
     area: isRow.value ? '' : area(v, H.value),
     ghost: f.state.c ? line(f.state.c) : '',
-    dot,
     span: sparkSpan(v.map((p) => p?.y))
   }
 })
@@ -133,6 +139,7 @@ function sparkSpan(ys: Array<number | undefined>) {
   const first = areaSpan(ys, H.value, 0, 0)
   return first ? areaSpan(ys, H.value, H.value - first.y1, 0.6) : null
 }
+const dot = computed(() => cursorAt.value == null ? null : frame.value?.state.v?.[cursorAt.value])
 const span = computed(() => drawn.value?.span ?? null)
 
 const svgStyle = computed(() => ({ '--viz-c': color.value }))
@@ -171,12 +178,12 @@ const svgStyle = computed(() => ({ '--viz-c': color.value }))
         <path class="xy-line xy-line--spark" :d="drawn.solid" :style="{ stroke: color }" :mask="`url(#${uid}-mask)`" />
         <path class="xy-line xy-line--spark xy-line--tail" :d="drawn.tail" :style="{ stroke: color }" :mask="`url(#${uid}-mask)`" />
       </g>
-      <circle v-if="drawn?.dot" class="xy-dot" :cx="drawn.dot.x" :cy="drawn.dot.y" :r="DOT_R" :style="{ fill: color }" />
+      <circle v-if="dot" class="xy-dot" :cx="dot.x" :cy="dot.y" :r="DOT_R" :style="{ fill: color }" />
     </template>
     <template v-else>
       <line class="xy-spark__base" x1="0" :x2="W" :y1="H - 0.5" :y2="H - 0.5" />
       <path v-if="drawn" class="xy-spark__line" :d="drawn.solid" :style="{ stroke: color }" />
-      <circle v-if="drawn?.dot" class="xy-spark__dot" :cx="drawn.dot.x" :cy="drawn.dot.y" :r="active ? 2.6 : 2" :style="{ fill: color }" />
+      <circle v-if="dot" class="xy-spark__dot" :cx="dot.x" :cy="dot.y" :r="active ? 2.6 : 2" :style="{ fill: color }" />
     </template>
   </svg>
 </template>

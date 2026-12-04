@@ -267,14 +267,15 @@ describe('AccountRecentCell', () => {
     expect(read(cellFile)).toMatch(/\.recent-empty \{\s*color: var\(--ink-4\);/)
   })
 
-  // Round 12: three lines of name and value, as v0.7.0 drew them; the column's header carries only its own name.
-  it('lays the short names above their values on two shared lines, and the header has no names of its own', () => {
+  // Round 19 restores round 12's three lines inside the 68px table row.
+  it('pairs each short name with a right-aligned value on an 18px line and keeps the header free of labels', () => {
     const file = '../AccountRecentCell.vue'
     const source = readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8')
     const rule = (selector: string) => new RegExp(`\\n${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`).exec(source)?.[1] ?? ''
-    expect(rule('.recent')).toMatch(/grid-template-rows: repeat\(2, 18px\);/)
-    expect(rule('.recent')).toContain('grid-auto-flow: column')
-    expect(rule('.recent')).not.toMatch(/row-gap/)
+    expect(rule('.recent')).toContain('grid-template-columns: auto auto;')
+    expect(rule('.recent')).toContain('column-gap: 10px;')
+    expect(rule('.recent')).not.toMatch(/grid-auto-flow: column|row-gap/)
+    expect(rule('.recent__v')).toContain('min-width: 38px;')
     expect(rule('.recent__k')).toMatch(/line-height: 18px;/)
     expect(rule('.recent__v')).toMatch(/line-height: 18px;[\s\S]*text-align: right;/)
     const viewFile = '../../../../../views/admin/AccountsView.vue'

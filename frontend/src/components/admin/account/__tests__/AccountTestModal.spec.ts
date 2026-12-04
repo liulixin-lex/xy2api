@@ -276,4 +276,38 @@ describe('AccountTestModal', () => {
     expect(text.indexOf('calling tool')).toBeLessThan(text.indexOf('admin.accounts.anthropic.compatStepAdaptedTurn passed'))
     expect(text).toContain('signed continuation failed')
   })
+
+  // Round 19 (the owner's screenshot of this dialog): the account card reads like the accounts table — platform mark,
+  // platform name and the type's label on the second line, and the status as the table's status cell (a dot and a
+  // word, an error's reason in its tip) — not a raw "APIKEY 账号" tag and an English "active" pill on a gradient.
+  it('shows the account card with the platform, the type label and the table status cell', async () => {
+    const wrapper = mount(AccountTestModal, {
+      props: {
+        show: false,
+        account: { id: 7, name: 'openai-api-org-main', platform: 'openai', type: 'apikey', status: 'error', error_message: 'upstream 401' }
+      } as any,
+      global: {
+        stubs: {
+          BaseDialog: { template: '<div><slot /><slot name="footer" /></div>' },
+          Select: { template: '<div class="select-stub"></div>' },
+          TextArea: true,
+          Icon: true,
+          PlatformIcon: { props: ['platform'], template: '<i class="pi-stub" :data-platform="platform" />' },
+          AccountStatusCell: { props: ['account'], template: '<span class="status-stub" :data-status="account.status" />' }
+        }
+      }
+    })
+    await wrapper.setProps({ show: true })
+    await flushPromises()
+
+    const card = wrapper.get('[data-test="test-account-card"]')
+    expect(card.text()).toContain('openai-api-org-main')
+    const meta = wrapper.get('[data-test="test-account-meta"]')
+    expect(meta.find('.pi-stub').attributes('data-platform')).toBe('openai')
+    expect(meta.text()).toContain('OpenAI')
+    expect(meta.text()).toContain('admin.accounts.apiKey')
+    expect(card.get('.status-stub').attributes('data-status')).toBe('error')
+    // Neither the raw type in capitals nor the raw status word.
+    expect(card.text()).not.toMatch(/APIKEY|\berror\b|\bactive\b/)
+  })
 })

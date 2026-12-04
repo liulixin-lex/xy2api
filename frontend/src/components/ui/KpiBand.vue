@@ -54,7 +54,7 @@
  * 12px arc; switching cross-fades mist and paper in 260ms. Tab cells are a tablist (←/→, Enter). When a figure does
  * not fit, the whole band steps its size down together (92%, 84% … 60%), never cutting a figure.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch } from 'vue'
 import Icon from '@/components/icons/Icon.vue'
 import NumberRoll from './NumberRoll.vue'
 import { KPI_METRIC_ICON, type KpiCellDef } from './types'
@@ -130,31 +130,40 @@ function onKeydown(e: KeyboardEvent) {
  * Picks the largest step at which every figure fits its cell. A figure's width scales with its font size, so its
  * full-size width is its width now divided by the step it is drawn at.
  */
+// Round 19: each cell keeps its full-size widths by displayed text. Read NumberRoll's
+// accessible text; its ten-glyph strips are an implementation detail of the animation.
+let metrics = new WeakMap<Element, { available: number; widths: Map<string, number> }>()
 function fit() {
-  const el = band.value
-  if (!el) return
-  const vals = Array.from(el.querySelectorAll<HTMLElement>('.kpi__val'))
-  if (!vals.length) return
+  const vals = band.value?.querySelectorAll<HTMLElement>('.kpi__val')
+  if (!vals?.length) return
   const now = scale.value
-  baseSize.value = (parseFloat(getComputedStyle(vals[0]).fontSize) || 44 * now) / now
   let need = 1
   for (const v of vals) {
-    const avail = v.clientWidth
-    const content = Array.from(v.children).reduce((w, c) => w + c.getBoundingClientRect().width, 0)
-    const full = content / now
-    if (avail > 0 && full > avail + 0.5) need = Math.min(need, avail / full)
+    let cell = metrics.get(v)
+    if (!cell) {
+      cell = { available: v.clientWidth, widths: new Map() }
+      metrics.set(v, cell)
+      if (v === vals[0]) baseSize.value = (parseFloat(getComputedStyle(v).fontSize) || 44 * now) / now
+    }
+    const children = Array.from(v.children)
+    const key = JSON.stringify(children.map(c => [c.className, (c.querySelector('.roll .sr-only') ?? c).textContent]))
+    let full = cell.widths.get(key)
+    if (full === undefined) {
+      full = children.reduce((w, c) => w + c.getBoundingClientRect().width, 0) / now
+      if (cell.widths.size >= 64) cell.widths.clear()
+      cell.widths.set(key, full)
+    }
+    if (cell.available > 0 && full > cell.available + 0.5) need = Math.min(need, cell.available / full)
   }
   scale.value = FIT_STEPS.find((s) => s <= need + 1e-6) ?? FIT_STEPS[FIT_STEPS.length - 1]
 }
 
-const fitSoon = () => void nextTick(fit)
-
-/*
- * Round 18 (owner decision 5, G7): the figures' size is fitted when the figures or the band's width change, never by a
- * chart's cursor (the pages keep the range's figures while a chart is read) nor by a height change of the band.
- */
-watch(() => [props.values, props.cells], fitSoon, { deep: true })
-
+function resetFit() {
+  metrics = new WeakMap()
+  void nextTick(fit)
+}
+onUpdated(fit)
+watch(() => JSON.stringify([props.columns, props.cells.map(c => c.id)]), resetFit)
 onMounted(() => {
   fit()
   if (typeof ResizeObserver !== 'undefined' && band.value) {
@@ -162,17 +171,19 @@ onMounted(() => {
       const w = entries[entries.length - 1]?.contentRect.width ?? 0
       if (Math.abs(w - fitW) < 0.5) return
       fitW = w
-      fitSoon()
+      resetFit()
     })
     observer.observe(band.value)
   }
-  window.addEventListener(RELAYOUT_EVENT, fitSoon)
-  void document.fonts?.ready.then(fit)
+  window.addEventListener(RELAYOUT_EVENT, resetFit)
+  void document.fonts?.ready.then(resetFit)
+  document.fonts?.addEventListener?.('loadingdone', resetFit)
 })
 
 onBeforeUnmount(() => {
+  document.fonts?.removeEventListener?.('loadingdone', resetFit)
   observer?.disconnect()
-  window.removeEventListener(RELAYOUT_EVENT, fitSoon)
+  window.removeEventListener(RELAYOUT_EVENT, resetFit)
 })
 </script>
 

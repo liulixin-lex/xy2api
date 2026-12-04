@@ -1,8 +1,6 @@
 // Round 11 (F0): the one map of category colours. Every kind's values take their own tone, a meaning shared by several
 // kinds takes one tone everywhere, variants read as their value, and anything the map does not name is neutral.
-// Round 14 (the owner: "some capsules are coloured, some still are not"): a plain sync request is coloured too (violet
-// beside the stream's blue), WebSocket v2 moves to indigo, and the user's error requests get a kind of their own whose
-// values are meanings (a failure red, a limit yellow), so several of them share a status tone on purpose.
+// Round 19: request type and billing mode follow upstream sub2api's usage table. The sync tag is neutral.
 import { describe, expect, it } from 'vitest'
 import {
   CATEGORY_ALIASES,
@@ -25,7 +23,10 @@ describe('the category map', () => {
   it('gives every value of a kind a tone of its own, from the hues and the status colours only', () => {
     for (const kind of KINDS) {
       const tones = Object.values(CATEGORY_TONES[kind]) as CategoryTone[]
-      expect(tones.every((tone) => VALID.includes(tone)), kind).toBe(true)
+      for (const [value, tone] of Object.entries(CATEGORY_TONES[kind])) {
+        if (kind === 'requestType' && value === 'sync') expect(tone).toBe(0)
+        else expect(VALID.includes(tone), `${kind}.${value}`).toBe(true)
+      }
       if (BY_MEANING.includes(kind)) continue
       expect(new Set(tones).size, `${kind}: two values share a tone`).toBe(tones.length)
     }
@@ -55,9 +56,9 @@ describe('the category map', () => {
       groupExclusive: { true: 6 },
       proxyProtocol: { http: 1, https: 3, socks5: 6, socks5h: 2 },
       accountType: { oauth: 1, apikey: 3, 'setup-token': 6, upstream: 2, bedrock: 5, service_account: 4 },
-      // round 14: sync is coloured (violet), WebSocket v2 indigo
-      requestType: { sync: 2, stream: 1, ws_v2: 6, live: 3, cyber: 'err', unknown: 5 },
-      billingMode: { token: 7, per_request: 6, image: 4, video: 8 },
+      // Round 19: upstream's usage-table request and billing colours.
+      requestType: { sync: 0, stream: 1, ws_v2: 2, live: 7, cyber: 'err', unknown: 3 },
+      billingMode: { token: 1, per_request: 2, image: 4, video: 3 },
       errorCategory: {
         auth: 'err',
         rate_limit: 'warn',
@@ -106,15 +107,13 @@ describe('one meaning, one colour', () => {
     for (const tone of Object.values(CATEGORY_TONES.orderType)) expect(methods.has(tone)).toBe(false)
     expect(categoryTone('groupExclusive', true)).not.toBe(categoryTone('groupBilling', 'subscription'))
     expect(categoryTone('pricingWindow', 'period')).not.toBe(categoryTone('billingMode', 'per_request'))
-    // the usage table's two side-by-side columns: the request types a usual row carries (sync, stream) and the
-    // unknown never take a billing mode's hue (round 11: unknown and video were both the fifth hue). Round 14 lets the
-    // rare WebSocket v2 share indigo with per-request billing (a WebSocket request is billed by token).
-    const billingHues = new Set(Object.values(CATEGORY_TONES.billingMode) as CategoryTone[])
-    for (const value of ['sync', 'stream', 'live', 'unknown'] as const) {
-      expect(billingHues.has(CATEGORY_TONES.requestType[value]), value).toBe(false)
+  })
+
+  it('round 19: sync is neutral and the two usage columns share upstream’s blue, violet and amber', () => {
+    expect(categoryCat('requestType', 'sync')).toBeUndefined()
+    for (const [type, mode] of [['stream', 'token'], ['ws_v2', 'per_request'], ['unknown', 'video']]) {
+      expect(categoryTone('requestType', type)).toBe(categoryTone('billingMode', mode))
     }
-    // the usual row (a sync or stream request billed by token) reads three different colours
-    expect(new Set([categoryTone('requestType', 'sync'), categoryTone('requestType', 'stream'), categoryTone('billingMode', 'token')]).size).toBe(3)
   })
 })
 
@@ -131,7 +130,7 @@ describe('reading a raw value', () => {
     expect(categoryTone('proxyProtocol', 'HTTPS')).toBe(3)
     expect(categoryTone('httpMethod', 'post')).toBe(7)
     expect(categoryTone('httpMethod', 'PATCH')).toBe(categoryTone('httpMethod', 'PUT'))
-    expect(categoryTone('billingMode', null)).toBe(7)
+    expect(categoryTone('billingMode', null)).toBe(1)
     expect(categoryTone('billingMode', '')).toBe(categoryTone('billingMode', 'token'))
     expect(categoryTone('groupBilling', null)).toBe(categoryTone('groupBilling', 'standard'))
     expect(categoryTone('affiliateOutflow', 'withdraw')).toBe(5)
@@ -167,7 +166,7 @@ describe('categoryCat', () => {
   it('writes the tone as a data-cat, nothing for the neutral', () => {
     expect(categoryCat('accountType', 'oauth')).toBe(1)
     expect(categoryCat('requestType', 'cyber')).toBe('err')
-    expect(categoryCat('requestType', 'sync')).toBe(2) // round 14: a plain sync request is coloured too
+    expect(categoryCat('requestType', 'sync')).toBeUndefined()
     expect(categoryCat('errorCategory', 'other')).toBeUndefined()
   })
 })

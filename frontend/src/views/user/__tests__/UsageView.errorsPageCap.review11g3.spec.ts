@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import UsageView from '../UsageView.vue'
 import { clearSitePageSizes, offerSitePageSizes, pickLargestPageSize, servePages, tokensIn, walkToLastPage } from '@/__tests__/helpers/pagerWalk'
+// Round 19: the page's reads pass { signal } (aborted when a newer read or leaving the page replaces them); call
+// assertions expect it as the last argument.
 
 vi.mock('@/components/usage/UsageExportTasks.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }), useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
@@ -77,7 +79,7 @@ describe('user error records under the API cap (review 11, G3 #1)', () => {
     expect(pages).toBe(2)
     // The largest size offered is the API's cap, and no request asks for more.
     expect(picked).toBe(API_CAP)
-    expect(listMyErrorRequests).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, page_size: API_CAP }))
+    expect(listMyErrorRequests).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, page_size: API_CAP }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
     wrapper.unmount()
   })
 })

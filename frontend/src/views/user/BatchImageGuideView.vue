@@ -229,7 +229,6 @@
     <Teleport to="body">
       <div
         v-if="promptPopover.visible"
-        ref="promptPanel"
         class="bd-prompt-pop"
         :style="promptPopover.style"
         @focusin="cancelPromptPopoverClose"
@@ -604,7 +603,7 @@ import CellEmpty from '@/components/common/CellEmpty.vue'
 import { useTableViewport } from '@/composables/useTableViewport'
 import { useColumnVisibility } from '@/composables/useColumnVisibility'
 import { formatListDateTime } from '@/utils/format'
-import { vTip } from '@/utils/tip'
+import { followAnchor, vTip } from '@/utils/tip'
 import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
@@ -797,7 +796,6 @@ const previewErrorIds = ref(new Set<string>())
 const previewImageItem = ref<BatchImageItem | null>(null)
 const availableBatchImageModels = ref<Array<{ value: string; label: string }>>([])
 const modelLoadError = ref('')
-const promptPanel = ref<HTMLElement | null>(null)
 const promptPopover = reactive({
   visible: false,
   text: '',
@@ -825,6 +823,7 @@ let previewCacheDBPromise: Promise<IDBDatabase | null> | null = null
 let previewCacheCleanupTimer: ReturnType<typeof setInterval> | null = null
 let promptPopoverCloseTimer: ReturnType<typeof setTimeout> | null = null
 let promptPopoverOpenTimer: ReturnType<typeof setTimeout> | null = null
+let promptFollower: ReturnType<typeof followAnchor> | undefined
 let activePromptPopoverTarget: HTMLElement | null = null
 
 const geminiApiKeys = computed(() => apiKeys.value.filter(keyAllowsBatchImage))
@@ -1458,6 +1457,8 @@ function cancelPromptPopoverOpen() {
 }
 
 function closePromptPopover() {
+  promptFollower?.stop()
+  promptFollower = undefined
   cancelPromptPopoverOpen()
   cancelPromptPopoverClose()
   promptPopover.visible = false
@@ -1500,26 +1501,33 @@ function showPromptPopover(event: MouseEvent | FocusEvent, text: string) {
 }
 
 function openPromptPopover(target: HTMLElement, value: string) {
-  const rect = target.getBoundingClientRect()
+  promptFollower?.stop()
+  promptFollower = followAnchor(target, placePromptPopover, closePromptPopover)
+  promptPopover.text = value
+  promptPopover.visible = true
+  promptFollower.place()
+}
+
+function placePromptPopover(rect: DOMRect) {
+  if ((rect.width || rect.height) && (rect.bottom <= 0 || rect.top >= window.innerHeight)) return closePromptPopover
   const inset = 12
   const gap = 8
   const width = Math.min(420, window.innerWidth - 2 * inset)
   const left = Math.max(inset, Math.min(rect.left, window.innerWidth - width - inset))
   const above = Math.max(0, rect.top - gap - inset)
   const below = Math.max(0, window.innerHeight - rect.bottom - gap - inset)
-  promptPopover.text = value
-  promptPopover.style = {
+  const maxHeight = Math.max(above, below)
+  const style = {
     width: `${width}px`,
-    left: `${left}px`,
-    maxHeight: `${Math.max(above, below)}px`,
-    ...(below >= above ? { top: `${rect.bottom + gap}px` } : { bottom: `${window.innerHeight - rect.top + gap}px` }),
+    left: '0',
+    top: below >= above ? '0' : 'auto',
+    bottom: below >= above ? 'auto' : '0',
+    translate: `${left}px ${below >= above ? rect.bottom + gap : rect.top - gap - window.innerHeight}px`,
+    maxHeight: `${maxHeight}px`,
   }
-  promptPopover.visible = true
-}
-
-function onPromptScroll(event: Event) {
-  if (event.target instanceof Node && promptPanel.value?.contains(event.target)) return
-  closePromptPopover()
+  return () => {
+    if (Object.entries(style).some(([key, val]) => promptPopover.style[key] !== val)) promptPopover.style = style
+  }
 }
 
 function copyPromptPopover() {
@@ -2769,7 +2777,6 @@ onMounted(() => {
     void cleanupPreviewCache()
   }, 60 * 60 * 1000)
   window.addEventListener('resize', closePromptPopover)
-  window.addEventListener('scroll', onPromptScroll, true)
 })
 
 watch(
@@ -2802,6 +2809,6 @@ onBeforeUnmount(() => {
   clearItemPreviews()
   clearTimeout(searchTimer)
   window.removeEventListener('resize', closePromptPopover)
-  window.removeEventListener('scroll', onPromptScroll, true)
+  closePromptPopover()
 })
 </script>

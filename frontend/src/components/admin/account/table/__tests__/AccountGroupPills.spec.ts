@@ -533,10 +533,12 @@ describe('AccountGroupPills', () => {
   // Round 10: a short name is written whole ("测5", not "测"). Round 13: a pill takes its platform's colours with or
   // without a dot (as upstream, a group is its platform's colour); the dot keeps the scheduling state.
   it('writes a short group name whole, and colours every pill by its platform, a dot or not', () => {
-    const groups = [{ id: 1, name: '测5', platform: 'anthropic', status: 'active' }, { id: 2, name: 'Q画', platform: 'gemini', status: 'active' }] as AdminGroup[]
+    const groups = [{ id: 1, name: '测5', platform: 'anthropic', status: 'active' }, { id: 2, name: 'Q画', platform: 'gemini', subscription_type: 'subscription', status: 'active' }] as AdminGroup[]
     const plain = mount(AccountGroupPills, { props: { account: { id: 7, name: 'acc-7' } as never, groups, quality: null } })
     expect(plain.findAll('[data-test="group-pill-text"]').map((el) => el.text())).toEqual(['测5', 'Q画'])
     expect(plain.findAll('[data-test="group-pill"]').map((el) => el.attributes('data-pf'))).toEqual(['anthropic', 'gemini'])
+    // Round 19: groups without a plan use the standard wash, subscription groups their upstream variant.
+    expect(plain.findAll('[data-test="group-pill"]').map((el) => el.attributes('data-group-plan'))).toEqual(['standard', 'subscription'])
     const dotted = mount(AccountGroupPills, { props: { account: { id: 7, name: 'acc-7' } as never, groups, quality } })
     expect(dotted.findAll('[data-test="group-pill"]').map((el) => el.attributes('data-pf'))).toEqual(['anthropic', 'gemini'])
     expect(dotted.findAll('[data-test="group-pill-dot"]')).toHaveLength(2)

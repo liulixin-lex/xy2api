@@ -19,7 +19,7 @@
     @click="openSheet"
   >
     <span v-if="!groups.length" class="pill pill--empty" aria-hidden="true" data-test="group-pill-empty"><Icon name="plus" size="xs" /></span>
-    <span v-for="pill in shownPills" :key="pill.group.id" class="pill" :class="{ 'pill--nodot': !pill.state }" :data-pf="pill.pf" :data-group-id="pill.group.id" aria-hidden="true" data-test="group-pill">
+    <span v-for="pill in shownPills" :key="pill.group.id" class="pill" :class="{ 'pill--nodot': !pill.state }" :data-pf="pill.pf" :data-group-plan="pill.group.subscription_type || 'standard'" :data-group-id="pill.group.id" aria-hidden="true" data-test="group-pill">
       <span v-if="pill.state" class="pill__dot"><span class="status-dot" :class="`status-dot--${DOT_TONES[pill.state]}`" aria-hidden="true"></span></span>
       <span class="pill__text" :class="{ 'pill__text--latin': pill.latin }">{{ pill.text }}</span>
     </span>
@@ -66,6 +66,7 @@
         class="pill"
         :class="{ 'pill--nodot': !pill.state }"
         :data-pf="pill.pf"
+        :data-group-plan="pill.group.subscription_type || 'standard'"
         :data-group-id="pill.group.id"
         data-test="group-pill"
       >
@@ -461,10 +462,10 @@ function moreTip(): TipCard {
 .pill__text--latin {
   font-size: var(--fs-micro);
 }
-/* A group: a capsule in its platform's colour (styles/capsule.css: the wash and the ink; round 15, no hairline) */
+/* Round 19: the same platform and subscription wash as GroupBadge (styles/capsule.css). */
 .pill[data-pf] {
-  background: var(--pf-fill);
-  color: var(--pf-ink);
+  background: var(--cap-fill);
+  color: var(--cap-ink);
 }
 .pill__dot:focus-visible,
 .pill__text:focus-visible {
@@ -481,17 +482,10 @@ function moreTip(): TipCard {
   .pill__text:hover:not(:disabled) {
     background: var(--color-bg-pill-hover);
   }
-  /* A platform pill deepens its own wash under the pointer (review 13 #2: the neutral hover step is opaque and drew a
-     grey block over the platform's tint, under the dot too) */
+  /* Each zone sits on the wash. Tint it once with the group's own ink. */
   .pill[data-pf] .pill__dot:hover,
   .pill[data-pf] .pill__text:hover:not(:disabled) {
-    background: var(--pf-sel);
-  }
-  /* Dark (round 15): --pf-sel there already holds the wash (the mark mixed into it), and these zones sit on the pill's
-     own wash, so it painted the wash twice (OpenAI 3.8:1). A step of the mark over the wash is the same hover once. */
-  .dark .pill[data-pf] .pill__dot:hover,
-  .dark .pill[data-pf] .pill__text:hover:not(:disabled) {
-    background: color-mix(in oklab, var(--pf) var(--sel-into, 9%), transparent);
+    background: color-mix(in oklab, var(--cap-ink) 10%, transparent);
   }
 }
 .pill--nodot .pill__text {

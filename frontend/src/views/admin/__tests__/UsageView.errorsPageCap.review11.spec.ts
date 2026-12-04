@@ -6,12 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import UsageView from '../UsageView.vue'
 import { clearSitePageSizes, offerSitePageSizes, pickLargestPageSize, servePages, tokensIn, walkToLastPage } from '@/__tests__/helpers/pagerWalk'
+// Round 19: the page's reads pass { signal } (aborted when a newer read or leaving the page replaces them); call
+// assertions expect it as the last argument.
 
 vi.mock('@/components/usage/UsageExportTasks.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/stores/adminSettings', () => ({
   useAdminSettingsStore: () => ({ usageCacheHitRateEnabled: true, usageTokenSpeedEnabled: true, fetch: vi.fn() }),
 }))
-vi.mock('@/components/admin/usage/afterPaint', () => ({ afterPaint: (fn: () => void) => fn() }))
+// Round 19: the page takes its afterPaint from useAfterPaint (bound to the page); both run the work at once here.
+vi.mock('@/components/admin/usage/afterPaint', () => ({ afterPaint: (fn: () => void) => fn(), useAfterPaint: () => (fn: () => void) => fn() }))
 
 const { listErrorLogs, routeQuery } = vi.hoisted(() => ({ listErrorLogs: vi.fn(), routeQuery: {} as Record<string, string> }))
 vi.mock('@/api/admin', () => ({
@@ -88,7 +91,7 @@ describe('admin usage errors tab under the API cap (round 11)', () => {
     expect(pages).toBe(2)
     // The largest size offered is the API's cap, and no request asks for more.
     expect(picked).toBe(API_CAP)
-    expect(listErrorLogs).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, page_size: API_CAP }))
+    expect(listErrorLogs).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, page_size: API_CAP }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
     wrapper.unmount()
   })
 })

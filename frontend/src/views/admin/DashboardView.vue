@@ -55,7 +55,7 @@
           <span v-for="p in subParts[id]" :key="p.k">{{ p.k }} <b :data-c="p.c">{{ p.v }}</b><span v-if="p.q" class="kpi__q">{{ p.q }}</span></span>
         </template>
         <template v-for="id in METRIC_ORDER" :key="`spark-${id}`" #[`spark-${id}`]>
-          <Spark :data="sparkData(id)" :cursor="sparkCursor" :mode="sparkMode" />
+          <Spark :data="sparks[id]" :cursor="sparkCursor" :mode="sparkMode" />
         </template>
         <!-- Round 17 (owner: dashboard 「A」): RPM and TPM are cells of their own, readings of the last five minutes across
              the site, not tabs: the chart's cursor and the range leave them as they are. -->
@@ -200,7 +200,7 @@
               <span class="urow__rk num" :data-rank="k < 3 ? k + 1 : undefined">{{ String(k + 1).padStart(2, '0') }}</span>
               <span class="urow__nm"><template v-for="(seg, j) in nameBreaks(u.name)" :key="j"><wbr v-if="j" />{{ seg }}</template></span>
               <Spark v-if="u.values" variant="row" :data="{ values: u.values, slots: d.view.value.times.length, color: m.color }" :cursor="t12Cursor ?? d.view.value.pin" :max="t12Max" :active="u.id === focusId" />
-              <span v-else class="urow__bar"><i :style="{ width: `${((u.value ?? 0) / listMax) * 100}%` }"></i></span>
+              <span v-else class="urow__bar"><i :style="{ transform: `scaleX(${(u.value ?? 0) / listMax})` }"></i></span>
               <span class="urow__v num">{{ compact(u.value, m.kind) }}</span>
               <span class="urow__s num">{{ share(u.value, d.siteTotal.value) }}</span>
               <span class="urow__go" aria-hidden="true"><Icon name="chevronRight" size="xs" /></span>
@@ -589,6 +589,11 @@ function sparkData(id: InsightMetric) {
   const v = d.view.value
   return { values: d.loading.first ? [] : d.series(id), slots: v.times.length, partial: v.partial, color: METRICS[id].color }
 }
+// Round 19: moving the cursor or refreshing the table reuses the series for this view.
+const sparks = computed(() => ({
+  requests: sparkData('requests'), tokens: sparkData('tokens'), cost: sparkData('cost'),
+}))
+
 /** The KPI sparks' dot: the main chart's cursor, else the pinned bucket */
 const sparkCursor = computed(() => (hover.value >= 0 ? hover.value : d.view.value.pin))
 
@@ -825,3 +830,14 @@ onBeforeUnmount(() => {
 })
 </script>
 
+
+<style scoped>
+.urow__bar i { width: 100%; transform-origin: left; }
+.dash-t12__chart :deep(.xy-chart__svg) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 452px;
+}
+@media (max-width: 820px) {
+  .dash-t12__chart :deep(.xy-chart__svg) { contain-intrinsic-size: auto 260px; }
+}
+</style>

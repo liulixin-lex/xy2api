@@ -182,9 +182,23 @@ input { font: inherit; color: inherit; }
 .cbar__filters .chip--more { display: none; }
 .cbar.fit-1 .cbar__stamp .lbl { display: none; }
 .cbar.fit-2 .cbar__refresh .tgl__label { display: none; }
-/* The folded button's padding is in style.css, beside .btn's own (the utilities layer, after this one). */
-.cbar.fit-3 .cbar__actions .btn--foldable { width: 32px; }
-.cbar.fit-3 .cbar__actions .btn--foldable .btn__label { display: none; }
+/* The folded button's padding is in style.css, beside .btn's own (the utilities layer, after this one). Round 19 (the
+   approved bar: the title, the primary action and the range it is on stay whole): the page's primary action keeps its
+   words; and a folded label is hidden from sight only, still the button's accessible name (display: none left the
+   icon unnamed to a screen reader). */
+/* Past every approved step, before the title takes a row of its own (AppHeader FIT_STEPS): the gaps between the bar's
+   groups narrow first (fit-tight), then the buttons that kept their words fold to their icons as well, the page's other
+   buttons first (fit-labels), its primary action last (fit-primary). */
+.cbar.fit-tight .cbar__main { column-gap: 8px; }
+.cbar.fit-3 .cbar__actions .btn--foldable:not(.btn--primary),
+.cbar.fit-labels .cbar__actions .btn:not(.btn--primary, .btn--icon):has(> svg),
+.cbar.fit-primary .cbar__actions .btn--primary:not(.btn--icon):has(> svg) { width: 32px; }
+.cbar.fit-3 .cbar__actions .btn--foldable:not(.btn--primary) .btn__label,
+.cbar.fit-labels .cbar__actions .btn:not(.btn--primary, .btn--icon):has(> svg) .btn__label,
+.cbar.fit-primary .cbar__actions .btn--primary:not(.btn--icon):has(> svg) .btn__label,
+.cbar__bulk.is-tight .btn--foldable .btn__label {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+}
 .cbar.fit-4 .cbar__actions .is-secondary { display: none; }
 .cbar.fit-4 .cbar__more { display: inline-grid; }
 .cbar.fit-5 .cbar__filters .chip.is-foldable { display: none; }
@@ -197,7 +211,6 @@ input { font: inherit; color: inherit; }
 .chip--more:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .cbar__chiplist { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .cbar__bulk.is-tight .btn--foldable { width: 32px; }
-.cbar__bulk.is-tight .btn--foldable .btn__label { display: none; }
 .refresh-btn.no-ring .refresh-ring { display: none; }
 
 /* 批量结果：「开启调度 · 成功 18 · 失败 2」，失败数可点 */
@@ -259,6 +272,13 @@ input { font: inherit; color: inherit; }
 .tool--avatar:hover .tool__role { color: var(--ink-2); }
 .tbar.fit-who .tool--avatar { padding: 0 4px; }
 .tbar.fit-who .tool--avatar :is(.tool__who, .tool__caret) { display: none; }
+/* Round 19 (item 5, the owner's approved order): both bars stay one 48px row. Step 3 folds the account button to its
+   square (fit-who, above), then the tools' words — ⌘K, "docs", "model plaza", the frozen amount (fit-words) — and
+   search, docs and plaza become 34px icon buttons (their names stay in aria-label and title). At step 5, as "updated
+   at" goes, docs, model plaza, language and appearance leave the bar for the account menu (AppHeader fit-tools). */
+.tbar.fit-words :is(.kbd, .tool__text, .tool__frozen) { display: none; }
+.tbar.fit-words :is(.tool--search, .tool--docs, .tool--plaza) { width: 34px; padding: 0; justify-content: center; }
+.tbar.fit-tools :is(.tool--docs, .tool--plaza, .tool--lang, .tool--appearance) { display: none; }
 .tbar__sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
 
 @container maincol (max-width: 1180px) { .tool--plaza .tool__text, .tool--lang .ic { display: none; } }

@@ -71,8 +71,8 @@ export async function clearAutoState(id: number, key: string): Promise<BackendCl
   return data
 }
 
-export async function getGroupPolicy(groupId: number): Promise<BackendGroupPolicy> {
-  const { data } = await apiClient.get<BackendGroupPolicy>(`${base}/groups/${groupId}/policy`)
+export async function getGroupPolicy(groupId: number, options?: { signal?: AbortSignal }): Promise<BackendGroupPolicy> {
+  const { data } = await apiClient.get<BackendGroupPolicy>(`${base}/groups/${groupId}/policy`, { signal: options?.signal })
   return data
 }
 
