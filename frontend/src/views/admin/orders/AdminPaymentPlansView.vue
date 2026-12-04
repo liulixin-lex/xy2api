@@ -34,13 +34,14 @@
               <span class="ld-num">{{ row.features?.length ?? 0 }}</span>
             </template>
             <!-- The group as its capsule (icon, name, rate: one field, G1); a group no longer there, its id and the
-                 word on one line. -->
+                 word on one line. Round 19: a plan sells a subscription group, so its capsule takes the subscription
+                 shade (the owner's choice A); the rate stays in the pocket, the subscription in the tip. -->
             <template #cell-group_id="{ value }">
               <span v-if="isGroupMissing(value)" class="pl-missing">
                 <span class="ld-num ld-muted">#{{ value }}</span>
                 <span class="ld-state"><StatusDot tone="error" />{{ t('payment.admin.groupMissing') }}</span>
               </span>
-              <GroupBadge v-else-if="getGroup(value)" :name="getGroup(value)!.name" :platform="getGroup(value)!.platform" :rate-multiplier="getGroup(value)!.rate_multiplier" :second-line="false" />
+              <GroupBadge v-else-if="getGroup(value)" :name="getGroup(value)!.name" :platform="getGroup(value)!.platform" :subscription-type="getGroup(value)!.subscription_type" :rate-multiplier="getGroup(value)!.rate_multiplier" always-show-rate :second-line="false" />
               <CellEmpty v-else />
             </template>
             <!-- The price, then its currency label and the struck original price. -->

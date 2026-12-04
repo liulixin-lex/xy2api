@@ -310,13 +310,13 @@ describe('words: lighter, Tailwind 600 (round 14; round 11 C4 had the deepest st
   })
 
   // Round 15: the owner found the deep greens heavy. A green word on a green wash (a state, the OpenAI platform, the cheap
-  // band, category 7, the Token metric) is #009242; a green figure standing on the row (a paid amount, input tokens, a
+  // band, category 7) is #009242; a green figure standing on the row (a paid amount, input tokens, a
   // good latency) is upstream's green-600 step, lighter still; dark's state green is its own, apart from the category green
   // (round 16: upstream's green-400 level, a touch lighter and more saturated than the category green's word)
   it('greens (round 15; round 16 dark): the words on green washes at L ≈ .578 (4:1 on the card), the standalone figures at upstream\'s green-600, dark\'s state green a touch more saturated than the category green', () => {
     const tiers = strip(read('inkTiers.css'))
     const tiersL = tokens(block(tiers, ':root {'))
-    for (const [n, v] of [['--ok-ink', light['--ok-ink']], ['--m-token-ink', light['--m-token-ink']], ...['plat-openai', 'tier-1', 'cat-7'].map((c) => [`--${c}-ink`, catL[`--${c}-ink`]])]) {
+    for (const [n, v] of [['--ok-ink', light['--ok-ink']], ...['plat-openai', 'tier-1', 'cat-7'].map((c) => [`--${c}-ink`, catL[`--${c}-ink`]])]) {
       const [L, , H] = oklch(v)
       expect(L, n).toBeGreaterThanOrEqual(0.57)
       expect(L, n).toBeLessThanOrEqual(0.59)
@@ -343,8 +343,21 @@ describe('words: lighter, Tailwind 600 (round 14; round 11 C4 had the deepest st
       expect(apart(dark['--ok-ink'], cat), c).toBeGreaterThanOrEqual(0.01)
       expect(hueGap(oklch(dark['--ok-ink'])[2], oklch(cat)[2]), c).toBeLessThanOrEqual(4)
     }
-    expect(dark['--m-token-ink']).toBe(dark['--ok-ink'])
     expect(accD['--amt-paid'], 'a paid amount in dark is the state green').toBe('var(--ok-ink)')
+  })
+
+  it('round 19: Token marks and words take the brand blue family on both papers', () => {
+    for (const [theme, palette] of [['light', light], ['dark', dark]] as const) {
+      for (const suffix of ['', '-ink']) {
+        const token = palette[`--m-token${suffix}`]
+        const brand = palette[`--brand${suffix}`]
+        expect(hueGap(oklch(token)[2], oklch(brand)[2])).toBeLessThanOrEqual(2)
+        if (theme === 'light') expect(token).toBe(brand)
+      }
+      for (const ground of [PAPER[theme], PAGE[theme]]) {
+        expect(contrast(palette['--m-token-ink'], ground)).toBeGreaterThanOrEqual(theme === 'light' ? 4 : 7)
+      }
+    }
   })
 
   // Round 16 (upstream's -500 bar under a -400 word): a dark mark (dot, bar, line) is at the -500 level, a step deeper

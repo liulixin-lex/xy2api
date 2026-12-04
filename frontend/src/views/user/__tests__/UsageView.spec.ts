@@ -12,6 +12,8 @@ import Select, { type SelectOption } from '@/components/common/Select.vue'
 import InsightRange from '@/components/admin/insight/InsightRange.vue'
 import UserUsageInsight from '@/components/user/usage/UserUsageInsight.vue'
 import UserRequestDrawer from '@/components/user/usage/UserRequestDrawer.vue'
+// Round 19: the page's reads pass { signal } (aborted when a newer read or leaving the page replaces them); call
+// assertions expect it as the last argument.
 
 const routeState = vi.hoisted(() => ({ query: {} as Record<string, string> }))
 vi.mock('vue-router', () => ({
@@ -182,7 +184,7 @@ function mountUsageView(extraStubs: Record<string, unknown> = {}) {
         },
         UserErrorRequestsTable: chartStub,
         UserUsageInsight: { ...chartStub, props: ['filters', 'span', 'range', 'gran'], emits: ['filter'] },
-        UserRequestDrawer: { ...chartStub, props: ['row', 'index', 'list'] },
+        UserRequestDrawer: { ...chartStub, props: ['row', 'index', 'list', 'picks'], emits: ['cellPick', 'close'] },
         ...extraStubs,
       },
     },
@@ -245,8 +247,8 @@ describe('user UsageView', () => {
     wrapper.findComponent(InsightRange).vm.$emit('apply-custom', { start: '2026-11-01', end: '2026-11-02' })
     await flushPromises()
     expect(query).toHaveBeenCalledWith(expect.objectContaining({ start_date: '2026-11-01', end_date: '2026-11-02', page: 1 }), expect.anything())
-    expect(getStats).toHaveBeenCalledWith(expect.objectContaining({ start_date: '2026-11-01', end_date: '2026-11-02' }))
-    expect(getDashboardSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({ start_date: '2026-11-01', end_date: '2026-11-02', granularity: 'day' }))
+    expect(getStats).toHaveBeenCalledWith(expect.objectContaining({ start_date: '2026-11-01', end_date: '2026-11-02' }), undefined, expect.objectContaining({ signal: expect.any(AbortSignal) }))
+    expect(getDashboardSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({ start_date: '2026-11-01', end_date: '2026-11-02', granularity: 'day' }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
     expect(wrapper.findComponent(UserUsageInsight).props('range')).toBe('custom')
     wrapper.unmount()
   })
@@ -322,7 +324,7 @@ describe('user UsageView', () => {
   // a filter at once; the wide memory keeps the page's existing key.
   it('shows the phone defaults and the phone toolbar below 768px, a tag removing its filter at once', async () => {
     const media = vi.spyOn(window, 'matchMedia').mockImplementation((q: string) => ({
-      matches: q.includes('min-width') ? false : true, media: q, onchange: null,
+      matches: !q.includes('min-width') && !q.includes('hover: hover'), media: q, onchange: null,
       addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
     }) as unknown as MediaQueryList)
     localStorage.removeItem('user-usage-hidden-columns-narrow')
@@ -335,8 +337,19 @@ describe('user UsageView', () => {
       expect(wrapper.find('[data-testid="usage-filters-phone"]').exists()).toBe(true)
       expect(wrapper.find('label.input-label').exists()).toBe(false)
 
-      ;(wrapper.vm as any).filters.model = 'gpt-5.4'
+      // Round 19: both phone columns have funnels; a touch user can also filter from the open record.
+      const table = wrapper.findComponent(UsageTable)
+      expect(Object.keys(table.props('headFilters'))).toEqual(['api_key', 'model'])
+      expect(table.props('picks')).toBeUndefined()
+      table.vm.$emit('open', usageLog)
       await flushPromises()
+      const drawer = wrapper.findComponent(UserRequestDrawer)
+      expect(Object.keys(drawer.props('picks'))).toEqual(['api_key', 'model', 'group'])
+      drawer.vm.$emit('cellPick', 'model', usageLog)
+      drawer.vm.$emit('close')
+      await flushPromises()
+      expect(drawer.props('row')).toBeNull()
+      expect(query).toHaveBeenLastCalledWith(expect.objectContaining({ model: usageLog.model, page: 1 }), expect.anything())
       const tag = wrapper.get('[data-testid="usage-filter-tag"]')
       expect(tag.text()).toBe('Model：gpt-5.4')
       query.mockClear()
@@ -441,7 +454,7 @@ describe('user UsageView', () => {
 
   // Shared layer's review fix (data-filter): every field carries its filter's key, in the sheet and the row alike, so
   // crossing 1024px moves the focus to the same field (useFilterFocusHandoff, tested with the admin filters).
-  // Round 18 (owner decision 1): from 1024px a shown column's filter is in its header (the API key, model, group and type
+  // Round 19: at every width a shown column's filter is in its header (the API key, model, group and type
   // columns by default), so the popover keeps only the filters without a shown column.
   it('marks each row field with its filter key, the popover keeping those without a shown column', async () => {
     const wrapper = mountUsageView()
@@ -510,14 +523,14 @@ describe('user UsageView', () => {
       include_trend: true,
       include_model_stats: false,
       include_group_stats: false,
-    }))
+    }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
     expect(getDashboardSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({
       start_time: expect.any(String),
       end_time: expect.any(String),
       include_trend: false,
       include_model_stats: false,
       include_group_stats: true,
-    }))
+    }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
     expect(list).toHaveBeenCalledTimes(1)
     expect(list).toHaveBeenCalledWith(1, 100)
     expect(getAvailable).toHaveBeenCalled()
@@ -588,7 +601,7 @@ describe('user UsageView', () => {
     await flushPromises()
 
     expect(listMyErrorRequests).toHaveBeenCalledWith(
-      expect.objectContaining({ api_key_id: laterKey.id, page: 1 })
+      expect.objectContaining({ api_key_id: laterKey.id, page: 1 }), expect.objectContaining({ signal: expect.any(AbortSignal) })
     )
     expect(list).toHaveBeenCalledTimes(2)
     wrapper.unmount()
@@ -647,9 +660,9 @@ describe('user UsageView', () => {
       expect.objectContaining({ native_compaction_v2: true }),
       expect.anything()
     )
-    expect(getStats).toHaveBeenCalledWith(expect.objectContaining({ native_compaction_v2: true }))
-    expect(getDashboardModels).toHaveBeenCalledWith(expect.objectContaining({ native_compaction_v2: true }))
-    expect(getDashboardSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({ native_compaction_v2: true }))
+    expect(getStats).toHaveBeenCalledWith(expect.objectContaining({ native_compaction_v2: true }), undefined, expect.objectContaining({ signal: expect.any(AbortSignal) }))
+    expect(getDashboardModels).toHaveBeenCalledWith(expect.objectContaining({ native_compaction_v2: true }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
+    expect(getDashboardSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({ native_compaction_v2: true }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
 
     query.mockClear()
     getStats.mockClear()
@@ -664,9 +677,9 @@ describe('user UsageView', () => {
       expect.objectContaining({ native_compaction_v2: null }),
       expect.anything()
     )
-    expect(getStats).toHaveBeenCalledWith(expect.objectContaining({ native_compaction_v2: null }))
-    expect(getDashboardModels).toHaveBeenCalledWith(expect.objectContaining({ native_compaction_v2: null }))
-    expect(getDashboardSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({ native_compaction_v2: null }))
+    expect(getStats).toHaveBeenCalledWith(expect.objectContaining({ native_compaction_v2: null }), undefined, expect.objectContaining({ signal: expect.any(AbortSignal) }))
+    expect(getDashboardModels).toHaveBeenCalledWith(expect.objectContaining({ native_compaction_v2: null }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
+    expect(getDashboardSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({ native_compaction_v2: null }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
   })
 
   it('submits the current export filters without requesting history pages', async () => {

@@ -161,7 +161,8 @@ describe('the account button (round 17, T1)', () => {
     expect(button.attributes('aria-label')).toBe('common.userMenu')
   })
 
-  it('folds the name and the role before any page control loses a label, and gives them back when the bar wraps', async () => {
+  // Round 19: the bar no longer wraps to a second row (fit-wrap is gone), so nothing gives the name back but room.
+  it('folds the name and the role before any page control loses a label', async () => {
     const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb: FrameRequestCallback) => (queueMicrotask(() => cb(0)), 1))
     const folded = () => !!document.querySelector('.tbar.fit-who')
     // The page bar fits once the account button keeps only its square.

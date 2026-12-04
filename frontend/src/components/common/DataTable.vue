@@ -6,7 +6,7 @@
       'is-scrollable': isScrollable,
       'dt-builtin-select': selectable
     }"
-    :style="freezePadding"
+    :style="wrapperStyle"
     :tabindex="scrollLabel && isScrollable ? 0 : undefined"
     :role="scrollLabel ? 'region' : undefined"
     :aria-label="scrollLabel || undefined"
@@ -180,14 +180,17 @@
                   :style="{ height: padTop + 'px', padding: 0, border: 'none' }">
               </td>
             </tr>
+            <!-- Round 19 (R4): a row is its record's, by key, always: records that arrive above it insert rows above
+                 it (the browser's scroll anchoring keeps the rows being read where they are), and a row's open layer
+                 or focus stays with its record. -->
             <DataTableRow
               v-for="item in windowRows"
-              :key="reuseRows ? item.index : resolveRowKey(item.row, item.index)"
+              :key="resolveRowKey(item.row, item.index)"
               :ref="item.measure ? measureRowComponent : undefined"
               :data-row-id="resolveRowKey(item.row, item.index)"
-              :data-index="item.index"
+              :data-index="shouldVirtualize ? item.index : undefined"
               :row="item.row"
-              :index="item.index"
+              :place="item.place"
               :columns="columns"
               :cell-classes="cellClasses"
               :wrap-boxes="wrapBoxes"
@@ -212,11 +215,75 @@
         </template>
       </tbody>
     </table>
+    <!-- Round 19 (P1): where a wrapped column's new content is measured on one line (probeWidths). Empty between
+         measures, hidden, contained: laying out what it holds lays out nothing else. -->
+    <div ref="probeRef" class="dt-probe" aria-hidden="true" inert></div>
   </div>
 </template>
 
+<script lang="ts">
+/*
+ * Round 19 (P1, the owner: "刷新和滚动流畅丝滑，毫无卡顿"): whether the reader is scrolling anything on the page, one
+ * passive listener for every table. A table never refits its columns while a scroll is under way: the fit waits for
+ * scrollend (or, where a browser has no scrollend, for SCROLL_IDLE_MS without a scroll event).
+ */
+const SCROLL_IDLE_MS = 300
+/** A scrollend that never comes (its scroll box went away mid-scroll) holds a fit back this long at most. */
+const SCROLL_STALE_MS = 1500
+const hasScrollEnd = typeof window !== 'undefined' && 'onscrollend' in window
+let lastScrollAt = Number.NEGATIVE_INFINITY
+let scrollOpen = false
+const idleWaiters = new Set<() => void>()
+let idleTimer: ReturnType<typeof setTimeout> | undefined
+
+function userScrolling() {
+  return scrollOpen && performance.now() - lastScrollAt < (hasScrollEnd ? SCROLL_STALE_MS : SCROLL_IDLE_MS)
+}
+function releaseIdle() {
+  idleTimer = undefined
+  if (userScrolling()) {
+    idleTimer = setTimeout(releaseIdle, SCROLL_IDLE_MS)
+    return
+  }
+  scrollOpen = false
+  const waiters = [...idleWaiters]
+  idleWaiters.clear()
+  waiters.forEach((run) => run())
+}
+/** Runs `run` now when no scroll is under way, else once it ends; returns its cancel. */
+function whenScrollIdle(run: () => void): () => void {
+  if (!userScrolling()) {
+    run()
+    return () => {}
+  }
+  idleWaiters.add(run)
+  if (!idleTimer) idleTimer = setTimeout(releaseIdle, SCROLL_IDLE_MS)
+  return () => idleWaiters.delete(run)
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('scroll', () => {
+    lastScrollAt = performance.now()
+    scrollOpen = true
+  }, { capture: true, passive: true })
+  if (hasScrollEnd) {
+    window.addEventListener('scrollend', () => {
+      scrollOpen = false
+      if (!idleWaiters.size) return
+      clearTimeout(idleTimer)
+      releaseIdle()
+    }, { capture: true, passive: true })
+  }
+}
+
+/** Counts for the round-19 smoothness probes (they set window.__dtTrace); nothing at all unless a probe asks. */
+function trace(what: string) {
+  const counts = (globalThis as { __dtTrace?: Record<string, number> }).__dtTrace
+  if (counts) counts[what] = (counts[what] ?? 0) + 1
+}
+</script>
+
 <script setup lang="ts">
-import { computed, inject, ref, onMounted, onUnmounted, watch, nextTick, normalizeClass, type ComponentPublicInstance } from 'vue'
+import { computed, inject, ref, shallowReactive, onMounted, onUnmounted, watch, nextTick, normalizeClass, type ComponentPublicInstance } from 'vue'
 import { useVirtualizer, observeElementRect as observeElementRectDefault, type Virtualizer } from '@tanstack/vue-virtual'
 import { useI18n } from 'vue-i18n'
 import type { Column } from './types'
@@ -273,10 +340,17 @@ const observeElementRectNonZero = (
  * under a frozen column or the header (mobile list plan; Astra review #3).
  */
 const freezeInsets = ref({ left: 0, right: 0, top: 0 })
-const freezePadding = computed(() => ({
+/*
+ * The box's own inline style: the frozen insets as its scroll padding, and, while rows are windowed, no scroll anchoring
+ * (round 19): the virtualizer itself keeps the rows in view when a row above them is measured again, and the browser's
+ * anchoring would move them a second time. Unwindowed, the browser's anchoring keeps the rows being read in place when
+ * records arrive above them.
+ */
+const wrapperStyle = computed(() => ({
   scrollPaddingLeft: `${freezeInsets.value.left}px`,
   scrollPaddingRight: `${freezeInsets.value.right}px`,
-  scrollPaddingTop: `${freezeInsets.value.top}px`
+  scrollPaddingTop: `${freezeInsets.value.top}px`,
+  overflowAnchor: shouldVirtualize.value ? ('none' as const) : undefined
 }))
 const measureFreeze = (wrapper: HTMLElement) => {
   // Every header row (round 18): a frozen column under a group header has its cell in the second row. Each frozen
@@ -363,28 +437,27 @@ const measureIdentity = (wrapper: HTMLElement) => {
 }
 
 // 检查是否可滚动
+/** The visible width last written (--dt-view-w): written again only when it changes (round 19). */
+let viewWidth = -1
 const checkScrollable = () => {
-  if (tableWrapperRef.value) {
-    // The visible width, for the frozen identity column's cap from 1024px (see the styles).
-    tableWrapperRef.value.style.setProperty('--dt-view-w', `${tableWrapperRef.value.clientWidth}px`)
-    isScrollable.value = tableWrapperRef.value.scrollWidth > tableWrapperRef.value.clientWidth
-    measureIdentity(tableWrapperRef.value)
-    measureFreeze(tableWrapperRef.value)
+  const wrapper = tableWrapperRef.value
+  if (!wrapper) return
+  // The visible width, for the frozen identity column's cap from 1024px (see the styles).
+  const width = wrapper.clientWidth
+  if (width !== viewWidth) {
+    viewWidth = width
+    wrapper.style.setProperty('--dt-view-w', `${width}px`)
   }
+  isScrollable.value = wrapper.scrollWidth > width
+  measureIdentity(wrapper)
+  measureFreeze(wrapper)
 }
 
 // 监听尺寸变化
 let resizeObserver: ResizeObserver | null = null
 let resizeHandler: (() => void) | null = null
-
-const detachTableTracking = () => {
-  resizeObserver?.disconnect()
-  resizeObserver = null
-  if (resizeHandler) {
-    window.removeEventListener('resize', resizeHandler)
-    resizeHandler = null
-  }
-}
+let bodyObserver: MutationObserver | null = null
+let stopFontWatch: (() => void) | null = null
 
 /**
  * The sticky header's own height (both rows of a grouped header) as --table-head-h on the scroll box, which keeps
@@ -410,19 +483,20 @@ const measureHead = () => {
  */
 const GAP_MAX = 40
 let gapExtra = 0
+/** The last fit changed a boost or the gap (round 19): the header cells' resizes that follow are its own echo. */
+let fitWrote = false
 const wideLayout = () => typeof window === 'undefined' || typeof window.matchMedia !== 'function' || window.matchMedia('(min-width: 768px)').matches
 const setGap = (wrapper: HTMLElement, next: number) => {
   if (next === gapExtra) return
   gapExtra = next
+  fitWrote = true
   wrapper.style.setProperty('--dt-gap-half', `${next / 2}px`)
 }
 /*
  * Round 18 (the owner: a column is as wide as its content; whitespace "reasonable, not exaggerated"): a column that may
  * wrap (Column.wrap) wraps only when the table has no room for it. Before any extra gap, the room first widens the
  * wrapped columns to their one-line width (--dt-boost-<i> on the wrap box's cap), the smallest need first and only
- * whole (a column a little wider but still wrapped gains nothing); then the gaps, then the blank. Each column's need is
- * read from its boxes on one line (.dt-measure: one class on, one layout, read, off, all before a paint), so it is the
- * same answer whatever boost is applied now.
+ * whole (a column a little wider but still wrapped gains nothing); then the gaps, then the blank.
  */
 let boostApplied: number[] = []
 const setBoosts = (wrapper: HTMLElement, next: number[]) => {
@@ -430,32 +504,148 @@ const setBoosts = (wrapper: HTMLElement, next: number[]) => {
   for (let i = 0; i < count; i++) {
     const value = next[i] ?? 0
     if (value === (boostApplied[i] ?? 0)) continue
+    fitWrote = true
     if (value > 0) wrapper.style.setProperty(`--dt-boost-${i}`, `${value}px`)
     else wrapper.style.removeProperty(`--dt-boost-${i}`)
   }
   boostApplied = next
 }
-const oneLineNeeds = (wrapper: HTMLElement): Array<{ col: number; need: number }> => {
-  const caps = wrapBoxes.value.map((box) => (box ? box.cap : 0))
-  if (!caps.some((cap) => cap > 0)) return []
-  wrapper.classList.add('dt-measure')
-  const widest = new Map<number, number>()
-  wrapper.querySelectorAll<HTMLElement>(':scope > table > tbody .dt-wrap[data-wcol]').forEach((box) => {
-    const col = Number(box.dataset.wcol)
-    const width = box.getBoundingClientRect().width
-    if (width > (widest.get(col) ?? 0)) widest.set(col, width)
+
+/*
+ * Round 19 (P1): a wrapped column's one-line need without touching the live table. Until round 18 it was read by
+ * switching the whole table to one line and back (.dt-measure: two or more layouts of every row, about a second per
+ * refresh of the usage list at 4× CPU). Now each wrap box's one-line width is read from a copy of it in the probe
+ * (.dt-probe: a hidden, contained table inside the box, so the copy keeps the cell's font and the page's cell rules
+ * while laying it out lays out nothing else), and only for content the table has not measured yet. Widths are kept by
+ * what a box renders (its text and element count — never the row's raw field, which a cell may render from nested
+ * values, maps and the locale) and per row, so a column's need is its widest row now on the page: it shrinks when that
+ * row leaves, and a refresh whose rows render what was already measured reads nothing at all.
+ */
+type WrapWidth = { sig: string; width: number }
+/** One-line widths by column key, then by rendered content. */
+const widthsBySig = new Map<string, Map<string, number>>()
+/** Each row's wrap cells (by row key, then column key): what they render and its one-line width. */
+const rowWraps = new Map<string, Map<string, WrapWidth>>()
+/** Rows whose wrap cells changed since the last measure (the body's MutationObserver), or every row. */
+const dirtyRows = new Set<HTMLElement>()
+let allRowsDirty = true
+const probeRef = ref<HTMLElement | null>(null)
+/** A cap on the content kept per column (a long-lived log page sees new content on every refresh). */
+const SIG_CACHE_MAX = 2000
+
+const wrapSignature = (box: HTMLElement) => `${box.getElementsByTagName('*').length}\u0001${box.textContent ?? ''}`
+
+const resetWidths = () => {
+  widthsBySig.clear()
+  rowWraps.clear()
+  dirtyRows.clear()
+  allRowsDirty = true
+}
+
+/**
+ * The one-line widths of the given wrap boxes, read from copies laid out together in the probe: one row of cells with
+ * the columns' own cell classes, each copy uncapped and on one line (what .dt-measure did to the live boxes). The probe
+ * is emptied again before returning.
+ */
+const probeWidths = (items: Array<{ box: HTMLElement; col: number }>): number[] => {
+  const probe = probeRef.value
+  if (!probe || !items.length) return items.map(() => 0)
+  trace('probes')
+  const row = document.createElement('tr')
+  const copies = items.map(({ box, col }) => {
+    const cell = document.createElement('td')
+    cell.className = cellClasses.value[col] ?? ''
+    const copy = box.cloneNode(true) as HTMLElement
+    copy.style.maxWidth = 'none'
+    copy.style.whiteSpace = 'nowrap'
+    cell.appendChild(copy)
+    row.appendChild(cell)
+    return copy
   })
-  wrapper.classList.remove('dt-measure')
+  const table = document.createElement('table')
+  table.appendChild(document.createElement('tbody')).appendChild(row)
+  probe.appendChild(table)
+  const widths = copies.map((copy) => copy.getBoundingClientRect().width)
+  probe.replaceChildren()
+  return widths
+}
+
+/**
+ * Brings the rows' wrap widths up to date with what the changed rows now render (every row after a change of columns,
+ * fonts or zoom). Below 768px nothing is boosted: the rows wait, all of them, for a wide layout.
+ */
+const measureWrapped = (wrapper: HTMLElement) => {
+  const boxes = wrapBoxes.value
+  if (!boxes.some(Boolean) || !wideLayout()) {
+    dirtyRows.clear()
+    allRowsDirty = true
+    return
+  }
+  const rows = allRowsDirty
+    ? Array.from(wrapper.querySelectorAll<HTMLElement>(':scope > table > tbody > tr[data-row-id]'))
+    : Array.from(dirtyRows)
+  allRowsDirty = false
+  dirtyRows.clear()
+  const columns = props.columns
+  const missing = new Map<string, { box: HTMLElement; col: number; key: string; sig: string; cells: Array<Map<string, WrapWidth>> }>()
+  for (const tr of rows) {
+    const id = tr.dataset.rowId
+    if (id === undefined || !tr.isConnected) continue
+    let cells = rowWraps.get(id)
+    if (!cells) rowWraps.set(id, (cells = new Map()))
+    for (const box of tr.querySelectorAll<HTMLElement>(':scope > td > .dt-wrap[data-wcol]')) {
+      const col = Number(box.dataset.wcol)
+      const key = columns[col]?.key
+      if (key === undefined || !boxes[col]) continue
+      const sig = wrapSignature(box)
+      if (cells.get(key)?.sig === sig) continue
+      const known = widthsBySig.get(key)?.get(sig)
+      if (known !== undefined) {
+        cells.set(key, { sig, width: known })
+        continue
+      }
+      // One copy per distinct content: the same e-mail on many rows is measured once.
+      const at = `${key}\u0000${sig}`
+      const wanted = missing.get(at)
+      if (wanted) wanted.cells.push(cells)
+      else missing.set(at, { box, col, key, sig, cells: [cells] })
+    }
+  }
+  if (!missing.size) return
+  const items = [...missing.values()]
+  const widths = probeWidths(items)
+  items.forEach((item, i) => {
+    let known = widthsBySig.get(item.key)
+    if (!known) widthsBySig.set(item.key, (known = new Map()))
+    if (known.size >= SIG_CACHE_MAX) known.clear()
+    known.set(item.sig, widths[i])
+    for (const cells of item.cells) cells.set(item.key, { sig: item.sig, width: widths[i] })
+  })
+}
+
+/** Each wrapped column's need beyond its cap to show its widest row on one line, smallest first. */
+const wrapNeeds = (): Array<{ col: number; need: number }> => {
   const needs: Array<{ col: number; need: number }> = []
-  widest.forEach((width, col) => {
-    const need = Math.ceil(width - caps[col])
-    if (caps[col] > 0 && need > 0) needs.push({ col, need })
+  wrapBoxes.value.forEach((box, col) => {
+    if (!box) return
+    const key = props.columns[col].key
+    let widest = 0
+    for (const cells of rowWraps.values()) {
+      const width = cells.get(key)?.width ?? 0
+      if (width > widest) widest = width
+    }
+    const need = Math.ceil(widest - box.cap)
+    if (need > 0) needs.push({ col, need })
   })
   return needs.sort((a, b) => a.need - b.need || a.col - b.col)
 }
+
+let lastFitWidth = 0
 const fitGaps = () => {
   const wrapper = tableWrapperRef.value
   if (!wrapper) return
+  trace('fits')
+  if (userScrolling()) trace('fitsWhileScrolling')
   const gaps = dataGapCount.value
   const table = wrapper.querySelector<HTMLElement>(':scope > table')
   const filler = wrapper.querySelector<HTMLElement>(':scope > table > thead > tr > th.dt-filler')
@@ -470,14 +660,27 @@ const fitGaps = () => {
     setBoosts(wrapper, [])
     return setGap(wrapper, 0)
   }
-  const needs = oneLineNeeds(wrapper)
+  const needs = wrapNeeds()
   const tableWidth = table.getBoundingClientRect().width
-  // What the columns need without any extra gap or one-line room: the table less its blank, the gaps and the boosts
-  // it has now.
-  const boosted = boostApplied.reduce((sum, value) => sum + (value || 0), 0)
+  const boxWidth = wrapper.clientWidth
+  const shrank = boxWidth < lastFitWidth
+  lastFitWidth = boxWidth
+  if (shrank && tableWidth > boxWidth + 0.5 && boostApplied.some(Boolean)) {
+    // Round 19: after a shrink the old caps and gaps can take less space than their nominal widths. Release them
+    // before paint, then distribute the actual remaining room from the unboosted layout in the next report.
+    setBoosts(wrapper, [])
+    setGap(wrapper, 0)
+    scheduleFit()
+    return
+  }
+  // What the columns need without any extra gap or one-line room: the table less its blank, the gaps and what the
+  // boosts add now (round 19: a boost adds only what its column's content still takes beyond the cap, so a boost left
+  // from a longer value that has since gone counts for what the column uses, not for all of it).
+  const needOf = new Map(needs.map(({ col, need }) => [col, need]))
+  const boosted = boostApplied.reduce((sum, value, col) => sum + Math.min(value || 0, needOf.get(col) ?? 0), 0)
   const need = tableWidth - filler.getBoundingClientRect().width - gaps * gapExtra - boosted
   // The room: the box's width (the table's own while it fits: the box's to the fraction).
-  let spare = Math.min(tableWidth, wrapper.clientWidth) - need
+  let spare = Math.min(tableWidth, boxWidth) - need
   const nextBoosts: number[] = []
   for (const { col, need: more } of needs) {
     if (more > spare) break
@@ -492,18 +695,210 @@ const fitGaps = () => {
   setGap(wrapper, next)
 }
 
-const attachTableTracking = () => {
+/*
+ * Round 19 (P1): when the table fits. The fit's inputs are the box's width, the layout (wide or a phone, fixed or
+ * not), the columns and what the wrapped columns render; a refresh that changes none of them fits nothing, and nothing
+ * is read in the frame new rows arrive in before that frame's own layout. Every fit runs in the ResizeObserver's
+ * callback for the box, after the browser has laid the frame out: its reads force no layout, and its writes (the
+ * boosts and the gap) are laid out once, before the frame is painted, at the box's depth, so every observed element
+ * below reports in the same frame. A change noticed elsewhere (new content, the columns, a header cell's own width)
+ * observes the box again, which makes the observer report it after the next layout ("kick"). The observer ignores a
+ * change of height (rows in or out, a row growing), and a header cell's resize that follows the fit's own writes.
+ * While the reader scrolls, a fit waits for the scroll to end; the first fit with rows never waits.
+ */
+let fitPending = false
+let fitHasRows = false
+let inObserver = false
+let kickFrame = 0
+let echoFrame = 0
+let cancelIdleFit: (() => void) | null = null
+let lastWide: boolean | null = null
+let lastRatio = 0
+
+const runFit = (wrapper: HTMLElement) => {
+  fitPending = false
+  measureWrapped(wrapper)
+  fitWrote = false
   fitGaps()
-  checkScrollable()
-  measureHead()
-  if (tableWrapperRef.value && typeof ResizeObserver !== 'undefined') {
-    const wrapper = tableWrapperRef.value
-    const head = wrapper.querySelector(':scope > table > thead')
-    resizeObserver = new ResizeObserver((entries) => {
-      fitGaps()
-      checkScrollable()
-      if (head && entries.some((entry) => entry.target === head)) measureHead()
+  fitHasRows = hasRows.value
+  if (fitWrote && !echoFrame && typeof requestAnimationFrame !== 'undefined') {
+    echoFrame = requestAnimationFrame(() => {
+      echoFrame = 0
+      fitWrote = false
     })
+  }
+}
+
+const kick = () => {
+  const wrapper = tableWrapperRef.value
+  if (!wrapper) return
+  if (!resizeObserver || inObserver) {
+    // No observer (an old browser): the next frame. Inside the observer's own callback a new observation would only
+    // report a frame later anyway (and count as skipped): ask in the next frame.
+    if (!kickFrame && typeof requestAnimationFrame !== 'undefined') {
+      kickFrame = requestAnimationFrame(() => {
+        kickFrame = 0
+        if (resizeObserver) kick()
+        else if (tableWrapperRef.value) {
+          runFit(tableWrapperRef.value)
+          checkScrollable()
+        }
+      })
+    }
+    return
+  }
+  resizeObserver.unobserve(wrapper)
+  resizeObserver.observe(wrapper)
+}
+
+/** Something the fit reads may have changed: fit after the next layout, or once the reader stops scrolling. */
+const scheduleFit = () => {
+  fitPending = true
+  if (cancelIdleFit) return
+  if ((!fitHasRows && hasRows.value) || !userScrolling()) return kick()
+  cancelIdleFit = whenScrollIdle(() => {
+    cancelIdleFit = null
+    kick()
+  })
+}
+
+const cancelFit = () => {
+  cancelIdleFit?.()
+  cancelIdleFit = null
+  if (kickFrame) cancelAnimationFrame(kickFrame)
+  if (echoFrame) cancelAnimationFrame(echoFrame)
+  kickFrame = 0
+  echoFrame = 0
+}
+
+/** An observed element's width from its entry; NaN when the entry carries no size (a change, to be safe). */
+const lastWidths = new WeakMap<Element, number>()
+const widthMoved = (entry: ResizeObserverEntry) => {
+  const width = entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect?.width
+  if (width === undefined || Number.isNaN(width)) return true
+  const before = lastWidths.get(entry.target)
+  lastWidths.set(entry.target, width)
+  return before === undefined || Math.abs(width - before) > 0.25
+}
+
+const onTableResize = (entries: readonly ResizeObserverEntry[]) => {
+  const wrapper = tableWrapperRef.value
+  if (!wrapper) return
+  inObserver = true
+  try {
+    const head = wrapper.querySelector(':scope > table > thead')
+    let atBox = false
+    let boxMoved = false
+    let cellsMoved = false
+    let headMoved = false
+    for (const entry of entries) {
+      if (entry.target === wrapper) {
+        atBox = true
+        if (widthMoved(entry)) boxMoved = true
+      } else if (entry.target === head) headMoved = true
+      else if (widthMoved(entry)) cellsMoved = true
+    }
+    if (atBox) {
+      const wide = wideLayout()
+      if (wide !== lastWide) {
+        lastWide = wide
+        boxMoved = true
+      }
+      // A zoom renders text at another size: its one-line widths are measured again.
+      const ratio = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1
+      if (ratio !== lastRatio) {
+        if (lastRatio) resetWidths()
+        lastRatio = ratio
+        boxMoved = true
+      }
+    }
+    // A header cell that changed width on its own (a wider value in a column that does not wrap) changes the room;
+    // the cells' resizes right after the fit's own writes do not.
+    if (cellsMoved && !fitWrote) fitPending = true
+    let fitted = false
+    if (atBox && (boxMoved || fitPending)) {
+      if ((!fitHasRows && hasRows.value) || !userScrolling()) {
+        runFit(wrapper)
+        fitted = true
+      } else scheduleFit()
+    } else if (fitPending) scheduleFit()
+    if (headMoved) measureHead()
+    if (boxMoved || cellsMoved || headMoved || fitted) checkScrollable()
+  } finally {
+    inObserver = false
+  }
+}
+
+/*
+ * What the rows render changed (the body's MutationObserver, only while a column wraps): new rows, and rows whose wrap
+ * boxes changed (a value edited in place, a cell's own component updating). Rows that leave take their widths with
+ * them (rowIdentityKeys).
+ */
+const onBodyMutations = (records: MutationRecord[]) => {
+  const body = bodyRef.value
+  let changed = false
+  for (const record of records) {
+    const node = record.target
+    const el = node.nodeType === 1 ? (node as Element) : node.parentElement
+    if (!el) continue
+    if (el === body) {
+      record.addedNodes.forEach((added) => {
+        if (added instanceof HTMLElement && added.dataset.rowId !== undefined) {
+          dirtyRows.add(added)
+          changed = true
+        }
+      })
+      continue
+    }
+    const tr = (el.closest('.dt-wrap') ?? (record.type === 'childList' && el.tagName === 'TR' ? el : null))?.closest<HTMLElement>('tr[data-row-id]')
+    if (tr && tr.parentElement === body) {
+      dirtyRows.add(tr)
+      changed = true
+    }
+  }
+  if (changed) scheduleFit()
+}
+const watchBody = (on: boolean) => {
+  bodyObserver?.disconnect()
+  bodyObserver = null
+  const body = bodyRef.value
+  if (!on || !body || typeof MutationObserver === 'undefined') return
+  bodyObserver = new MutationObserver(onBodyMutations)
+  bodyObserver.observe(body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class'] })
+}
+
+const detachTableTracking = () => {
+  resizeObserver?.disconnect()
+  resizeObserver = null
+  bodyObserver?.disconnect()
+  bodyObserver = null
+  stopFontWatch?.()
+  stopFontWatch = null
+  cancelFit()
+  if (resizeHandler) {
+    window.removeEventListener('resize', resizeHandler)
+    resizeHandler = null
+  }
+}
+
+const attachTableTracking = () => {
+  const wrapper = tableWrapperRef.value
+  if (!wrapper) return
+  watchBody(wrapBoxes.value.some(Boolean))
+  // Web fonts arriving (or a font setting) change the text's widths: measure the wrapped content again.
+  const fonts = typeof document === 'undefined' ? undefined : document.fonts
+  if (fonts && typeof fonts.addEventListener === 'function') {
+    const onFonts = () => {
+      resetWidths()
+      scheduleFit()
+    }
+    fonts.addEventListener('loadingdone', onFonts)
+    stopFontWatch = () => fonts.removeEventListener('loadingdone', onFonts)
+  }
+  if (typeof ResizeObserver !== 'undefined') {
+    // The observer's first report (after the first layout, before the first paint) makes the first fit.
+    const head = wrapper.querySelector(':scope > table > thead')
+    resizeObserver = new ResizeObserver(onTableResize)
     resizeObserver.observe(wrapper)
     // The table too: a page may narrow its columns after the wrapper's resize (the accounts page recomputes its column
     // widths from the new width), and only the table's own size change tells that it no longer scrolls sideways.
@@ -513,8 +908,11 @@ const attachTableTracking = () => {
     observeHeaderCells()
   } else {
     // 降级方案：不支持 ResizeObserver 时使用 window resize
+    runFit(wrapper)
+    checkScrollable()
+    measureHead()
     resizeHandler = () => {
-      fitGaps()
+      runFit(wrapper)
       checkScrollable()
       measureHead()
     }
@@ -603,14 +1001,6 @@ interface Props {
    * flag read in each row's render re-rendered every row.
    */
   dimmed?: boolean
-  /**
-   * Rows are kept by their place, not their record (round 11, G4): a sort or a new page writes the new records into the
-   * rows already there instead of unmounting every row and mounting new ones (a page of 100 usage records: 80–110ms
-   * of mounting and laying out from scratch). Only for a read-only table whose cells follow their props: no row
-   * selection, no state of their own. A row that takes another record gives up the focus it holds (as a replaced row
-   * would), and a layer opened from it returns focus to its record's row (utils/overlayStack, data-row-id).
-   */
-  reuseRows?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -886,15 +1276,15 @@ onMounted(attachTableTracking)
 // The sideways scroll is read in the ResizeObserver's callback only (after layout, no forced reflow): new rows or
 // columns resize the table, and newly observed frozen cells report at once. Reading scrollWidth here, right after the
 // rows change, made a full-page table lay out twice per filter switch.
+// Round 19 (P1): another set of columns is measured again, all its rows; the first rows (or none left) fit again too.
+// Rows coming and going otherwise fit only through what they change (onBodyMutations, rowIdentityKeys, a header cell).
 watch(
   [() => props.data.length, columnsSignature],
-  async () => {
+  async ([length, columns], [lengthBefore, columnsBefore]) => {
     await nextTick()
     if (resizeObserver) observeHeaderCells()
-    else {
-      fitGaps()
-      checkScrollable()
-    }
+    if (columns !== columnsBefore) allRowsDirty = true
+    if (columns !== columnsBefore || (length > 0) !== (lengthBefore > 0) || !resizeObserver) scheduleFit()
   },
   { flush: 'post' }
 )
@@ -1019,6 +1409,8 @@ const measureRowFromObserver = (
 
 const rowVirtualizer = useVirtualizer(computed(() => ({
   count: shouldVirtualize.value ? (sortedData.value?.length ?? 0) : 0,
+  // Round 19: off while every row is rendered, so it neither observes the box nor listens to its scroll.
+  enabled: shouldVirtualize.value,
   getScrollElement: () => tableWrapperRef.value,
   // 用行主键(与模板 :key 一致)而非默认的 index 作为 itemSizeCache 键,
   // 这样排序/筛选/跨阈值来回都能复用正确的已测行高,而不是残留的按 index 缓存 → 消除高度校正抖动。
@@ -1164,6 +1556,17 @@ watch(
   rowIdentityKeys,
   (current, previous) => {
     if (sharesNoRow(current, previous)) scrollToTopSoon()
+    // Round 19 (P1): a row that left the page takes its wrap widths with it; it may have been a column's widest.
+    if (rowWraps.size) {
+      const kept = new Set((sortedData.value ?? []).map((row, index) => String(resolveRowKey(row, index))))
+      let dropped = false
+      for (const id of rowWraps.keys()) {
+        if (kept.has(id)) continue
+        rowWraps.delete(id)
+        dropped = true
+      }
+      if (dropped) scheduleFit()
+    }
     if (hasSameRowIdentitySet(current, previous)) return
 
     // The virtualizer owns caches across option updates. A new page/filter result
@@ -1176,52 +1579,125 @@ watch(
 
 // 统一的渲染行列表:虚拟化开启时只取窗口内的行(需 measure 交给虚拟器测量),
 // 关闭时取全部行(无需测量)。模板据此渲染,两种模式共用同一套单元格结构。
-const renderRows = computed<Array<{ index: number; row: any; measure: boolean }>>(() => {
+/*
+ * Round 19 (P1, the owner: "刷新和滚动流畅丝滑，毫无卡顿"): a row's place is handed in a holder kept per record and
+ * updated here, not as a number: records arriving above a row move its place without changing any of its props, so a
+ * live refresh renders the new rows only (it rendered every row on the page again). An unwindowed row's data-index (its
+ * place, for the swipe select) is written after the patch (syncRowPlaces); a windowed row keeps it as an attribute of
+ * its own, which the virtualizer reads as the row mounts.
+ */
+const rowPlaces = new WeakMap<object, { index: number }>()
+const placeOf = (row: any, index: number) => {
+  if (row === null || typeof row !== 'object') return { index }
+  let place = rowPlaces.get(row)
+  if (!place) rowPlaces.set(row, (place = shallowReactive({ index })))
+  else place.index = index
+  return place
+}
+const renderRows = computed<Array<{ index: number; row: any; measure: boolean; place: { index: number } }>>(() => {
   const data = sortedData.value ?? []
   if (shouldVirtualize.value) {
-    return virtualItems.value.map(vr => ({ index: vr.index, row: data[vr.index], measure: true }))
+    return virtualItems.value.map(vr => ({ index: vr.index, row: data[vr.index], measure: true, place: placeOf(data[vr.index], vr.index) }))
   }
-  return data.map((row, index) => ({ index, row, measure: false }))
+  return data.map((row, index) => ({ index, row, measure: false, place: placeOf(row, index) }))
 })
+const syncRowPlaces = () => {
+  if (shouldVirtualize.value) return
+  const body = bodyRef.value
+  if (!body) return
+  const rows = renderRows.value
+  let at = 0
+  for (const tr of body.children) {
+    if (!(tr instanceof HTMLElement) || tr.dataset.rowId === undefined) continue
+    const item = rows[at++]
+    if (!item) break
+    const index = String(item.index)
+    if (tr.dataset.index !== index) tr.dataset.index = index
+  }
+}
+watch(renderRows, syncRowPlaces, { flush: 'post' })
+onMounted(syncRowPlaces)
 
 /*
- * New values in the rows (a refresh, another page, the window scrolled to other rows) can change what a wrapped column
- * needs on one line without changing any size the observers see (a capped box stays at its cap): one fit after those
- * rows have rendered, coalesced into a frame, and only when a column wraps (round 18 review: a value that now fits on
- * one line stayed on two after a refresh).
+ * Round 19 (P1, P2's trace): the rows being read stay where they are on screen when records arrive above them. Where
+ * the browser anchors the scroll (overflow-anchor) it keeps them there itself; Safari before 27 has no scroll anchoring,
+ * and at a phone's width Chrome's anchoring keeps no row of the table (measured at 412 px: the rows moved down by the
+ * new rows' height, as in round 18). So the table holds the first row whose top is in view: its top is read once before
+ * the new rows go in, and the page is scrolled by the row's shift once after, in a ResizeObserver report (after the
+ * frame's layout, before its paint: no forced layout, nothing painted in between). Where the browser has already kept
+ * the row in place, the shift is 0 and nothing is written. At the top of the list new records show there, even when
+ * the list starts well down the page.
  */
-let contentFitFrame = 0
-const scheduleContentFit = () => {
-  if (contentFitFrame || typeof requestAnimationFrame === 'undefined') return
-  contentFitFrame = requestAnimationFrame(() => {
-    contentFitFrame = 0
-    fitGaps()
-  })
+type HeldRow = { el: HTMLElement; top: number; scroller: HTMLElement | null }
+let heldRow: HeldRow | null = null
+let holdObserver: ResizeObserver | null = null
+
+/** A full page may lose its tail, but every retained row must be the same prefix of the old order. */
+const isPrepend = (current: RowIdentityToken[], previous: RowIdentityToken[]) => {
+  if (!previous.length) return false
+  const added = current.indexOf(previous[0])
+  if (added <= 0 || current.length - added > previous.length) return false
+  const old = new Set(previous)
+  return current.every((key, i) => i < added ? !old.has(key) : key === previous[i - added])
 }
+
+/** Find a row in the scrollport with a halving search, before Vue patches the body. */
+const firstRowInView = (body: HTMLElement, top: number, bottom: number) => {
+  const rows = body.children
+  let lo = 0
+  let hi = rows.length - 1
+  let found: { el: HTMLElement; top: number } | null = null
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1
+    const rowTop = rows[mid].getBoundingClientRect().top
+    if (rowTop >= top) {
+      found = { el: rows[mid] as HTMLElement, top: rowTop }
+      hi = mid - 1
+    } else lo = mid + 1
+  }
+  return found && found.top < bottom && found.el.dataset.rowId !== undefined ? found : null
+}
+const holdRows = () => {
+  const held = heldRow
+  heldRow = null
+  holdObserver?.disconnect()
+  if (!held || !held.el.isConnected || userScrolling()) return
+  const shift = held.el.getBoundingClientRect().top - held.top
+  if (Math.abs(shift) >= 1) {
+    trace('rowsHeld')
+    if (held.scroller) held.scroller.scrollTop += shift
+    else window.scrollBy(0, shift)
+  }
+}
+watch(rowIdentityKeys, (current, previous) => {
+  heldRow = null
+  if (shouldVirtualize.value || typeof ResizeObserver === 'undefined' || userScrolling() || !isPrepend(current, previous)) return
+  const body = bodyRef.value
+  const wrapper = tableWrapperRef.value
+  const first = body?.firstElementChild
+  if (!first || !wrapper || !body) return
+  const view = viewOf(wrapper)
+  const scroller = wrapper.scrollTop > 0 ? wrapper : view.parent
+  if ((scroller ? scroller.scrollTop : window.scrollY) < 1) return
+  const clip = scroller?.getBoundingClientRect()
+  const top = Math.max(0, clip ? clip.top : view.top())
+  if (first.getBoundingClientRect().bottom > top) return
+  const found = firstRowInView(body, top, Math.min(window.innerHeight, clip?.bottom ?? Infinity))
+  if (!found) return
+  heldRow = { ...found, scroller }
+  // A fresh observation reports after this patch's layout even when the page's row count stays fixed.
+  holdObserver ??= new ResizeObserver(holdRows)
+  holdObserver.disconnect()
+  holdObserver.observe(body)
+}, { flush: 'pre' })
 onUnmounted(() => {
-  if (contentFitFrame) cancelAnimationFrame(contentFitFrame)
+  holdObserver?.disconnect()
+  holdObserver = null
+  heldRow = null
 })
 
 /** Read by the window of rows in its own render, so only it follows the scroll (one stable function for its prop). */
 const windowSource = (): DataTableWindowState => ({ rows: renderRows.value, top: virtualPaddingTop.value, bottom: virtualPaddingBottom.value })
-
-// Reused rows (reuseRows): before the rows are patched, focus inside a row that is about to show another record is
-// let go, as a replaced row's would be: it never stays on a control that now belongs to a different record.
-watch(
-  () => (props.reuseRows ? sortedData.value : null),
-  (rows) => {
-    const body = bodyRef.value
-    const active = typeof document === 'undefined' ? null : document.activeElement
-    if (!rows || !body || !(active instanceof HTMLElement) || !body.contains(active)) return
-    const tr = active.closest<HTMLElement>('tr[data-index]')
-    if (!tr || !body.contains(tr)) return
-    const index = Number(tr.dataset.index)
-    const next = rows[index]
-    if (next == null || String(resolveRowKey(next, index)) !== tr.dataset.rowId) active.blur()
-  },
-  { flush: 'pre' }
-)
-
 
 const hasSelectColumn = computed(() => {
   return props.columns.length > 0 && props.columns[0].key === 'select'
@@ -1332,26 +1808,11 @@ const wrapBoxes = computed(() =>
   })
 )
 
-/*
- * The content fit (scheduleContentFit) follows the rows: new data, the window scrolled to other rows, and the rendered
- * rows' values in the wrapped columns, so a row edited in place (same array, same row object) is measured again too.
- * Declared after wrapBoxes: the sources are read once when the watcher is set up.
- */
-const wrappedValues = () => {
-  const keys = props.columns.filter((_, i) => wrapBoxes.value[i]).map((column) => column.key)
-  if (!keys.length) return ''
-  return renderRows.value.map(({ row }) => keys.map((key) => String(row?.[key] ?? '')).join('\u0001')).join('\u0002')
-}
-watch(
-  [() => props.data, () => {
-    const rows = renderRows.value
-    return rows.length ? `${rows[0].index}:${rows[rows.length - 1].index}` : ''
-  }, wrappedValues],
-  () => {
-    if (wrapBoxes.value.some(Boolean)) scheduleContentFit()
-  },
-  { flush: 'post' }
-)
+// Round 19 (P1): the body is watched for new content (onBodyMutations) only while a column may wrap. Declared after
+// wrapBoxes: the watcher reads it when it is set up.
+watch(() => wrapBoxes.value.some(Boolean), (on) => {
+  if (resizeObserver || resizeHandler) watchBody(on)
+})
 
 // 传给行组件的派生值保持引用稳定，避免滚动时整窗口的行因 props 变化而重渲染
 const adaptivePaddingClass = computed(() => getAdaptivePaddingClass())
@@ -1755,11 +2216,20 @@ defineExpose({
   .table-wrapper :deep(td.dt-col:not(.dt-fixed) wbr:not(:is(.dt-wrap, .ld-c, .cd-wrap, .table-identity, .table-identity-box, [class*='max-w-']) *)) {
     display: none;
   }
-  /* fitGaps reads each wrapped box's one-line width under this class (on and off before a paint). */
-  .table-wrapper.dt-measure :deep(.dt-wrap) {
-    white-space: nowrap;
-    max-width: none !important;
-  }
+}
+/* Round 19 (P1): the one-line probe (probeWidths). Copies of wrap boxes are laid out here, in a table of their own:
+   hidden, at the box's corner with no size (nothing in it reaches the scroll area), and contained, so laying them out
+   lays out nothing else — the live table is never switched to one line any more. Empty between measures. */
+.dt-probe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+  contain: strict;
 }
 /* A column that may wrap (Column.wrap, G4), at every width: its content in a box as wide as the content up to the cap
    (the inline max-width), never narrower than its longest unbreakable piece (so nothing spills over the next column),

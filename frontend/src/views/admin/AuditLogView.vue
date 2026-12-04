@@ -282,6 +282,7 @@ import CategoryTag from '@/components/common/CategoryTag.vue'
 import { categoryTone } from '@/utils/categoryTone'
 import { useAppStore } from '@/stores'
 import { useAdminPermission } from '@/composables/useAdminPermission'
+import { segOptionAnchor } from '@/components/ui/segAnchor'
 
 const { t } = useI18n()
 const { phone, desktop } = useTableViewport()
@@ -335,7 +336,8 @@ const rangeSelectOptions = computed(() => rangeOptions.value.map((o) => ({ value
 function onRange(value: AuditRange) {
   if (value === 'custom') {
     const seg = (wide.value ? barRangeRef.value : rowRangeRef.value)?.$el
-    customAnchor.value = seg?.querySelector<HTMLElement>('.seg__opt[data-value="custom"]') ?? seg ?? sheetRangeRef.value
+    // (folded in the page bar, the folded button: round 19)
+    customAnchor.value = segOptionAnchor(seg, 'custom') ?? seg ?? sheetRangeRef.value
     customOpen.value = true
     return
   }

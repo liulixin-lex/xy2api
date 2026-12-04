@@ -25,7 +25,7 @@ import { isEmpty, locate, maxOf, niceMax } from './core/scale'
 import { gridRows, xTickRows } from './core/axes'
 import { AREA_STOPS, TREND_MAIN_STOPS, areaSpan } from './core/gradients'
 import { coverX, coverY, xChipBox, yChipBox, X_CHIP_GAP } from './core/ticks'
-import { Morpher, type MorphFrame, type MorphState } from './core/morph'
+import { Morpher, sameState, type MorphFrame, type MorphState } from './core/morph'
 import { isOver, thresholdGeom } from './core/threshold'
 import { formatCompactTokens } from '@/utils/compactNumber'
 import {
@@ -180,13 +180,15 @@ const paths = computed<Paths | null>(() => {
 })
 
 let lastData: AreaChartData | null = null
+let entered = false
 onMounted(() => {
   watch(
     layout,
     (L) => {
-      const mode: MorphMode = props.data !== lastData ? props.mode : 'none'
+      const mode: MorphMode = props.data === lastData || (entered && props.mode === 'grow') ? 'none' : props.mode
+      if (!L.empty) entered = true
       lastData = props.data
-      morph.set(L.state, mode, g.value.H - g.value.B)
+      if (!sameState(morph.state, L.state)) morph.set(L.state, mode, g.value.H - g.value.B)
       if (cart.cursor.value === REST && !L.empty) emit('read', pin.value, 'pin')
     },
     { immediate: true }
@@ -254,7 +256,7 @@ function onMarkerKey(e: KeyboardEvent, m: ChartMarker) {
 }
 
 const label = computed(() => props.ariaLabel ?? props.data.ariaLabel ?? undefined)
-const svgStyle = computed(() => ({ '--viz-c': color.value }))
+const svgStyle = computed(() => ({ '--viz-c': color.value, '--plot-height': `${g.value.H}px` }))
 
 defineExpose({
   /** Redraw at once (e.g. after a layout change the resize observer cannot see). */
@@ -380,3 +382,12 @@ defineExpose({
     </svg>
   </div>
 </template>
+
+<style>
+/* Round 19: the plot has an explicit height. Its width observer and text probe live on
+   the host outside this boundary, as do the reading row and any table below it. */
+:is(.dash-trend__chart, .ux-trend__chart, .ops-chart > .xy-chart) > .xy-chart__svg {
+  content-visibility: auto;
+  contain-intrinsic-size: auto var(--plot-height);
+}
+</style>

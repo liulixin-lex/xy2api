@@ -54,6 +54,7 @@ describe('ReadSlot', () => {
  */
 function layRow(widths: Record<string, number>, rowW: number) {
   const row = document.createElement('div')
+  row.style.columnGap = '16px' // round 19: the solver reads the real flex gap once
   row.innerHTML = `
     <span data-k="t"></span><span data-k="v"></span>
     <span data-k="cmp" data-rp="40" data-rk="cmp"></span>

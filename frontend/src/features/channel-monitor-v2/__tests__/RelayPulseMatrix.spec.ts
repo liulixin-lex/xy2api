@@ -174,3 +174,50 @@ describe('RelayPulseMatrix axis range', () => {
     expect(wrapper.findAll('.pulse-cell')).toHaveLength(5)
   })
 })
+
+// Round 19 (P1, the owner: "刷新和滚动流畅丝滑，毫无卡顿"): the wheel belongs to the page. Round 18 zoomed on a plain wheel
+// and cancelled it, so the page did not scroll with the pointer over the matrix (18.9 fps); now a plain vertical wheel is
+// never cancelled, Ctrl/⌘ + wheel zooms, and a sideways swipe pans a zoomed pulse only.
+describe('RelayPulseMatrix wheel ownership (round 19)', () => {
+  const mountMatrix = () => mount(RelayPulseMatrix, {
+    attachTo: document.body,
+    props: {
+      rows: [{
+        platform: 'openai', group_id: 7, group_name: '默认组', model: 'gpt-5', metrics: metrics(10), health,
+        buckets: Array.from({ length: 20 }, (_, i) => ({ bucket_start: new Date(Date.UTC(2026, 7, 1, 0, i)).toISOString(), metrics: metrics(10), health })),
+      }],
+      coverage: {
+        requested_start: '2026-08-01T00:00:00Z', requested_end: '2026-08-01T00:20:00Z', coverage_start: '2026-08-01T00:00:00Z',
+        data_through: '2026-08-01T00:20:00Z', computed_at: '2026-08-01T00:20:00Z', aggregation_lag_seconds: 0, coverage_complete: true, bucket_seconds: 60,
+      },
+      healthMode: 'overall',
+    },
+  })
+
+  it('leaves a plain vertical wheel to the page, zooms on Ctrl/⌘ + wheel, pans a zoomed pulse sideways', async () => {
+    const wrapper = mountMatrix()
+    const reset = () => wrapper.find('.v2-viz__head button.btn').element as HTMLButtonElement
+    const wheel = (target: Element, init: WheelEventInit) => {
+      const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init })
+      target.dispatchEvent(event)
+      return event
+    }
+    const track = wrapper.find('.pulse-track').element
+    const scroller = wrapper.find('.matrix-scroll').element
+    // A plain vertical wheel, over the pulse or the rest of the matrix: not cancelled, nothing zoomed.
+    expect(wheel(track, { deltaY: -400 }).defaultPrevented).toBe(false)
+    expect(wheel(scroller, { deltaY: 400 }).defaultPrevented).toBe(false)
+    // Unzoomed, a sideways swipe scrolls the matrix sideways as any box does.
+    expect(wheel(track, { deltaX: 300 }).defaultPrevented).toBe(false)
+    await wrapper.vm.$nextTick()
+    expect(reset().disabled).toBe(true)
+    // Ctrl/⌘ + wheel zooms (the trackpad's pinch sends the same).
+    expect(wheel(track, { deltaY: -400, ctrlKey: true }).defaultPrevented).toBe(true)
+    await wrapper.vm.$nextTick()
+    expect(reset().disabled).toBe(false)
+    // Zoomed: sideways over the pulse pans; vertical still scrolls the page.
+    expect(wheel(track, { deltaX: 300, deltaY: 5 }).defaultPrevented).toBe(true)
+    expect(wheel(track, { deltaY: 300 }).defaultPrevented).toBe(false)
+    wrapper.unmount()
+  })
+})

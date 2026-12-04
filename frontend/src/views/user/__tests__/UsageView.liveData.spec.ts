@@ -10,6 +10,8 @@ import UsageView from '../UsageView.vue'
 import InsightRange from '@/components/admin/insight/InsightRange.vue'
 import UserUsageInsight from '@/components/user/usage/UserUsageInsight.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
+// Round 19: the page's reads pass { signal } (aborted when a newer read or leaving the page replaces them); call
+// assertions expect it as the last argument.
 
 const routeState = vi.hoisted(() => ({ query: {} as Record<string, string> }))
 vi.mock('vue-router', () => ({
@@ -240,7 +242,7 @@ describe('user UsageView · stats bound to the filter', () => {
     await wrapper.get('[data-testid="uu-stats-retry"]').trigger('click')
     await flushPromises()
 
-    expect(getStats).toHaveBeenLastCalledWith(expect.objectContaining({ group_id: 17 }))
+    expect(getStats).toHaveBeenLastCalledWith(expect.objectContaining({ group_id: 17 }), undefined, expect.objectContaining({ signal: expect.any(AbortSignal) }))
     expect(cost()).toContain('0.5')
     expect(wrapper.find('[data-testid="uu-stats-retry"]').exists()).toBe(false)
     wrapper.unmount()
@@ -276,7 +278,9 @@ describe('user UsageView · the errors tab', () => {
   })
 
   it('refreshes the error list, not the hidden usage list, on the automatic refresh', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    // Round 19: the automatic refresh runs on the page's refresh scheduler (one setTimeout, the performance clock), no
+    // longer a setInterval.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
     const wrapper = mountUsageView()
     await flushPromises()
     await openErrorsTab(wrapper)
@@ -286,7 +290,7 @@ describe('user UsageView · the errors tab', () => {
     listMyErrorRequests.mockClear()
     listMyErrorRequests.mockResolvedValueOnce(errorPage([9], 1, 1))
 
-    vi.advanceTimersByTime(30_000)
+    await vi.advanceTimersByTimeAsync(30_000)
     await flushPromises()
 
     expect(listMyErrorRequests).toHaveBeenCalledTimes(1)
@@ -312,7 +316,8 @@ describe('user UsageView · across midnight', () => {
   }
 
   it('moves "today" to the new date on the automatic refresh after midnight', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    // Round 19: the page's refresh scheduler (one setTimeout, the performance clock), no longer a setInterval.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] })
     vi.setSystemTime(new Date(2026, 4, 20, 23, 59, 50))
     const wrapper = mountUsageView()
     await flushPromises()
@@ -323,7 +328,7 @@ describe('user UsageView · across midnight', () => {
     wrapper.findComponent({ name: 'PageBar' }).vm.$emit('update:auto-refresh', true)
     await flushPromises()
 
-    vi.advanceTimersByTime(30_000)
+    await vi.advanceTimersByTimeAsync(30_000)
     await flushPromises()
 
     expect(new Date().getDate()).toBe(21)
@@ -360,6 +365,81 @@ describe('user UsageView · across midnight', () => {
     wrapper.findComponent({ name: 'PageBar' }).vm.$emit('refresh')
     await flushPromises()
     expect(lastDates(query)).toEqual(['2026-05-01', '2026-05-03'])
+    wrapper.unmount()
+  })
+})
+
+// Round 19: the records are a live table in log mode (until round 19 the automatic refresh put a whole new page in).
+describe('user UsageView · live records (round 19)', () => {
+  beforeEach(seedApi)
+  afterEach(() => {
+    vi.useRealTimers()
+    Reflect.deleteProperty(document, 'hidden')
+  })
+  const records = (wrapper: ReturnType<typeof mountUsageView>) => wrapper.findComponent({ name: 'UsageTableStub' }).props('data') as Array<{ id: number }>
+  const tableStub = { UsageTable: { name: 'UsageTableStub', props: ['data', 'columns', 'loading', 'dimmed'], template: '<div><slot name="above-table" /></div>' } }
+  const turnAutoOn = async (wrapper: ReturnType<typeof mountUsageView>) => {
+    wrapper.findComponent({ name: 'PageBar' }).vm.$emit('update:auto-refresh', true)
+    await flushPromises()
+  }
+
+  it('puts a beat\'s new records at the top and keeps the record objects it already shows', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const wrapper = mountUsageView(tableStub)
+    await flushPromises()
+    const before = records(wrapper)[0]
+    await turnAutoOn(wrapper)
+    query.mockResolvedValue({ items: [{ ...usageLog, id: 2 }, usageLog], total: 2, pages: 1 })
+    await vi.advanceTimersByTimeAsync(30_000)
+    await flushPromises()
+    expect(records(wrapper).map((r) => r.id)).toEqual([2, 1])
+    expect(records(wrapper)[1]).toBe(before)
+    wrapper.unmount()
+  })
+
+  it('reading another page, counts the new records instead of moving the rows', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    query.mockResolvedValue({ items: [usageLog], total: 21, pages: 2 })
+    const wrapper = mountUsageView(tableStub)
+    await flushPromises()
+    wrapper.findComponent({ name: 'Pagination' }).vm.$emit('update:page', 2)
+    await flushPromises()
+    await turnAutoOn(wrapper)
+    query.mockResolvedValue({ items: [{ ...usageLog, id: 3 }], total: 22, pages: 2 })
+    await vi.advanceTimersByTimeAsync(30_000)
+    await flushPromises()
+    expect(records(wrapper).map((r) => r.id)).toEqual([1])
+    expect(wrapper.findComponent({ name: 'PendingChangesPill' }).props('count')).toBe(1)
+    wrapper.unmount()
+  })
+
+  it('asks nothing while auto refresh is off or the tab is hidden, and catches up once when it shows', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    let hidden = false
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden })
+    const wrapper = mountUsageView(tableStub)
+    await flushPromises()
+    query.mockClear()
+    getStats.mockClear()
+    await vi.advanceTimersByTimeAsync(120_000) // auto refresh is off by default
+    expect([query.mock.calls.length, getStats.mock.calls.length]).toEqual([0, 0])
+
+    // Turned on two minutes later: one catch-up (the jobs a few frames apart), then nothing while hidden.
+    await turnAutoOn(wrapper)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect([query.mock.calls.length, getStats.mock.calls.length]).toEqual([1, 1])
+    query.mockClear()
+    getStats.mockClear()
+    hidden = true
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect([query.mock.calls.length, getStats.mock.calls.length]).toEqual([0, 0])
+
+    hidden = false
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(1000)
+    await flushPromises()
+    expect([query.mock.calls.length, getStats.mock.calls.length]).toEqual([1, 1])
     wrapper.unmount()
   })
 })

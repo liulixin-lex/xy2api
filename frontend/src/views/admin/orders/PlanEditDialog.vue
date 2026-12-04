@@ -22,9 +22,9 @@
               </template>
             </Select>
             <FormIssueText :issues="issues" field="group" />
-            <!-- The chosen group: its badge and its spending limits. -->
+            <!-- The chosen group: its badge (a subscription group, its shade, round 19) and its spending limits. -->
             <div v-if="selectedGroupInfo" class="fd-facts mt-2" data-test="plan-group-info">
-              <GroupBadge :name="selectedGroupInfo.name" :platform="selectedGroupInfo.platform" :rate-multiplier="selectedGroupInfo.rate_multiplier" />
+              <GroupBadge :name="selectedGroupInfo.name" :platform="selectedGroupInfo.platform" :subscription-type="selectedGroupInfo.subscription_type" :rate-multiplier="selectedGroupInfo.rate_multiplier" always-show-rate />
               <span><span class="fd-facts__k">{{ t('payment.admin.dailyLimit') }}</span><span class="fd-facts__v">{{ limitText(selectedGroupInfo.daily_limit_usd) }}</span></span>
               <span><span class="fd-facts__k">{{ t('payment.admin.weeklyLimit') }}</span><span class="fd-facts__v">{{ limitText(selectedGroupInfo.weekly_limit_usd) }}</span></span>
               <span><span class="fd-facts__k">{{ t('payment.admin.monthlyLimit') }}</span><span class="fd-facts__v">{{ limitText(selectedGroupInfo.monthly_limit_usd) }}</span></span>

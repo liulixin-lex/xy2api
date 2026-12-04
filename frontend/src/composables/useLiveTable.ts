@@ -15,10 +15,13 @@
  *   never cleared, and a count the backend omits once it drops to 0 would keep showing its last value. Fill the
  *   defaults in its fetch function (as the accounts page does with buildDefaultTodayStats).
  * - reload() is the active load (page, filter, sort, manual refresh): it replaces the id list and never clears the rows
- *   on screen (`transitioning` meanwhile); stale answers are dropped. A failed load turns `status` to 'stale' and is
+ *   on screen (`transitioning` meanwhile); stale answers are dropped. Round 19: reload({ revalidate: true }) re-reads
+ *   the query whose rows are on screen (a manual refresh, stale-while-revalidate): `loading` holds but the rows are
+ *   not dimmed, unless a page, filter or sort change has not landed yet; the engine's own retries do the same. A failed load turns `status` to 'stale' and is
  *   retried on the back-off beat; the caller of reload() also gets the error. After every load that succeeds (the
  *   engine's own retries and catch-ups too) the partial sources and the page tasks run at once, so new rows and the
- *   stats cards do not wait a whole beat.
+ *   stats cards do not wait a whole beat. Round 19 fix pass (A4): an automatic load (a retry, a catch-up) that lands
+ *   while the tab is hidden or offline starts nothing more there; its follow-ups run once the page is back.
  * - Sources refresh the rows of the current page on their own beat without changing membership or order; tasks are
  *   page-level jobs on the same scheduler (they run with no rows too). refresh(name) runs one of them now. The
  *   membership check (default every 30 s) counts the change (`pending`: the rows that appeared, or with none the
@@ -27,11 +30,21 @@
  *   `tail.enabled()` holds; otherwise new rows are only counted (`pendingMore` once a full page is waiting: "N+").
  *   `membershipActive()` turning false holds the membership check alone (the list is out of view, as on the usage
  *   page's other tabs; sources and tasks go on); turning true again runs it at once.
- * - Beats are setTimeout chains started after a request ends; a source never overlaps itself. They skip while an active
- *   load runs, stop while the tab is hidden or paused, catch up at once on visible / online / resume (unless they ran
- *   within their own beat), back off 3, 6, 12, 30 s after failures, and abort on dispose. `intervalMs: 0` makes a
- *   source or task load-only: it runs after each successful active load and on refresh(name), never on a timer or a
- *   catch-up, and after a failure it still retries 3, 6, 12, 30 s later until it succeeds.
+ * - Beats run on the page's refresh scheduler (useRefreshScheduler, round 19: one timer per page): each starts its
+ *   pause after its request ends, so a source never overlaps itself. They skip while an active load runs, stop while
+ *   the tab is hidden, offline or paused, catch up on visible / online / resume (unless they ran within their own
+ *   beat; several due beats a few frames apart), back off 3, 6, 12, 30 s (+ jitter, ≥ Retry-After) after failures,
+ *   wait for the next load after a deterministic 4xx, and abort on dispose. A failed active load keeps its back-off
+ *   and Retry-After the same way through a hide and show (round 19 fix pass, A2); `checkFailed` says the last
+ *   membership check failed (the rows on screen are the last read that worked). `intervalMs: 0` makes a source or task
+ *   load-only: it runs after each successful active load and on refresh(name), never on a timer or a catch-up, and
+ *   after a failure it is still retried on the back-off beat until it succeeds.
+ * - Round 19 (R7): the runs that follow a successful active load (partial sources, page tasks) belong to that load:
+ *   they go ahead while paused, so a manual refresh or a new filter with auto refresh off updates every part of the
+ *   page, not only the rows. Round 19: an answer from a beat waits while the user scrolls and is written once the
+ *   scroll stops (≤ 1 s); active loads and refreshes write at once.
+ * - Round 19 (R19): a whole row from a request sent before the last whole row written for that record is dropped (two
+ *   whole-row sources, the row beat and the membership check, answering out of order never put older values back).
  * - edit() writes a value at once and locks the field: no background answer writes it, nor any answer to a request
  *   sent before the edit settled. The latest edit's answer is written when it succeeds; an older edit's answer never
  *   is. When the latest edit fails the field returns to the value the server last confirmed (if it still shows the
@@ -51,7 +64,10 @@
  *   <DataTable :data="table.rows.value" :loading="table.loading.value" />
  */
 import { computed, onScopeDispose, reactive, ref, shallowReactive, shallowRef, toRaw, watch, type ComputedRef, type Ref } from 'vue'
-import { useEventListener } from '@vueuse/core'
+import {
+  IDLE, backoffMs, beatMs, clock, isAbortError, isDeterministicFailure, isNetworkFailure, isScrolling, useRefreshScheduler,
+  type RefreshJob, type RunContext, type WakeReason
+} from './useRefreshScheduler'
 
 export type LiveRowId = string | number
 export type LiveStatus = 'live' | 'paused' | 'stale'
@@ -81,6 +97,8 @@ export interface LiveSource<T> {
   complete?: boolean
   /** Fresh values for rows of the current page. Entries for rows not on the page are ignored. */
   fetch: (ids: LiveRowId[], signal: AbortSignal) => Promise<LivePatches<T>>
+  /** Called once this run's answer is written (not for an aborted run): what the page keeps beside the rows. */
+  applied?: () => void
 }
 
 /**
@@ -92,7 +110,11 @@ export interface LiveTask {
   name?: string
   /** As for sources: 0 runs the task only after each successful active load and on refresh(name). */
   intervalMs: number
-  run: (signal: AbortSignal) => Promise<void>
+  /**
+   * `ctx.settled()` resolves once the answer may be written (an automatic run waits for a scroll to stop, ≤ 1 s). IDLE:
+   * the run asked nothing (held back); it neither clears a failure nor counts as a success.
+   */
+  run: (signal: AbortSignal, ctx: RunContext) => Promise<void | typeof IDLE>
 }
 
 export interface LiveTableOptions<T extends object> {
@@ -117,22 +139,40 @@ export interface LiveTableOptions<T extends object> {
   shallowRows?: boolean
 }
 
+export interface ReloadOptions {
+  /**
+   * Round 19: the same query as the rows on screen (a manual refresh): they stay undimmed while it loads (stale while
+   * revalidate). Ignored while an earlier page, filter or sort change has not landed: those rows are still dimmed.
+   */
+  revalidate?: boolean
+}
+
 export interface LiveTable<T extends object> {
   rows: ComputedRef<T[]>
   ids: Readonly<Ref<readonly LiveRowId[]>>
   total: Readonly<Ref<number>>
   /** An active load is in flight. */
   loading: Readonly<Ref<boolean>>
-  /** An active load is in flight while rows are shown: dim them, keep them. */
+  /** An active load for another page, filter or sort is in flight while rows are shown: dim them, keep them. */
   transitioning: ComputedRef<boolean>
   status: ComputedRef<LiveStatus>
+  /**
+   * Round 19: the last active load failed and is owed (retried on its back-off). The page's tasks still run on their
+   * beat meanwhile; one that only makes sense for the loaded query (the usage stats) can wait for it.
+   */
+  loadFailed: Readonly<Ref<boolean>>
+  /**
+   * Round 19 fix pass (A7): the last membership check failed (until a check or a load succeeds): the rows on screen are
+   * the last read that worked. With `loadFailed`, what a list's own "refresh failed" line reads.
+   */
+  checkFailed: Readonly<Ref<boolean>>
   /** Rows that appeared or went since the last active load (in log mode: new rows not shown). */
   pending: Readonly<Ref<number>>
   /** A full page of new rows is waiting in log mode; show `pending` as "N+". */
   pendingMore: Readonly<Ref<boolean>>
   record: (id: LiveRowId) => T | undefined
   isDimmed: (id: LiveRowId) => boolean
-  reload: () => Promise<void>
+  reload: (options?: ReloadOptions) => Promise<void>
   applyPending: () => Promise<void>
   pause: () => void
   resume: () => void
@@ -158,31 +198,21 @@ export interface LiveTable<T extends object> {
   edit: <K extends keyof T & string>(id: LiveRowId, field: K, value: T[K], commit: () => Promise<Partial<T> | void>) => Promise<Partial<T> | void>
 }
 
-const BACKOFF_MS = [3000, 6000, 12000, 30000]
 const DEFAULT_MEMBERSHIP_MS = 30_000
 /** A source run that starts this long after its load no longer re-sorts the page (it was held back: paused, hidden, retrying). */
 const RESORT_WINDOW_MS = 10_000
-/** setTimeout's longest delay; a larger one fires at once. */
-const MAX_DELAY_MS = 2 ** 31 - 1
-/** A beat in ms: a positive finite number, capped at the timer limit; anything else is 0 (no beat). */
-const beatMs = (ms: number | undefined) => (typeof ms === 'number' && Number.isFinite(ms) && ms > 0 ? Math.min(ms, MAX_DELAY_MS) : 0)
 
-const pageHidden = () => typeof document !== 'undefined' && document.hidden
-const isAbort = (error: unknown) => {
-  const e = error as { name?: string; code?: string } | null
-  return e?.name === 'AbortError' || e?.name === 'CanceledError' || e?.code === 'ERR_CANCELED'
-}
 const keyOf = (id: LiveRowId) => String(id)
 const hasOwn = (target: object, key: string) => Object.prototype.hasOwnProperty.call(target, key)
-const IDLE = Symbol('idle')
-const backoff = (failures: number) => BACKOFF_MS[Math.min(failures, BACKOFF_MS.length) - 1]
 
 /** Value equality for JSON data (primitives, arrays, plain objects); Dates compare by time, other objects by identity. */
-function sameValue(a: unknown, b: unknown): boolean {
+export function sameValue(a: unknown, b: unknown): boolean {
+  // Round 19: most fields on a revalidated usage page are equal scalars.
+  if (Object.is(a, b)) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
   const x = toRaw(a)
   const y = toRaw(b)
-  if (Object.is(x, y)) return true
-  if (typeof x !== 'object' || typeof y !== 'object' || x === null || y === null) return false
+  if (x === y) return true
   if (x instanceof Date || y instanceof Date) return x instanceof Date && y instanceof Date && x.getTime() === y.getTime()
   if (Array.isArray(x) || Array.isArray(y)) {
     return Array.isArray(x) && Array.isArray(y) && x.length === y.length && x.every((item, i) => sameValue(item, y[i]))
@@ -199,26 +229,14 @@ function entriesOf<T>(patches: LivePatches<T>): Iterable<readonly [LiveRowId, Pa
   return Symbol.iterator in patches ? (patches as Iterable<readonly [LiveRowId, Partial<T>]>) : Object.entries(patches)
 }
 
+/** A source, task or the membership check: its job on the page's scheduler and what the engine keeps about it. */
 interface Beat {
   name?: string
-  /** 0: no beat of its own (load-only). */
-  intervalMs: number
+  job: RefreshJob
   /** Runs right after every successful active load: partial and load-only sources, page tasks. */
   followsLoad: boolean
   /** The next run is the one right after an active load: a source re-sorts the page once its values land. */
   afterLoad: boolean
-  /** IDLE: it had nothing to do this time (the membership check held back); the failure count stays as it was. */
-  run: (signal: AbortSignal, afterLoad: boolean) => Promise<void | typeof IDLE>
-  timer: ReturnType<typeof setTimeout> | null
-  controller: AbortController | null
-  /** The run in flight, aborted or not: a beat never starts while it is set. */
-  inflight: Promise<void> | null
-  failures: number
-  endedAt: number
-  /** Wants a run: it starts as soon as nothing holds it back (the first load, an active load, the run in flight). */
-  again: boolean
-  /** That run was asked for by name: it goes ahead while paused or hidden. */
-  forced: boolean
 }
 
 /** Edits of one field. A session lasts while edits are in flight; the latest one decides the outcome. */
@@ -249,13 +267,22 @@ export function useLiveTable<T extends object>(options: LiveTableOptions<T>): Li
   /** The change to announce: the new rows, or with none the rows that went. */
   const countPending = () => { pending.value = addedCount > 0 ? addedCount : gone.size }
   const gone = shallowReactive(new Set<string>())
-  const paused = ref(false)
-  const hidden = ref(pageHidden())
-  const failing = ref(false)
   const loadFailed = ref(false)
+  const checkFailed = ref(false)
+
+  // ---- The page's scheduler: beats wait for the first load and for every active load (which drives them after) ----
+  let started = false
+  let disposed = false
+  const scheduler = useRefreshScheduler({ holds: () => !started || loading.value, onWake: (reason) => catchUp(reason) })
+  const { paused, hidden, offline, failing } = scheduler
+  const running = () => started && scheduler.running()
 
   const rows = computed(() => ids.value.flatMap((id) => records.get(keyOf(id)) ?? []))
-  const transitioning = computed(() => loading.value && ids.value.length > 0)
+  // Round 19: a revalidating load (the query on screen read again) leaves the rows undimmed. `showsCurrentQuery`: no
+  // page, filter or sort change since the last load that landed, so the rows on screen answer what fetchPage asks now.
+  let showsCurrentQuery = false
+  const revalidating = ref(false)
+  const transitioning = computed(() => loading.value && !revalidating.value && ids.value.length > 0)
   const status = computed<LiveStatus>(() =>
     paused.value || hidden.value ? 'paused' : failing.value || loadFailed.value ? 'stale' : 'live')
 
@@ -265,6 +292,8 @@ export function useLiveTable<T extends object>(options: LiveTableOptions<T>): Li
   const guards = new Map<string, Map<string, FieldGuard>>()
   /** The fields the last whole row of each record carried: only these can go missing from the next one. */
   const wholeFields = new Map<string, Set<string>>()
+  /** The stamp of the request whose whole row each record took last: an older whole row is never written over it (R19). */
+  const wholeAt = new Map<string, number>()
   /** Rows taken off by remove(), with the stamp of that moment: answers to requests sent before it may still carry them. */
   const removed = new Map<string, number>()
   /** The order of the page as the server sent it, for sortBy(null). */
@@ -289,16 +318,31 @@ export function useLiveTable<T extends object>(options: LiveTableOptions<T>): Li
   function applyRow(key: string, values: Partial<T>, requestedAt: number, complete: boolean) {
     const row = records.get(key) as Record<string, unknown> | undefined
     if (!row) return
+    if (complete) {
+      // Round 19 (R19): two whole-row sources may answer out of order; the newer request's row stays.
+      if (requestedAt < (wholeAt.get(key) ?? 0)) return
+      wholeAt.set(key, requestedAt)
+    }
     const raw = toRaw(row)
+    // Shallow records expose these same field values. Comparing the raw fields avoids a proxy read per key.
+    const current = options.shallowRows ? raw : row
     const id = getId(raw as T)
     // A write that would change the row's id (even only its type: 12 → '12') is skipped, so its key never changes.
     const keepsId = (field: string, value: unknown) => Object.is(getId({ ...raw, [field]: value } as T), id)
-    for (const [field, value] of Object.entries(values)) {
-      if (writable(key, field, requestedAt) && !sameValue(row[field], value) && keepsId(field, value)) row[field] = value
+    const incoming = values as Record<string, unknown>
+    const fields = Object.keys(incoming)
+    for (const field of fields) {
+      const value = incoming[field]
+      if (writable(key, field, requestedAt) && !sameValue(current[field], value) && keepsId(field, value)) {
+        row[field] = value
+      }
     }
     if (!complete) return
-    const carried = new Set(Object.keys(values))
-    for (const field of wholeFields.get(key) ?? []) {
+    // The same columns usually return on every beat. Keep the previous field set until a key comes or goes.
+    const previous = wholeFields.get(key)
+    if (previous?.size === fields.length && fields.every(field => previous.has(field))) return
+    const carried = new Set(fields)
+    for (const field of previous ?? []) {
       if (carried.has(field)) continue
       // A field under edit stays; it goes with the first whole row after the edit that still leaves it out.
       if (!writable(key, field, requestedAt)) carried.add(field)
@@ -315,6 +359,7 @@ export function useLiveTable<T extends object>(options: LiveTableOptions<T>): Li
     else {
       records.set(key, (options.shallowRows ? shallowReactive({ ...row }) : reactive({ ...row })) as T)
       wholeFields.set(key, new Set(Object.keys(row)))
+      wholeAt.set(key, requestedAt)
     }
   }
   /** Drops the rows remove() took off after this request was sent; forgets removals no later answer can carry. */
@@ -345,121 +390,107 @@ export function useLiveTable<T extends object>(options: LiveTableOptions<T>): Li
     for (const key of [...records.keys()]) if (!keep.has(key)) records.delete(key)
     for (const key of [...guards.keys()]) if (!keep.has(key)) guards.delete(key)
     for (const key of [...wholeFields.keys()]) if (!keep.has(key)) wholeFields.delete(key)
+    for (const key of [...wholeAt.keys()]) if (!keep.has(key)) wholeAt.delete(key)
     for (const key of [...gone]) if (!keep.has(key)) gone.delete(key)
     const current = ids.value
     if (current.length !== next.length || current.some((id, i) => keyOf(id) !== keyOf(next[i]))) ids.value = next
   }
+  /** An automatic answer waits while the user scrolls (≤ 1 s); false when its run was aborted meanwhile. */
+  async function settled(signal: AbortSignal, ctx: RunContext) {
+    if (ctx.auto && isScrolling()) await ctx.settled()
+    return !signal.aborted
+  }
 
   // ---- Beats ----
   const beats: Beat[] = []
-  let started = false
-  let disposed = false
-  const running = () => started && !disposed && !paused.value && !hidden.value
-  /** When the next run is due after the last one; null for a load-only beat that is not retrying a failure. */
-  const delayOf = (beat: Beat) => (beat.failures ? Math.max(beat.intervalMs, backoff(beat.failures)) : beat.intervalMs || null)
 
-  function clearTimer(beat: Beat) {
-    if (beat.timer !== null) clearTimeout(beat.timer)
-    beat.timer = null
-  }
-  function schedule(beat: Beat, delay: number | null) {
-    clearTimer(beat)
-    if (delay === null) return
-    beat.timer = setTimeout(() => {
-      beat.timer = null
-      want(beat, false)
-    }, delay)
-  }
-  function abortBeat(beat: Beat) {
-    clearTimer(beat)
-    beat.controller?.abort()
-    beat.controller = null
-  }
-  /** Asks for a run; it starts now if nothing holds it back, else as soon as that is over. */
-  function want(beat: Beat, forced: boolean) {
-    beat.again = true
-    if (forced) beat.forced = true
-    drive(beat)
-  }
-  function drive(beat: Beat) {
-    if (disposed || !beat.again || !started || loading.value || beat.inflight) return
-    if (!beat.forced && !running()) return // catchUp() on visible / resume picks it up
-    void start(beat)
-  }
-  async function start(beat: Beat) {
-    beat.again = beat.forced = false
-    clearTimer(beat)
-    const controller = new AbortController()
-    beat.controller = controller
-    // The re-sort belongs to its load: a run held back for long does not re-order the page out of the blue.
-    if (beat.afterLoad && Date.now() - loadedAt > RESORT_WINDOW_MS) beat.afterLoad = false
-    const afterLoad = beat.afterLoad
-    const job = (async () => {
-      try {
-        const outcome = await beat.run(controller.signal, afterLoad)
-        if (!controller.signal.aborted) {
-          // An idle run asked nothing: it neither clears a failure nor shows the table "live" again (7j-5).
-          if (outcome !== IDLE) beat.failures = 0
-          beat.endedAt = Date.now()
-          // Aborted or failed, the run that brings the values after a load is still owed (refresh, retry).
-          if (afterLoad) beat.afterLoad = false
-        }
-      } catch (error) {
-        if (!controller.signal.aborted && !isAbort(error)) beat.failures++
-      }
-    })()
-    beat.inflight = job
-    await job
-    beat.inflight = null
-    if (beat.controller === controller) beat.controller = null
-    failing.value = beats.some((b) => b.failures > 0)
-    if (disposed) return
-    if (beat.again) return drive(beat)
-    // Next run, unless an active load is on (it reschedules every beat when it ends) or one is lined up already. An
-    // aborted run counts too when nothing is lined up: its load may have ended while the tab was hidden or the table
-    // paused, and the catch-up skipped the beat because this run was still out.
-    if (running() && !loading.value && (!controller.signal.aborted || beat.timer === null)) schedule(beat, delayOf(beat))
-  }
+  /**
+   * The follow-ups of an automatic load that landed while the tab was hidden or offline: they wait for the page to be
+   * back (round 19 fix pass, A4), then run once.
+   */
+  let followUpsHeld = false
   /** After an active load: run what asked to run (after a success: partial sources and tasks), schedule the rest. */
-  function resumeBeats(succeeded: boolean) {
+  function resumeBeats(succeeded: boolean, automatic: boolean) {
+    // A load the user asked for completes in full wherever it lands; the engine's own (a retry, a catch-up) asks
+    // nothing more while the page is away.
+    const hold = succeeded && automatic && (hidden.value || offline.value)
+    if (hold) followUpsHeld = true
     for (const beat of beats) {
-      if (succeeded && beat.followsLoad) beat.again = beat.afterLoad = true
-      if (beat.again) drive(beat)
-      else if (running()) schedule(beat, delayOf(beat))
+      const job = beat.job
+      if (succeeded) {
+        // A deterministic failure waited for this load; the query may have changed.
+        job.parked = false
+        // Round 19: the load read what the membership check and the whole-row sources read; it counts as their run, so
+        // a resume or a catch-up within their beat asks nothing again.
+        if (!beat.followsLoad) job.endedAt = clock()
+        // The runs after a load belong to it (R7): they go ahead while paused, and write at once.
+        if (beat.followsLoad) {
+          job.again = true
+          if (!hold) job.forced = true
+          beat.afterLoad = true
+        }
+      }
+      if (job.again) scheduler.drive(job)
+      else if (running()) scheduler.schedule(job, scheduler.delayOf(job))
     }
   }
-  /** Visible, online or resumed: a failed load is retried at once; beats that ran within their beat just wait. */
-  function catchUp() {
+  /**
+   * Visible, online or resumed. A failed load is retried if its retry came due while the page was away (its timer then
+   * asked nothing), or at once when the network is back after a load that failed for want of it; one whose back-off or
+   * Retry-After is still running waits for it, a deterministic 4xx for the next load (round 19 fix pass, A2). Beats that
+   * ran within their beat just wait.
+   */
+  function catchUp(reason?: WakeReason) {
+    if (!started || disposed || hidden.value || offline.value) return
+    if (followUpsHeld && !loading.value) {
+      followUpsHeld = false
+      // Paused, they still belong to their load (R7); live, the scheduler's catch-up below runs them a few frames apart.
+      if (paused.value) {
+        for (const beat of beats) {
+          if (!beat.followsLoad || !beat.job.again) continue
+          beat.job.forced = true
+          scheduler.drive(beat.job)
+        }
+      }
+    }
     if (!running()) return
     if (owed) {
-      if (!loading.value) void load(false)
-      return
+      const due = !loadParked && (retryTimer === null || (reason === 'online' && loadNetError))
+      if (due) {
+        if (!loading.value) void load(false, true)
+        return
+      }
     }
     if (loading.value) return // its end reschedules every beat
-    const now = Date.now()
-    for (const beat of beats) {
-      if (beat.inflight) continue // its end schedules the next run
-      const delay = delayOf(beat)
-      if (beat.again || beat.failures > 0) want(beat, false)
-      else if (delay === null) continue // load-only: nothing to catch up
-      else if (beat.endedAt + delay <= now) want(beat, false)
-      else schedule(beat, beat.endedAt + delay - now)
-    }
+    scheduler.catchUp()
   }
-  const addBeat = (name: string | undefined, intervalMs: number, followsLoad: boolean, run: Beat['run']) => {
-    const ms = beatMs(intervalMs)
-    beats.push({
-      name, intervalMs: ms, followsLoad: followsLoad || ms === 0, afterLoad: false, run,
-      timer: null, controller: null, inflight: null, failures: 0, endedAt: 0, again: false, forced: false
+  const addBeat = (name: string | undefined, intervalMs: number, followsLoad: boolean, run: (signal: AbortSignal, afterLoad: boolean, ctx: RunContext) => Promise<void | typeof IDLE>) => {
+    const beat: Beat = { name, followsLoad: followsLoad || beatMs(intervalMs) === 0, afterLoad: false, job: null as unknown as RefreshJob }
+    beat.job = scheduler.add({
+      name,
+      intervalMs,
+      run: async (signal, ctx) => {
+        // The re-sort belongs to its load: a run held back for long does not re-order the page out of the blue.
+        if (beat.afterLoad && clock() - loadedAt > RESORT_WINDOW_MS) beat.afterLoad = false
+        const afterLoad = beat.afterLoad
+        const outcome = await run(signal, afterLoad, ctx)
+        // Aborted or failed, the run that brings the values after a load is still owed (refresh, retry).
+        if (!signal.aborted && afterLoad) beat.afterLoad = false
+        return outcome
+      }
     })
+    beats.push(beat)
   }
 
   let generation = 0
-  /** When the last active load succeeded. */
+  /** When the last active load succeeded (the scheduler's clock). */
   let loadedAt = 0
   let active: AbortController | null = null
   /** The last active load failed; it is retried on the back-off beat. */
   let owed = false
+  /** That failure was a deterministic 4xx (no timer or catch-up retries it), or had no answer at all. */
+  let loadParked = false
+  let loadNetError = false
   let loadFailures = 0
   let retryTimer: ReturnType<typeof setTimeout> | null = null
   const clearRetry = () => {
@@ -469,28 +500,36 @@ export function useLiveTable<T extends object>(options: LiveTableOptions<T>): Li
 
   for (const source of options.sources ?? []) {
     const complete = source.complete === true
-    addBeat(source.name, source.intervalMs, !complete, async (signal, afterLoad) => {
+    addBeat(source.name, source.intervalMs, !complete, async (signal, afterLoad, ctx) => {
       if (!ids.value.length) return
       const requestedAt = ++stamp
       const patches = await source.fetch([...ids.value], signal)
       // An active load or refresh(name) aborts the run; an answer that ignores the signal is still dropped.
-      if (signal.aborted) return
+      if (signal.aborted || !(await settled(signal, ctx))) return
       applyPatches(patches, requestedAt, complete)
       // The load sorted the page before these values were in; it is still that one sort the user asked for.
       if (afterLoad && order) show(ordered(servedOnPage()))
+      source.applied?.()
     })
   }
-  for (const task of options.tasks ?? []) addBeat(task.name, task.intervalMs, true, (signal) => task.run(signal))
+  for (const task of options.tasks ?? []) addBeat(task.name, task.intervalMs, true, (signal, _afterLoad, ctx) => task.run(signal, ctx))
 
   const membershipMs = beatMs(options.membershipIntervalMs ?? DEFAULT_MEMBERSHIP_MS)
   if (membershipMs > 0) {
-    addBeat(undefined, membershipMs, false, async (signal) => {
+    addBeat(undefined, membershipMs, false, async (signal, _afterLoad, ctx) => {
       // The page on screen is not the current query while a failed load is owed; its retry settles membership.
       if (owed) return
       if (options.membershipActive?.() === false) return IDLE
       const requestedAt = ++stamp
-      const page = await options.fetchPage(signal)
-      if (signal.aborted) return
+      let page: LivePage<T>
+      try {
+        page = await options.fetchPage(signal)
+      } catch (error) {
+        if (!signal.aborted && !isAbortError(error)) checkFailed.value = true
+        throw error
+      }
+      if (signal.aborted || !(await settled(signal, ctx))) return
+      checkFailed.value = false
       const items = withoutRemoved(page.items, requestedAt)
       total.value = page.total - (page.items.length - items.length)
       const shown = new Set(ids.value.map(keyOf))
@@ -520,16 +559,18 @@ export function useLiveTable<T extends object>(options: LiveTableOptions<T>): Li
       addedCount = newRows.length
       countPending()
     })
-    const membership = beats[beats.length - 1]
+    const membership = beats[beats.length - 1].job
     if (options.membershipActive) {
       watch(options.membershipActive, (active) => {
-        if (active) want(membership, false)
+        if (active) scheduler.want(membership)
       })
     }
   }
 
   // ---- Active load ----
-  async function load(fromCaller: boolean) {
+  async function load(fromCaller: boolean, revalidate = false) {
+    // Leaving the page ends its work (R21): a load asked for afterwards (a deferred click) sends nothing.
+    if (disposed) return
     const at = ++generation
     active?.abort()
     clearRetry()
@@ -537,8 +578,12 @@ export function useLiveTable<T extends object>(options: LiveTableOptions<T>): Li
     active = controller
     const requestedAt = ++stamp
     // Answers still on their way were asked for the previous page.
-    for (const beat of beats) abortBeat(beat)
+    for (const beat of beats) scheduler.abort(beat.job)
+    // This load's end runs (or holds) the follow-ups again.
+    followUpsHeld = false
     started = true
+    if (!revalidate) showsCurrentQuery = false
+    revalidating.value = revalidate && showsCurrentQuery
     loading.value = true
     let succeeded = false
     let failure: unknown = null
@@ -555,27 +600,34 @@ export function useLiveTable<T extends object>(options: LiveTableOptions<T>): Li
       addedCount = 0
       gone.clear()
       owed = false
+      loadParked = loadNetError = false
       loadFailures = 0
       loadFailed.value = false
-      loadedAt = Date.now()
+      checkFailed.value = false
+      loadedAt = clock()
+      showsCurrentQuery = true
       succeeded = true
     } catch (error) {
-      if (at !== generation || controller.signal.aborted || isAbort(error)) return
+      if (at !== generation || controller.signal.aborted || isAbortError(error)) return
       owed = true
+      loadParked = isDeterministicFailure(error)
+      loadNetError = isNetworkFailure(error)
       loadFailures++
       loadFailed.value = true
       failure = error
     } finally {
       if (at === generation && !disposed) {
         loading.value = false
+        revalidating.value = false
         active = null
-        if (owed) {
+        // A deterministic 4xx is not retried on a timer or a catch-up: the next load retries it.
+        if (owed && !loadParked) {
           retryTimer = setTimeout(() => {
             retryTimer = null
-            if (running() && !loading.value) void load(false)
-          }, backoff(loadFailures))
+            if (running() && !loading.value) void load(false, true)
+          }, backoffMs(loadFailures, (failure as { retryAfterMs?: number } | null)?.retryAfterMs ?? 0))
         }
-        resumeBeats(succeeded)
+        resumeBeats(succeeded, !fromCaller)
       }
     }
     if (failure && fromCaller) throw failure
@@ -641,48 +693,33 @@ export function useLiveTable<T extends object>(options: LiveTableOptions<T>): Li
     records.delete(key)
     guards.delete(key)
     wholeFields.delete(key)
+    wholeAt.delete(key)
   }
   function sortBy(compare: ((a: T, b: T) => number) | null) {
     order = compare
     show(ordered(servedOnPage()))
   }
   async function refresh(name: string) {
-    await Promise.all(beats.filter((beat) => beat.name === name).map(async (beat) => {
+    await Promise.all(beats.filter((beat) => beat.name === name).map(async ({ job }) => {
       // An answer already on its way predates the change that asked for this refresh; its end starts the new run.
-      beat.controller?.abort()
-      const out = beat.inflight
-      want(beat, true)
+      job.controller?.abort()
+      const out = job.inflight
+      scheduler.want(job, true)
       if (!started || loading.value) return // remembered: runs when the load ends
       if (out) await out
-      if (beat.inflight) await beat.inflight
+      if (job.inflight) await job.inflight
     }))
   }
   function mergeRows(patches: LivePatches<T>, mergeOptions: { complete?: boolean } = {}) {
     applyPatches(patches, ++stamp, mergeOptions.complete === true)
   }
-  function pause() {
-    paused.value = true
-    for (const beat of beats) clearTimer(beat)
-  }
-  function resume() {
-    if (!paused.value) return
-    paused.value = false
-    catchUp()
-  }
-
-  useEventListener(document, 'visibilitychange', () => {
-    hidden.value = pageHidden()
-    if (hidden.value) for (const beat of beats) clearTimer(beat)
-    else catchUp()
-  })
-  useEventListener(window, 'online', catchUp)
 
   onScopeDispose(() => {
     disposed = true
     generation++
     active?.abort()
     clearRetry()
-    for (const beat of beats) abortBeat(beat)
+    // The scheduler stops with the scope too (its timer, its runs in flight).
   })
 
   const record = (id: LiveRowId) => records.get(keyOf(id))
@@ -700,14 +737,16 @@ export function useLiveTable<T extends object>(options: LiveTableOptions<T>): Li
     loading,
     transitioning,
     status,
+    loadFailed,
+    checkFailed,
     pending,
     pendingMore,
     record,
     isDimmed,
-    reload: () => load(true),
+    reload: (options?: ReloadOptions) => load(true, options?.revalidate === true),
     applyPending: () => load(true),
-    pause,
-    resume,
+    pause: scheduler.pause,
+    resume: scheduler.resume,
     refresh,
     sortBy,
     remove,

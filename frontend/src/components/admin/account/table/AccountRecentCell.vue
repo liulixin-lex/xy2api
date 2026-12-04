@@ -13,7 +13,7 @@
 
 <script setup lang="ts">
 /**
- * Recent status: first token, errors and cache in three columns, each value under its short name, from the
+ * Recent status: first token, errors and cache on three lines, each value beside its short name, from the
  * account's quality summary: the whole account's values over the last hour. First token is the median first output with
  * timeouts counted last ("超时" when more than half timed out), cache the continuation turns. Each value takes the
  * latency colours on the owner's bands (recentTone, judged on the value as shown); "—" without data reads muted. Which
@@ -75,15 +75,13 @@ function tipCard(): TipCard | '' {
 </script>
 
 <style scoped>
-/* A short label above each reading, on two shared baselines. */
+/* Round 19: one 18px line per reading, with a shared right edge for the three values. */
 .recent {
   display: grid;
-  grid-template-rows: repeat(2, 18px);
-  grid-auto-flow: column;
+  grid-template-columns: auto auto;
   justify-content: start;
   align-items: center;
-  column-gap: 8px;
-  justify-items: end;
+  column-gap: 10px;
   margin: -3px -6px;
   padding: 3px 6px;
   border-radius: var(--r-ctl);
@@ -111,6 +109,7 @@ function tipCard(): TipCard | '' {
   white-space: nowrap;
 }
 .recent__v {
+  min-width: 38px;
   color: var(--ink-1);
   font-size: var(--fs-small);
   line-height: 18px;

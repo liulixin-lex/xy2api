@@ -1240,12 +1240,13 @@ const liveUsers = useLiveTable<LiveUser>({
     {
       name: 'usage',
       intervalMs: 30_000,
-      fetch: async (ids) => {
+      fetch: async (ids, signal) => {
         // Needed while a usage column shows, or while the page's own usage sort orders the rows (its column may be
         // hidden, as on a phone).
         if (!hasVisibleUsageColumn.value && !usageSort.value) return []
         const userIds = ids.map(Number)
-        const { stats } = await adminAPI.dashboard.getBatchUsersUsage(userIds)
+        // Round 19: aborted on the wire when a load or leaving the page replaces it.
+        const { stats } = await adminAPI.dashboard.getBatchUsersUsage(userIds, { signal })
         return userIds.map((id) => [id, { usage_stats: userUsageOrDefault(id, stats?.[id]) }] as const)
       }
     },
@@ -1260,7 +1261,7 @@ const liveUsers = useLiveTable<LiveUser>({
         const CHUNK = 6
         for (let i = 0; i < quotaIds.length && !signal.aborted; i += CHUNK) {
           const chunk = quotaIds.slice(i, i + CHUNK)
-          const results = await Promise.allSettled(chunk.map((id) => adminAPI.users.getPlatformQuotas(id)))
+          const results = await Promise.allSettled(chunk.map((id) => adminAPI.users.getPlatformQuotas(id, { signal })))
           results.forEach((r, idx) => {
             if (r.status === 'fulfilled') patches.push([chunk[idx], { platform_quotas: r.value.platform_quotas || [] }])
           })
@@ -1271,11 +1272,11 @@ const liveUsers = useLiveTable<LiveUser>({
     {
       name: 'attributes',
       intervalMs: 0,
-      fetch: async (ids): Promise<LivePatches<LiveUser>> => {
+      fetch: async (ids, signal): Promise<LivePatches<LiveUser>> => {
         if (attributeDefinitions.value.length === 0 || !hasVisibleAttributeColumns.value) return []
         const attributeUserIds = readableIds(ids.map(Number))
         if (attributeUserIds.length === 0) return []
-        const response = await adminAPI.userAttributes.getBatchUserAttributes(attributeUserIds)
+        const response = await adminAPI.userAttributes.getBatchUserAttributes(attributeUserIds, { signal })
         const values = response.attributes ?? {}
         return attributeUserIds.map((id) => [id, { attribute_values: values[id] ?? {} }] as const)
       }
@@ -1383,8 +1384,11 @@ const showLoadError = (error: any) => {
 /** A silent reload: the rows stay on screen and are replaced in place. */
 const reloadUsers = () => liveUsers.reload().catch(showLoadError)
 const applyPending = () => liveUsers.applyPending().catch(showLoadError)
-/** The manual refresh button. */
-const refreshUsers = () => reloadUsers()
+/**
+ * The manual refresh button: the whole page. Round 19: the runs that complete the load (usage, quotas, attributes) go
+ * ahead with auto refresh off too. The same query read again (stale while revalidate): the rows stay undimmed.
+ */
+const refreshUsers = () => liveUsers.reload({ revalidate: true }).catch(showLoadError)
 /** A filter or search change: back to the first row (the paper's head under the bar when the page scrolls), then reload. */
 const applyUserFilters = () => {
   paper.scrollToList(() => usersTableRef.value?.scrollToTop())

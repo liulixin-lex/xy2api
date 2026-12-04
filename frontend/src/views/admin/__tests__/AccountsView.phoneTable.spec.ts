@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
 
@@ -135,7 +135,7 @@ describe('AccountsView on a phone (mobile list plan)', () => {
     await flushPromises()
     row(1).querySelector<HTMLElement>('[data-test="row-more"]')!.click()
     await flushPromises()
-    const items = Array.from(document.querySelectorAll<HTMLElement>('.action-menu-content button'))
+    const items = Array.from(document.querySelectorAll<HTMLElement>('.action-menu-content [role="menuitem"]'))
     expect(items[0].dataset.test).toBe('menu-edit')
     items[0].click()
     await flushPromises()
@@ -210,32 +210,19 @@ describe('AccountsView on a phone (mobile list plan)', () => {
     wrapper.unmount()
   })
 
-  it('keeps an open row menu at its button when a live update changes the height of the rows above (7m-3)', async () => {
-    const observers: Array<() => void> = []
-    vi.stubGlobal('ResizeObserver', class {
-      private targets: Element[] = []
-      constructor(callback: ResizeObserverCallback) {
-        observers.push(() => callback(this.targets.map((target) => ({ target, contentRect: target.getBoundingClientRect() }) as ResizeObserverEntry), this as unknown as ResizeObserver))
-      }
-      observe(target: Element) { this.targets.push(target) }
-      unobserve() {}
-      disconnect() { this.targets = [] }
-    })
-    onTestFinished(() => vi.unstubAllGlobals())
+  it('keeps the account actions in a phone sheet when a row moves (round 19, 7m-3)', async () => {
     const wrapper = mountView()
     await flushPromises()
-    const button = row(2).querySelector<HTMLElement>('[data-test="row-more"]')!
-    let top = 300
-    button.getBoundingClientRect = () => ({ top, bottom: top + 28, left: 300, right: 328, width: 28, height: 28, x: 300, y: top, toJSON: () => ({}) }) as DOMRect
-    button.click()
+    const opener = row(2).querySelector<HTMLElement>('[data-test="row-more"]')!
+    opener.click()
     await flushPromises()
-    const menuTop = () => document.querySelector<HTMLElement>('.action-menu-content')!.style.top
-    expect(menuTop()).toBe('332px')
-
-    top = 360
-    observers.forEach((fire) => fire())
-    await flushPromises()
-    expect(menuTop()).toBe('392px')
+    expect(document.querySelector('.m-pop-scrim.is-on')).not.toBeNull()
+    const menu = document.querySelector<HTMLElement>('.action-menu-content')!
+    opener.getBoundingClientRect = () => new DOMRect(300, 360, 28, 28)
+    window.dispatchEvent(new Event('scroll'))
+    await new Promise(requestAnimationFrame)
+    expect(menu.classList.contains('is-open')).toBe(true)
+    expect(menu.style.translate).toBe('')
     wrapper.unmount()
   })
 

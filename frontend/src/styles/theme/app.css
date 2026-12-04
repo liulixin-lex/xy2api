@@ -104,8 +104,9 @@
    The control bar: the title's description tip, the menu button, the refresh cluster
    --------------------------------------------------------------------- */
 .cbar__title { font-family: var(--font-display); font-size: var(--fs-title); font-weight: var(--fw-bold); }
-/* Too narrow for the title beside the tools (AppHeader's last fit step): the whole title on a row of its own under the
-   bars, wrapping if it must. Stuck, the top fog reaches down behind it so scrolled content never runs through it. */
+/* Too narrow for the title beside the tools (AppHeader's last fit step, past every fold; round 19: not reached by the
+   pages' titles at 821px and up): the whole title on a row of its own under the bars, wrapping if it must. Stuck, the
+   top fog reaches down behind it so scrolled content never runs through it. */
 .bars.has-title-row { flex-wrap: wrap; row-gap: 8px; }
 .bars__title {
   order: 3; flex: 1 0 100%; margin: 0; padding: 0 6px; min-width: 0;
@@ -119,21 +120,6 @@
   mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 10px), transparent 100%);
 }
 .cbar__title[tabindex]:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--r-ctl); }
-/* A narrow desktop (821–1279px) with more page controls than one line holds, once the fold steps are spent
-   (AppHeader's fit-wrap): the bar takes a second row of the same glass — the title, "updated at" and refresh above, the
-   range, filters and actions below, labels whole. Nothing is cut and nothing hides behind a menu. */
-.bars.is-wrapped { align-items: flex-start; }
-.cbar.fit-wrap { height: auto; min-height: var(--bar-h); border-radius: calc(var(--bar-h) / 2); }
-.cbar.fit-wrap .cbar__main { position: relative; inset: auto; flex-wrap: wrap; row-gap: 2px; padding-bottom: 8px; }
-.cbar.fit-wrap .cbar__main::after { content: ""; order: 4; flex: 1 0 100%; height: 0; }
-.cbar.fit-wrap .cbar__menu { order: -1; }
-.cbar.fit-wrap .cbar__title { order: 0; display: flex; align-items: center; min-height: calc(var(--bar-h) - 2px); }
-.cbar.fit-wrap .cbar__spacer { order: 1; }
-.cbar.fit-wrap .cbar__stamp { order: 2; }
-.cbar.fit-wrap .cbar__refresh { order: 3; }
-.cbar.fit-wrap .cbar__scope { order: 5; }
-.cbar.fit-wrap .cbar__filters { order: 6; flex-wrap: wrap; row-gap: 6px; }
-.cbar.fit-wrap .cbar__actions { order: 7; margin-left: auto; flex-wrap: wrap; row-gap: 6px; }
 .cbar__menu { margin-right: -4px; }
 .cbar__scope:empty, .cbar__filters:empty, .cbar__actions:empty { display: none; }
 .cbar__bulk > .ui-bulkbar { flex: 1; }
@@ -173,6 +159,10 @@
 .user-menu__balance { display: flex; flex-direction: column; gap: 2px; padding: 4px 10px 8px; }
 .user-menu__amount { font-size: var(--fs-ui); font-weight: var(--fw-strong); color: var(--ink-1); }
 .user-menu__frozen { font-size: var(--fs-micro); color: var(--warn-ink); }
+/* Round 19 (item 5): the language folded into the menu (AppHeader fit-tools): a quiet label, then its choices. */
+.user-menu__group { display: flex; flex-direction: column; }
+.user-menu__group-label { display: flex; align-items: center; gap: 10px; padding: 6px 10px 2px; font-size: var(--fs-micro); color: var(--ink-3); }
+.user-menu__group > .user-menu__choice { padding-left: 36px; }
 .user-menu__contact { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; }
 .user-menu__contact-v { font-size: var(--fs-small); color: var(--ink-1); overflow-wrap: anywhere; }
 .menu__item { text-decoration: none; }

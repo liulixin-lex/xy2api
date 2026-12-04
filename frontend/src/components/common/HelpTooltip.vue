@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, useTemplateRef, nextTick } from 'vue'
+import { ref, useTemplateRef, watch } from 'vue'
+import { followAnchor, overlayPosition } from '@/utils/tip'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
 
 const props = withDefaults(defineProps<{
@@ -22,14 +23,12 @@ const tooltipRef = useTemplateRef<HTMLElement>('tooltip')
  * above the floating page bar and any sticky header (its layer is the overlay stack's).
  */
 const placement = ref<'top' | 'bottom'>('top')
-const tooltipStyle = ref<Record<string, string>>({ top: '0px', left: '0px' })
 const arrowLeft = ref('50%')
 const EDGE = 8
 const GAP = 8
 
 function openTooltip() {
   show.value = true
-  nextTick(updatePosition)
 }
 
 function closeTooltip() {
@@ -81,62 +80,35 @@ function onDocumentClick(event: MouseEvent) {
 }
 
 
-function onViewportChange(event?: Event) {
-  if (!show.value) return
-  // The bubble's own text scrolling (a long tip in a short room) moves nothing.
-  if (event?.target instanceof Node && tooltipRef.value?.contains(event.target)) return
-  updatePosition()
-}
-
-function updatePosition() {
-  const el = triggerRef.value
-  const tip = tooltipRef.value
-  if (!el) return
-  const rect = el.getBoundingClientRect()
-  const viewW = window.innerWidth
-  const viewH = window.innerHeight
-  const centre = rect.left + rect.width / 2
-  // Its natural size, measured uncapped (a cap from the last placement would change the height read here); the cap is
-  // set on the element itself, synchronously, so the measure is of this layout.
-  const body = tip?.querySelector<HTMLElement>('.help-tip__body') ?? null
-  if (body) body.style.maxHeight = ''
-  // Measured at the viewport's left edge, where nothing squeezes it (a bubble last placed near the right edge would
-  // read narrower there and be placed at that width).
-  if (tip) {
-    tip.style.left = '0px'
-    tip.style.top = '0px'
-  }
-  const width = tip?.offsetWidth ?? 0
-  const height = tip?.offsetHeight ?? 0
-  const above = rect.top - GAP - EDGE
-  const below = viewH - rect.bottom - GAP - EDGE
-  const onTop = height <= above || (height > below && above >= below)
-  const room = Math.max(0, onTop ? above : below)
-  const shown = Math.min(height, room)
-  if (body && height > room) body.style.maxHeight = `${room}px`
-  const left = Math.max(EDGE, Math.min(centre - width / 2, viewW - width - EDGE))
-  placement.value = onTop ? 'top' : 'bottom'
-  const next = { top: `${onTop ? rect.top - GAP - shown : rect.bottom + GAP}px`, left: `${left}px` }
-  // Written on the element too: an unchanged value is not written again by the render, and the measure moved it.
-  if (tip) {
-    tip.style.top = next.top
-    tip.style.left = next.left
-  }
-  tooltipStyle.value = next
-  arrowLeft.value = `${Math.max(12, Math.min(centre - left, width - 12))}px`
-}
-
-onMounted(() => {
+watch([show, triggerRef, tooltipRef], ([open, anchor, tip], _, onCleanup) => {
+  if (!open || !anchor || !tip) return
+  const body = tip.querySelector<HTMLElement>('.help-tip__body')!
+  const move = overlayPosition(tip)
+  const follower = followAnchor(anchor, (rect) => {
+    const width = tip.offsetWidth
+    const height = Math.max(tip.offsetHeight, body.scrollHeight)
+    const centre = rect.left + rect.width / 2
+    const above = rect.top - GAP - EDGE
+    const below = window.innerHeight - rect.bottom - GAP - EDGE
+    const onTop = height <= above || (height > below && above >= below)
+    const room = Math.max(0, onTop ? above : below)
+    const limit = height > room ? `${room}px` : ''
+    const left = Math.max(EDGE, Math.min(centre - width / 2, window.innerWidth - width - EDGE))
+    const top = onTop ? rect.top - GAP - Math.min(height, room) : rect.bottom + GAP
+    return () => {
+      placement.value = onTop ? 'top' : 'bottom'
+      arrowLeft.value = `${Math.max(12, Math.min(centre - left, width - 12))}px`
+      if (body.style.maxHeight !== limit) body.style.maxHeight = limit
+      move(left, top)
+    }
+  }, closeTooltip, [tip])
+  follower.place()
   document.addEventListener('click', onDocumentClick, true)
-  window.addEventListener('resize', onViewportChange)
-  window.addEventListener('scroll', onViewportChange, true)
-})
-
-onBeforeUnmount(() => {
-  document.removeEventListener('click', onDocumentClick, true)
-  window.removeEventListener('resize', onViewportChange)
-  window.removeEventListener('scroll', onViewportChange, true)
-})
+  onCleanup(() => {
+    follower.stop()
+    document.removeEventListener('click', onDocumentClick, true)
+  })
+}, { flush: 'post' })
 </script>
 
 <template>
@@ -178,7 +150,7 @@ onBeforeUnmount(() => {
           props.widthClass,
         ]"
         :data-placement="placement"
-        :style="{ top: tooltipStyle.top, left: tooltipStyle.left, zIndex: clickLayer.zIndex.value }"
+        :style="{ zIndex: clickLayer.zIndex.value }"
         @mouseleave="onTooltipLeave"
       >
         <button

@@ -1,8 +1,10 @@
-// Round 11, G4: the usage list keeps its rows by place (DataTable reuseRows), so a sort or a new page writes the new
-// records into the rows already on screen instead of unmounting and mounting a hundred of them. Through the real
+// Round 19 (R4, the owner: "刷新和滚动流畅丝滑，毫无卡顿"): the usage list's rows are keyed by their record (DataTable's
+// rowKey, `${source}:${id}`), no longer reused by place (round 11, G4, retired: a refresh that brought new records on
+// top wrote every record into another row, recreating ≈2,200 elements and moving the rows being read). Through the real
 // DataTable and the real cells (GroupBadge, PlatformIcon, IpGeoCell, CellEmpty, the detail and tier dialogs, the live
-// engine): every reused row must read exactly as a freshly mounted row of its record, an async cell must follow its
-// record, and nothing tied to a record (focus, a tip, an open dialog or drawer, a live update) may stay with the place.
+// engine): a row is its record's element, through a sort, a page and new records arriving above it; it reads exactly as
+// a freshly mounted row of its record; an async cell follows its record; and what a row opened (focus, a dialog, the
+// open row, a live update) stays with its record when new rows are prepended above it.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { defineComponent, effectScope, h, isReactive, nextTick, ref } from 'vue'
@@ -95,33 +97,60 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('UsageTable reuses its rows (G4)', () => {
+describe('UsageTable rows keyed by record (round 19)', () => {
+  /** The records as a refresh brings them: new objects, the same values. */
+  const again = (records: Rec[]) => records.map((r) => ({ ...r }))
   it.each([
     ['a sort (the same records in another order)', VARIED, [VARIED[2], VARIED[0], VARIED[3], VARIED[1]]],
+    ['new records arriving on top (a live refresh)', VARIED, [rec(21, VARIED[1]), rec(22)].map((r, i) => ({ ...r, id: 21 + i })).concat(again(VARIED))],
     ['a page (other records)', VARIED, [rec(11, VARIED[3]), rec(12, { ...VARIED[2], id: 12 }), rec(13, { ...VARIED[1], id: 13 }), rec(14)].map((r, i) => ({ ...r, id: 11 + i }))],
     ['a shorter page', VARIED, [VARIED[3], VARIED[1]]],
-  ])('keeps every row element through %s, and each row reads as a fresh row of its record', async (_name, before, after) => {
+  ])('keeps each record in its own row element through %s, and each row reads as a fresh row of its record', async (_name, before, after) => {
     for (const mouseFirst of [true, false]) {
       setMedia(1440, mouseFirst)
-      const reused = mountTable(before)
+      const keyed = mountTable(before)
       await nextTick()
-      const elements = rowsOf(reused)
-      await reused.setProps({ data: after as never })
+      const byKey = new Map(rowsOf(keyed).map((tr) => [tr.dataset.rowId, tr]))
+      await keyed.setProps({ data: after as never })
       await nextTick()
-      const now = rowsOf(reused)
+      const now = rowsOf(keyed)
       expect(now).toHaveLength(after.length)
-      // The rows on screen are the same elements (no unmount and mount)…
-      now.forEach((tr, i) => expect(tr).toBe(elements[i]))
-      const reusedMarkup = now.map(canon)
-      reused.unmount()
+      // A record still on the page keeps its row element; a new record gets a new one (never another record's).
+      for (const tr of now) {
+        const own = byKey.get(tr.dataset.rowId)
+        if (own) expect(tr).toBe(own)
+        else expect([...byKey.values()]).not.toContain(tr)
+      }
+      const keyedMarkup = now.map(canon)
+      keyed.unmount()
       document.body.innerHTML = ''
       // …and each one is exactly what a fresh table renders for its record, in every cell.
       const fresh = mountTable(after)
       await nextTick()
-      expect(reusedMarkup).toEqual(rowsOf(fresh).map(canon))
+      expect(keyedMarkup).toEqual(rowsOf(fresh).map(canon))
       fresh.unmount()
       document.body.innerHTML = ''
     }
+  })
+
+  it('adds only the new rows when records arrive on top: the rows already on screen are not touched', async () => {
+    const w = mountTable(VARIED)
+    await nextTick()
+    const before = rowsOf(w)
+    const body = before[0].parentElement!
+    const records: MutationRecord[] = []
+    const observer = new MutationObserver((list) => records.push(...list))
+    observer.observe(body, { childList: true, subtree: true, characterData: true })
+    await w.setProps({ data: [rec(31), rec(32)].concat(again(VARIED)) as never })
+    await nextTick()
+    records.push(...observer.takeRecords())
+    observer.disconnect()
+    // The two new rows are inserted above the others; no row is removed, nothing inside the old rows changes.
+    const added = records.flatMap((r) => [...r.addedNodes]).filter((n) => n instanceof HTMLTableRowElement)
+    expect(added.map((tr) => (tr as HTMLElement).dataset.rowId)).toEqual(['usage:31', 'usage:32'])
+    expect(records.flatMap((r) => [...r.removedNodes]).filter((n) => n instanceof Element)).toHaveLength(0)
+    expect(records.filter((r) => before.some((tr) => tr.contains(r.target)))).toHaveLength(0)
+    expect(rowsOf(w).slice(2)).toEqual(before)
   })
 
   it('an IP lookup answered after a sort lands on its record\'s row, not on the place it was asked from', async () => {
@@ -156,24 +185,31 @@ describe('UsageTable reuses its rows (G4)', () => {
     expect(ipCell(rowOf('usage:42')).textContent).toContain('usage.ipGeo.fetch')
   })
 
-  it('lets go of the focus in a row that takes another record; a row that keeps its record keeps it', async () => {
+  it('keeps the focus on its record\'s control when records arrive above its row; never on another record\'s', async () => {
     const w = mountTable(VARIED)
     await nextTick()
     const tier = (tr: Element) => tr.querySelector<HTMLButtonElement>('[data-testid="usage-tier-details"]')!
-    tier(rowsOf(w)[0]).focus()
-    expect(document.activeElement).toBe(tier(rowsOf(w)[0]))
-    // A refresh with the same records in place keeps the focus where it is.
-    await w.setProps({ data: VARIED.map((r) => ({ ...r })) as never })
+    const focused = tier(rowOf('usage:1'))
+    focused.focus()
+    expect(document.activeElement).toBe(focused)
+    // A refresh with the same records keeps the focus where it is.
+    await w.setProps({ data: again(VARIED) as never })
     await nextTick()
-    expect(document.activeElement).toBe(tier(rowsOf(w)[0]))
-    // A sort puts another record in that row: the focus does not stay on a control of a different record.
+    expect(document.activeElement).toBe(focused)
+    // New records arrive on top: the focused control is still its record's, in its record's row (now the third).
+    await w.setProps({ data: [rec(51), rec(52)].concat(again(VARIED)) as never })
+    await nextTick()
+    expect(document.activeElement).toBe(focused)
+    expect(rowsOf(w)[2]).toBe(rowOf('usage:1'))
+    expect(rowOf('usage:1').contains(focused)).toBe(true)
+    // A sort moves the record's row: wherever the focus ends up, it is never on a control of another record.
     await w.setProps({ data: [VARIED[1], VARIED[0], VARIED[2], VARIED[3]] as never })
     await nextTick()
-    expect(rowsOf(w)[0].getAttribute('data-row-id')).toBe('usage:2')
-    expect(rowsOf(w)[0].contains(document.activeElement)).toBe(false)
+    const active = document.activeElement as HTMLElement
+    expect(active === document.body || rowOf('usage:1').contains(active)).toBe(true)
   })
 
-  it('closes a hover tip whose icon now belongs to another record', async () => {
+  it('closes a hover tip when the rows change under it (a sort)', async () => {
     const w = mountTable(VARIED)
     await nextTick()
     await w.find('[data-testid="usage-tier-details"]').trigger('mouseenter')
@@ -181,11 +217,11 @@ describe('UsageTable reuses its rows (G4)', () => {
     expect(document.body.textContent).toContain('$0.010000')
     await w.setProps({ data: [VARIED[1], VARIED[0], VARIED[2], VARIED[3]] as never })
     await nextTick()
-    // The cost tip of record 1 is gone (the icon under the pointer is record 2's now).
+    // The cost tip goes when the rows change under it (UsageTable's own rule); pointing at an icon again shows its record's.
     expect(w.findAll('.fixed.z-\\[9999\\]')).toHaveLength(0)
   })
 
-  it('returns focus from a dialog to its record\'s row after the rows were re-sorted under it', async () => {
+  it('returns focus from a dialog to its opener after records arrived above its row and the rows were re-sorted', async () => {
     const w = mountTable(VARIED)
     await nextTick()
     const opener = rowOf('usage:1').querySelector<HTMLButtonElement>('[data-testid="usage-tier-details"]')!
@@ -194,11 +230,14 @@ describe('UsageTable reuses its rows (G4)', () => {
     // The click's task ends (a press under way decides nothing about the focus once it is over).
     await new Promise((resolve) => setTimeout(resolve))
     expect(document.querySelector('[role="dialog"]')).not.toBeNull()
-    await w.setProps({ data: [VARIED[1], VARIED[2], VARIED[0], VARIED[3]] as never })
+    // New records on top, then a sort: record 1 keeps its row element, and the opener in it.
+    await w.setProps({ data: [rec(61), rec(62)].concat(again(VARIED)) as never })
     await nextTick()
-    // The opener's element now shows record 2; record 1 sits in the third row.
+    await w.setProps({ data: [VARIED[1], VARIED[2], VARIED[0], VARIED[3], rec(61), rec(62)] as never })
+    await nextTick()
     expect(rowsOf(w)[0].getAttribute('data-row-id')).toBe('usage:2')
-    expect(rowsOf(w)[0].contains(opener)).toBe(true)
+    expect(rowsOf(w)[0].contains(opener)).toBe(false)
+    expect(rowOf('usage:1').contains(opener)).toBe(true)
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     await nextTick()
     await nextTick()
@@ -228,13 +267,21 @@ describe('UsageTable reuses its rows (G4)', () => {
     await nextTick()
     expect(open.value?.id).toBe(1)
     expect(rowsOf(w)[0].classList.contains('is-active')).toBe(true)
+    const openRow = rowOf('usage:1')
     data.value = [VARIED[3], VARIED[2], VARIED[1], VARIED[0]]
     await nextTick()
-    // The highlight moved with record 1 to the last row; the first row (now record 4) is not marked.
+    // The highlight moved with record 1 (its own row element) to the last row; the first row (record 4) is not marked.
     expect(open.value?.id).toBe(1)
     expect(rowsOf(w)[0].classList.contains('is-active')).toBe(false)
     expect(rowOf('usage:1').classList.contains('is-active')).toBe(true)
     expect(rowsOf(w)[3]).toBe(rowOf('usage:1'))
+    expect(rowOf('usage:1')).toBe(openRow)
+    // New records on top: the open row stays its record's, still marked; the new rows are not.
+    data.value = [rec(71), ...data.value]
+    await nextTick()
+    expect(rowOf('usage:1')).toBe(openRow)
+    expect(openRow.classList.contains('is-active')).toBe(true)
+    expect(rowsOf(w)[0].classList.contains('is-active')).toBe(false)
   })
 
   it('shows the detail dialog of the record it was opened for, whatever the row shows after a sort', async () => {
@@ -252,10 +299,10 @@ describe('UsageTable reuses its rows (G4)', () => {
   })
 })
 
-describe('the live usage records (G4): shallow records, updates on the right row', () => {
+describe('the live usage records (G4, round 19 keyed rows): shallow records, updates on the right row', () => {
   const getId = (row: Rec) => `${row.source ?? 'usage'}:${row.id}`
 
-  it('writes a live update into the row that shows its record after the rows were reused by a sort', async () => {
+  it('writes a live update into its record\'s own row after a sort and new records on top', async () => {
     let served: Rec[] = VARIED
     const scope = effectScope()
     const table = scope.run(() => useLiveTable<Rec>({
@@ -271,22 +318,25 @@ describe('the live usage records (G4): shallow records, updates on the right row
     // Each record is reactive by its own fields only; its nested values are plain.
     expect(isReactive(table.rows.value[0])).toBe(true)
     expect(isReactive(table.rows.value[0].user)).toBe(false)
-    const elements = rowsOf(w)
-    served = [VARIED[3], VARIED[0], VARIED[2], VARIED[1]]
+    const own = new Map(rowsOf(w).map((tr) => [tr.dataset.rowId, tr]))
+    served = [rec(81), VARIED[3], VARIED[0], VARIED[2], VARIED[1]]
     await table.reload()
     await nextTick()
-    expect(rowsOf(w)[0]).toBe(elements[0])
-    expect(rowsOf(w)[0].getAttribute('data-row-id')).toBe('usage:4')
-    // A live update of record 1 (now in the second row) and of its nested user, replaced whole.
+    // Each record kept its own row element; the new record has a new one, on top.
+    expect(rowsOf(w)[0].getAttribute('data-row-id')).toBe('usage:81')
+    expect(rowOf('usage:4')).toBe(own.get('usage:4'))
+    expect(rowOf('usage:1')).toBe(own.get('usage:1'))
+    // A live update of record 1 (now in the third row) and of its nested user, replaced whole.
     table.mergeRows([['usage:1', { model: 'model-1-live', user: { id: 101, email: 'renamed@example.com' } }]])
     await nextTick()
-    expect(rowOf('usage:1')).toBe(rowsOf(w)[1])
+    expect(rowOf('usage:1')).toBe(rowsOf(w)[2])
     expect(rowOf('usage:1').textContent).toContain('model-1-live')
     expect(rowOf('usage:1').textContent).toContain('renamed')
-    // The row that showed record 1 before the sort (now record 4) is untouched.
-    expect(rowsOf(w)[0].textContent).toContain('model-4')
-    expect(rowsOf(w)[0].textContent).not.toContain('model-1-live')
-    expect(rowsOf(w)[0].textContent).not.toContain('renamed')
+    // The rows around it (record 4 above, the new record on top) are untouched.
+    for (const key of ['usage:4', 'usage:81']) {
+      expect(rowOf(key).textContent).not.toContain('model-1-live')
+      expect(rowOf(key).textContent).not.toContain('renamed')
+    }
     w.unmount()
     scope.stop()
   })

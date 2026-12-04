@@ -106,12 +106,12 @@
   --seg-thumb-bg: #e7f1ff;
   --seg-thumb-ink: var(--brand-ink);
 
-  /* 指标身份色（第十四轮：纯色相，更淡一档）：Token 绿、请求靛蓝、费用橙、缓存蓝（负责人：缓存读取为蓝色，和使用记录的 Token 列同色） */
-  --m-token: #37bb62;
+  /* Round 19: Token uses brand blue, requests indigo, cost orange and cache the usage table's cache-read blue. */
+  --m-token: #3a85ea;
   --m-request: #6772e3;
   --m-cost: #ef7926;
   --m-cache: #438af1;
-  --m-token-ink: #009242;
+  --m-token-ink: #296cd1;
   --m-request-ink: #575fcf;
   --m-cost-ink: #c95b0a;
   --m-cache-ink: #3279de;
@@ -147,8 +147,6 @@
   --info: #438af1;
   --info-ink: #2e70d6;
   --info-soft: color-mix(in oklab, #bedbff 38%, transparent);
-  /* 开关打开：比健康绿少一点彩度（第十四轮：纯绿 H 150），对卡片 2.9:1 */
-  --switch-on: #32a155;
   /* 大号数字（≥ 24px，或 ≥ 18.66px 粗体）：对卡片刚过 3:1 的最亮一档 */
   --ok-display: #17a750;
   --warn-display: #c28100;

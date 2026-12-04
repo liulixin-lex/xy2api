@@ -2,9 +2,147 @@ import type { Directive } from 'vue'
 import { anyOverlayOpen } from './overlayStack'
 import { motionAllowed } from './interactionSpring'
 
+/** Round 19: one capture listener for open anchors. A scroller dispatches only to its
+ * descendants, including when responsive layout gives an anchor a different scroll host. */
+interface AnchorFollower {
+  anchor: HTMLElement
+  measure: () => (() => void) | undefined
+}
+const followers = new Set<AnchorFollower>()
+const dirty = new Set<AnchorFollower>()
+let followFrame = 0
+
+function scheduleFollower(follower: AnchorFollower) {
+  dirty.add(follower)
+  if (followFrame) return
+  followFrame = requestAnimationFrame(() => {
+    followFrame = 0
+    const batch = Array.from(dirty)
+    dirty.clear()
+    const writes = batch.map((item) => item.measure())
+    writes.forEach((write, i) => {
+      if (followers.has(batch[i])) write?.()
+    })
+  })
+}
+
+function onAnchorEvent(event: Event) {
+  const host = event.target
+  for (const item of followers) {
+    if (!(host instanceof Element) || host.contains(item.anchor)) {
+      scheduleFollower(item)
+    }
+  }
+}
+
+export function followAnchor(
+  anchor: HTMLElement,
+  measure: (rect: DOMRect) => (() => void) | undefined,
+  unavailable: () => void,
+  sizes: HTMLElement[] = [],
+) {
+  // "Detached" means taken out of the page while followed (its row re-rendered away): the overlay closes. An anchor that
+  // was never in the page (a component mounted on its own, as specs do) has nothing to leave, and is followed as is.
+  const wasConnected = anchor.isConnected
+  let movement: IntersectionObserver | undefined
+  let observedAt: DOMRect | undefined
+  let clippedAt: DOMRectReadOnly | undefined
+  const sameRect = (a: DOMRectReadOnly | undefined, b: DOMRectReadOnly) =>
+    a && a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height
+  let margin = ''
+  // Round 19: observe the viewport area the anchor currently occupies. A same-size row moving out of that area
+  // crosses the intersection threshold even if no ancestor scrolled or resized. A stationary anchor costs no frames.
+  const watchMovement = (rect: DOMRect, threshold = 1) => {
+    if (!wasConnected || !rect.width || !rect.height || typeof IntersectionObserver !== 'function') return
+    const root = document.documentElement
+    const next = [rect.top, root.clientWidth - rect.right, root.clientHeight - rect.bottom, rect.left]
+      .map((inset) => `${-Math.floor(inset)}px`).join(' ')
+    if (movement && next === margin && sameRect(observedAt, rect) && threshold === 1) return
+    margin = next
+    observedAt = rect
+    clippedAt = undefined
+    movement?.disconnect()
+    movement = new IntersectionObserver(([entry], observer) => {
+      if (observer !== movement || !entry) return
+      const at = entry.boundingClientRect
+      clippedAt = undefined
+      if (!anchor.isConnected || !sameRect(at, rect)) {
+        schedule()
+      } else if (entry.intersectionRatio === 0) {
+        // Still at the observed position, yet none of the button is visible through its scrollport.
+        clippedAt = at
+        schedule()
+      } else if (entry.intersectionRatio < threshold) {
+        // An ancestor clips part of the anchor even at rest. Watch the visible fraction for its next shift.
+        watchMovement(rect, entry.intersectionRatio)
+      }
+    }, { rootMargin: next, threshold })
+    movement.observe(anchor)
+  }
+  const item: AnchorFollower = {
+    anchor,
+    measure() {
+      if (anchor.isConnected || !wasConnected) {
+        const rect = anchor.getBoundingClientRect()
+        if (!sameRect(clippedAt, rect)) {
+          watchMovement(rect)
+          return measure(rect)
+        }
+      }
+      return () => {
+        stop()
+        unavailable()
+      }
+    },
+  }
+  const schedule = () => scheduleFollower(item)
+  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null
+  if (!followers.size) {
+    window.addEventListener('scroll', onAnchorEvent, { capture: true, passive: true })
+    window.addEventListener('resize', onAnchorEvent)
+  }
+  followers.add(item)
+  observer?.observe(anchor)
+  sizes.forEach((el) => observer?.observe(el))
+  function stop() {
+    movement?.disconnect()
+    movement = undefined
+    observer?.disconnect()
+    followers.delete(item)
+    dirty.delete(item)
+    if (!followers.size) {
+      window.removeEventListener('scroll', onAnchorEvent, true)
+      window.removeEventListener('resize', onAnchorEvent)
+      cancelAnimationFrame(followFrame)
+      followFrame = 0
+    }
+  }
+  return { stop, schedule, place: () => item.measure()?.() }
+}
+
+/** Keep the opening coordinates (the viewport origin for auto-width panels) and move with one compositor property.
+ * The separate transform property remains free for the panel's entrance and exit. */
+export function overlayPosition(el: HTMLElement, fromViewport = false) {
+  let origin: { x: number; y: number } | undefined
+  let lastX = NaN
+  let lastY = NaN
+  return (x: number, y: number) => {
+    if (lastX === x && lastY === y) return
+    lastX = x
+    lastY = y
+    if (!origin) {
+      origin = fromViewport ? { x: 0, y: 0 } : { x, y }
+      el.style.left = `${origin.x}px`
+      el.style.top = `${origin.y}px`
+    }
+    const offset = x === origin.x && y === origin.y ? '' : `${x - origin.x}px ${y - origin.y}px`
+    if (el.style.translate !== offset) el.style.translate = offset
+  }
+}
+
 /**
  * v-tip="text": short tip (design spec E): shown after 400ms hover, or on keyboard focus (Tab to an element not
- * wholly in view scrolls it in first, at once); hidden on leave, blur, scroll or Escape. With no layer open Escape only closes
+ * wholly in view scrolls it in first, at once); follows its anchor on scroll and hides on leave, blur or Escape. With no layer open Escape only closes
  * the tip; while a popover, panel or dialog is open the key goes on to it as well, so one press closes both (7m-2).
  * One shared element with role="tooltip"; while it is shown the target's aria-describedby also points to it (the
  * target's own description stays). No native title. Empty text = no tip. Line breaks in the text are kept.
@@ -61,7 +199,7 @@ let current: TipTarget | null = null
 let timer: ReturnType<typeof setTimeout> | undefined
 /**
  * A tip a tap or a pen brought up (showTipNow): the browser sends mouse events after the tap, and their mouseleave
- * would put the tip away at once. It stays until the next press elsewhere, a scroll, Escape or PINNED_MS (7q-6).
+ * would put the tip away at once. It stays until the next press elsewhere, Escape or PINNED_MS (7q-6).
  */
 const PINNED_MS = 4000
 let pinned: TipTarget | null = null
@@ -81,11 +219,9 @@ function onFocusElsewhere(event: Event) {
   const at = event.target instanceof Node ? event.target : null
   if (at && !held?.contains(at) && !tipEl?.contains(at)) hide()
 }
-/** A scroll hides the tip, except a held tip's own scrolling. */
-function onScroll(event: Event) {
-  if (held && event.target instanceof Node && tipEl?.contains(event.target)) return
-  hide()
-}
+let tipFollower: ReturnType<typeof followTip> | undefined
+let renderedContent = ''
+const contentKey = (content: TipContent) => JSON.stringify(content)
 
 /** Longer than this (or more than one line), a description is held open when its ⓘ is pressed. */
 export const LONG_TIP_CHARS = 80
@@ -141,41 +277,62 @@ function tip() {
  * 340px, and cuts what does not fit inside it), so it is placed at the size it shows at and no edge leaves the
  * screen (12.12-2).
  */
-function place(target: HTMLElement, el: HTMLElement) {
-  el.style.setProperty('--tip-room-w', `${window.innerWidth - EDGE * 2}px`)
-  el.style.setProperty('--tip-room-h', `${window.innerHeight - EDGE * 2}px`)
-  // Measured where nothing squeezes it (a fixed box at its last left has only the room right of it): the same size and
-  // line breaks however the tip sat before.
-  el.style.left = '0px'
-  el.style.top = '0px'
-  const rect = target.getBoundingClientRect()
-  const width = el.offsetWidth
-  const height = el.offsetHeight
-  const left = Math.max(EDGE, Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - EDGE))
-  const above = rect.top - height - GAP
-  const below = rect.bottom + GAP
-  let top = above >= EDGE ? above : below + height <= window.innerHeight - EDGE ? below : Math.max(EDGE, window.innerHeight - height - EDGE)
-  let x = left
-  // A held tip that fits neither above nor below would lie over its ⓘ, which then could not be pressed again: it goes
-  // beside it instead, on the side with more room, narrowed to that room when it is narrower than the tip (taller then,
-  // and scrolling inside), its middle level with the target's as far as it can.
-  if (held === target && above < EDGE && below + height > window.innerHeight - EDGE) {
-    const roomRight = window.innerWidth - EDGE - (rect.right + GAP)
-    const roomLeft = rect.left - GAP - EDGE
-    const room = Math.max(roomRight, roomLeft)
-    if (room >= SIDE_MIN) {
-      if (room < width) {
-        el.style.setProperty('--tip-room-w', `${room}px`)
-        el.style.left = '0px'
-      }
-      const w = el.offsetWidth
-      const h = el.offsetHeight
-      x = roomRight >= roomLeft ? rect.right + GAP : rect.left - GAP - w
-      top = Math.max(EDGE, Math.min(rect.top + rect.height / 2 - h / 2, window.innerHeight - h - EDGE))
+function followTip(target: HTMLElement, el: HTMLElement, appearing: boolean) {
+  let opened = false
+  const move = overlayPosition(el)
+  el.style.width = 'max-content'
+  el.style.setProperty('--tip-room-w', `${window.innerWidth - 2 * EDGE}px`)
+  el.style.setProperty('--tip-room-h', `${window.innerHeight - 2 * EDGE}px`)
+  let fullWidth = 0
+  let fullHeight = 0
+  let sideCap = false
+  const follower = followAnchor(target, (rect) => {
+    const vw = window.innerWidth
+    const vh = window.innerHeight
+    if (opened && (rect.width || rect.height) && (rect.bottom <= 0 || rect.top >= vh || rect.right <= 0 || rect.left >= vw)) return hide
+    const width = el.offsetWidth
+    const height = el.offsetHeight
+    if (!sideCap) {
+      fullWidth = width
+      fullHeight = height
     }
+    const above = rect.top - fullHeight - GAP
+    const below = rect.bottom + GAP
+    let room = vw - 2 * EDGE
+    let x = Math.max(EDGE, Math.min(rect.left + rect.width / 2 - fullWidth / 2, vw - fullWidth - EDGE))
+    let y = above >= EDGE ? above : below + fullHeight <= vh - EDGE ? below : Math.max(EDGE, vh - fullHeight - EDGE)
+    // A long held description leaves its own toggle reachable even in a short viewport.
+    if (held === target && above < EDGE && below + fullHeight > vh - EDGE) {
+      const right = vw - EDGE - rect.right - GAP
+      const left = rect.left - GAP - EDGE
+      if (Math.max(right, left) >= SIDE_MIN) {
+        room = Math.max(right, left)
+        x = right >= left ? rect.right + GAP : rect.left - GAP - Math.min(fullWidth, room)
+        y = Math.max(EDGE, Math.min(rect.top + rect.height / 2 - height / 2, vh - height - EDGE))
+      }
+    }
+    sideCap = room < fullWidth
+    const cap = `${sideCap ? room : vw - 2 * EDGE}px`
+    const maxH = `${vh - 2 * EDGE}px`
+    return () => {
+      if (el.style.getPropertyValue('--tip-room-w') !== cap) el.style.setProperty('--tip-room-w', cap)
+      if (el.style.getPropertyValue('--tip-room-h') !== maxH) el.style.setProperty('--tip-room-h', maxH)
+      move(x, y)
+      opened = true
+      if (appearing) tipIn(el, y >= rect.bottom)
+      appearing = false
+    }
+  }, hide, [el])
+  function contentChanged() {
+    // A replacement description gets its own natural size, even if the last one
+    // had to wrap beside the trigger. The dispatcher reads the new size next frame.
+    if (sideCap) {
+      sideCap = false
+      el.style.setProperty('--tip-room-w', `${window.innerWidth - 2 * EDGE}px`)
+    }
+    follower.schedule()
   }
-  el.style.left = `${x}px`
-  el.style.top = `${top}px`
+  return { ...follower, contentChanged }
 }
 
 const tipText = (target: TipTarget): TipContent => {
@@ -252,9 +409,8 @@ const setDescribedBy = (el: HTMLElement, ids: string[]) => {
  */
 const TIP_IN: KeyframeAnimationOptions = { duration: 160, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }
 const TIP_OUT: KeyframeAnimationOptions = { duration: 120, easing: 'cubic-bezier(0.4, 0, 1, 1)' }
-function tipIn(el: HTMLElement, target: HTMLElement) {
+function tipIn(el: HTMLElement, below: boolean) {
   if (!motionAllowed() || typeof el.animate !== 'function') return
-  const below = el.getBoundingClientRect().top >= target.getBoundingClientRect().bottom
   el.animate([{ opacity: 0, transform: `translateY(${below ? -3 : 3}px)` }, { opacity: 1, transform: 'none' }], TIP_IN)
 }
 function tipOut(el: HTMLElement) {
@@ -269,22 +425,25 @@ function tipOut(el: HTMLElement) {
   ghost.animate([{ opacity: 1 }, { opacity: 0 }], TIP_OUT).onfinish = () => ghost.remove()
 }
 
-function show(target: TipTarget) {
+function show(target: TipTarget, hold = false) {
   clearTimeout(timer)
   const text = tipText(target)
   if (!text || !target.isConnected) return
   if (current && current !== target) hide(false)
+  if (hold) held = target
   const el = tip()
-  const appearing = el.hidden
+  const appearing: boolean = el.hidden === true
   render(el, text)
   if (held === target) el.classList.add('sq-tip--held')
   el.hidden = false
-  place(target, el)
-  if (appearing) tipIn(el, target)
+  renderedContent = contentKey(text)
   current = target
+  tipFollower?.stop()
+  tipFollower = followTip(target, el, appearing)
+  tipFollower.place()
+  if (!current) return
   setDescribedBy(target, [...describedBy(target), TIP_ID])
   document.addEventListener('keydown', onKeydown, true)
-  window.addEventListener('scroll', onScroll, true)
 }
 
 /** `fade` false: another target takes the tip over at once (show), so nothing leaves. */
@@ -304,7 +463,8 @@ function hide(fade = true) {
   if (current) setDescribedBy(current, describedBy(current))
   current = null
   document.removeEventListener('keydown', onKeydown, true)
-  window.removeEventListener('scroll', onScroll, true)
+  tipFollower?.stop()
+  tipFollower = undefined
 }
 
 /** Focus back on a held tip's ⓘ when it closes (Escape, a second press), without showing its tip again. */
@@ -372,10 +532,10 @@ function jumpIntoView(el: HTMLElement) {
 let pending: { target: TipTarget; cancel: () => void } | null = null
 
 /**
- * Tab to an element not wholly in view would have the browser scroll it in, smoothly, and a scroll hides the tip. So
+ * Tab to an element not wholly in view would have the browser scroll it in, smoothly, while the page is still moving. So
  * the element is scrolled in here at once; a focus from anywhere else (a script giving it back with preventScroll, a
  * click) leaves the page as it is. The tip shows two frames later, once a jump's scroll events have gone by, if the
- * element still has keyboard focus; a scroll after that hides it as any other. Escape (passed on to an open layer, as
+ * element still has keyboard focus; later scrolls follow the same anchor. Escape (passed on to an open layer, as
  * for a shown tip), blur or unmount before then cancel it.
  */
 function showOnFocus(target: TipTarget, byTab: boolean) {
@@ -483,13 +643,10 @@ export function toggleHeldTip(el: EventTarget | null) {
     giveFocusBack(target)
     return
   }
-  show(target)
+  show(target, true)
   if (current !== target || !tipEl) return
   clearTimeout(pinTimer)
   pinned = target
-  held = target
-  tipEl.classList.add('sq-tip--held')
-  place(target, tipEl)
   document.addEventListener('pointerdown', onPressElsewhere, true)
   document.addEventListener('focusin', onFocusElsewhere, true)
 }
@@ -529,10 +686,11 @@ export const vTip: Directive<TipTarget, TipText> = {
     if (current !== el) return
     const text = tipText(el)
     if (!text) hide()
-    else if (tipEl) {
+    else if (tipEl && renderedContent !== contentKey(text)) {
+      renderedContent = contentKey(text)
       render(tipEl, text)
       if (held === el) tipEl.classList.add('sq-tip--held')
-      place(el, tipEl)
+      tipFollower?.contentChanged()
     }
   },
   beforeUnmount(el) {

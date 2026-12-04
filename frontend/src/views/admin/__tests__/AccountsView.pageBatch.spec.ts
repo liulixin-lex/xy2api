@@ -3,6 +3,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 
 import AccountsView from '../AccountsView.vue'
 import { PageBarStub } from './accountsViewStubs'
+// Round 19: the page's reads pass { signal } (aborted when a newer read or leaving the page replaces them); call
+// assertions expect it as the last argument.
 
 const { listAccounts, getBatchTodayStats } = vi.hoisted(() => ({
   listAccounts: vi.fn(),
@@ -109,14 +111,14 @@ describe('admin AccountsView per-page batches', () => {
     const wrapper = mountView()
     await flushPromises()
     expect(getBatchTodayStats).toHaveBeenCalledTimes(1)
-    expect(getBatchTodayStats).toHaveBeenLastCalledWith([1, 2])
+    expect(getBatchTodayStats).toHaveBeenLastCalledWith([1, 2], expect.objectContaining({ signal: expect.any(AbortSignal) }))
 
     wrapper.getComponent({ name: 'Pagination' }).vm.$emit('update:page', 2)
     await flushPromises()
 
     expect(listAccounts).toHaveBeenLastCalledWith(2, expect.any(Number), expect.anything(), expect.anything())
     expect(getBatchTodayStats).toHaveBeenCalledTimes(2)
-    expect(getBatchTodayStats).toHaveBeenLastCalledWith([3])
+    expect(getBatchTodayStats).toHaveBeenLastCalledWith([3], expect.objectContaining({ signal: expect.any(AbortSignal) }))
   })
 
   it('asks again after a page-size change', async () => {
@@ -128,7 +130,7 @@ describe('admin AccountsView per-page batches', () => {
 
     expect(listAccounts).toHaveBeenLastCalledWith(1, 50, expect.anything(), expect.anything())
     expect(getBatchTodayStats).toHaveBeenCalledTimes(2)
-    expect(getBatchTodayStats).toHaveBeenLastCalledWith([3])
+    expect(getBatchTodayStats).toHaveBeenLastCalledWith([3], expect.objectContaining({ signal: expect.any(AbortSignal) }))
   })
 
   it('asks again after a filter change', async () => {
@@ -140,7 +142,7 @@ describe('admin AccountsView per-page batches', () => {
 
     expect(listAccounts).toHaveBeenCalledTimes(2)
     expect(getBatchTodayStats).toHaveBeenCalledTimes(2)
-    expect(getBatchTodayStats).toHaveBeenLastCalledWith([3])
+    expect(getBatchTodayStats).toHaveBeenLastCalledWith([3], expect.objectContaining({ signal: expect.any(AbortSignal) }))
   })
 
   it('skips the request while every column that shows it is hidden, and ignores unknown saved columns', async () => {

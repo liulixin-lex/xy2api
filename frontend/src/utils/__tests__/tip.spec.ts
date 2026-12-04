@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { defineComponent, h, ref, withDirectives } from 'vue'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 
-import { vTip, type TipContent } from '../tip'
+import { followAnchor, vTip, type TipContent } from '../tip'
 
 const content = ref<TipContent>('')
 const Host = defineComponent({ setup: () => () => withDirectives(h('button', { type: 'button' }, 'x'), [[vTip, content.value]]) })
@@ -25,6 +25,61 @@ function hover(el: Element) {
 }
 const tip = () => document.getElementById('sq-tip')!
 const texts = (selector: string) => Array.from(tip().querySelectorAll(selector), (el) => el.textContent)
+
+describe('round 19 overlay scroll batching', () => {
+  it('reads both anchors before committing, ignoring unrelated scrolls and closed anchors', () => {
+    vi.useFakeTimers()
+    const host = document.body.appendChild(document.createElement('div'))
+    const elsewhere = document.body.appendChild(document.createElement('div'))
+    const events: string[] = []
+    const track = (id: string) => {
+      const anchor = host.appendChild(document.createElement('button'))
+      const detached = vi.fn()
+      const follower = followAnchor(anchor, () => {
+        events.push('read ' + id)
+        return () => { events.push('write ' + id) }
+      }, detached)
+      return { anchor, detached, ...follower }
+    }
+    const a = track('a')
+    const b = track('b')
+    try {
+      elsewhere.dispatchEvent(new Event('scroll'))
+      vi.advanceTimersToNextFrame()
+      expect(events).toEqual([])
+      host.dispatchEvent(new Event('scroll'))
+      host.dispatchEvent(new Event('scroll'))
+      document.dispatchEvent(new Event('scroll'))
+      expect(events).toEqual([])
+      vi.advanceTimersToNextFrame()
+      expect(events).toEqual(['read a', 'read b', 'write a', 'write b'])
+      events.length = 0
+      a.stop()
+      b.anchor.remove()
+      document.dispatchEvent(new Event('scroll'))
+      vi.advanceTimersToNextFrame()
+      expect(b.detached).toHaveBeenCalledOnce()
+      expect(events).toEqual([])
+    } finally {
+      a.stop()
+      b.stop()
+    }
+  })
+
+  it('closes on an anchor taken out of the page, not on one that was never in it', () => {
+    const outside = document.createElement('button')
+    const detached = vi.fn()
+    const placed = vi.fn()
+    const follower = followAnchor(outside, () => placed, detached)
+    try {
+      follower.place()
+      expect(detached).not.toHaveBeenCalled()
+      expect(placed).toHaveBeenCalledOnce()
+    } finally {
+      follower.stop()
+    }
+  })
+})
 
 // Tip cards (12.7): data in rows and columns, built from text nodes.
 describe('v-tip cards', () => {
@@ -149,7 +204,7 @@ describe('v-tip cards', () => {
   })
 })
 
-// A scroll hides any tip (spec E). Tab to an element below the fold would have the browser scroll it in smoothly (html
+// Round 19: a tip follows its visible trigger. Tab below the fold would otherwise scroll the trigger in smoothly (html
 // has scroll-behavior: smooth), so v-tip scrolls it in at once itself and shows the tip two frames later. A focus from
 // anywhere else (a script giving it back with preventScroll) leaves the page where it is.
 describe('v-tip on keyboard focus and scroll', () => {
@@ -184,7 +239,7 @@ describe('v-tip on keyboard focus and scroll', () => {
     delete document.documentElement.dataset.motion
   })
 
-  it('scrolls an off-screen target in at once (smooth scrolling off for the call), then shows its tip; a later scroll hides it', async () => {
+  it('scrolls an off-screen target in at once (smooth scrolling off for the call), then shows its tip and follows the anchor on later scrolls (round 19)', async () => {
     content.value = 'tip text'
     document.documentElement.style.scrollBehavior = 'smooth'
     const { el, jumps } = offScreen(900)
@@ -197,9 +252,11 @@ describe('v-tip on keyboard focus and scroll', () => {
     expect(shown()).toBe(false)
     await frame()
     expect([shown(), el.getAttribute('aria-describedby'), tip().style.top]).toEqual([true, 'sq-tip', '694px'])
-    // The user's own scroll hides it as any other.
+    // Round 19: the next scroll updates an open tip in a single frame.
+    vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({ top: 660, bottom: 680, left: 100, right: 124, width: 24, height: 20 } as DOMRect)
     scroll()
-    expect([shown(), el.getAttribute('aria-describedby')]).toEqual([false, null])
+    await frame()
+    expect([shown(), el.getAttribute('aria-describedby'), tip().style.translate]).toEqual([true, 'sq-tip', '0px -40px'])
   })
 
   it('shows the tip however the scroll events come while it waits (滚、滚、静、滚、静、静); none for a target in view', async () => {
@@ -364,14 +421,16 @@ describe('v-tip on keyboard focus and scroll', () => {
     expect(shown()).toBe(false)
   })
 
-  it('closes a hover tip on scroll, also one hovered open again on a keyboard-focused element after Escape', async () => {
+  it('round 19: keeps a visible hover anchor, and closes when its scroll takes it offscreen', async () => {
     content.value = 'tip text'
     const hovered = mount(Host, { attachTo: document.body }).element as HTMLElement
     hover(hovered)
     vi.useRealTimers()
     expect(shown()).toBe(true)
     scroll()
-    expect([shown(), hovered.getAttribute('aria-describedby')]).toEqual([false, null])
+    await frame()
+    expect([shown(), hovered.getAttribute('aria-describedby')]).toEqual([true, 'sq-tip'])
+    hovered.dispatchEvent(new Event('mouseleave'))
 
     const focused = focusHost()
     await frame()
@@ -382,7 +441,9 @@ describe('v-tip on keyboard focus and scroll', () => {
     hover(focused)
     vi.useRealTimers()
     expect([shown(), document.activeElement === focused]).toEqual([true, true])
+    vi.spyOn(focused, 'getBoundingClientRect').mockReturnValue({ top: -40, bottom: -20, width: 24, height: 20 } as DOMRect)
     scroll()
+    await frame()
     expect([shown(), focused.getAttribute('aria-describedby')]).toEqual([false, null])
   })
 
@@ -407,7 +468,8 @@ describe('v-tip on keyboard focus and scroll', () => {
   it('measures where nothing squeezes it: the same place on a narrow screen whichever tip showed before', () => {
     vi.stubGlobal('innerWidth', 320)
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
-      return Math.min((this.textContent?.length ?? 0) * 10, 320 - (Number.parseFloat(this.style.left) || 0))
+      const room = this.style.width === 'max-content' ? 304 : 320 - (Number.parseFloat(this.style.left) || 0)
+      return Math.min((this.textContent?.length ?? 0) * 10, room)
     })
     const tipOn = (text: string, left: number) => {
       const el = mount(defineComponent({ setup: () => () => withDirectives(h('button', { type: 'button' }, 'x'), [[vTip, text]]) }), { attachTo: document.body }).element as HTMLElement

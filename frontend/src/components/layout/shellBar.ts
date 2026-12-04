@@ -58,6 +58,9 @@ export interface ShellBarState {
   /** The filter chips' own fit (AccountBarChips in the filters slot). The header runs it at each level it tries, so the
    *  chips fold into "+N" only once the bar has folded its own labels and stamp, and both read the same layout. */
   fitChips?: (() => Promise<void>) | null
+  /** Round 19 (item 5): the header's last fold step on a desktop. The range in the scope slot (UiSegmented) shows the
+   *  chosen option alone with a chevron and opens a menu of all of them, so the bar stays one 48px row. */
+  rangeFolded?: boolean
 }
 
 export interface ShellBarTargets {
@@ -85,7 +88,8 @@ export function createShellBar(): ShellBarContext {
       onBulkClear: null,
       slots: { scope: false, filters: false, actions: false },
       revision: 0,
-      fitChips: null
+      fitChips: null,
+      rangeFolded: false
     }),
     targets: {
       scope: shallowRef(null),

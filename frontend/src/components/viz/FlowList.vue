@@ -136,17 +136,25 @@ function measureWidth() {
 }
 
 /** The rows' height: two lines of name fit `rowH`; a name that needs a third line (or the figures) makes it taller. */
+const rowHeights = new Map<string, number>()
 async function fit() {
   await nextTick()
   const host = list.value
   if (!host || !host.isConnected || !host.getBoundingClientRect().width) return
   let need = 0
-  for (const el of host.querySelectorAll<HTMLElement>(':scope > .mrow-li > .mrow')) {
+  const rows = host.querySelectorAll<HTMLElement>(':scope > .mrow-li > .mrow')
+  for (const [i, el] of rows.entries()) {
+    const key = textOf(props.rows[i])
+    const known = rowHeights.get(key)
+    if (known !== undefined) { need = Math.max(need, known); continue }
     const nm = el.querySelector<HTMLElement>('.mrow__nm')
     const fig = el.querySelector<HTMLElement>('.mrow__v')
     const pc = el.querySelector<HTMLElement>('.mrow__pc')
     const figs = (fig?.getBoundingClientRect().height ?? 0) + (pc?.getBoundingClientRect().height ?? 0) + 2
-    need = Math.max(need, nm?.getBoundingClientRect().height ?? 0, figs)
+    const height = Math.max(nm?.getBoundingClientRect().height ?? 0, figs)
+    if (rowHeights.size >= 128) rowHeights.clear()
+    rowHeights.set(key, height)
+    need = Math.max(need, height)
   }
   const h = need > 0 ? Math.ceil(need + 2 * ROW_PAD) : 0
   if (h !== fitH.value) fitH.value = h
@@ -182,6 +190,7 @@ let swapT: ReturnType<typeof setTimeout> | undefined
 /** The block's width at the last fit: a height change alone (a neighbour growing the row) does not refit. */
 let fitW = -1
 const refit = () => {
+  rowHeights.clear()
   measureWidth()
   void fit()
 }
@@ -191,10 +200,10 @@ const refit = () => {
 // to re-measure the block, from a pre-flush watcher that forced a layout of the page before it was patched: 77ms of
 // script and 220ms of layout with 4x CPU on one page change. The fit runs after the patch, in the same tick, so the
 // new texts are never painted unfitted.
-const textOf = (r: FlowRow) => [r.name, kindOf(r), r.value, r.pct ?? '', r.act ?? '', r.icon ?? '', r.aux?.label ?? ''].join('\u0002')
+const textOf = (r: FlowRow) => [r.name, kindOf(r), r.value, pctOf(r), r.act ?? '', r.icon ?? '', r.aux?.label ?? ''].join('\u0002')
 const texts = computed(() => props.rows.map(textOf).join('\u0003'))
-watch(texts, refit, { flush: 'post' })
-watch(rw, () => void fit())
+watch(texts, fit, { flush: 'post' })
+watch([rw, () => props.icons], refit, { flush: 'post' })
 watch(
   () => props.swapKey,
   (k, old) => {
@@ -220,9 +229,11 @@ onMounted(() => {
     const host = props.widthEl ?? root.value?.parentElement
     if (host) ro.observe(host)
   }
+  document.fonts?.addEventListener?.('loadingdone', refit)
   void document.fonts?.ready.then(refit)
 })
 onBeforeUnmount(() => {
+  document.fonts?.removeEventListener?.('loadingdone', refit)
   ro?.disconnect()
   clearTimeout(swapT)
 })

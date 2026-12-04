@@ -22,7 +22,7 @@
       :role="role"
       :aria-label="ariaLabel"
       tabindex="-1"
-      :style="{ left: `${pos.left}px`, top: `${pos.top}px`, zIndex: zIndex, minWidth: minWidth ? `${minWidth}px` : undefined }"
+      :style="{ zIndex, minWidth: minWidth ? `${minWidth}px` : undefined }"
       @keydown="onKeydown"
     >
       <UiSheetGrab v-if="phone" :sheet="panel" :enabled="open" @close="close" />
@@ -47,8 +47,9 @@
  * the panel scrolls), Tab and Shift+Tab stay inside, and once it closes focus is back on its trigger. Menus keep their
  * arrow keys, and a layer opened from it still closes first.
  */
-import { nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
+import { followAnchor, overlayPosition } from '@/utils/tip'
 import { trapTab } from '@/utils/overlayStack'
 import { isMotionReduced } from '@/composables/useAppearance'
 import UiSheetGrab from './UiSheetGrab.vue'
@@ -63,6 +64,8 @@ const props = withDefaults(
     role?: 'dialog' | 'menu' | 'listbox'
     ariaLabel?: string
     padded?: boolean
+    /** Top edge reserved for a fixed page header on desktop. */
+    topInset?: number
     minWidth?: number
     panelClass?: string
   }>(),
@@ -84,7 +87,7 @@ const shellMetric = useCurrentShellMetric()
 const rendered = ref(false)
 const shown = ref(false)
 const above = ref(false)
-const pos = reactive({ left: 0, top: 0 })
+
 let exitTimer: ReturnType<typeof setTimeout> | undefined
 
 const close = () => emit('update:open', false)
@@ -106,47 +109,67 @@ const { zIndex, insideAbove } = useOverlayLayer(() => props.open, {
   returnFocus: () => (phone.value ? props.anchor : null)
 })
 
-/*
- * Round 18 fix pass (R-render #4, R-logic #6, G6): the panel opens on the side of its trigger with room for it — below,
- * else above, else whichever side has more room — and is capped to that room (max-height; a panel laid out as a
- * column lets its list give up the height, so its search box and footer stay in view; any other scrolls). It follows
- * its trigger when the trigger moves (a scroll, a resize, the page's responsive reflow: the anchor and the page are
- * observed) and closes once the trigger has scrolled out of view. The cap is set on the element here, not bound in the
- * template, so the panel's natural height can be read with it off.
- */
+// Round 19: keep the uncapped height while a flex list inside the panel is compressed.
+// A panel that shrinks below its cap supplies a new natural height through ResizeObserver.
+function followPanel(a: HTMLElement, p: HTMLElement) {
+  const move = overlayPosition(p, true)
+  let naturalHeight = 0
+  const measure = (r: DOMRect) => {
+    const vw = window.innerWidth
+    const vh = window.innerHeight
+    if ((r.width || r.height) && (r.bottom <= (props.topInset ?? 0) || r.top >= vh || r.right <= 0 || r.left >= vw)) return close
+    const w = p.offsetWidth
+    const h = p.offsetHeight
+    const cap = parseFloat(p.style.maxHeight)
+    if (!Number.isFinite(cap) || h < cap) naturalHeight = h
+    else naturalHeight = Math.max(naturalHeight, h, p.scrollHeight + h - p.clientHeight)
+    const x = props.placement === 'bottom-end' ? r.right - w : r.left
+    const below = vh - EDGE - r.bottom - GAP
+    const aboveRoom = r.top - GAP - (props.topInset ?? EDGE)
+    const up = naturalHeight > below && aboveRoom > below
+    const room = Math.max(0, Math.floor(up ? aboveRoom : below))
+    const limit = naturalHeight > room ? `${room}px` : ''
+    const y = up ? r.top - GAP - Math.min(naturalHeight, room) : r.bottom + GAP
+    return () => {
+      if (p.style.maxHeight !== limit) {
+        p.style.maxHeight = limit
+        p.style.overflowY = limit ? 'auto' : ''
+      }
+      above.value = up
+      move(Math.round(Math.min(Math.max(x, EDGE), vw - w - EDGE)), Math.round(y))
+    }
+  }
+  return followAnchor(a, measure, close, [p, document.body])
+}
+
+let follower: ReturnType<typeof followAnchor> | undefined
 function position() {
-  const a = props.anchor
-  const p = panel.value
-  if (!a || !p) return
-  const r = a.getBoundingClientRect()
-  const vw = window.innerWidth
-  const vh = window.innerHeight
-  // (an anchor with no box — hidden, or not laid out — is not "out of view")
-  const laidOut = r.width > 0 || r.height > 0
-  if (props.open && !phone.value && laidOut && (r.bottom <= 0 || r.top >= vh || r.right <= 0 || r.left >= vw)) {
+  follower?.schedule()
+}
+
+watch([panel, () => props.open, () => props.anchor, phone], ([p, open, anchor, sheet], previous, onCleanup) => {
+  if (!open || !p) return
+  if (!anchor && previous?.[2]) {
     close()
     return
   }
-  p.style.maxHeight = ''
-  p.style.overflowY = ''
-  const w = p.offsetWidth
-  const h = p.offsetHeight
-  let left = props.placement === 'bottom-end' ? r.right - w : r.left
-  left = Math.min(Math.max(left, EDGE), vw - w - EDGE)
-  const below = vh - EDGE - (r.bottom + GAP)
-  const aboveRoom = r.top - GAP - EDGE
-  const up = h > below && aboveRoom > below
-  const room = Math.max(0, Math.floor(up ? aboveRoom : below))
-  let height = h
-  if (!phone.value && h > room) {
-    height = room
-    p.style.maxHeight = `${room}px`
-    p.style.overflowY = 'auto'
+  if (sheet) {
+    // The desktop panel can reopen as a sheet before its exit timer removes it.
+    p.style.translate = ''
+    p.style.maxHeight = ''
+    p.style.overflowY = ''
   }
-  above.value = up
-  pos.left = Math.round(left)
-  pos.top = Math.round(up ? r.top - GAP - height : r.bottom + GAP)
-}
+  if (anchor && !sheet) {
+    follower = followPanel(anchor, p)
+    follower.place()
+  }
+  document.addEventListener('pointerdown', onPointerDown, true)
+  onCleanup(() => {
+    document.removeEventListener('pointerdown', onPointerDown, true)
+    follower?.stop()
+    follower = undefined
+  })
+}, { flush: 'post' })
 
 const visible = (el: HTMLElement) => el.getClientRects().length > 0
 const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]'
@@ -214,39 +237,6 @@ function onPointerDown(e: PointerEvent) {
   close()
 }
 
-/* Scroll and resize can fire several times a frame (round 11, M): the panel is placed once per frame, in its rAF. */
-let placeFrame = 0
-function positionSoon() {
-  if (placeFrame) return
-  placeFrame = requestAnimationFrame(() => {
-    placeFrame = 0
-    position()
-  })
-}
-
-/* The trigger's own size and the page's (a responsive reflow after a resize moves the trigger without a scroll). */
-let layoutObserver: ResizeObserver | null = null
-function listen(on: boolean) {
-  if (on) {
-    window.addEventListener('resize', positionSoon)
-    window.addEventListener('scroll', positionSoon, { capture: true, passive: true })
-    document.addEventListener('pointerdown', onPointerDown, true)
-    if (typeof ResizeObserver !== 'undefined') {
-      layoutObserver = new ResizeObserver(positionSoon)
-      if (props.anchor) layoutObserver.observe(props.anchor)
-      layoutObserver.observe(document.body)
-    }
-  } else {
-    window.removeEventListener('resize', positionSoon)
-    window.removeEventListener('scroll', positionSoon, { capture: true })
-    document.removeEventListener('pointerdown', onPointerDown, true)
-    layoutObserver?.disconnect()
-    layoutObserver = null
-    if (placeFrame) cancelAnimationFrame(placeFrame)
-    placeFrame = 0
-  }
-}
-
 watch(
   () => props.open,
   async (open) => {
@@ -254,18 +244,11 @@ watch(
     if (open) {
       rendered.value = true
       await nextTick()
-      // position() has laid the closed panel out, so the class can change now and the transition still runs from it:
-      // no two frames of nothing before the menu starts to show.
-      position()
-      listen(true)
-      // The panel's own size too (re-check #4: a list whose results arrive after it opened grew past the viewport):
-      // placed again, and capped to the room, once a frame.
-      if (layoutObserver && panel.value) layoutObserver.observe(panel.value)
+      if (!props.open || !panel.value) return
       focusInside()
       shown.value = props.open
       return
     }
-    listen(false)
     shown.value = false
     const finish = () => {
       rendered.value = false
@@ -277,7 +260,6 @@ watch(
 )
 
 onBeforeUnmount(() => {
-  listen(false)
   clearTimeout(exitTimer)
 })
 

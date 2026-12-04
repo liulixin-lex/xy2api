@@ -283,7 +283,8 @@ describe('GroupsView group categories', () => {
     expect(wrapper.get('[data-test="category-cell"]').text()).toBe('—')
 
     categoriesApi.list.mockResolvedValue(categories)
-    await vi.advanceTimersByTimeAsync(3000)
+    // Round 19: the back-off is 3 s plus up to a fifth of it at random (pages opened together do not retry together).
+    await vi.advanceTimersByTimeAsync(3600)
     expect(wrapper.get('[data-test="category-cell"]').text()).toBe('Public')
     wrapper.unmount()
     vi.useRealTimers()

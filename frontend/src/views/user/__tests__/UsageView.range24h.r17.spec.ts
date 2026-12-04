@@ -135,12 +135,14 @@ describe('user UsageView · last 24 hours (round 17)', () => {
   })
 
   it('slides the window on the automatic refresh', async () => {
+    // Round 19: the automatic refresh runs on the page's refresh scheduler (one setTimeout, the performance clock).
+    vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout', 'performance'] })
     const w = mountView()
     await flushPromises()
     w.findComponent({ name: 'PageBar' }).vm.$emit('update:autoRefresh', true)
     await flushPromises()
 
-    vi.advanceTimersByTime(30_000)
+    await vi.advanceTimersByTimeAsync(30_000)
     await flushPromises()
 
     expectRolling(last(api.query), NOW.getTime() + 30_000)

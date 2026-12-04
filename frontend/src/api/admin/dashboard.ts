@@ -20,8 +20,8 @@ import type {
  * Get dashboard statistics
  * @returns Dashboard statistics including users, keys, accounts, and token usage
  */
-export async function getStats(): Promise<DashboardStats> {
-  const { data } = await apiClient.get<DashboardStats>('/admin/dashboard/stats')
+export async function getStats(options: { signal?: AbortSignal } = {}): Promise<DashboardStats> {
+  const { data } = await apiClient.get<DashboardStats>('/admin/dashboard/stats', { signal: options?.signal })
   return data
 }
 
@@ -72,8 +72,8 @@ export interface TrendResponse {
  * @param params - Query parameters for filtering
  * @returns Usage trend data
  */
-export async function getUsageTrend(params?: TrendParams): Promise<TrendResponse> {
-  const { data } = await apiClient.get<TrendResponse>('/admin/dashboard/trend', { params })
+export async function getUsageTrend(params?: TrendParams, options?: { signal?: AbortSignal }): Promise<TrendResponse> {
+  const { data } = await apiClient.get<TrendResponse>('/admin/dashboard/trend', { params, signal: options?.signal })
   return data
 }
 
@@ -107,8 +107,8 @@ export interface ModelStatsResponse {
  * @param params - Query parameters for filtering
  * @returns Model usage statistics
  */
-export async function getModelStats(params?: ModelStatsParams): Promise<ModelStatsResponse> {
-  const { data } = await apiClient.get<ModelStatsResponse>('/admin/dashboard/models', { params })
+export async function getModelStats(params?: ModelStatsParams, options?: { signal?: AbortSignal }): Promise<ModelStatsResponse> {
+  const { data } = await apiClient.get<ModelStatsResponse>('/admin/dashboard/models', { params, signal: options?.signal })
   return data
 }
 
@@ -203,9 +203,10 @@ export interface UserBreakdownResponse {
   end_date: string
 }
 
-export async function getUserBreakdown(params: UserBreakdownParams): Promise<UserBreakdownResponse> {
+export async function getUserBreakdown(params: UserBreakdownParams, options?: { signal?: AbortSignal }): Promise<UserBreakdownResponse> {
   const { data } = await apiClient.get<UserBreakdownResponse>('/admin/dashboard/user-breakdown', {
-    params
+    params,
+    signal: options?.signal
   })
   return data
 }
@@ -213,9 +214,10 @@ export async function getUserBreakdown(params: UserBreakdownParams): Promise<Use
 /**
  * Get dashboard snapshot v2 (aggregated response for heavy admin pages).
  */
-export async function getSnapshotV2(params?: DashboardSnapshotV2Params): Promise<DashboardSnapshotV2Response> {
+export async function getSnapshotV2(params?: DashboardSnapshotV2Params, options?: { signal?: AbortSignal }): Promise<DashboardSnapshotV2Response> {
   const { data } = await apiClient.get<DashboardSnapshotV2Response>('/admin/dashboard/snapshot-v2', {
-    params
+    params,
+    signal: options?.signal
   })
   return data
 }
@@ -310,10 +312,10 @@ export interface BatchUsersUsageResponse {
  * @param userIds - Array of user IDs
  * @returns Usage stats map keyed by user ID
  */
-export async function getBatchUsersUsage(userIds: number[]): Promise<BatchUsersUsageResponse> {
+export async function getBatchUsersUsage(userIds: number[], options?: { signal?: AbortSignal }): Promise<BatchUsersUsageResponse> {
   const { data } = await apiClient.post<BatchUsersUsageResponse>('/admin/dashboard/users-usage', {
     user_ids: userIds
-  })
+  }, { signal: options?.signal })
   return data
 }
 

@@ -41,17 +41,24 @@
             <div class="uq-node">
               <span class="uq-node__k">{{ i === 0 ? t('admin.insight.usage.drawer.requestModel') : i === chain.length - 1 ? t('admin.insight.usage.drawer.upstreamModel') : t('admin.insight.usage.drawer.mapping', { n: i }) }}</span>
               <b class="uq-node__v">{{ name }}</b>
+              <button v-if="i === 0 && pickWords.model" type="button" class="uq-pick" data-pick="model" @click="pick('model')">{{ t(pickWords.model) }}</button>
             </div>
           </template>
         </div>
         <dl class="dkv uq-dkv" style="--dkv-cols: 2">
           <div data-testid="usage-detail-account">
             <dt>{{ t('admin.insight.usage.drawer.account') }}</dt>
-            <dd>{{ row.account?.name || '—' }}</dd>
+            <dd>
+              {{ row.account?.name || (pickWords.account ? `#${row.account_id}` : '—') }}
+              <button v-if="pickWords.account" type="button" class="uq-pick" data-pick="account" @click="pick('account')">{{ t(pickWords.account) }}</button>
+            </dd>
           </div>
           <div data-testid="usage-detail-group">
             <dt>{{ t('admin.insight.usage.drawer.group') }}</dt>
-            <dd>{{ group || '—' }}</dd>
+            <dd>
+              {{ group || (pickWords.group ? `#${row.group_id ?? row.group?.id}` : '—') }}
+              <button v-if="pickWords.group && !crossGroup(row, true)" type="button" class="uq-pick" data-pick="group" @click="pick('group')">{{ t(pickWords.group) }}</button>
+            </dd>
           </div>
           <div v-if="row.account_rate_multiplier != null" data-testid="usage-detail-account-rate">
             <dt>{{ t('admin.usage.cols.accountRate') }}</dt>
@@ -67,7 +74,10 @@
           </div>
           <div v-if="crossGroup(row, true)" data-testid="usage-detail-fallback">
             <dt>{{ t('admin.insight.usage.drawer.group') }}</dt>
-            <dd class="uq-warn">{{ t('admin.resilience.usage.fallback', { group: row.group?.name || `#${row.group_id}` }) }}</dd>
+            <dd class="uq-warn">
+              {{ t('admin.resilience.usage.fallback', { group: row.group?.name || `#${row.group_id}` }) }}
+              <button v-if="pickWords.group" type="button" class="uq-pick" data-pick="group" @click="pick('group')">{{ t(pickWords.group) }}</button>
+            </dd>
           </div>
           <div v-if="hasModelAudit(row)">
             <dt>{{ t('admin.insight.usage.drawer.audit') }}</dt>
@@ -170,7 +180,10 @@
           <!-- Round 18 (G1): the e-mail, the user id and the user's state, three rows. -->
           <div class="uq-id" data-testid="usage-detail-user">
             <span class="uq-id__k">{{ t('admin.usage.cols.email') }}</span>
-            <span class="uq-id__v"><BreakText :text="row.user?.email || '—'" kind="email" /></span>
+            <span class="uq-id__v">
+              <BreakText :text="row.user?.email || (pickWords.user ? `#${row.user_id}` : '—')" kind="email" />
+              <button v-if="pickWords.user" type="button" class="uq-pick" data-pick="user" @click="pick('user')">{{ t(pickWords.user) }}</button>
+            </span>
             <span></span>
           </div>
           <div class="uq-id" data-testid="usage-detail-user-id">
@@ -236,6 +249,7 @@ import UsageLatencyBreakdown from './UsageLatencyBreakdown.vue'
 import UsageTokenBreakdown from './UsageTokenBreakdown.vue'
 import UsageCostBreakdown from './UsageCostBreakdown.vue'
 import UsageTierDetailsDialog from './UsageTierDetailsDialog.vue'
+import { detailPickWords, type CellPickKind, type CellPicks } from './headFilter'
 import { apiClient } from '@/api/client'
 import { formatFullLogTime, formatReasoningEffort, formatUsd } from '@/utils/format'
 import { getBillingModeLabel, getDisplayBillingMode, isImageUsage } from '@/utils/billingMode'
@@ -260,6 +274,7 @@ const hasAttempts = (r: AdminUsageLog) => r.has_attempts === true
 const props = withDefaults(
   defineProps<{
     row: AdminUsageLog | null
+    picks?: CellPicks
     /** Row keys of the page, for previous / next */
     list?: string[]
     index?: number
@@ -268,7 +283,14 @@ const props = withDefaults(
   }>(),
   { list: () => [], index: -1, showTokenSpeed: false, showCacheHitRate: false }
 )
-const emit = defineEmits<{ (e: 'close'): void; (e: 'step', dir: -1 | 1): void }>()
+const emit = defineEmits<{ close: []; step: [dir: -1 | 1]; cellPick: [kind: CellPickKind, row: AdminUsageLog] }>()
+
+const pickWords = computed(() => detailPickWords(props.picks, props.row))
+function pick(kind: CellPickKind) {
+  if (!props.row) return
+  emit('cellPick', kind, props.row)
+  emit('close')
+}
 
 const { t } = useI18n()
 /**
@@ -380,3 +402,11 @@ const OUTCOME: Record<number, ['ok' | 'warn' | 'err' | 'neutral', string]> = {
 }
 const outcome = (o: number) => ({ tone: OUTCOME[o]?.[0] ?? 'neutral', label: OUTCOME[o] ? t(OUTCOME[o][1]) : String(o) })
 </script>
+
+<style scoped>
+.uq-pick {
+  display: block; min-height: 40px; align-self: flex-start; color: var(--accent-ink);
+  font-size: var(--fs-small); font-weight: var(--fw-medium); border-radius: var(--r-ctl);
+}
+.uq-pick:focus-visible { outline: 2px solid var(--focus-ring); }
+</style>

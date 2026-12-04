@@ -46,10 +46,11 @@
       :rates-phase="myRatesPhase"
       :trend-failed="trendFailed"
       :groups-failed="groupsFailed"
+      :models-failed="modelsFailed"
       @update:metric="setInsightMetric"
       @update:gran="setGran"
       @filter="filterFromInsight"
-      @retry-stats="loadStats"
+      @retry-stats="loadStats()"
     />
 
     <section ref="filtersRootRef" class="paper ux-list" data-testid="usage-list-paper">
@@ -132,6 +133,8 @@
         <span v-if="!toolbarSheet && hiddenSort" class="ux-list__info" data-testid="usage-head-info">
           <TableSortHint :label="hiddenSort.label" :order="hiddenSort.order" />
         </span>
+        <!-- Round 19 fix pass (A7): a failed refresh keeps the records; one quiet line on the head's own row says so -->
+        <span v-if="activeTab === 'usage' && recordsStale" class="uu-stale" data-testid="usage-list-stale">{{ t('admin.insight.staleNote') }}</span>
         <span v-if="!toolbarSheet" class="ux-list__tools">
           <!-- Round 18 (owner decision 1): the filters without a shown column, in a popover that opens over the list (it
                was in the page bar and opened over the KPI band and the chart); the others are in the columns' headers. -->
@@ -209,11 +212,13 @@
       <!-- overflow-clip, not hidden: the table's sticky header must follow the page scroll -->
       <div v-show="activeTab === 'usage'" class="overflow-clip">
         <UsageTable
+          ref="usageTableRef"
           flat
           row-open
           :row-class="usageRowClass"
           :data="usageLogs"
           :loading="loading"
+          :dimmed="usageTransitioning"
           :columns="visibleColumns"
           :server-side-sort="true"
           viewer="user"
@@ -224,14 +229,21 @@
           :sort="tableSort"
           :scroll-label="t('usage.tabs.usage')"
           :head-filters="headFilters"
-          :picks="cellPicks"
+          :picks="hoverPicks ? cellPicks : undefined"
           @sort="handleSort"
           @head-pick="onHeadPick"
           @head-clear="onHeadClear"
           @cell-pick="onCellPick"
           @ipGeoBatchFailed="handleIpGeoBatchFailed"
           @open="openRequest"
-        />
+        >
+          <!-- Round 19: records that came in while the list is read away from its top wait here (as on the admin page) -->
+          <template #above-table>
+            <div class="h-0 lg:sticky lg:top-16 lg:z-10">
+              <PendingChangesPill :count="pending" :more="pendingMore" :label="newRecordsText" @merge="applyPending" />
+            </div>
+          </template>
+        </UsageTable>
         <Pagination
           v-if="pagination.total > 0"
           :page="pagination.page"
@@ -265,6 +277,8 @@
 
     <UserRequestDrawer
       :row="openRow"
+      :picks="hoverPicks ? undefined : cellPicks"
+      @cell-pick="onCellPick"
       :list="usageLogs.map((r) => r.id)"
       :index="openIndex"
       :show-token-speed="appStore.cachedPublicSettings?.user_usage_token_speed_enabled === true"
@@ -282,10 +296,13 @@
  * list paper (usage and, when the site allows, error requests; columns; the request drawer). Every filter is the
  * page's as before; below 1024px the filters sit in the list's bottom sheet.
  */
-import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { useQuerySync } from '@/components/admin/usage/useQuerySync'
+import { sameValue, useLiveTable } from '@/composables/useLiveTable'
+import { IDLE, clock, isDeterministicFailure, resourceKey, useRequestSlot, type RunContext } from '@/composables/useRefreshScheduler'
+import PendingChangesPill from '@/components/common/PendingChangesPill.vue'
 import { useAppStore } from '@/stores/app'
 import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
 import { keysAPI, usageAPI, userGroupsAPI } from '@/api'
@@ -309,7 +326,7 @@ import TableToolbar from '@/components/layout/TableToolbar.vue'
 import { useFilterFocusHandoff } from '@/components/admin/usage/useFilterFocusHandoff'
 import TableSortHint from '@/components/common/TableSortHint.vue'
 import { usePhoneViewport, useTableViewport } from '@/composables/useTableViewport'
-import { createReusableTemplate } from '@vueuse/core'
+import { createReusableTemplate, useMediaQuery } from '@vueuse/core'
 import { useColumnVisibility } from '@/composables/useColumnVisibility'
 import UsageTable from '@/components/admin/usage/UsageTable.vue'
 import {
@@ -319,7 +336,7 @@ import {
   USER_USAGE_VERSION, USER_USAGE_VERSION_KEY, migrateUserErrorHidden, migrateUserUsageHidden, userErrorColumns, userUsageColumns,
   versionedColumnMigration,
 } from '@/components/admin/usage/usageColumns'
-import type { CellPickKind, CellPicks, HeadFilterOption, HeadFilterSpec } from '@/components/admin/usage/headFilter'
+import { HOVER_PICK_QUERY, type CellPickKind, type CellPicks, type HeadFilterOption, type HeadFilterSpec } from '@/components/admin/usage/headFilter'
 import UsageExportTasks from '@/components/usage/UsageExportTasks.vue'
 import UserErrorRequestsTable from '@/components/user/UserErrorRequestsTable.vue'
 import UserUsageInsight from '@/components/user/usage/UserUsageInsight.vue'
@@ -352,9 +369,7 @@ const route = useRoute()
 
 const REFRESH_MS = 30_000
 const usageStats = ref<UsageStatsResponse | null>(null)
-// Rows are read-only and only ever replaced as a page (round 11, G4): not deeply reactive, so a page of 100 renders
-// without a proxy for each record and each nested object it reads.
-const usageLogs = shallowRef<UsageLog[]>([])
+// (the records: the live table, by loadLogs below)
 const trendData = ref<TrendDataPoint[]>([])
 const yesterdayTrend = ref<TrendDataPoint[] | null>(null)
 const requestedModelStats = ref<ModelStat[]>([])
@@ -364,7 +379,6 @@ const generatedAt = ref<string | null>(null)
 /** The moment the trend was read for (its running bucket and "now") */
 const loadedAt = ref(Date.now())
 
-const loading = ref(false)
 const chartsLoading = ref(false)
 const modelStatsLoading = ref(false)
 const exporting = ref(false)
@@ -421,7 +435,6 @@ const applyErrorFilters = () => {
   void loadErrors()
 }
 
-let abortController: AbortController | null = null
 let chartReqSeq = 0
 let statsReqSeq = 0
 let modelStatsReqSeq = 0
@@ -611,62 +624,141 @@ const buildUsageListParams = (page: number, pageSize: number): UsageQueryParams 
   sort_order: sortState.sort_order,
 })
 
-const loadLogs = async () => {
-  abortController?.abort()
-  const controller = new AbortController()
-  abortController = controller
-  loading.value = true
-  try {
-    const res = await usageAPI.query(buildUsageListParams(pagination.page, pagination.page_size), {
-      signal: controller.signal,
-    })
-    if (!controller.signal.aborted) {
-      usageLogs.value = res.items
-      pagination.total = res.total
-    }
-  } catch (error: any) {
-    if (error?.name !== 'AbortError' && error?.code !== 'ERR_CANCELED') {
-      appStore.showError(t('usage.failedToLoad'))
-    }
-  } finally {
-    if (abortController === controller) loading.value = false
-  }
+/*
+ * Round 19: the records are a live table in log mode, as on the admin page (until round 19 the automatic refresh put a
+ * whole new page in every 30 s). With auto refresh on, the current page is read again every 30 s and merged by id: on
+ * page 1, newest first, with the list's top in view, new records come in at the top; anywhere else they are only
+ * counted, and the pill takes them in. The insight and the error list are tasks on the same scheduler: one timer for
+ * the page, nothing while the tab is hidden, one catch-up when it shows. Auto refresh off pauses the scheduler; a load
+ * (a filter, a page, a sort, the manual refresh) still reads at once. Leaving the page aborts what is in flight.
+ */
+const usageTableRef = ref<InstanceType<typeof UsageTable> | null>(null)
+const liveLogs = useLiveTable<UsageLog>({
+  getId: (row) => row.id,
+  // Read-only records whose nested values are only replaced whole (round 11, G4): reactive by top-level field.
+  shallowRows: true,
+  fetchPage: async (signal) => {
+    const res = await usageAPI.query(buildUsageListParams(pagination.page, pagination.page_size), { signal })
+    return { items: res.items, total: res.total }
+  },
+  membershipIntervalMs: REFRESH_MS,
+  membershipActive: () => activeTab.value === 'usage',
+  tail: {
+    enabled: () => pagination.page === 1 && sortState.sort_by === 'created_at' && sortState.sort_order === 'desc'
+      && (usageTableRef.value?.isAtTop?.() ?? true),
+    pageSize: () => pagination.page_size
+  },
+  tasks: [
+    { name: 'insight', intervalMs: REFRESH_MS, run: (signal, ctx) => runInsightBeat(signal, ctx) },
+    { name: 'errors', intervalMs: REFRESH_MS, run: (signal, ctx) => runErrorsBeat(signal, ctx) }
+  ]
+})
+const { rows: usageLogs, loading, total: usageTotal, pending, pendingMore, transitioning: usageTransitioning } = liveLogs
+/**
+ * Round 19 fix pass (A7): the records' last check or load failed; the list keeps the rows it shows, and its head says
+ * in one quiet line that they are the last ones loaded.
+ */
+const recordsStale = computed(() => (liveLogs.loadFailed.value || liveLogs.checkFailed.value) && usageLogs.value.length > 0)
+// Auto refresh starts off here: the beats wait for it (watch(auto) below).
+liveLogs.pause()
+watch(usageTotal, (total) => {
+  pagination.total = total
+})
+const newRecordsText = (n: string) => t('admin.usage.newRecords', { n })
+const showLogsError = (error: unknown) => {
+  console.error('Failed to load usage logs:', error)
+  appStore.showError(t('usage.failedToLoad'))
 }
+/** An active load: the rows stay on screen until the new page replaces them; a newer load aborts it. */
+const loadLogs = () => liveLogs.reload().catch(showLogsError)
+const applyPending = () => liveLogs.applyPending().catch(showLogsError)
 
-/** The stats belong to the filters they were read for: a failed read clears the last figures and says so. */
+/*
+ * Round 19 (R8, R10): the insight's reads. The query a panel shows is the filters and the range (the last 24 hours'
+ * exact times move with every read and are left out). A read with another query replaces the one on the wire, and
+ * leaving the page aborts it; an equal answer keeps what is on screen (no re-render); a failed refresh of the query on
+ * screen keeps its data and marks the panel, while a new query that fails shows no figures of another one.
+ *
+ * Round 19 fix pass: each slot is keyed by that query, so a read identical to the one on its way joins it (A5: two
+ * refreshes ask once). An automatic read (`auto`, the scheduler's beat) waits for a scroll to stop before it writes
+ * (≤ 1 s), writes nothing once its run was aborted, leaves a read already on its way for the same query to that read's
+ * caller, and hands its failure back to the run (A3): readInsight then backs the beat off, and takes a read that failed
+ * for good (a 4xx other than 408 / 429) off the automatic refresh until a manual read or a new query.
+ */
+type AutoRead = { signal: AbortSignal; settled: () => Promise<void> }
+/** An automatic answer may be written: once the scroll stopped, and only while its run was not aborted. */
+const mayWrite = async (auto?: AutoRead) => {
+  if (!auto) return true
+  await auto.settled()
+  return !auto.signal.aborted
+}
+const queryKey = () => JSON.stringify([normalizedFilters.value, rangeId.value])
+/** A slot key: the resource and the query its panel shows (no rolling window times). */
+const readKey = (resource: string, extra: Record<string, unknown> = {}) =>
+  resourceKey(resource, { filters: normalizedFilters.value, range: rangeId.value, ...extra })
+/** The stats belong to the filters they were read for: a new filter's failed read clears the last figures and says so. */
 const statsFailed = ref(false)
-const loadStats = async () => {
+const statsSlot = useRequestSlot<UsageStatsResponse>()
+let statsShownFor = ''
+/** Resolves to the read's failure (the latest read's only), else undefined. */
+const loadStats = async (auto?: AutoRead): Promise<unknown> => {
+  const slotKey = readKey('usage/stats')
+  if (auto && statsSlot.key === slotKey) return // the read on its way is this one
   const seq = ++statsReqSeq
+  const key = queryKey()
   try {
-    const stats = await usageAPI.getStats(ranged(normalizedFilters.value))
-    if (seq !== statsReqSeq) return
-    usageStats.value = stats
-    inboundEndpointStats.value = stats.endpoints || []
+    const ask = ranged(normalizedFilters.value)
+    const answer = await statsSlot.run(slotKey, (signal) => usageAPI.getStats(ask, undefined, { signal }))
+    if (!answer || seq !== statsReqSeq || !(await mayWrite(auto)) || seq !== statsReqSeq) return
+    const stats = answer.value
+    if (!sameValue(usageStats.value, stats)) usageStats.value = stats
+    if (!sameValue(inboundEndpointStats.value, stats.endpoints || [])) inboundEndpointStats.value = stats.endpoints || []
     statsFailed.value = false
+    statsShownFor = key
   } catch (error) {
-    if (seq !== statsReqSeq) return
+    if (seq !== statsReqSeq || auto?.signal.aborted) return
     console.error('Failed to load usage stats:', error)
-    usageStats.value = null
-    inboundEndpointStats.value = []
+    if (statsShownFor !== key) {
+      usageStats.value = null
+      inboundEndpointStats.value = []
+      statsShownFor = ''
+    }
     statsFailed.value = true
+    return error
   }
 }
 
-const loadModelStats = async () => {
+const modelSlot = useRequestSlot<Awaited<ReturnType<typeof usageAPI.getDashboardModels>>>()
+let modelsShownFor = ''
+/** The model distribution's last read failed (round 19 fix pass, A7: the panel says so while it keeps the rows). */
+const modelsFailed = ref(false)
+const loadModelStats = async (auto?: AutoRead): Promise<unknown> => {
+  const slotKey = readKey('usage/models', { model_source: 'requested' })
+  if (auto && modelSlot.key === slotKey) return
   const seq = ++modelStatsReqSeq
+  const key = queryKey()
   modelStatsLoading.value = true
   try {
-    const response = await usageAPI.getDashboardModels(ranged({
+    const ask = ranged({
       ...normalizedFilters.value,
       model_source: 'requested' as const,
-    }))
-    if (seq !== modelStatsReqSeq) return
-    requestedModelStats.value = response.models || []
+    })
+    const answer = await modelSlot.run(slotKey, (signal) => usageAPI.getDashboardModels(ask, { signal }))
+    if (!answer || seq !== modelStatsReqSeq || !(await mayWrite(auto)) || seq !== modelStatsReqSeq) return
+    const response = answer.value
+    if (!sameValue(requestedModelStats.value, response.models || [])) requestedModelStats.value = response.models || []
+    modelsShownFor = key
+    modelsFailed.value = false
     refreshModelOptions(response.models || [])
   } catch (error) {
-    if (seq !== modelStatsReqSeq) return
+    if (seq !== modelStatsReqSeq || auto?.signal.aborted) return
     console.error('Failed to load model stats:', error)
-    requestedModelStats.value = []
+    if (modelsShownFor !== key) {
+      requestedModelStats.value = []
+      modelsShownFor = ''
+    }
+    modelsFailed.value = true
+    return error
   } finally {
     if (seq === modelStatsReqSeq) modelStatsLoading.value = false
   }
@@ -675,9 +767,12 @@ const loadModelStats = async () => {
 /** The trend's and the groups' last read failed: each panel says so on its own (round 17 review). */
 const trendFailed = ref(false)
 const groupsFailed = ref(false)
-const loadChartData = async () => {
-  const seq = ++chartReqSeq
-  chartsLoading.value = true
+type Snapshot = Awaited<ReturnType<typeof usageAPI.getDashboardSnapshotV2>>
+const trendSlot = useRequestSlot<Snapshot>()
+const groupSlot = useRequestSlot<Snapshot>()
+let trendShownFor = ''
+let groupsShownFor = ''
+const loadChartData = async (auto?: AutoRead): Promise<unknown> => {
   /*
    * The last 24 hours: the trend keeps whole-hour buckets as the dashboard does (from the date of the oldest of the 24
    * hours to today by the hour, read now; the insight keeps the last 24), while the group distribution reads the rolling
@@ -688,67 +783,99 @@ const loadChartData = async () => {
    */
   const rolling = rangeId.value === 'h24'
   const days = rolling ? spanOf('h24', new Date()) : { start: startDate.value, end: endDate.value }
+  const trendKey = readKey('usage/trend', { start: days.start, end: days.end, gran: rolling ? 'hour' : granularity.value })
+  const groupsKey = readKey('usage/groups')
+  if (auto && (trendSlot.key === trendKey || (rolling && groupSlot.key === groupsKey))) return
+  const seq = ++chartReqSeq
+  const key = JSON.stringify([queryKey(), granularity.value])
+  chartsLoading.value = true
   const live = () => seq === chartReqSeq
   const commitGroups = (groups: GroupStat[] | undefined) => {
-    groupStats.value = groups || []
+    if (!sameValue(groupStats.value, groups || [])) groupStats.value = groups || []
     groupsFailed.value = false
+    groupsShownFor = key
   }
   const failGroups = () => {
-    groupStats.value = []
+    if (groupsShownFor !== key) {
+      groupStats.value = []
+      groupsShownFor = ''
+    }
     groupsFailed.value = true
   }
-  const trendDone = usageAPI.getDashboardSnapshotV2({
+  const trendAsk = {
     ...normalizedFilters.value,
     start_date: days.start,
     end_date: days.end,
-    granularity: rolling ? 'hour' : granularity.value,
+    granularity: rolling ? 'hour' as const : granularity.value,
     include_trend: true,
     include_model_stats: false,
     include_group_stats: !rolling,
-  }).then(
-    (answer) => {
-      if (!live()) return
+  }
+  const trendDone = trendSlot.run(trendKey, (signal) => usageAPI.getDashboardSnapshotV2(trendAsk, { signal })).then(
+    async (result): Promise<unknown> => {
+      if (!result || !live() || !(await mayWrite(auto)) || !live()) return
+      const answer = result.value
       loadedAt.value = Date.now()
-      trendData.value = answer.trend || []
+      if (!sameValue(trendData.value, answer.trend || [])) trendData.value = answer.trend || []
       generatedAt.value = answer.generated_at ?? generatedAt.value
       trendFailed.value = false
+      trendShownFor = key
       if (!rolling) commitGroups(answer.groups)
     },
-    (error) => {
-      if (!live()) return
+    (error): unknown => {
+      if (!live() || auto?.signal.aborted) return
       console.error('Failed to load the usage trend:', error)
-      trendData.value = []
+      if (trendShownFor !== key) {
+        trendData.value = []
+        trendShownFor = ''
+      }
       trendFailed.value = true
       if (!rolling) failGroups()
+      return error
     }
   )
-  const groupsDone = rolling
-    ? usageAPI.getDashboardSnapshotV2(ranged({ ...normalizedFilters.value, include_trend: false, include_model_stats: false, include_group_stats: true })).then(
-      (answer) => { if (live()) commitGroups(answer.groups) },
-      (error) => {
-        if (!live()) return
-        console.error('Failed to load the group distribution:', error)
-        failGroups()
-      }
-    )
-    : Promise.resolve()
-  await Promise.all([trendDone, groupsDone])
+  const groupsAsk = ranged({ ...normalizedFilters.value, include_trend: false, include_model_stats: false, include_group_stats: true })
+  const readGroups = async (): Promise<unknown> => {
+    try {
+      const result = await groupSlot.run(groupsKey, (signal) => usageAPI.getDashboardSnapshotV2(groupsAsk, { signal }))
+      if (result && live() && (await mayWrite(auto)) && live()) commitGroups(result.value.groups)
+    } catch (error) {
+      if (!live() || auto?.signal.aborted) return
+      console.error('Failed to load the group distribution:', error)
+      failGroups()
+      return error
+    }
+  }
+  const groupsDone = rolling ? readGroups() : Promise.resolve(undefined)
+  const [trendError, groupsError] = await Promise.all([trendDone, groupsDone])
   if (live()) chartsLoading.value = false
+  return trendError ?? groupsError
 }
 
 /** Today by hour: yesterday's same hours, with the same filters, as the trend's dashed line. */
-const loadYesterday = async () => {
-  const seq = ++ydayReqSeq
+const ydaySlot = useRequestSlot<Awaited<ReturnType<typeof usageAPI.getDashboardTrend>>>()
+let ydayShownFor = ''
+const loadYesterday = async (auto?: AutoRead): Promise<unknown> => {
   if (rangeId.value !== 'today' || granularity.value !== 'hour') {
+    ++ydayReqSeq
     yesterdayTrend.value = null
+    ydayShownFor = ''
     return
   }
   const y = addDays(todayDate.value, -1)
+  const ask = { ...normalizedFilters.value, start_date: y, end_date: y, granularity: 'hour' as const }
+  const key = JSON.stringify(ask)
+  if (auto && ydaySlot.key === key) return
+  const seq = ++ydayReqSeq
   try {
-    const r = await usageAPI.getDashboardTrend({ ...normalizedFilters.value, start_date: y, end_date: y, granularity: 'hour' })
-    if (seq === ydayReqSeq) yesterdayTrend.value = r.trend || []
-  } catch {
-    if (seq === ydayReqSeq) yesterdayTrend.value = null
+    const answer = await ydaySlot.run(key, (signal) => usageAPI.getDashboardTrend(ask, { signal }))
+    if (!answer || seq !== ydayReqSeq || !(await mayWrite(auto)) || seq !== ydayReqSeq) return
+    if (!sameValue(yesterdayTrend.value, answer.value.trend || [])) yesterdayTrend.value = answer.value.trend || []
+    ydayShownFor = key
+  } catch (error) {
+    if (seq !== ydayReqSeq || auto?.signal.aborted) return
+    if (ydayShownFor !== key) yesterdayTrend.value = null
+    return error
   }
 }
 
@@ -773,30 +900,71 @@ const myRates = ref<{ rpm: number | null; tpm: number | null } | null>(null)
 const myRatesPhase = ref<'loading' | 'loaded' | 'failed'>('loading')
 let myRatesAt = 0
 let myRatesSeq = 0
-const loadMyRates = async (force = false) => {
+const ratesSlot = useRequestSlot<{ rpm: number; tpm: number }>()
+const RATES_KEY = 'usage/rates'
+const loadMyRates = async (force = false, auto?: AutoRead): Promise<unknown> => {
   if (!force && Date.now() - myRatesAt < 20_000) return
+  if (auto && ratesSlot.key === RATES_KEY) return
   myRatesAt = Date.now()
   const seq = ++myRatesSeq
   try {
-    const s = await usageAPI.getRates()
-    if (seq !== myRatesSeq) return
-    myRates.value = { rpm: s.rpm ?? null, tpm: s.tpm ?? null }
+    const answer = await ratesSlot.run(RATES_KEY, (signal) => usageAPI.getRates({ signal }))
+    if (!answer || seq !== myRatesSeq || !(await mayWrite(auto)) || seq !== myRatesSeq) return
+    const s = answer.value
+    const next = { rpm: s.rpm ?? null, tpm: s.tpm ?? null }
+    if (!sameValue(myRates.value, next)) myRates.value = next
     myRatesPhase.value = 'loaded'
   } catch (error) {
-    if (seq !== myRatesSeq) return
+    if (seq !== myRatesSeq || auto?.signal.aborted) return
     // myRatesAt stays: the throttle holds after a failure too
     myRates.value = null
     myRatesPhase.value = 'failed'
     console.error('Failed to load my RPM / TPM:', error)
+    return error
   }
 }
 
+/** When the insight was last asked for, and for which query (the beat after a load skips a read it would repeat). */
+let insightReadFor = ''
+let insightReadAt = Number.NEGATIVE_INFINITY
+type InsightRead = 'stats' | 'models' | 'charts' | 'yday' | 'rates'
+/** Reads a permanent failure took off the automatic refresh, until a manual read or a new query (round 19 fix, A3). */
+const parkedReads = new Set<InsightRead>()
+let parkedFor = ''
+const readInsight = async (auto?: AutoRead) => {
+  const readFor = JSON.stringify([queryKey(), granularity.value])
+  insightReadFor = readFor
+  insightReadAt = clock()
+  if (!auto || parkedFor !== readFor) parkedReads.clear()
+  parkedFor = readFor
+  // An aborted automatic run writes nothing: the run after the load that aborted it reads again (it would skip a read
+  // made within the beat), and the rates' throttle does not hold that read back either.
+  auto?.signal.addEventListener('abort', () => {
+    if (insightReadFor === readFor) insightReadFor = ''
+    myRatesAt = 0
+  }, { once: true })
+  const reads: Record<InsightRead, () => Promise<unknown>> = {
+    stats: () => loadStats(auto),
+    models: () => loadModelStats(auto),
+    charts: () => loadChartData(auto),
+    yday: () => loadYesterday(auto),
+    rates: () => loadMyRates(false, auto)
+  }
+  const names = (Object.keys(reads) as InsightRead[]).filter((name) => !(auto && parkedReads.has(name)))
+  const errors = await Promise.all(names.map((name) => reads[name]()))
+  if (!auto) return
+  let retry: unknown
+  names.forEach((name, i) => {
+    const error = errors[i]
+    if (error === undefined) return
+    if (isDeterministicFailure(error)) parkedReads.add(name)
+    else retry ??= error
+  })
+  // A failure worth retrying goes to the scheduler: the beat backs off (≥ Retry-After).
+  if (retry !== undefined) throw retry
+}
 const loadInsight = () => {
-  void loadStats()
-  void loadModelStats()
-  void loadChartData()
-  void loadYesterday()
-  void loadMyRates()
+  void readInsight()
 }
 
 const applyFilters = () => {
@@ -810,7 +978,8 @@ const applyFilters = () => {
 const refreshData = () => {
   insightMode.value = 'morph'
   followCalendar()
-  void loadLogs()
+  // Round 19: the same query read again (stale while revalidate): the rows stay undimmed, only the progress bar runs
+  void liveLogs.reload({ revalidate: true }).catch(showLogsError)
   void loadMyRates(true)
   loadInsight()
   if (activeTab.value === 'errors') void loadErrors()
@@ -867,22 +1036,46 @@ const exportToCSV = async () => {
 // The stamp holds its place from the first frame ("--:--"), so the bar is laid out once (pagePending.ts).
 const stamp = computed(() => ({ time: generatedAt.value ? (hhmm(generatedAt.value) ?? '') : STAMP_PENDING, tip: t('admin.insight.stampTip') }))
 const auto = ref(false)
-let timer: ReturnType<typeof setInterval> | undefined
-/** A list the automatic refresh skipped while its tab was hidden reads again when the tab shows. */
-const staleLists = new Set<'usage' | 'errors'>()
-function tick() {
-  if (document.visibilityState === 'hidden') return
-  insightMode.value = 'none'
-  insightRoll.value = !isMotionReduced()
-  followCalendar()
-  if (activeTab.value === 'errors') {
-    void loadErrors()
-    staleLists.add('usage')
-  } else {
+/**
+ * The error list the automatic refresh skipped while its tab was not shown reads again when the tab shows (the records
+ * do so on their own: the live table runs its check at once when their tab is back).
+ */
+const staleLists = new Set<'errors'>()
+/*
+ * Round 19: the automatic refresh's runs on the page's scheduler (until round 19 a 30 s setInterval). The insight task
+ * also runs after every load of the records: there it reads only when the query moved (a filter, the range) or its
+ * last read is a beat old, not on a page turn or a sort.
+ */
+async function runInsightBeat(signal: AbortSignal, ctx: RunContext) {
+  if (ctx.auto && followCalendar()) {
+    // Past midnight a relative range moves to the new date: the lists go back to their first page, and that load's
+    // own insight run reads the new range.
     void loadLogs()
-    if (errorRows.value.length) staleLists.add('errors')
+    if (activeTab.value === 'errors') void loadErrors()
+    return IDLE
   }
-  loadInsight()
+  if (JSON.stringify([queryKey(), granularity.value]) === insightReadFor && clock() - insightReadAt < REFRESH_MS - 1000) return IDLE
+  if (ctx.auto) {
+    insightMode.value = 'none'
+    insightRoll.value = !isMotionReduced()
+  }
+  await readInsight(ctx.auto ? { signal, settled: ctx.settled } : undefined)
+}
+/**
+ * The error list on the beat: read while its tab is shown, else only marked to read when it shows. Round 19 fix pass
+ * (A3): its failure goes to the scheduler (the beat backs off); a permanent one takes it off the beat until a manual
+ * read of the list (loadErrors parks it).
+ */
+async function runErrorsBeat(signal: AbortSignal, ctx: RunContext) {
+  if (!ctx.auto) return IDLE // a load of the records leaves the error list as it is
+  if (activeTab.value === 'errors') {
+    if (errorsParked) return IDLE
+    const error = await loadErrors({ signal, settled: ctx.settled })
+    if (error !== undefined) throw error
+    return
+  }
+  if (errorRows.value.length) staleLists.add('errors')
+  return IDLE
 }
 /** The page showing again after midnight: a relative range reads the new date. */
 function onVisible() {
@@ -893,8 +1086,8 @@ function onVisible() {
   else if (errorRows.value.length) staleLists.add('errors')
 }
 watch(auto, (on) => {
-  clearInterval(timer)
-  if (on) timer = setInterval(tick, REFRESH_MS)
+  if (on) liveLogs.resume()
+  else liveLogs.pause()
 })
 const filterBtn = ref<InstanceType<typeof UiButton> | null>(null)
 const filterAnchor = computed(() => (filterBtn.value?.$el as HTMLElement | undefined) ?? null)
@@ -1064,7 +1257,7 @@ const removeFilterTag = (key: string) => {
   applyCurrentFilters()
 }
 /*
- * Round 18 (owner decision 1, 表头筛选 + 点选下钻): from 1024px every shown column whose filter exists carries a funnel in
+ * Round 19: at every width, each shown column whose filter exists carries a funnel in
  * its header; the 筛选 popover in the list's head keeps only the filters without a shown column (and the errors tab's);
  * the chips in the bar still show every filter set.
  */
@@ -1097,7 +1290,7 @@ const HEAD_OPTIONS: Record<string, () => SelectOption[]> = {
   billing_mode: () => billingModeOptions.value,
 }
 const headFilters = computed<Record<string, HeadFilterSpec> | undefined>(() => {
-  if (activeTab.value !== 'usage' || toolbarSheet.value) return undefined
+  if (activeTab.value !== 'usage') return undefined
   const out: Record<string, HeadFilterSpec> = {}
   for (const col of visibleColumns.value) {
     const field = HEAD_FIELDS[col.key]
@@ -1125,12 +1318,13 @@ const onHeadClear = (columnKey: string) => {
   const field = HEAD_FIELDS[columnKey]
   if (field) removeFilterTag(field)
 }
-/** "Only this key / model / group" on the cells (from 1024px), with the value each filters on now. */
-const cellPicks = computed<CellPicks | undefined>(() =>
-  toolbarSheet.value
-    ? undefined
-    : { api_key: { value: filters.value.api_key_id }, model: { value: filters.value.model }, group: { value: filters.value.group_id } }
-)
+/** Round 19: narrow windows with a mouse retain the cell action. Touch uses the request drawer. */
+const hoverPicks = useMediaQuery(HOVER_PICK_QUERY)
+const cellPicks = computed<CellPicks>(() => ({
+  api_key: { value: filters.value.api_key_id },
+  model: { value: filters.value.model },
+  group: { value: filters.value.group_id },
+}))
 const PICK_FIELDS: Partial<Record<CellPickKind, { field: string; of: (row: UsageLog) => unknown }>> = {
   api_key: { field: 'api_key_id', of: (row) => row.api_key_id },
   model: { field: 'model', of: (row) => row.model },
@@ -1189,30 +1383,59 @@ const resetErrorRows = () => {
 }
 
 /** Rows, total, the failure message and loading come only from the newest error request (as the usage list). */
-const loadErrors = async () => {
+// Round 19 (R8, R21): a read of another query replaces the one on the wire; leaving the page aborts it. Round 19 fix
+// pass: the slot is keyed by the query, so a read identical to the one on its way joins it (A5).
+const errorSlot = useRequestSlot<Awaited<ReturnType<typeof usageAPI.listMyErrorRequests>>>()
+/**
+ * Round 19 fix pass (A3): the automatic refresh's error list. A permanent failure (a 4xx other than 408 / 429) takes it
+ * off the beat until a manual read (the tab, a filter, a page, the manual refresh); a run of automatic failures says
+ * so once.
+ */
+let errorsParked = false
+let errorsNoticed = false
+/** An automatic read (`auto`) resolves to the failure its run should back off on; a manual one toasts its own. */
+const loadErrors = async (auto?: AutoRead): Promise<unknown> => {
+  const query = {
+    page: errorPage.value,
+    page_size: Math.min(errorPageSize.value, ERROR_PAGE_SIZE_MAX),
+    model: (errorFilter.value.model ?? '').trim() || undefined,
+    category: errorFilter.value.category || undefined,
+    api_key_id: errorFilter.value.api_key_id ?? undefined,
+    status_code: errorFilter.value.status_code ?? undefined,
+    sort_by: errorSortBy.value,
+    sort_order: errorSortOrder.value,
+  }
+  const key = resourceKey('usage/errors', { ...query, start_date: startDate.value, end_date: endDate.value, range: rangeId.value })
+  if (auto && errorSlot.key === key) return // the read on its way is this one; its caller writes
+  if (!auto) errorsParked = errorsNoticed = false
   const seq = ++errorReqSeq
   errorLoading.value = true
+  // The run aborted while this read is still nobody else's: the request goes with it.
+  const drop = () => {
+    if (seq === errorReqSeq && errorSlot.key === key) errorSlot.abort()
+  }
+  auto?.signal.addEventListener('abort', drop, { once: true })
   try {
-    const resp = await usageAPI.listMyErrorRequests({
-      page: errorPage.value,
-      page_size: Math.min(errorPageSize.value, ERROR_PAGE_SIZE_MAX),
+    const answer = await errorSlot.run(key, (signal) => usageAPI.listMyErrorRequests({
+      ...query,
       ...ranged({ start_date: startDate.value, end_date: endDate.value }),
-      model: (errorFilter.value.model ?? '').trim() || undefined,
-      category: errorFilter.value.category || undefined,
-      api_key_id: errorFilter.value.api_key_id ?? undefined,
-      status_code: errorFilter.value.status_code ?? undefined,
-      sort_by: errorSortBy.value,
-      sort_order: errorSortOrder.value,
-    })
-    if (seq !== errorReqSeq) return
+    }, { signal }))
+    if (!answer || seq !== errorReqSeq || !(await mayWrite(auto)) || seq !== errorReqSeq) return
+    const resp = answer.value
     errorRows.value = resp.items
     errorTotal.value = resp.total
     if (resp.page_size > 0) errorPageSize.value = resp.page_size
+    errorsNoticed = false
   } catch (error) {
-    if (seq !== errorReqSeq) return
+    if (seq !== errorReqSeq || auto?.signal.aborted) return
     console.error('[UsageView] loadErrors failed:', error)
-    appStore.showError(t('usage.errors.failedToLoad'))
+    if (!auto || !errorsNoticed) appStore.showError(t('usage.errors.failedToLoad'))
+    if (!auto) return
+    errorsNoticed = true
+    if (isDeterministicFailure(error)) errorsParked = true
+    else return error
   } finally {
+    auto?.signal.removeEventListener('abort', drop)
     if (seq === errorReqSeq) errorLoading.value = false
   }
 }
@@ -1244,9 +1467,9 @@ const switchToErrors = () => {
   const rolling = rangeId.value === 'h24'
   if (stale || errorRows.value.length === 0 || (rolling && reentry)) void loadErrors()
 }
+// Back on the records: a check the automatic refresh held while they were away runs at once (the live table's own).
 const switchToUsage = () => {
   activeTab.value = 'usage'
-  if (staleLists.delete('usage')) void loadLogs()
 }
 
 /**
@@ -1275,9 +1498,22 @@ onMounted(() => {
   requestAnimationFrame(() => (insightMode.value = 'morph'))
 })
 
+// The live table, its tasks and the insight's reads stop and abort with the page (round 19, R21).
 onBeforeUnmount(() => {
-  clearInterval(timer)
   document.removeEventListener('visibilitychange', onVisible)
-  abortController?.abort()
 })
 </script>
+
+<style scoped>
+/* Round 19 fix pass (A7): muted, on the head's own row. Written whole (the project cuts no text with an ellipsis,
+   review 4 #23): short of room it wraps to a second, balanced line, still lower than the head's controls, so the rows
+   below never move. */
+.uu-stale {
+  flex: 1 1 0;
+  min-width: 8em;
+  text-wrap: balance;
+  line-height: 1.2;
+  font-size: var(--fs-micro);
+  color: var(--ink-3);
+}
+</style>

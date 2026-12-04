@@ -172,7 +172,7 @@
             </template>
             <template #cell-schedulable="{ row }">
               <div class="acell">
-                <AccountSchedCell :account="row" :show-priority="false" :disabled="!canManage" :busy="togglingSchedulable.has(row.id)" :save="(priority: number) => savePriority(row, priority)" @toggle="handleToggleSchedulable(row, $event)" @error="(message: string) => appStore.showError(message)" />
+                <AccountSchedCell :account="row" :show-priority="false" :disabled="!canManage" :busy="togglingSchedulable.has(row.id)" :save="prioritySaver(row)" @toggle="handleToggleSchedulable(row, $event)" @error="(message: string) => appStore.showError(message)" />
               </div>
             </template>
             <template #header-groups="{ column }">
@@ -185,7 +185,7 @@
                   :groups="groupsOf(row)"
                   :quality="row.platform === 'openai' ? row.quality ?? null : null"
                   :readonly="!canPlaceGroups"
-                  :gate-off="qualityMeta?.global_enabled === false && qualityMeta?.stale === false"
+                  :gate-off="qualityGateOff"
                   @open-quality="(groupId: number) => openQuality(row, groupId)"
                   @edit-groups="(event: MouseEvent) => openGroupsEditor(row, event)"
                   @edit-groups-at="(opener: HTMLElement) => openGroupsEditorAt(row, groupsAnchor(opener) ?? opener, false, opener)"
@@ -273,7 +273,7 @@
             </template>
             <template #cell-priority="{ row }">
               <div class="acell acell--row">
-                <AccountPriorityCell :account="row" :save="(priority: number) => savePriority(row, priority)" @error="(message: string) => appStore.showError(message)" />
+                <AccountPriorityCell :account="row" :save="prioritySaver(row)" @error="(message: string) => appStore.showError(message)" />
               </div>
             </template>
             <template #cell-usage="{ row }">
@@ -410,7 +410,7 @@
       :save="saveGroups"
       @close="picker.account = null"
     />
-    <AccountActionMenu :show="menu.show" :account="menu.acc" :anchor-rect="menu.anchorRect" :with-edit="menuOnly" @edit="handleEdit" :recoverable="menuRecoverable(menu.acc)" :recovering="!!menu.acc && isRecovering(menu.acc.id)" @close="menu.show = false" @edit-groups="openGroupsFromMenu" @test="handleTest" @stats="handleViewStats" @schedule="handleSchedule" @iq-run="handleRunIQCheck" @iq-records="iqRecordsAccount = $event" @duplicate="handleDuplicateAccount" @reauth="handleReAuth" @refresh-token="handleRefresh" @recover-state="recoverOne" @delete="handleDelete" @reset-quota="handleResetQuota" @set-privacy="handleSetPrivacy" @create-spark-shadow="handleCreateSparkShadow" @manage-openai-totp="handleManageOpenAITotp" />
+    <AccountActionMenu :show="menu.show" :account="menu.acc" :anchor="menu.opener" :with-edit="menuOnly" @edit="handleEdit" :recoverable="menuRecoverable(menu.acc)" :recovering="!!menu.acc && isRecovering(menu.acc.id)" @close="menu.show = false" @edit-groups="openGroupsFromMenu" @test="handleTest" @stats="handleViewStats" @schedule="handleSchedule" @iq-run="handleRunIQCheck" @iq-records="iqRecordsAccount = $event" @duplicate="handleDuplicateAccount" @reauth="handleReAuth" @refresh-token="handleRefresh" @recover-state="recoverOne" @delete="handleDelete" @reset-quota="handleResetQuota" @set-privacy="handleSetPrivacy" @create-spark-shadow="handleCreateSparkShadow" @manage-openai-totp="handleManageOpenAITotp" />
     <OpenAILoginImportDialog v-if="authStore.isAdmin && showOpenAILogin" :show="showOpenAILogin" :proxies="proxies" :groups="groups" @close="showOpenAILogin = false" @imported="handleDataImported" />
     <OpenAITotpDialog v-if="authStore.isAdmin && openAITotpAccount" :show="true" :account="openAITotpAccount" @close="openAITotpAccount = null" />
     <SyncFromCrsModal v-if="syncModalMounted" :show="showSync" @close="showSync = false" @synced="reloadAfterWrite" />
@@ -470,7 +470,7 @@
  * actions and dialogs. Cells and the toolbar live in components/admin/account/table; rows are never copied into
  * dialogs that edit them (each dialog gets its own snapshot or loads the account).
  */
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef, toRaw, watch } from 'vue'
 import { useDebounceFn, useEventListener, useIntersectionObserver, useResizeObserver } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
@@ -524,6 +524,7 @@ import { accountTypeText } from '@/components/admin/account/table/accountLabels'
 import { ACCOUNT_COLUMN_VERSION, ROUND18_OPTIONAL_COLUMNS, GROUPS_WRAP, NAME_WRAP, STATUS_WRAP, migrateAccountColumnOrder, migrateAccountHiddenColumns } from '@/components/admin/account/table/accountColumns'
 import type { Column } from '@/components/common/types'
 import { ROW_BEAT_MS, useAccountsLiveTable, type LiveAccount } from '@/components/admin/account/table/useAccountsLiveTable'
+import { sameValue } from '@/composables/useLiveTable'
 import AccountCapacityCell from '@/components/account/AccountCapacityCell.vue'
 import AccountPriorityCell from '@/components/account/AccountPriorityCell.vue'
 import AccountUsageCell from '@/components/account/AccountUsageCell.vue'
@@ -595,9 +596,36 @@ const usedAge = (value: string | null | undefined) => lastUsedAge(value, rowNow.
 const proxies = ref<AccountProxy[]>([])
 const groups = ref<AdminGroup[]>([])
 const groupsById = computed(() => new Map(groups.value.map((group) => [group.id, group])))
-/** The row's groups in the groups page's order. */
-const groupsOf = (row: Pick<AccountListItem, 'group_ids'>) =>
-  orderGroups((row.group_ids ?? []).flatMap((id) => groupsById.value.get(id) ?? []))
+/**
+ * The row's groups in the groups page's order. Round 19: kept per row while its group ids and the catalogue stay the
+ * same, so an unchanged row hands its groups cell the same array and the cell does not re-render on a beat.
+ */
+const groupsMemo = new WeakMap<object, { ids: unknown; catalogue: Map<number, AdminGroup>; groups: AdminGroup[] }>()
+const groupsOf = (row: Pick<AccountListItem, 'group_ids'>) => {
+  const ids = toRaw(row.group_ids)
+  const catalogue = groupsById.value
+  const key = toRaw(row) as object
+  const hit = groupsMemo.get(key)
+  if (hit && hit.catalogue === catalogue && sameValue(hit.ids, ids)) return hit.groups
+  const list = orderGroups((ids ?? []).flatMap((id) => catalogue.get(id) ?? []))
+  groupsMemo.set(key, { ids, catalogue, groups: list })
+  return list
+}
+/**
+ * Round 19: the page's entry and the manual refresh read the catalogue; an equal answer keeps the old one (no row
+ * repaints). Round 19 fix pass (A1): only the latest read writes, so an entry read that answers after a refresh does
+ * not put the older names back (the api reads take no signal; the older answer is dropped instead).
+ */
+let catalogueSeq = 0
+const refreshGroupCatalogue = async () => {
+  const seq = ++catalogueSeq
+  try {
+    const next = await adminAPI.groups.getAll()
+    if (seq === catalogueSeq && !sameValue(groups.value, next)) groups.value = next
+  } catch (error) {
+    if (seq === catalogueSeq) console.error('Failed to load groups:', error)
+  }
+}
 
 // ---- Columns: which are shown, remembered for phones (<768) and wider screens apart; one order for both ----
 const HIDDEN_COLUMNS_KEY = 'account-hidden-columns-v2'
@@ -670,6 +698,8 @@ const pagination = reactive({ page: 1, page_size: getPersistedPageSize() })
 const listFilters = (): AccountListFilters => ({ ...filters, search: search.value.trim() })
 
 const qualityMeta = ref<{ global_enabled: boolean; stale: boolean } | null>(null)
+/** Round 19: what the groups cells read of the flags: one boolean, so a beat with the same flags re-renders no row. */
+const qualityGateOff = computed(() => qualityMeta.value?.global_enabled === false && qualityMeta.value?.stale === false)
 /** When the rows were last read from the server (a page load or the 3 s beat): the bar's "updated at". */
 const syncedAt = ref<number | null>(null)
 /** The page the pagination bar shows: the one whose rows are on screen (it follows them, not the click). */
@@ -713,7 +743,7 @@ const live = useAccountsLiveTable({
   matches: (row) =>
     accountMatchesFilters(row, listFilters(), { now: () => now.value, currentTime, matchesCategory: groupCategories.matchesFilter, quality: row.quality }),
   onQualityMeta: (meta) => {
-    qualityMeta.value = meta
+    if (!sameValue(qualityMeta.value, meta)) qualityMeta.value = meta
   },
   onPageShown: (page) => Object.assign(shownPage, { page: page.page, page_size: page.pageSize }),
   onSynced: (at) => {
@@ -864,12 +894,18 @@ const handlePageSizeChange = (size: number) => {
   pagination.page = 1
   void reload()
 }
-/** Sync now and re-sort by the current sort and filters; the usage windows skip their cache. */
+/**
+ * Sync now and re-sort by the current sort and filters; the usage windows skip their cache. Round 19: the whole page,
+ * auto refresh on or off: the load brings every column's data and the quality panel and board with it (the runs that
+ * complete a load go ahead while paused), the strip counts, the probe switch and the group catalogue come along.
+ */
 const handleManualRefresh = () => {
   live.forceUsageRefresh()
   void loadUpstreamBillingProbeGlobalState()
+  void refreshGroupCatalogue()
   statusCounts.refresh()
-  return reload()
+  // Round 19: the same query read again (stale while revalidate): the rows stay undimmed, only the progress bar runs
+  return table.reload({ revalidate: true }).catch(showLoadError)
 }
 
 // ---- Columns ----
@@ -1133,6 +1169,14 @@ const savePriority = async (row: LiveAccount, priority: number) => {
     const updated = await adminAPI.accounts.update(row.id, { priority })
     return { priority: updated.priority }
   })
+}
+/** Round 19: one save per row, so the scheduling and priority cells get the same prop on every render of the row. */
+const prioritySavers = new WeakMap<object, (priority: number) => Promise<void>>()
+const prioritySaver = (row: LiveAccount) => {
+  const key = toRaw(row) as object
+  let save = prioritySavers.get(key)
+  if (!save) prioritySavers.set(key, (save = (priority: number) => savePriority(row, priority)))
+  return save
 }
 const handleIQSummaryUpdated = (targets: IQTargetSummary[]) => {
   const account = iqRecordsAccount.value
@@ -1477,7 +1521,7 @@ const bulkEditModalMounted = useLazyMount(showBulkEdit)
 const tempUnschedModalMounted = useLazyMount(showTempUnsched)
 const errorPassthroughModalMounted = useLazyMount(showErrorPassthrough)
 const tlsProfilesModalMounted = useLazyMount(showTLSFingerprintProfiles)
-const menu = reactive<{ show: boolean; acc: Account | null; anchorRect: DOMRect | null; opener: HTMLElement | null }>({ show: false, acc: null, anchorRect: null, opener: null })
+const menu = reactive<{ show: boolean; acc: Account | null; opener: HTMLElement | null }>({ show: false, acc: null, opener: null })
 
 // ---- The group picker of the groups column (spec 4.3) ----
 const picker = reactive<{ account: Pick<Account, 'id' | 'name' | 'platform'> | null; anchor: HTMLElement | null; focusSearch: boolean; opener: HTMLElement | null }>({ account: null, anchor: null, focusSearch: false, opener: null })
@@ -1551,9 +1595,12 @@ const openIqRecordsById = async (id: number) => {
   if (detail) iqRecordsAccount.value = detail
 }
 const openMenu = (account: Account, event: MouseEvent) => {
+  if (menu.show && menu.opener === event.currentTarget) {
+    menu.show = false
+    return
+  }
   menu.acc = account
   menu.opener = event.currentTarget as HTMLElement
-  menu.anchorRect = menu.opener.getBoundingClientRect()
   menu.show = true
 }
 const handleTest = async (account: AccountListItem) => {
@@ -1779,28 +1826,6 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
     clearSelection()
   }
 })
-// Scrolling the table closes the row menu; scrolling inside the menu does not, nor a scroll that leaves its button where
-// it was. The bulk bar going away (a batch recovery ending) makes room above the list: scrolled to the bottom, the list
-// scrolls back by as much and the rows stay; otherwise the rows move up and the menu follows its button (7i-5). So it
-// does when the list changes size under it: a live update makes a card above it taller or shorter (7m-3).
-const menuButtonMoved = () => {
-  const rect = menu.opener?.getBoundingClientRect()
-  return !rect || !menu.anchorRect || rect.top !== menu.anchorRect.top || rect.left !== menu.anchorRect.left
-}
-const realignMenu = () => {
-  if (!menu.show || !menu.opener) return
-  if (!menu.opener.isConnected) menu.show = false
-  else menu.anchorRect = menu.opener.getBoundingClientRect()
-}
-useEventListener(window, 'scroll', (event: Event) => {
-  if (!menu.show || (event.target instanceof Element && event.target.closest('.action-menu-content'))) return
-  if (menuButtonMoved()) menu.show = false
-}, true)
-watch(() => selIds.value.length > 0, async () => {
-  await nextTick()
-  realignMenu()
-})
-useResizeObserver(accountTableRef, realignMenu)
 
 let cancelModalPrefetch: (() => void) | null = null
 onMounted(async () => {
@@ -1809,11 +1834,10 @@ onMounted(async () => {
   })
   void loadUpstreamBillingProbeGlobalState()
   cancelModalPrefetch = prefetchWhenIdle([loadCreateAccountModal, loadEditAccountModal], 3000)
-  const [proxiesResult, groupsResult] = await Promise.allSettled([adminAPI.proxies.getAll(), adminAPI.groups.getAll()])
+  // The catalogue through its one reader (A1): a manual refresh that answers first keeps its newer names.
+  const [proxiesResult] = await Promise.allSettled([adminAPI.proxies.getAll(), refreshGroupCatalogue()])
   if (proxiesResult.status === 'fulfilled') proxies.value = proxiesResult.value
   else console.error('Failed to load proxies:', proxiesResult.reason)
-  if (groupsResult.status === 'fulfilled') groups.value = groupsResult.value
-  else console.error('Failed to load groups:', groupsResult.reason)
 })
 onUnmounted(() => cancelModalPrefetch?.())
 </script>

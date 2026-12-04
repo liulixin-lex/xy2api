@@ -39,13 +39,14 @@
   --color-text-muted: var(--ink-3);
   --color-text-muted-on-pill: var(--ink-3);
 
-  /* Switches (scheduling and IQ checks): green when on (--ok), not the interaction sky: an "on" switch is a state of the
-     account (taking part), and a column of switches all on stays a quiet green line instead of an orange band
-     (round 10, T1); a hollow ink ring off */
-  --color-switch-on: var(--switch-on);   /* round 12 (A): a calmer green than --ok, so a column of switches is not a saturated band */
-  --color-switch-off: var(--ink-4);
+  /* Round 19: upstream sub2api's plain switch, including the knob shadow on the pale off track. */
+  --switch-on: #14b8a6;
+  --color-switch-on: var(--switch-on);
+  --color-switch-on-hover: #0d9488;
+  --color-switch-off: #e5e7eb;
+  --color-switch-off-hover: #d1d5db;
   --color-switch-thumb: #ffffff;
-  --color-switch-thumb-off: var(--surface-elevated);
+  --switch-thumb-shadow: 0 1px 3px rgba(0, 0, 0, .1), 0 1px 2px -1px rgba(0, 0, 0, .1);
 
   /* Status fills (dots) */
   --color-status-ok: var(--ok);
@@ -65,8 +66,6 @@
 
   /* Second round (spec 12): a ticked row under the pointer, still told apart from a hovered or a ticked one */
   --color-bg-selected-hover: color-mix(in oklab, var(--surface-base) 89%, var(--accent));
-  /* A switch that is on, under the pointer */
-  --color-switch-on-hover: color-mix(in oklab, var(--color-switch-on) 86%, var(--ink-1));
   /* Capacity fills by use (12.4): background and text. Light yellow text is a step darker than the spec's #a16207,
      which is 4.42:1 on its fill. */
   --color-cap-green-bg: var(--ok-soft);
@@ -141,8 +140,8 @@
   --pill-gap-x: 4px;
   --pill-gap-y: 3px;
   --dot-size: 7px;
-  --switch-width: 28px;
-  --switch-height: 16px;
+  --switch-width: 36px;
+  --switch-height: 20px;
   /* Floating layers of the accounts page */
   --sidebar-width: 460px;
   --popover-width: 280px;
@@ -167,10 +166,7 @@
   --color-status-exempt-text: var(--color-violet-300);
   --color-cap-orange-bg: color-mix(in oklab, var(--color-orange-400) 16%, transparent);
   --color-cap-orange-text: var(--color-orange-300);
-  /* Round 12 (A, review): the dark knob is the sheet colour in both states. White on the mint "on" track read 2.35:1
-     (2.14:1 under the pointer) and the light bead on the grey "off" track 1.98:1; a dark knob reads 6.9:1 on, 7.6:1
-     under the pointer and 5.0:1 off, the track keeping its light mint (styles/__tests__/switchKnob.review12.spec.ts) */
-  --color-switch-thumb: var(--surface-elevated);
-  --color-switch-thumb-off: var(--surface-elevated);
+  --color-switch-off: #475569;
+  --color-switch-off-hover: #64748b;
   --color-mark-glyph: var(--ink-inverse);
 }

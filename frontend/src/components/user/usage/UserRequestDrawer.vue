@@ -28,12 +28,21 @@
       <section class="dsec">
         <div class="dsec__head"><span class="dsec__title">{{ t('usage.requestDetail.request') }}</span></div>
         <dl class="uu-kv">
-          <div data-testid="usage-detail-model"><dt>{{ t('usage.model') }}</dt><dd>{{ row.model }}</dd></div>
+          <div data-testid="usage-detail-model">
+            <dt>{{ t('usage.model') }}</dt>
+            <dd>{{ row.model }} <button v-if="pickWords.model" type="button" class="uu-pick" data-pick="model" @click="pick('model')">{{ t(pickWords.model) }}</button></dd>
+          </div>
           <div><dt>{{ t('usage.type') }}</dt><dd>{{ requestTypeLabel(row, t) }}</dd></div>
           <div v-if="row.native_compaction_v2" data-testid="usage-detail-compaction"><dt>{{ t('admin.usage.cols.nativeCompaction') }}</dt><dd>{{ t('usage.nativeCompactionV2') }}</dd></div>
           <div v-if="row.reasoning_effort"><dt>{{ t('usage.reasoningEffort') }}</dt><dd>{{ formatReasoningEffort(row.reasoning_effort) }}</dd></div>
           <div><dt>{{ t('admin.usage.billingMode') }}</dt><dd>{{ getBillingModeLabel(getDisplayBillingMode(row), t) }}</dd></div>
-          <div><dt>{{ t('admin.usage.group') }}</dt><dd>{{ groupLabel(row, false) || '—' }}</dd></div>
+          <div>
+            <dt>{{ t('admin.usage.group') }}</dt>
+            <dd>
+              {{ groupLabel(row, false) || (pickWords.group ? `#${row.group_id ?? row.group?.id}` : '—') }}
+              <button v-if="pickWords.group" type="button" class="uu-pick" data-pick="group" @click="pick('group')">{{ t(pickWords.group) }}</button>
+            </dd>
+          </div>
           <div><dt>{{ t('usage.inboundEndpoint') }}</dt><dd class="num">{{ endpointPair(row, false).inbound || '—' }}</dd></div>
         </dl>
       </section>
@@ -80,7 +89,10 @@
         <div class="uq-ids">
           <div class="uq-id" data-testid="usage-detail-api-key">
             <span class="uq-id__k">{{ t('admin.insight.usage.drawer.key') }}</span>
-            <span class="uq-id__v">{{ row.api_key?.name || '—' }}</span>
+            <span class="uq-id__v">
+              {{ row.api_key?.name || (pickWords.api_key ? `#${row.api_key_id}` : '—') }}
+              <button v-if="pickWords.api_key" type="button" class="uu-pick" data-pick="api_key" @click="pick('api_key')">{{ t(pickWords.api_key) }}</button>
+            </span>
             <span></span>
           </div>
           <div class="uq-id" data-testid="usage-detail-request_id">
@@ -138,6 +150,7 @@ import UsageLatencyBreakdown from '@/components/admin/usage/UsageLatencyBreakdow
 import UsageTokenBreakdown from '@/components/admin/usage/UsageTokenBreakdown.vue'
 import UsageCostBreakdown from '@/components/admin/usage/UsageCostBreakdown.vue'
 import UsageTierDetailsDialog from '@/components/admin/usage/UsageTierDetailsDialog.vue'
+import { detailPickWords, type CellPickKind, type CellPicks } from '@/components/admin/usage/headFilter'
 import { formatFullLogTime, formatReasoningEffort, formatUsd } from '@/utils/format'
 import { getBillingModeLabel, getDisplayBillingMode, isImageUsage } from '@/utils/billingMode'
 import { formatImageBillingSize } from '@/utils/imageUsage'
@@ -147,6 +160,7 @@ import type { AdminUsageLog, UsageLog } from '@/types'
 const props = withDefaults(
   defineProps<{
     row: UsageLog | null
+    picks?: CellPicks
     /** Row keys of the page, for previous / next */
     list?: number[]
     index?: number
@@ -155,7 +169,14 @@ const props = withDefaults(
   }>(),
   { list: () => [], index: -1, showTokenSpeed: false, showCacheHitRate: false }
 )
-const emit = defineEmits<{ (e: 'close'): void; (e: 'step', dir: -1 | 1): void }>()
+const emit = defineEmits<{ close: []; step: [dir: -1 | 1]; cellPick: [kind: CellPickKind, row: UsageLog] }>()
+
+const pickWords = computed(() => detailPickWords(props.picks, props.row))
+function pick(kind: CellPickKind) {
+  if (!props.row) return
+  emit('cellPick', kind, props.row)
+  emit('close')
+}
 
 const { t } = useI18n()
 /** The shared breakdowns take the admin row type; a user row is the same record without the admin fields. */
@@ -186,3 +207,11 @@ const tokenRead = computed(() => {
 const { copiedKey: copied, copyToClipboard } = useClipboard()
 const copy = (v: string) => copyToClipboard(v)
 </script>
+
+<style scoped>
+.uu-pick {
+  min-height: 40px; margin-inline-start: 4px; padding: 0 4px; color: var(--accent-ink);
+  font-size: var(--fs-small); font-weight: var(--fw-medium); border-radius: var(--r-ctl);
+}
+.uu-pick:focus-visible { outline: 2px solid var(--focus-ring); }
+</style>

@@ -32,8 +32,15 @@ const props = withDefaults(
 )
 
 const uid = vizUid('rib')
+// Round 19: labels, counts and fresh row objects can change independently of the paths.
+const bands = computed<RibbonItem[]>((previous) => {
+  const next = props.items.map(({ id, share, color }) => ({ id, share, color }))
+  return previous?.length === next.length && next.every((b, i) =>
+    b.id === previous[i].id && b.share === previous[i].share && b.color === previous[i].color)
+    ? previous : next
+})
 const layout = computed(() =>
-  ribbonLayout(props.items, { rowH: props.rowH, rowTop: props.rowTop, width: props.width, gap: props.gap })
+  ribbonLayout(bands.value, { rowH: props.rowH, rowTop: props.rowTop, width: props.width, gap: props.gap })
 )
 const A = '(var(--ribbon-a) * var(--viz-rib-src))'
 const B = '(var(--ribbon-b) * var(--viz-rib-mid))'

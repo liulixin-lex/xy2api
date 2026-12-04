@@ -6,6 +6,9 @@
  *   filter goes along, as it decides the group concurrency the rows carry.
  * - Quality summary, every 5 s: the backend's own shape, a value (or null) for every id. qualityLanded() waits for
  *   the next one (a recovery holds its lock until the rows show the summary after it, or that summary fails).
+ *   Round 19: an account whose summary did not change keeps the very object it had (the groups cell and its memo see
+ *   the same reference), and the page-wide flags are reported only when they change: a beat with the same answer
+ *   touches no row and no page state.
  * - Today's stats and upstream balances, every 30 s: batch endpoints with defaults for every id.
  * - Usage windows: after each load only, from a 5-minute cache (a manual refresh skips the cache).
  * - Membership check: every 30 s (the engine's default); rows that no longer match the filters are dimmed in place.
@@ -15,7 +18,7 @@ import { adminAPI } from '@/api/admin'
 import { backendSummary } from '@/api/admin/schedQuality'
 import type { BackendAccountSummary } from '@/api/admin/schedQualityTypes'
 import type { UpstreamBalanceItem } from '@/api/admin/accounts'
-import { useLiveTable, type LiveRowId, type LiveTable, type LiveTask } from '@/composables/useLiveTable'
+import { sameValue, useLiveTable, type LiveRowId, type LiveTable, type LiveTask } from '@/composables/useLiveTable'
 import type { AccountListItem, AccountUsageInfo, WindowStats } from '@/types'
 import type { AccountListFilters } from './accountFilters'
 
@@ -82,10 +85,22 @@ export function useAccountsLiveTable(options: AccountsLiveOptions) {
       }
     }
   }
-  // The engine writes the answer once fetch returns; the waiters hear of it after that.
-  const settleQuality = (run: number) => setTimeout(() => releaseQuality(run), 0)
   // Leaving the page: nobody is left to wait for (7g-2).
   onScopeDispose(() => releaseQuality(Number.POSITIVE_INFINITY))
+  /**
+   * Round 19: the last summary of each account. An answer equal to it hands the engine the same object, so the row's
+   * `quality` keeps its reference beat after beat (and after a load, which brings rows without it).
+   */
+  const qualityById = new Map<number, BackendAccountSummary>()
+  /** The flags last reported, and what the run being written brings (reported once its rows are written). */
+  let qualityMeta: { global_enabled: boolean; stale: boolean } | null = null
+  let landing: { run: number; meta: { global_enabled: boolean; stale: boolean } | null } | null = null
+  const stableQuality = (account: BackendAccountSummary) => {
+    const previous = qualityById.get(account.account_id)
+    if (previous && sameValue(previous, account)) return previous
+    qualityById.set(account.account_id, account)
+    return account
+  }
   const usageCache = new Map<number, { usage: AccountUsageInfo | null; error: string | null; at: number }>()
 
   const table: LiveTable<LiveAccount> = useLiveTable<LiveAccount>({
@@ -121,31 +136,44 @@ export function useAccountsLiveTable(options: AccountsLiveOptions) {
         fetch: async (ids, signal) => {
           const run = ++qualityRuns
           if (!options.wants.quality()) {
-            settleQuality(run)
+            landing = { run, meta: null }
             return []
           }
           const byId = new Map<number, BackendAccountSummary>()
+          let meta: { global_enabled: boolean; stale: boolean } | null = null
           try {
             for (const part of chunk(numericIds(ids), QUALITY_MAX_IDS)) {
               const summary = await backendSummary(part, { signal })
-              options.onQualityMeta?.({ global_enabled: summary.global_enabled, stale: summary.stale })
-              for (const account of summary.accounts) byId.set(account.account_id, account)
+              meta = { global_enabled: summary.global_enabled, stale: summary.stale }
+              for (const account of summary.accounts) byId.set(account.account_id, stableQuality(account))
             }
           } catch (error) {
             // A failed summary (not an aborted one: its run is owed again) ends the wait: the lock holds no longer (7g-2).
             if (!signal.aborted) releaseQuality(run)
             throw error
           }
-          settleQuality(run)
+          landing = { run, meta }
           return ids.map((id) => [id, { quality: byId.get(Number(id)) ?? null }] as const)
+        },
+        // Round 19: the answer may wait for a scroll to stop; the flags and the waiters follow the rows, not the
+        // response (an aborted run never gets here: the engine runs it again).
+        applied: () => {
+          const done = landing
+          landing = null
+          if (!done) return
+          if (done.meta && !(qualityMeta && sameValue(qualityMeta, done.meta))) {
+            qualityMeta = done.meta
+            options.onQualityMeta?.({ ...done.meta })
+          }
+          releaseQuality(done.run)
         }
       },
       {
         name: 'today',
         intervalMs: STATS_BEAT_MS,
-        fetch: async (ids) => {
+        fetch: async (ids, signal) => {
           if (!options.wants.today()) return []
-          const result = await adminAPI.accounts.getBatchTodayStats(numericIds(ids))
+          const result = await adminAPI.accounts.getBatchTodayStats(numericIds(ids), { signal })
           const stats = result.stats ?? {}
           return ids.map((id) => [id, { today_stats: stats[String(id)] ?? emptyTodayStats() }] as const)
         }
@@ -174,7 +202,7 @@ export function useAccountsLiveTable(options: AccountsLiveOptions) {
       {
         name: 'usage',
         intervalMs: 0,
-        fetch: async (ids) => {
+        fetch: async (ids, signal) => {
           if (!options.wants.usage()) return []
           const force = forceUsage
           forceUsage = false
@@ -185,7 +213,11 @@ export function useAccountsLiveTable(options: AccountsLiveOptions) {
           })
           const due = supported.filter((id) => force || !(now - (usageCache.get(id)?.at ?? 0) < USAGE_CACHE_MS))
           if (due.length) {
-            const result = await adminAPI.accounts.getBatchUsage(due, force)
+            const result = await adminAPI.accounts.getBatchUsage(due, force, { signal }).catch((error: unknown) => {
+              // Round 19: an aborted run is run again; it still owes the manual refresh its cache skip.
+              if (signal.aborted && force) forceUsage = true
+              throw error
+            })
             for (const id of due) {
               const key = String(id)
               usageCache.set(id, { usage: result.usage?.[key] ?? null, error: result.errors?.[key] ?? null, at: now })

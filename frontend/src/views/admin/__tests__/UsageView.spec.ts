@@ -8,12 +8,15 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, ref } from 'vue'
 
 import UsageView from '../UsageView.vue'
+// Round 19: the page's reads pass { signal } (aborted when a newer read or leaving the page replaces them); call
+// assertions expect it as the last argument.
 
 const metricSettings = vi.hoisted(() => ({ usageCacheHitRateEnabled: true, usageTokenSpeedEnabled: true, fetch: vi.fn() }))
 vi.mock('@/stores/adminSettings', () => ({ useAdminSettingsStore: () => metricSettings }))
 // Round 11: a click's reload starts a frame after it paints (afterPaint, tested on its own); these tests read the reload
 // at once.
-vi.mock('@/components/admin/usage/afterPaint', () => ({ afterPaint: (fn: () => void) => fn() }))
+// Round 19: the page takes its afterPaint from useAfterPaint (bound to the page); both run the work at once here.
+vi.mock('@/components/admin/usage/afterPaint', () => ({ afterPaint: (fn: () => void) => fn(), useAfterPaint: () => (fn: () => void) => fn() }))
 
 const { list, exportList, getStats, getSnapshotV2, getById, getAccountById, getModelStats, getUsageTrend, listErrorLogs, routeQuery, saveAs } = vi.hoisted(() => {
   vi.stubGlobal('localStorage', {
@@ -64,6 +67,9 @@ vi.mock('@/api/admin', () => ({
     usage: {
       list,
       getStats,
+      // Round 19 fix pass (A3): the RPM / TPM task hands a failure to the scheduler (the head would read "out of date"):
+      // the page's own read, answered here.
+      getRates: vi.fn().mockResolvedValue({ rpm: 0, tpm: 0 }),
     },
     dashboard: {
       getSnapshotV2,
@@ -257,7 +263,7 @@ describe('admin UsageView route filters', () => {
     await flushPromises()
 
     expect((wrapper.vm as any).activeTab).toBe('errors')
-    expect(listErrorLogs).toHaveBeenCalledWith(expect.objectContaining({ view: 'all', account_id: 7 }))
+    expect(listErrorLogs).toHaveBeenCalledWith(expect.objectContaining({ view: 'all', account_id: 7 }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
     expect(list).toHaveBeenCalledWith(expect.objectContaining({ account_id: 7 }), expect.anything())
     expect(getAccountById).toHaveBeenCalledWith(7)
     expect(wrapper.find('[data-test="account-filter-label"]').text()).toBe('busy-account')
@@ -362,8 +368,8 @@ describe('admin UsageView below 1024px', () => {
 // Mobile list plan (B): the usage columns are remembered twice, below 768px (phone defaults) and from 768px (the page's
 // existing key and its version chain); the errors tab keeps its own keys the same way.
 describe('admin UsageView columns per width', () => {
-  const setPhone = (phone: boolean) => vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
-    matches: query.includes('min-width') ? !phone : true, media: query, onchange: null,
+  const setPhone = (phone: boolean, mouse = !phone) => vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
+    matches: query.includes('hover: hover') ? mouse : query.includes('min-width') ? !phone : true, media: query, onchange: null,
     addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
   }) as unknown as MediaQueryList)
   const mountView = () => mount(UsageView, {
@@ -403,6 +409,11 @@ describe('admin UsageView columns per width', () => {
     const w = mountView()
     await flushPromises()
     expect(keys(w)).toEqual(['email', 'account', 'model', 'tokens', 'cost', 'latency', 'created_at'])
+    // Round 19: the phone's visible, filterable columns get funnels. Touch uses the drawer to filter by row.
+    const table = w.findComponent({ name: 'UsageTable' })
+    expect(Object.keys(table.props('headFilters'))).toEqual(['email', 'account', 'model'])
+    expect(table.props('picks')).toBeUndefined()
+    expect(w.findComponent({ name: 'UsageRequestDrawer' }).props('picks').user).toBeDefined()
     expect(w.get('[data-test="info"]').text()).toBe('common.table.count')
     const phoneTools = w.get('[data-test="phone-tools"]')
     await phoneTools.get('[data-testid="usage-column-settings"]').trigger('click')
@@ -413,6 +424,17 @@ describe('admin UsageView columns per width', () => {
     await phoneTools.get('[data-testid="usage-column-reset"]').trigger('click')
     expect(keys(w)).not.toContain('group')
     expect(localStorage.getItem('usage-hidden-columns-narrow')).toBeNull()
+    w.unmount()
+  })
+
+  it.each([[true, true], [false, false]])('round 19: phone=%s, mouse=%s routes picks by input', async (phone, mouse) => {
+    setPhone(phone, mouse)
+    const w = mountView()
+    await flushPromises()
+    const table = w.findComponent({ name: 'UsageTable' })
+    expect(table.props('headFilters').model).toBeDefined()
+    expect(!!table.props('picks')).toBe(mouse)
+    expect(!!w.findComponent({ name: 'UsageRequestDrawer' }).props('picks')).toBe(!mouse)
     w.unmount()
   })
 
@@ -648,7 +670,7 @@ describe('admin UsageView columns per width', () => {
     errors.vm.$emit('sort', 'model', 'asc')
     await flushPromises()
     expect([errors.props('sortBy'), errors.props('sortOrder')]).toEqual(['model', 'asc'])
-    expect(listErrorLogs).toHaveBeenLastCalledWith(expect.objectContaining({ sort_by: 'model', sort_order: 'asc' }))
+    expect(listErrorLogs).toHaveBeenLastCalledWith(expect.objectContaining({ sort_by: 'model', sort_order: 'asc' }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
     ;(w.vm as any).toggleCurrentColumn('model')
     await flushPromises()
     expect(w.get('[data-test="info"]').find('[data-test="table-sort-hint"]').exists()).toBe(true)
@@ -785,7 +807,7 @@ describe('admin UsageView native compaction filter', () => {
     expect(cards().props('statsPhase')).toBe('loading')
     ;(wrapper.vm as any).applyFilters()
     await flushPromises()
-    expect(getStats).toHaveBeenLastCalledWith(expect.objectContaining({ group_id: 54 }))
+    expect(getStats).toHaveBeenLastCalledWith(expect.objectContaining({ group_id: 54 }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
     expect(cards().props('statsPhase')).toBe('failed')
 
     getStats.mockResolvedValueOnce({ total_requests: 3, e2e_first_output_p50_ms: 9_000, e2e_first_output_samples: 3 })
@@ -816,7 +838,7 @@ describe('admin UsageView native compaction filter', () => {
     list.mockResolvedValue({ items: [], total: 0, pages: 0 })
     ;(wrapper.vm as any).refreshData()
     await flushPromises()
-    expect(getStats).toHaveBeenLastCalledWith(expect.objectContaining({ group_id: 56 }))
+    expect(getStats).toHaveBeenLastCalledWith(expect.objectContaining({ group_id: 56 }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
     expect(cards().props('statsPhase')).toBe('loaded')
     expect(cards().props('stats')).toMatchObject({ e2e_first_output_samples: 56 })
     wrapper.unmount()
@@ -836,7 +858,7 @@ describe('admin UsageView native compaction filter', () => {
     ;(wrapper.vm as any).filters.group_id = 77
     ;(wrapper.vm as any).applyFilters()
     await flushPromises()
-    expect(getStats).toHaveBeenLastCalledWith(expect.objectContaining({ group_id: 77 }))
+    expect(getStats).toHaveBeenLastCalledWith(expect.objectContaining({ group_id: 77 }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
     expect(paper().props('roll')).toBe(false)
     wrapper.unmount()
   })
@@ -873,7 +895,7 @@ describe('admin UsageView native compaction filter', () => {
     let answer!: (value: unknown) => void
     getStats.mockReturnValueOnce(new Promise((resolve) => { answer = resolve }))
     await setGroup(54)
-    expect(getStats).toHaveBeenLastCalledWith(expect.objectContaining({ group_id: 54 }))
+    expect(getStats).toHaveBeenLastCalledWith(expect.objectContaining({ group_id: 54 }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
     expect(cards().props('statsPhase')).toBe('loading')
     answer({ total_requests: 54, e2e_first_output_p50_ms: 6_000, e2e_first_output_samples: 54 })
     await flushPromises()
@@ -904,20 +926,24 @@ describe('admin UsageView native compaction filter', () => {
     await flushPromises()
     expect(cards().props('statsPhase')).toBe('failed')
 
+    // Round 19 fix pass (A6): the manual refresh of the filter on screen reads its stats alongside the list, so a failed
+    // list no longer blocks them (a new filter's stats still wait for its list: blocked, see the case above): the card
+    // waits for the new answer, never the one shown before the failures.
     list.mockRejectedValue(new Error('list down'))
+    let answer!: (value: unknown) => void
+    getStats.mockReturnValueOnce(new Promise((resolve) => { answer = resolve }))
     await refresh()
+    expect(cards().props('statsPhase')).toBe('loading')
+    answer({ total_requests: 20, e2e_first_output_p50_ms: 8_000, e2e_first_output_samples: 20 })
     await vi.advanceTimersByTimeAsync(120_000)
-    expect(cards().props('statsPhase')).toBe('blocked')
-
-    list.mockResolvedValue({ items: [], total: 0, pages: 0 })
-    getStats.mockResolvedValue({ total_requests: 20, e2e_first_output_p50_ms: 8_000, e2e_first_output_samples: 20 })
-    await refresh()
     expect(cards().props('statsPhase')).toBe('loaded')
     expect(cards().props('stats')).toMatchObject({ e2e_first_output_samples: 20 })
     wrapper.unmount()
   })
 
-  // Third review item 2: a cancelled list request of the same filter, ending late, changes nothing.
+  // Third review item 2: a cancelled list request of the same filter, ending late, changes nothing. Round 19 fix pass
+  // (A6): the manual refresh of the filter on screen now reads its stats alongside the list, so the list-following path
+  // (the filter applied again: the stats wait for its list) carries the case.
   it.each([
     ['a late success after a newer failure', 'resolve', false, 'blocked'],
     ['a late failure after a newer success', 'reject', true, 'loaded']
@@ -934,11 +960,11 @@ describe('admin UsageView native compaction filter', () => {
 
     let settleOld!: { resolve: (value: unknown) => void; reject: (error: unknown) => void }
     list.mockReturnValueOnce(new Promise((resolve, reject) => { settleOld = { resolve, reject } }))
-    ;(wrapper.vm as any).refreshData()
+    ;(wrapper.vm as any).applyFilters()
     await flushPromises()
     if (newerSucceeds) list.mockResolvedValueOnce({ items: [], total: 0, pages: 0 })
     else list.mockRejectedValueOnce(new Error('list down'))
-    ;(wrapper.vm as any).refreshData()
+    ;(wrapper.vm as any).applyFilters()
     await flushPromises()
     expect(cards().props('statsPhase')).toBe(expected)
     const statsCalls = getStats.mock.calls.length
@@ -963,7 +989,7 @@ describe('admin UsageView native compaction filter', () => {
     ;(wrapper.vm as any).filters.group_id = 54
     ;(wrapper.vm as any).applyFilters()
     await flushPromises()
-    expect(getStats).toHaveBeenLastCalledWith(expect.objectContaining({ group_id: 54 }))
+    expect(getStats).toHaveBeenLastCalledWith(expect.objectContaining({ group_id: 54 }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
     expect(cards().props('statsPhase')).toBe('loading')
     const statsCalls = getStats.mock.calls.length
 
@@ -1003,9 +1029,9 @@ describe('admin UsageView native compaction filter', () => {
       expect.objectContaining({ native_compaction_v2: true }),
       expect.anything()
     )
-    expect(getStats).toHaveBeenCalledWith(expect.objectContaining({ native_compaction_v2: true }))
-    expect(getModelStats).toHaveBeenCalledWith(expect.objectContaining({ native_compaction_v2: true }))
-    expect(getSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({ native_compaction_v2: true }))
+    expect(getStats).toHaveBeenCalledWith(expect.objectContaining({ native_compaction_v2: true }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
+    expect(getModelStats).toHaveBeenCalledWith(expect.objectContaining({ native_compaction_v2: true }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
+    expect(getSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({ native_compaction_v2: true }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
 
     list.mockClear()
     getStats.mockClear()
@@ -1021,9 +1047,9 @@ describe('admin UsageView native compaction filter', () => {
       expect.objectContaining({ native_compaction_v2: null }),
       expect.anything()
     )
-    expect(getStats).toHaveBeenCalledWith(expect.objectContaining({ native_compaction_v2: null }))
-    expect(getModelStats).toHaveBeenCalledWith(expect.objectContaining({ native_compaction_v2: null }))
-    expect(getSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({ native_compaction_v2: null }))
+    expect(getStats).toHaveBeenCalledWith(expect.objectContaining({ native_compaction_v2: null }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
+    expect(getModelStats).toHaveBeenCalledWith(expect.objectContaining({ native_compaction_v2: null }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
+    expect(getSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({ native_compaction_v2: null }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
   })
 })
 
@@ -1120,8 +1146,8 @@ describe('admin UsageView distribution metric toggles', () => {
     const now = new Date()
     const today = formatLocalDate(now)
     const yesterday = formatLocalDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))
-    expect(getSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({ start_date: yesterday, end_date: today, granularity: 'hour', include_trend: true, include_group_stats: false }))
-    expect(getSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({ start_time: expect.any(String), end_time: expect.any(String), include_trend: false, include_group_stats: true }))
+    expect(getSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({ start_date: yesterday, end_date: today, granularity: 'hour', include_trend: true, include_group_stats: false }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
+    expect(getSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({ start_time: expect.any(String), end_time: expect.any(String), include_trend: false, include_group_stats: true }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
 
     const paper = wrapper.findComponent({ name: 'UsageInsightPaper' })
     expect(paper.props('range')).toBe('h24')
@@ -1359,7 +1385,7 @@ describe('admin UsageView errors tab filter forwarding', () => {
       model: 'gpt-5.3-codex',
       account_id: 7,
       group_id: 3,
-    }))
+    }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
   })
 })
 
@@ -1730,16 +1756,22 @@ describe('admin UsageView · what a reload leaves alone', () => {
     w.unmount()
   })
 
-  // The rows on screen dim as one body while the reload is on its way, not each row by its own class: the flag read in
-  // every row's render re-rendered all of them, and a class on each row restyled every cell.
-  it('dims the table body, not each row, while the list reloads', async () => {
+  // The rows on screen dim as one body while another page is on its way, not each row by its own class: the flag read
+  // in every row's render re-rendered all of them, and a class on each row restyled every cell. Round 19 (stale while
+  // revalidate): the manual refresh reads the same query again and leaves the rows undimmed (the progress bar runs).
+  it('dims the table body, not each row, while another page loads; a manual refresh does not dim (round 19)', async () => {
     const w = mountView()
     await flushPromises()
     const table = () => w.findComponent({ name: 'UsageTable' })
     const row = { id: 1, created_at: '2026-01-01T00:00:00Z' }
+    const vm = w.vm as unknown as { refreshData: () => void; handlePageChange: (page: number) => void }
     expect(table().props('dimmed')).toBe(false)
     list.mockReturnValueOnce(new Promise(() => {}))
-    ;(w.vm as unknown as { refreshData: () => void }).refreshData()
+    vm.refreshData()
+    await flushPromises()
+    expect([table().props('loading'), table().props('dimmed')]).toEqual([true, false])
+    list.mockReturnValueOnce(new Promise(() => {}))
+    vm.handlePageChange(2)
     await flushPromises()
     expect(table().props('dimmed')).toBe(true)
     expect(table().props('rowClass')(row, 0) ?? '').not.toContain('opacity-60')

@@ -19,7 +19,7 @@
         <span v-for="p in subParts[id]" :key="p.k">{{ p.k }} <b>{{ p.v }}</b></span>
       </template>
       <template v-for="id in METRIC_ORDER" :key="`spark-${id}`" #[`spark-${id}`]>
-        <Spark :data="sparkData(id)" :cursor="view.pin" :mode="sparkMode" />
+        <Spark :data="sparks[id]" :cursor="view.pin" :mode="sparkMode" />
       </template>
       <template #sub-dur>
         <span v-if="statsFailed" class="ux-none" data-testid="uu-stats-failed">
@@ -100,6 +100,9 @@
             data-testid="uu-dist"
             @update:model-value="dist = $event as Dist"
           />
+          <!-- Round 19 fix pass (A7): the refresh failed and the rows below are the last loaded ones (approved: they
+               stay); one quiet note on the head's row, written whole, so nothing below moves -->
+          <span v-if="distStale" class="ux-stale" data-testid="uu-dist-stale">{{ t('admin.insight.staleNote') }}</span>
         </header>
         <FlowList
           v-if="distRows.length"
@@ -178,6 +181,8 @@ const props = defineProps<{
   /** The trend's read failed; the groups' read failed (round 17 review: each panel says so on its own) */
   trendFailed?: boolean
   groupsFailed?: boolean
+  /** Round 19 fix pass (A7): the model distribution's last read failed */
+  modelsFailed?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -292,6 +297,11 @@ function sparkData(id: InsightMetric) {
   const v = view.value
   return { values: series(id), slots: v.times.length, partial: v.partial, color: METRICS[id].color }
 }
+// Round 19: moving the cursor or refreshing the table reuses the series for this view.
+const sparks = computed(() => ({
+  requests: sparkData('requests'), tokens: sparkData('tokens'), cost: sparkData('cost'),
+}))
+
 const compareRows = computed(() => {
   if (props.range !== 'today' || !props.yesterday || props.gran !== 'hour') return null
   const byHour = new Map<number, TrendDataPoint>()
@@ -386,6 +396,8 @@ const distSorted = computed(() => {
   return distItems.value.slice().sort((a, b) => (b[f] ?? 0) - (a[f] ?? 0) || a.name.localeCompare(b.name))
 })
 const distSpace = computed(() => `uusage.${dist.value}`)
+/** The distribution on screen kept its rows through a failed refresh (a new query's failure shows no rows). */
+const distStale = computed(() => distRows.value.length > 0 && (dist.value === 'group' ? !!props.groupsFailed : dist.value === 'model' && !!props.modelsFailed))
 const distRows = computed<FlowRow[]>(() => {
   const f = m.value.field
   const kind = m.value.kind
@@ -458,3 +470,18 @@ function pickMore(item: MenuItem) {
   if (x) pickItem(x)
 }
 </script>
+
+<style scoped>
+/* Round 19 fix pass (A7): muted, on the head's own row. Written whole (the project cuts no text with an ellipsis,
+   review 4 #23): short of room it wraps to a second, balanced line, still lower than the head's controls, so the rows
+   below never move. */
+.ux-stale {
+  flex: 1 1 0;
+  min-width: 8em;
+  text-align: right;
+  text-wrap: balance;
+  line-height: 1.2;
+  font-size: var(--fs-micro);
+  color: var(--ink-3);
+}
+</style>

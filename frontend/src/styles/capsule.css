@@ -47,6 +47,99 @@
   --cap-fill: var(--pf-fill);
   --cap-sel: var(--pf-sel);
 }
+/* Round 19: upstream group colours belong to the two group components. Platforms added by this fork
+   fall back to their platform tokens. The usage table sets data-cat instead. */
+[data-group-plan][data-pf] {
+  --cap-fill: var(--grp-fill, var(--pf-fill));
+  --cap-ink: var(--grp-ink, var(--pf-ink));
+  --cap-window-tint: var(--grp-ink, var(--pf));
+}
+[data-group-plan='subscription'][data-pf] {
+  --cap-fill: var(--grp-sub-fill, var(--pf-fill));
+  --cap-ink: var(--grp-sub-ink, var(--grp-ink, var(--pf-ink)));
+  --cap-window-tint: var(--grp-sub-ink, var(--grp-ink, var(--pf)));
+}
+[data-group-plan][data-pf='anthropic'] {
+  --grp-fill: #fffbeb; --grp-ink: #b45309;
+  --grp-sub-fill: #ffedd5; --grp-sub-ink: #c2410c;
+}
+[data-group-plan][data-pf='openai'] {
+  --grp-fill: #f0fdf4; --grp-ink: #15803d;
+  --grp-sub-fill: #d1fae5; --grp-sub-ink: #047857;
+}
+[data-group-plan][data-pf='gemini'] {
+  --grp-fill: #f0f9ff; --grp-ink: #0369a1;
+  --grp-sub-fill: #dbeafe; --grp-sub-ink: #1d4ed8;
+}
+[data-group-plan][data-pf='antigravity'] {
+  --grp-fill: #fdf4ff; --grp-ink: #a21caf;
+  --grp-sub-fill: #f3e8ff; --grp-sub-ink: #7e22ce;
+}
+[data-group-plan][data-pf='grok'] {
+  --grp-fill: #f4f4f5; --grp-ink: #3f3f46;
+  --grp-sub-fill: #e4e4e7; --grp-sub-ink: #27272a;
+}
+[data-group-plan][data-pf='kimi'] {
+  --grp-fill: #fdf2f8; --grp-ink: #be185d;
+  --grp-sub-fill: #fce7f3;
+}
+[data-group-plan][data-pf='zhipu'] {
+  --grp-fill: #eef2ff; --grp-ink: #4338ca;
+  --grp-sub-fill: #e0e7ff;
+}
+[data-group-plan][data-pf='deepseek'] {
+  --grp-fill: #f0fdfa; --grp-ink: #0f766e;
+  --grp-sub-fill: #ccfbf1;
+}
+[data-group-plan][data-pf='minimax'] {
+  --grp-fill: #fff1f2; --grp-ink: #be123c;
+  --grp-sub-fill: #ffe4e6;
+}
+[data-group-plan][data-pf='composite'] {
+  --grp-fill: #ecfeff; --grp-ink: #155e75;
+  --grp-sub-fill: #cffafe;
+}
+:root.dark [data-group-plan][data-pf='anthropic'] {
+  --grp-fill: rgb(120 53 15 / 20%); --grp-ink: #fbbf24;
+  --grp-sub-fill: rgb(124 45 18 / 30%); --grp-sub-ink: #fb923c;
+}
+:root.dark [data-group-plan][data-pf='openai'] {
+  --grp-fill: rgb(20 83 45 / 20%); --grp-ink: #4ade80;
+  --grp-sub-fill: rgb(6 78 59 / 30%); --grp-sub-ink: #34d399;
+}
+:root.dark [data-group-plan][data-pf='gemini'] {
+  --grp-fill: rgb(12 74 110 / 20%); --grp-ink: #38bdf8;
+  --grp-sub-fill: rgb(30 58 138 / 30%); --grp-sub-ink: #60a5fa;
+}
+:root.dark [data-group-plan][data-pf='antigravity'] {
+  --grp-fill: rgb(112 26 117 / 20%); --grp-ink: #e879f9;
+  --grp-sub-fill: rgb(88 28 135 / 30%); --grp-sub-ink: #c084fc;
+}
+:root.dark [data-group-plan][data-pf='grok'] {
+  --grp-fill: #27272a; --grp-ink: #e4e4e7;
+  --grp-sub-fill: #3f3f46; --grp-sub-ink: #f4f4f5;
+}
+:root.dark [data-group-plan][data-pf='kimi'] {
+  --grp-fill: rgb(131 24 67 / 20%); --grp-ink: #f472b6;
+  --grp-sub-fill: rgb(131 24 67 / 30%);
+}
+:root.dark [data-group-plan][data-pf='zhipu'] {
+  --grp-fill: rgb(49 46 129 / 20%); --grp-ink: #818cf8;
+  --grp-sub-fill: rgb(49 46 129 / 30%);
+}
+:root.dark [data-group-plan][data-pf='deepseek'] {
+  --grp-fill: rgb(19 78 74 / 20%); --grp-ink: #2dd4bf;
+  --grp-sub-fill: rgb(19 78 74 / 30%);
+}
+:root.dark [data-group-plan][data-pf='minimax'] {
+  --grp-fill: rgb(136 19 55 / 20%); --grp-ink: #fb7185;
+  --grp-sub-fill: rgb(136 19 55 / 30%);
+}
+:root.dark [data-group-plan][data-pf='composite'] {
+  --grp-fill: rgb(22 78 99 / 20%); --grp-ink: #67e8f9;
+  --grp-sub-fill: rgb(22 78 99 / 30%);
+}
+
 [data-cat] {
   --cap: var(--ct, var(--ink-3));
   --cap-ink: var(--ct-ink, var(--tone-neutral-ink));

@@ -1,4 +1,4 @@
-import { computed, inject, onBeforeUnmount, onMounted, provide, ref, shallowRef, triggerRef, type InjectionKey, type Ref } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, provide, ref, shallowRef, triggerRef, watch, type InjectionKey, type Ref } from 'vue'
 import { isMotionReduced } from '@/composables/useAppearance'
 
 /**
@@ -72,20 +72,48 @@ export function createSettingsNav(group: Ref<string | null>): SettingsNav {
     entries.value.filter((entry) => group.value === null || entry.group === null || entry.group === group.value).sort(byPageOrder)
   )
 
+  /*
+   * Round 19 (P1, the owner: "刷新和滚动流畅丝滑，毫无卡顿"): a scroll frame reads the scroll position only. Round 18 read
+   * every section's box (and the bars') in every scroll frame. The sections' tops in the document, the page's height,
+   * the viewport's and the reading line (the bars' bottom) are cached, and read again only when they can have moved: a
+   * section or the page resizing (a ResizeObserver), the bars resizing or sticking, the window resizing, a section
+   * coming or going, another group.
+   */
+  interface Geometry { list: SettingsNavEntry[]; tops: number[]; line: number; height: number; viewport: number }
+  let geometry: Geometry | null = null
+  function readGeometry(): Geometry {
+    const list = sections.value.filter((entry) => entry.el.isConnected && entry.el.getClientRects().length > 0)
+    const y = window.scrollY
+    return {
+      list,
+      tops: list.map((entry) => entry.el.getBoundingClientRect().top + y),
+      line: barBottom() + SECTION_GAP + 8,
+      height: document.documentElement.scrollHeight,
+      viewport: window.innerHeight
+    }
+  }
+
   function measure() {
     frame = 0
     if (lockedTo) return
-    const list = sections.value.filter((entry) => entry.el.isConnected && entry.el.getClientRects().length > 0)
-    const line = barBottom() + SECTION_GAP + 8
-    const doc = document.documentElement
-    const atBottom = window.scrollY > 0 && window.innerHeight + window.scrollY >= doc.scrollHeight - 2
-    const index = pickCurrentSection(list.map((entry) => entry.el.getBoundingClientRect().top), line, atBottom)
-    current.value = index < 0 ? null : list[index].id
+    geometry ??= readGeometry()
+    const y = window.scrollY
+    const atBottom = y > 0 && geometry.viewport + y >= geometry.height - 2
+    const index = pickCurrentSection(geometry.tops.map((top) => top - y), geometry.line, atBottom)
+    current.value = index < 0 ? null : geometry.list[index].id
   }
 
   function schedule() {
     if (!frame) frame = requestAnimationFrame(measure)
   }
+  /** Something the cached places come from may have moved: read them again in the next frame. */
+  function stale() {
+    geometry = null
+    schedule()
+  }
+  const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(stale)
+  const barsObserver = typeof MutationObserver === 'undefined' ? null : new MutationObserver(stale)
+  watch(sections, stale)
 
   function unlock() {
     lockedTo = null
@@ -96,11 +124,13 @@ export function createSettingsNav(group: Ref<string | null>): SettingsNav {
 
   function register(entry: SettingsNavEntry) {
     entries.value = [...entries.value, entry]
-    schedule()
+    resizeObserver?.observe(entry.el)
+    stale()
     return () => {
       entries.value = entries.value.filter((item) => item !== entry)
       triggerRef(entries)
-      schedule()
+      resizeObserver?.unobserve(entry.el)
+      stale()
     }
   }
 
@@ -128,18 +158,27 @@ export function createSettingsNav(group: Ref<string | null>): SettingsNav {
   function resetScroll() {
     lockedTo = null
     window.scrollTo({ top: 0, behavior: 'auto' })
-    schedule()
+    stale()
   }
 
   onMounted(() => {
     window.addEventListener('scroll', schedule, { passive: true })
-    window.addEventListener('resize', schedule, { passive: true })
-    schedule()
+    window.addEventListener('resize', stale, { passive: true })
+    // The page's height (anything above a section growing moves it) and the bars (their size; sticking moves them).
+    resizeObserver?.observe(document.body)
+    const bars = document.querySelector('.bars')
+    if (bars) {
+      resizeObserver?.observe(bars)
+      barsObserver?.observe(bars, { attributes: true, attributeFilter: ['class'] })
+    }
+    stale()
   })
   onBeforeUnmount(() => {
     window.removeEventListener('scroll', schedule)
-    window.removeEventListener('resize', schedule)
+    window.removeEventListener('resize', stale)
     window.removeEventListener('scrollend', unlock)
+    resizeObserver?.disconnect()
+    barsObserver?.disconnect()
     clearTimeout(lockTimer)
     if (frame) cancelAnimationFrame(frame)
   })

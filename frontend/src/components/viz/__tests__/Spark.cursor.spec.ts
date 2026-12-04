@@ -21,14 +21,13 @@ describe('Spark cursor', () => {
     expect(dotX()).toBeGreaterThan(at1)
     expect(set).toHaveBeenCalledTimes(1)
 
-    // a new data object with the same series: drawn again, no animation
+    // Round 19: equal series keep even the existing drawing frame
     await w.setProps({ data: { values: [...values], slots: 5 } })
-    expect(set).toHaveBeenCalledTimes(2)
-    expect(set.mock.calls[1][1]).toBe('none')
+    expect(set).toHaveBeenCalledTimes(1)
 
-    // new values: the shape animates by its mode
+    // Polling with a stale entry mode updates the path in place
     await w.setProps({ data: { values: [2, 2, 2, 2, 9], slots: 5 } })
-    expect(set.mock.calls[2][1]).toBe('grow')
+    expect(set.mock.calls[1][1]).toBe('none')
     w.unmount()
   })
 

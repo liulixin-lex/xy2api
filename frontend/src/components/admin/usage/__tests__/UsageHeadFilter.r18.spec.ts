@@ -205,4 +205,24 @@ describe('UsageHeadFilter', () => {
     await sort.trigger('click')
     expect(w.findComponent(UsageHeadFilter).emitted('sort')).toEqual([['model', 'asc']])
   })
+
+  it('round 19: a touch-opened sheet leaves the keyboard closed and gives the modal its real opener', async () => {
+    const base = window.matchMedia('(max-width: 820px)')
+    const media = vi.spyOn(window, 'matchMedia').mockImplementation((q) => ({ ...base, media: q, matches: false }))
+    const frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((fn) => { fn(0); return 0 })
+    try {
+      const w = mountHead({ active: false, options })
+      const funnel = w.get('[data-testid="usage-head-filter-model"]')
+      funnel.element.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+      await flushPromises()
+      const input = w.get('[data-testid="usage-head-picker-input"]')
+      expect(document.activeElement).not.toBe(input.element)
+      expect(w.findComponent(PopoverStub).props('anchor')).toBe(funnel.element)
+      await input.trigger('keydown', { key: 'Tab', shiftKey: true })
+      expect(w.findComponent(PopoverStub).props('open')).toBe(true)
+    } finally {
+      frame.mockRestore()
+      media.mockRestore()
+    }
+  })
 })

@@ -42,11 +42,7 @@
       <div class="flex items-center space-x-3">
         <!-- "第 1–20 条，共 74 条 · 每页 [20]" (mobile list plan, copy); "第 1–20 条" when the total is not exact -->
         <p class="pager-text whitespace-nowrap text-sm tabular-nums" data-test="pagination-range">
-          {{
-            totalExact
-              ? t('pagination.range', { from: formatCount(fromItem), to: formatCount(toItem), total: formatCount(total) })
-              : t('pagination.rangeOpen', { from: formatCount(fromItem), to: formatCount(toItem) })
-          }}
+          {{ rangeText }}
         </p>
 
         <!-- Page size selector -->
@@ -190,6 +186,13 @@ const toItem = computed(() => {
   return to > props.total ? props.total : to
 })
 
+/** The wide row's range: "第 1–20 条，共 74 条", or "第 1–20 条" when the total is not exact. */
+const rangeText = computed(() =>
+  props.totalExact
+    ? t('pagination.range', { from: formatCount(fromItem.value), to: formatCount(toItem.value), total: formatCount(props.total) })
+    : t('pagination.rangeOpen', { from: formatCount(fromItem.value), to: formatCount(toItem.value) })
+)
+
 // The current page size is always one of the choices (round 11, from P3): a size the request or a saved preference
 // carries that the configured list lacks (12) would otherwise leave the select on its placeholder ("Select").
 // Above a list's cap (maxPageSize) a size is not offered: the cap itself is, in its place.
@@ -302,9 +305,24 @@ async function fitPages() {
     fitting = false
   }
 }
-/* The row is measured in the next frame, with that frame's layout: a new total arrives with a new list, and reading the
-   row's width right then would lay the whole page out once more (a full-page table switching filters). The first fit
-   and a resize go through the same frame (one measure however many ask in it). */
+/*
+ * Round 19 (P1, the owner: "刷新和滚动流畅丝滑，毫无卡顿"): the row is fitted only when what it holds can change: its width,
+ * the pages (the page, the page count, the page size), the range's text up to its digits (tabular figures: "共 12,345"
+ * and "共 12,350" are as wide), the pointer, the language and the fonts. A live refresh that only moves the total by a
+ * few records measures nothing (round 18 measured the row in a frame after every refresh: ~90ms of forced layout on a
+ * full usage page). The fit runs in the ResizeObserver's report, after the browser's own layout, so its first read lays
+ * nothing out; a change noticed elsewhere observes the row's parent again, which makes it report after the next
+ * layout. The fit's own changes (pages dropped, the pages on a line of their own) are not part of the shape: they never
+ * ask for another fit.
+ */
+const coarse = useMediaQuery('(pointer: coarse)')
+const shape = computed(() =>
+  [props.page, totalPages.value, perPage.value, props.showJump, props.showPageSizeSelector, coarse.value, rangeText.value.replace(/\d/g, '0')].join('|')
+)
+let observer: ResizeObserver | null = null
+let lastWidth = -1
+let fitWanted = false
+/** Without a ResizeObserver (an old browser): the next frame, with that frame's layout (one measure however many ask). */
 let fitFrame = 0
 function fitSoon() {
   if (fitFrame) return
@@ -313,25 +331,35 @@ function fitSoon() {
     void fitPages()
   })
 }
-// Touch sizes and wraps the row differently (the styles' own query): a change of pointer refits too.
-const coarse = useMediaQuery('(pointer: coarse)')
-watch(() => [props.page, props.total, props.pageSize, coarse.value], fitSoon)
-let observer: ResizeObserver | null = null
-let lastWidth = -1
+function refit() {
+  const parent = wideRef.value?.parentElement
+  if (!observer || !parent) return fitSoon()
+  fitWanted = true
+  observer.unobserve(parent)
+  observer.observe(parent)
+}
+watch(shape, refit)
+const fonts = typeof document !== 'undefined' ? document.fonts : undefined
 onMounted(() => {
-  fitSoon()
-  if (typeof ResizeObserver === 'undefined' || !wideRef.value?.parentElement) return
-  // Its width only: fewer pages can change the row's height (a line of its own on touch), which must not refit.
+  const parent = wideRef.value?.parentElement
+  fonts?.addEventListener?.('loadingdone', refit)
+  if (typeof ResizeObserver === 'undefined' || !parent) return fitSoon()
+  // Its width only: fewer pages can change the row's height (a line of its own on touch), which must not refit. The
+  // first report (the observation itself) makes the first fit.
   observer = new ResizeObserver(([entry]) => {
-    const width = Math.round(entry.contentRect.width)
-    if (width === lastWidth) return
-    lastWidth = width
-    fitSoon()
+    const width = entry?.contentRect ? Math.round(entry.contentRect.width) : Number.NaN
+    const moved = Number.isNaN(width) || width !== lastWidth
+    if (!Number.isNaN(width)) lastWidth = width
+    if (!moved && !fitWanted) return
+    fitWanted = false
+    void fitPages()
   })
-  observer.observe(wideRef.value.parentElement)
+  fitWanted = true
+  observer.observe(parent)
 })
 onBeforeUnmount(() => {
   observer?.disconnect()
+  fonts?.removeEventListener?.('loadingdone', refit)
   if (fitFrame) cancelAnimationFrame(fitFrame)
 })
 

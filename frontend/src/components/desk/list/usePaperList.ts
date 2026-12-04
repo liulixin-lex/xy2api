@@ -1,5 +1,5 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
-import { useEventListener } from '@vueuse/core'
+import { useDebounceFn, useEventListener } from '@vueuse/core'
 
 /**
  * A list on paper (batch 3 page guide §1, after the accounts page): from 1024px the whole page scrolls and the table's
@@ -38,12 +38,24 @@ export function usePaperList(options: {
   }
   let observer: ResizeObserver | null = null
   let observed: HTMLElement[] = []
+  // Round 19 (P1): whether the table fits depends on widths only. A live refresh makes the table taller or shorter
+  // (rows in and out) on every refresh: that measures nothing.
+  const widths = new WeakMap<Element, number>()
+  const onResize = (entries: ResizeObserverEntry[]) => {
+    let moved = false
+    for (const entry of entries) {
+      const width = entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect?.width
+      if (width === undefined || Number.isNaN(width) || Math.abs(width - (widths.get(entry.target) ?? -1)) > 0.25) moved = true
+      if (width !== undefined) widths.set(entry.target, width)
+    }
+    if (moved) schedule()
+  }
   const observe = () => {
     observer?.disconnect()
     const box = options.scrollBox()
     const table = box?.querySelector('table') ?? null
     observed = [box, table].filter((el): el is HTMLElement => !!el)
-    if (!observer && typeof ResizeObserver !== 'undefined') observer = new ResizeObserver(schedule)
+    if (!observer && typeof ResizeObserver !== 'undefined') observer = new ResizeObserver(onResize)
     observed.forEach((el) => observer?.observe(el))
     schedule()
   }
@@ -61,17 +73,51 @@ export function usePaperList(options: {
     const root = getComputedStyle(document.documentElement)
     return (parseFloat(root.getPropertyValue('--bar-stick-top')) || 12) + (parseFloat(root.getPropertyValue('--bar-h')) || 48) + 8
   }
-  const readHeadStuck = () => {
-    if (!pageScroll.value) {
-      if (headStuck.value) headStuck.value = false
-      return
-    }
-    const top = options.area.value?.getBoundingClientRect().top
-    const next = top !== undefined && top < stickTop() - 0.5
+  const setStuck = (next: boolean) => {
     if (next !== headStuck.value) headStuck.value = next
   }
-  useEventListener(window, 'scroll', readHeadStuck, { passive: true })
-  watch(pageScroll, () => void nextTick(readHeadStuck))
+  /*
+   * Round 19 (P1, the owner: "刷新和滚动流畅丝滑，毫无卡顿"): nothing runs while the page scrolls. Round 18 read the area's
+   * box and the root's style on every scroll event (a layout and a style pass in the scroll's frame whenever a refresh
+   * had just changed the page). An IntersectionObserver watches the band above the bar's line (the viewport's top down
+   * to the bar's bottom and its air): the area's top crossing the line changes its intersection with the band, and the
+   * observer reports it after the browser's own layout, with the area's box. The band follows the viewport's height
+   * and the bar's line, so a resize makes it again (AccountsView's sentinel, round 10, without a sentinel: the area is
+   * every page's own element). Without an IntersectionObserver: one read a frame while the page scrolls.
+   */
+  let stuckObserver: IntersectionObserver | null = null
+  let readFrame = 0
+  const readHeadStuck = () => {
+    readFrame = 0
+    const top = options.area.value?.getBoundingClientRect().top
+    setStuck(pageScroll.value && top !== undefined && top < stickTop() - 0.5)
+  }
+  const observeHeadStuck = () => {
+    stuckObserver?.disconnect()
+    stuckObserver = null
+    const area = options.area.value
+    if (!pageScroll.value || !area) return setStuck(false)
+    if (typeof IntersectionObserver === 'undefined') return readHeadStuck()
+    const line = stickTop()
+    const below = Math.max(0, Math.round(window.innerHeight - line) + 1)
+    stuckObserver = new IntersectionObserver((entries) => {
+      const entry = entries[entries.length - 1]
+      if (entry) setStuck(entry.boundingClientRect.top < line - 0.5)
+    }, { rootMargin: `0px 0px ${-below}px 0px`, threshold: 0 })
+    stuckObserver.observe(area)
+  }
+  if (typeof IntersectionObserver === 'undefined') {
+    useEventListener(window, 'scroll', () => {
+      if (pageScroll.value && !readFrame) readFrame = requestAnimationFrame(readHeadStuck)
+    }, { passive: true })
+  }
+  useEventListener(window, 'resize', useDebounceFn(observeHeadStuck, 150), { passive: true })
+  watch([pageScroll, options.area], () => void nextTick(observeHeadStuck))
+  onMounted(() => void nextTick(observeHeadStuck))
+  onBeforeUnmount(() => {
+    stuckObserver?.disconnect()
+    if (readFrame) cancelAnimationFrame(readFrame)
+  })
 
   /** A new filter or page: back to the top of the list (the paper's head under the bar when the page scrolls). */
   const scrollToList = (scrollRegionToTop: () => void) => {

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import AreaChart from '../AreaChart.vue'
@@ -135,16 +135,20 @@ describe('AreaChart', () => {
     expect(w.findAll('.xy-axis-label.is-covered').length).toBeLessThanOrEqual(1)
   })
 
+  // Round 19 (P1): the surface is `touch-action: pan-y pinch-zoom` (a sideways move is no pan for the browser there), so
+  // the chart reads a sideways drag without cancelling it: every touch listener is passive and the page's vertical
+  // scroll never waits for script.
   it('reads with touch: a sideways drag reads (past the 10px lock), lifting keeps it, a tap outside clears it', async () => {
     const w = mountIt(AreaChart, { data: base() })
     await nextTick()
     const el = w.find('svg').element
+    expect(el.style.touchAction).toBe('pan-y pinch-zoom')
     el.dispatchEvent(touch('touchstart', 124, 50))
     const move = touch('touchmove', 228, 52)
     el.dispatchEvent(move)
     el.dispatchEvent(touch('touchend', 228, 52))
     await nextTick()
-    expect(move.defaultPrevented).toBe(true)
+    expect(move.defaultPrevented).toBe(false)
     expect(w.emitted('cursor')?.at(-1)).toEqual([2])
     document.body.dispatchEvent(touch('touchstart', 0, 0))
     await nextTick()
@@ -162,6 +166,25 @@ describe('AreaChart', () => {
     await nextTick()
     expect(move.defaultPrevented).toBe(false)
     expect(w.emitted('cursor')?.some((c) => c[0] != null) ?? false).toBe(false)
+  })
+
+  it('listens to touch passively (round 19): the browser never waits for the chart before it scrolls', async () => {
+    const calls: Array<[EventTarget, string, unknown]> = []
+    const real = EventTarget.prototype.addEventListener
+    const spy = vi.spyOn(EventTarget.prototype, 'addEventListener').mockImplementation(function (this: EventTarget, type: string, fn: EventListenerOrEventListenerObject | null, opts?: boolean | AddEventListenerOptions) {
+      calls.push([this, type, opts])
+      return real.call(this, type, fn, opts)
+    })
+    try {
+      const w = mountIt(AreaChart, { data: base() })
+      await nextTick()
+      const el = w.find('svg').element
+      const touches = calls.filter(([target, type]) => target === el && type.startsWith('touch'))
+      expect(touches.map(([, type]) => type).sort()).toEqual(['touchcancel', 'touchend', 'touchmove', 'touchstart'])
+      for (const [, , opts] of touches) expect((opts as AddEventListenerOptions | undefined)?.passive).toBe(true)
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   it('emits marker events for keyboard and click', async () => {

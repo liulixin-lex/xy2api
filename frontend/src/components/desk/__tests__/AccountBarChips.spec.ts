@@ -97,9 +97,19 @@ describe('AccountBarChips', () => {
       expect(bar.state.fitChips).toBeNull()
     })
 
-    it('folds into "+N" once the bar has folded its stamp (fit-6), wrapped, or opened on a phone shell (768–820px)', async () => {
+    // Round 19: "updated at" goes (fit-6) before the tools leave for the account menu; the chips wait for both.
+    it('keeps every chip while the tools can still leave the bar (fit-6 without fit-tools)', async () => {
+      room = 120
+      const { wrapper } = mountInBar('fit-6')
+      await settle()
+      expect(shown(wrapper)).toEqual(['platform', 'status', 'group'])
+      wrapper.unmount()
+    })
+
+    // Round 19: the bar no longer wraps to a second row (fit-wrap is gone with it).
+    it('folds into "+N" once the bar has moved its tools into the account menu (fit-tools) or opened on a phone shell (768–820px)', async () => {
       room = 250
-      for (const level of ['fit-6', 'fit-wrap', 'm-open']) {
+      for (const level of ['fit-tools', 'm-open']) {
         const { wrapper } = mountInBar(level)
         await settle()
         expect(shown(wrapper), level).toEqual(['platform'])
@@ -112,12 +122,12 @@ describe('AccountBarChips', () => {
     // under the user's focus although the bar settled where it was.
     it('holds still while the "+N" popover is open, and lets a chip removed from it leave', async () => {
       room = 250
-      const { wrapper, bar } = mountInBar('fit-6')
+      const { wrapper, bar } = mountInBar('fit-tools')
       await settle()
       await wrapper.get('[data-test="bar-chips-more"]').trigger('click')
       await flushPromises()
       const cbar = wrapper.get('.cbar').element
-      cbar.classList.replace('fit-6', 'fit-1')
+      cbar.classList.replace('fit-tools', 'fit-1')
       await bar.state.fitChips!()
       await flushPromises()
       expect(shown(wrapper)).toEqual(['platform'])
@@ -130,13 +140,13 @@ describe('AccountBarChips', () => {
     // focus fell to the page. It goes to the last chip's ✕, the control that took "+N"'s place.
     it('moves the focus to the last chip\'s ✕ when the refit after closing the popover hides "+N"', async () => {
       room = 250
-      const { wrapper } = mountInBar('fit-6')
+      const { wrapper } = mountInBar('fit-tools')
       await settle()
       await wrapper.get('[data-test="bar-chips-more"]').trigger('click')
       await flushPromises()
       document.querySelector<HTMLElement>('.acct-chips__rest .chip__x')!.focus()
       // the window widens: the bar unfolds its labels; the chips held still while the popover was open
-      wrapper.get('.cbar').element.classList.replace('fit-6', 'fit-1')
+      wrapper.get('.cbar').element.classList.replace('fit-tools', 'fit-1')
       await wrapper.get('[data-test="bar-chips-more"]').trigger('click')
       await settle()
       await settle()

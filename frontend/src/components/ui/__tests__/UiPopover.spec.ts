@@ -33,6 +33,12 @@ function popover(props: Record<string, unknown> = {}, at = rect(100, 50, 80, 30)
 
 const panel = () => document.body.querySelector<HTMLElement>('.pop')
 
+// Round 19: desktop panels move from the viewport origin with a single translate.
+function screenPosition() {
+  const [left, top] = (panel()?.style.translate || '0px 0px').split(' ')
+  return { left, top: top ?? '0px' }
+}
+
 async function settle() {
   for (let i = 0; i < 4; i++) await nextTick()
 }
@@ -65,6 +71,7 @@ afterEach(() => {
   wrappers.splice(0).forEach((w) => w.unmount())
   vi.useRealTimers()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   delete html.dataset.motion
   document.body.innerHTML = ''
 })
@@ -130,8 +137,8 @@ describe('UiPopover · position', () => {
     const { w } = popover()
     await w.setProps({ open: true })
     await settle()
-    expect(panel()?.style.left).toBe('100px')
-    expect(panel()?.style.top).toBe('86px')
+    expect(screenPosition().left).toBe('100px')
+    expect(screenPosition().top).toBe('86px')
     expect(panel()?.classList.contains('is-above')).toBe(false)
   })
 
@@ -140,7 +147,7 @@ describe('UiPopover · position', () => {
     const { w } = popover({ placement: 'bottom-end' }, rect(400, 50, 80, 30))
     await w.setProps({ open: true })
     await settle()
-    expect(panel()?.style.left).toBe('280px')
+    expect(screenPosition().left).toBe('280px')
   })
 
   it('stays inside the viewport', async () => {
@@ -148,7 +155,7 @@ describe('UiPopover · position', () => {
     const { w } = popover({}, rect(1000, 50, 20, 30))
     await w.setProps({ open: true })
     await settle()
-    expect(panel()?.style.left).toBe(`${window.innerWidth - 200 - 8}px`)
+    expect(screenPosition().left).toBe(`${window.innerWidth - 200 - 8}px`)
   })
 
   it('flips above when there is no room below', async () => {
@@ -157,7 +164,28 @@ describe('UiPopover · position', () => {
     await w.setProps({ open: true })
     await settle()
     expect(panel()?.classList.contains('is-above')).toBe(true)
-    expect(panel()?.style.top).toBe(`${700 - 100 - 6}px`)
+    expect(screenPosition().top).toBe(`${700 - 100 - 6}px`)
+  })
+
+  it('follows a same-size trigger moved by layout without a scroll or resize event (round 19)', async () => {
+    let reportMove!: () => void
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(private callback: IntersectionObserverCallback) {}
+      observe(el: HTMLElement) {
+        reportMove = () => this.callback([{ boundingClientRect: el.getBoundingClientRect(), intersectionRatio: 0 } as IntersectionObserverEntry], this as unknown as IntersectionObserver)
+      }
+      disconnect() {}
+    })
+    stubPanelSize()
+    const { w, anchor } = popover()
+    await w.setProps({ open: true })
+    await settle()
+    expect(screenPosition().top).toBe('86px')
+    anchor.getBoundingClientRect = () => rect(100, 125, 80, 30)
+    reportMove()
+    vi.advanceTimersToNextFrame()
+    await nextTick()
+    expect(screenPosition().top).toBe('161px')
   })
 
   it('follows the trigger on resize', async () => {
@@ -171,10 +199,11 @@ describe('UiPopover · position', () => {
     window.dispatchEvent(new Event('scroll'))
     // Placed once, in the next frame (round 11: not once per event)
     await nextTick()
-    expect(panel()?.style.left).toBe('100px')
+    expect(screenPosition().left).toBe('100px')
     vi.advanceTimersToNextFrame()
     await nextTick()
-    expect(panel()?.style.left).toBe('300px')
+    // Round 19: the painted position moves with a single translation.
+    expect(screenPosition().left).toBe('300px')
   })
 })
 
@@ -199,7 +228,7 @@ describe('UiPopover · room', () => {
     await settle()
     const room = window.innerHeight - 8 - 336
     expect(panel()?.classList.contains('is-above')).toBe(false)
-    expect(panel()?.style.top).toBe('336px')
+    expect(screenPosition().top).toBe('336px')
     expect(panel()?.style.maxHeight).toBe(`${room}px`)
     expect(panel()?.style.overflowY).toBe('auto')
   })
@@ -211,7 +240,7 @@ describe('UiPopover · room', () => {
     await settle()
     expect(panel()?.classList.contains('is-above')).toBe(true)
     expect(panel()?.style.maxHeight).toBe(`${500 - 6 - 8}px`)
-    expect(panel()?.style.top).toBe('8px')
+    expect(screenPosition().top).toBe('8px')
   })
 
   it('drops the cap when the room comes back, and keeps a panel that fits uncapped', async () => {
@@ -225,7 +254,7 @@ describe('UiPopover · room', () => {
     vi.advanceTimersToNextFrame()
     await nextTick()
     expect(panel()?.style.maxHeight).toBe('')
-    expect(panel()?.style.top).toBe('56px')
+    expect(screenPosition().top).toBe('56px')
   })
 
   it('closes once its trigger has scrolled out of view', async () => {

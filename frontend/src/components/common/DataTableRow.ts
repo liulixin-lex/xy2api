@@ -1,4 +1,4 @@
-import { defineComponent, h, renderSlot, toDisplayString, type PropType, type Slots, type VNode } from 'vue'
+import { computed, defineComponent, h, normalizeClass, renderSlot, toDisplayString, type PropType, type Slots, type VNode } from 'vue'
 import type { Column } from './types'
 
 /**
@@ -10,7 +10,12 @@ export default defineComponent({
   name: 'DataTableRow',
   props: {
     row: { type: null as unknown as PropType<any>, required: true },
-    index: { type: Number, required: true },
+    /**
+     * The row's place in the sorted data, in a holder kept per record (round 19, P1): records arriving above a row move
+     * its place without a new prop, so the row is not rendered again (a prepend re-rendered every row on the page). Read
+     * by the computed class and the check box's event.
+     */
+    place: { type: Object as PropType<{ index: number }>, required: true },
     columns: { type: Array as PropType<Column[]>, required: true },
     /** Each column's cell classes, joined once by the table (not per cell and render). */
     cellClasses: { type: Array as PropType<string[]>, required: true },
@@ -38,9 +43,10 @@ export default defineComponent({
   },
   setup(props, { emit }) {
     /**
-     * A cell's slot rendered as a template's <slot> is (renderSlot): one block, so a row that takes new values (another
-     * record in a reused row, a live update) patches only the slot's dynamic nodes, not every element of the cell
-     * (round 11, G4). A slot that renders only comments or empty fragments falls back to the value (or its formatter).
+     * A cell's slot rendered as a template's <slot> is (renderSlot): one block, so a row that takes new values (a live
+     * update, a refresh of its record; round 19: rows are keyed by record, never reused by place) patches only the
+     * slot's dynamic nodes, not every element of the cell (round 11, G4). A slot that renders only comments or empty
+     * fragments falls back to the value (or its formatter).
      */
     const renderCell = (column: Column) => {
       const value = props.row[column.key]
@@ -53,6 +59,9 @@ export default defineComponent({
 
     /** The row's part of the blank before the actions: no content, the row's background and line. */
     const filler = () => h('td', { key: '\u0000filler', class: 'dt-filler', 'aria-hidden': 'true' })
+
+    // Round 19: an index change can move a highlight. Equal normalized classes keep the row's render effect asleep.
+    const rowClass = computed(() => normalizeClass(props.rowClass?.(props.row, props.place.index)))
 
     return () => {
       const cells: VNode[] = []
@@ -69,7 +78,7 @@ export default defineComponent({
               'data-test': 'select-row',
               onClick: (event: Event) => event.stopPropagation(),
               onChange: (event: Event) =>
-                emit('toggle', props.row, props.index, (event.target as HTMLInputElement).checked)
+                emit('toggle', props.row, props.place.index, (event.target as HTMLInputElement).checked)
             })])
           ])
         )
@@ -98,7 +107,7 @@ export default defineComponent({
               'cursor-pointer': props.clickable,
               'is-selected': props.selectable && props.selected
             },
-            props.rowClass?.(props.row, props.index)
+            rowClass.value
           ],
           onClick: () => {
             if (props.clickable) emit('rowClick', props.row)
@@ -112,7 +121,7 @@ export default defineComponent({
 
 /** What the window of rows shows: the rows in it, and the spacers' heights above and below them. */
 export interface DataTableWindowState {
-  rows: Array<{ index: number; row: any; measure: boolean }>
+  rows: Array<{ index: number; row: any; measure: boolean; place: { index: number } }>
   top: number
   bottom: number
 }

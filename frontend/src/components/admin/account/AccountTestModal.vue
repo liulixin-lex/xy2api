@@ -6,39 +6,26 @@
     @close="handleClose"
   >
     <div class="afd-skin space-y-4">
-      <!-- Account Info Card -->
-      <div
-        v-if="account"
-        class="flex items-center justify-between rounded-xl border border-gray-200 bg-gradient-to-r from-gray-50 to-gray-100 p-3 dark:border-dark-500 dark:from-dark-700 dark:to-dark-600"
-      >
-        <div class="flex items-center gap-3">
-          <div
-            class="flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-to-br from-primary-500 to-primary-600"
-          >
-            <Icon name="play" size="md" class="text-white" :stroke-width="2" />
+      <!-- The account under test (round 19, the owner's screenshot: the raw type "APIKEY" sat unreadable on a pale tag in
+           dark mode, "账号" said nothing, the status read "active" in English, and the card was a pale gradient block).
+           Now: its name; its platform and type in the words the accounts table uses; its status exactly as the table's
+           status column shows it; on the dialog's own quiet surface. -->
+      <div v-if="account" class="atm-card" data-test="test-account-card">
+        <div class="atm-card__lead">
+          <div class="atm-card__tile" aria-hidden="true">
+            <Icon name="play" size="md" :stroke-width="2" />
           </div>
-          <div>
-            <div class="font-semibold text-gray-900 dark:text-fg-primary">{{ account.name }}</div>
-            <div class="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
-              <span
-                class="rounded bg-gray-200 px-1.5 py-0.5 text-[12px] font-medium uppercase dark:bg-dark-500"
-              >
-                {{ account.type }}
-              </span>
-              <span>{{ t('admin.accounts.account') }}</span>
+          <div class="atm-card__text">
+            <div class="atm-card__name">{{ account.name }}</div>
+            <div class="atm-card__meta" data-test="test-account-meta">
+              <PlatformIcon v-if="account.platform" :platform="account.platform" size="sm" />
+              <span>{{ platformLabel(account.platform) }}</span>
+              <span class="atm-card__sep" aria-hidden="true">·</span>
+              <span>{{ accountTypeText(account.type, getOpenAIAuthMode(account), t) }}</span>
             </div>
           </div>
         </div>
-        <span
-          :class="[
-            'rounded-full px-2.5 py-1 text-xs font-semibold',
-            account.status === 'active'
-              ? 'bg-green-100 text-green-700 dark:bg-green-500/20 dark:text-green-400'
-              : 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400'
-          ]"
-        >
-          {{ account.status }}
-        </span>
+        <AccountStatusCell :account="account" class="atm-card__status" />
       </div>
 
       <!-- Grok: mode first, then optional model / mode params -->
@@ -379,6 +366,11 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
 import TextArea from '@/components/common/TextArea.vue'
 import { Icon } from '@/components/icons'
+import PlatformIcon from '@/components/common/PlatformIcon.vue'
+import AccountStatusCell from '@/components/admin/account/table/AccountStatusCell.vue'
+import { accountTypeText } from '@/components/admin/account/table/accountLabels'
+import { getOpenAIAuthMode } from '@/views/admin/accountRowMeta'
+import { platformLabel } from '@/utils/platformColors'
 import { useClipboard } from '@/composables/useClipboard'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
 import { buildApiUrl } from '@/api/client'
@@ -1108,6 +1100,65 @@ const copyOutput = () => {
   copyToClipboard(text)
 }
 </script>
+
+<style scoped>
+/* The account under test (round 19): a quiet raised block with the dialog's hairline, not a pale gradient. */
+.atm-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--color-line-row);
+  border-radius: var(--r-struct);
+  background: var(--surface-raised);
+}
+.atm-card__lead {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+/* The test mark: the brand blue of the dialog's own "开始测试" button, flat, not a saturated gradient. */
+.atm-card__tile {
+  display: grid;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: var(--r-ctl);
+  background: var(--brand);
+  color: #fff;
+}
+.atm-card__text {
+  min-width: 0;
+}
+/* 500, the console's strong weight: a name can hold CJK, which Windows draws blurred above 500 (clearType guard). */
+.atm-card__name {
+  overflow-wrap: anywhere;
+  color: var(--ink-1);
+  font-weight: 500;
+}
+.atm-card__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.atm-card__sep {
+  color: var(--ink-4);
+}
+/* At most half the card: a long reason (an error's upstream message) folds away whole into the status tip, as it does in
+   the table's status column, instead of squeezing the name into a column of letters. */
+.atm-card__status {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
+}
+</style>
 
 <style>
 .fade-enter-active,

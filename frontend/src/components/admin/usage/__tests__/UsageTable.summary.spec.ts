@@ -129,7 +129,7 @@ describe('UsageTable cells', () => {
     expect(userKeys).not.toContain('upstream_model')
   })
 
-  // Round 13 (as upstream): every billing mode in its colour, the default (by token, or none) green. Round 13 (owner,
+  // Round 19 (as upstream): every billing mode in its colour, the default (by token, or none) blue. Round 13 (owner,
   // 12-01: "token 列的输入输出箭头也应该着色区分"): the in arrow green, the out arrow blue, their figures in the value tier.
   it('colours every billing mode, the default too, and the token arrows in / out apart', () => {
     const BillingStub = { props: ['data'], template: '<div><div v-for="row in data" :key="row.id"><slot name="cell-billing_mode" :row="row" /></div></div>' }
@@ -144,7 +144,7 @@ describe('UsageTable cells', () => {
     })
     const tags = modes.findAll('[data-testid="usage-billing-mode"]')
     expect(tags.map((t) => t.classes())).toEqual(Array(4).fill(['cat-tag']))
-    expect(tags.map((t) => t.attributes('data-cat'))).toEqual(['7', '7', '6', '8'])
+    expect(tags.map((t) => t.attributes('data-cat'))).toEqual(['1', '1', '2', '3'])
     const tokens = cell(mountTable(ADMIN), 'tokens')
     for (const [id, tone] of [['usage-token-in-arrow', 'tok-in'], ['usage-token-out-arrow', 'tok-out']]) {
       const arrow = tokens.get(`[data-testid="${id}"]`)

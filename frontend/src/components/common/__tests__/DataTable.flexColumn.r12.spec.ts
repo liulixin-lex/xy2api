@@ -199,10 +199,13 @@ describe('DataTable widths (round 18, G2)', () => {
     const box = wrapper.get('.table-wrapper').element as HTMLElement
     const tableEl = box.querySelector('table')!
     const blank = box.querySelector<HTMLElement>('thead th.dt-filler')!
-    const [nameBox, notesBox] = [...box.querySelectorAll<HTMLElement>('tbody .dt-wrap')]
-    // One line: the name 180px (50 over its 130 cap), the notes 290px (90 over its 200).
-    nameBox.getBoundingClientRect = () => ({ width: box.classList.contains('dt-measure') ? 180 : 130 }) as DOMRect
-    notesBox.getBoundingClientRect = () => ({ width: box.classList.contains('dt-measure') ? 290 : 200 }) as DOMRect
+    // One line: the name 180px (50 over its 130 cap), the notes 290px (90 over its 200). Round 19: the one-line widths
+    // are read from copies of the wrap boxes in the table's probe, never by switching the live rows to one line.
+    const real = HTMLElement.prototype.getBoundingClientRect
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.closest('.dt-probe')) return { width: this.dataset.wcol === '0' ? 180 : 290 } as DOMRect
+      return real.call(this)
+    })
     let view = 1000
     let tableWidth = 1000
     let blankWidth = 300
@@ -224,13 +227,18 @@ describe('DataTable widths (round 18, G2)', () => {
     expect(boost(0)).toBe('50px')
     expect(boost(1)).toBe('90px')
     expect(gap()).toBe('20px')
-    // 100px of room in all: the name's 50 first (the smallest need), the notes' 90 no longer fits whole (it stays
-    // wrapped, no boost), the 50 left go to the gaps (25 each).
+    // Round 19: after a shrink an applied cap may take less than its nominal width. Release the old
+    // boosts before paint, then measure the clean layout and distribute its actual 200px of room.
     view = 900
-    tableWidth = 1000 // the content (with its boosts and gaps) is wider than the box now
+    tableWidth = 1000
     blankWidth = 80
     report()
-    // need = 1000 − 80 − 2×40 − 140 = 700; room = 900 − 700 = 200: 50 + 90 whole, 60 left → 30 a gap.
+    expect(boost(0)).toBe('')
+    expect(boost(1)).toBe('')
+    expect(gap()).toBe('0px')
+    tableWidth = 900
+    blankWidth = 200
+    report()
     expect(boost(0)).toBe('50px')
     expect(boost(1)).toBe('90px')
     expect(gap()).toBe('15px')
@@ -238,13 +246,20 @@ describe('DataTable widths (round 18, G2)', () => {
     tableWidth = 900
     blankWidth = 0
     report()
-    // need = 900 − 0 − 2×30 − 140 = 700; room = 60: the name's 50 fits whole, the notes' 90 does not; 10 left → 5 a gap.
+    expect(boost(0)).toBe('')
+    tableWidth = 760
+    blankWidth = 60
+    report()
+    // There are 60px of room: the name's 50 fits whole, the notes' 90 does not; 10 left → 5 a gap.
     expect(boost(0)).toBe('50px')
     expect(boost(1)).toBe('')
     expect(gap()).toBe('2.5px')
     // No room at all: no boost, no gap.
     view = 600
     tableWidth = 800
+    blankWidth = 0
+    report()
+    tableWidth = 700
     report()
     expect(boost(0)).toBe('')
     expect(gap()).toBe('0px')
@@ -358,8 +373,10 @@ describe('DataTable widths (round 18, G2)', () => {
     expect(block).toMatch(/:where\(td\.dt-col:not\(\.dt-fixed\)>:not\(\.ld-c,\.cd-wrap,\.table-identity,\.table-identity-box,\[class\*=max-w-\],\.dt-wrap\)\)\{min-width:max-content\}/)
     // A <wbr> (Chromium breaks there even under nowrap) does nothing in a one-line column; a wrap box keeps it.
     expect(block).toMatch(/td\.dt-col:not\(\.dt-fixed\)wbr:not\(:is\(\.dt-wrap,\.ld-c,\.cd-wrap,\.table-identity,\.table-identity-box,\[class\*=max-w-\]\)\*\)\{display:none\}/)
-    // fitGaps measures the one-line widths from 768px only.
-    expect(block).toMatch(/\.table-wrapper\.dt-measure[^{]*\.dt-wrap\{(?=[^}]*white-space:nowrap)(?=[^}]*max-width:none!important)[^}]*\}/)
+    // Round 19: fitGaps measures the one-line widths on copies in the table's probe (a contained, hidden, empty-when-idle
+    // box), never by switching the live table to one line: no dt-measure rule is left.
+    expect(css).not.toContain('dt-measure')
+    expect(css).toMatch(/\.dt-probe\[data-v-r12fill\]\{(?=[^}]*position:absolute)(?=[^}]*visibility:hidden)(?=[^}]*contain:strict)[^}]*\}/)
     // Nothing of the column sizing outside that query: a phone keeps its frozen columns as they are.
     const rest = css.replace(block, '')
     expect(rest).not.toMatch(/th\.dt-col[^{]*\{[^}]*width:1px/)

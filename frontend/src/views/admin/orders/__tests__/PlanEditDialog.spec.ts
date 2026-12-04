@@ -193,4 +193,18 @@ describe('PlanEditDialog', () => {
     expect(options).toContain('OpenAI + Claude + Gemini + Grok — composite (1.2x)')
     expect(options).not.toContain('Standard OpenAI — openai (1x)')
   })
+
+  // Round 19 review: the chosen group is a subscription group, so its capsule takes the subscription shade (the
+  // owner's choice A) and keeps the rate in its pocket; without the type the badge fell back to the standard shade.
+  it('shows the chosen group as a subscription capsule that keeps its rate', async () => {
+    const wrapper = mountDialog({ groups: [groupFixture({ id: 10, name: 'Team plan', rate_multiplier: 1.5 })] })
+
+    await wrapper.find('select').setValue('10')
+
+    // (the stub writes its props as lower-case attributes)
+    const badge = wrapper.get('[data-test="plan-group-info"] group-badge-stub')
+    expect(badge.attributes('subscriptiontype')).toBe('subscription')
+    expect(badge.attributes('alwaysshowrate')).toBe('true')
+    expect(badge.attributes('ratemultiplier')).toBe('1.5')
+  })
 })

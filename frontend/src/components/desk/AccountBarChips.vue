@@ -48,7 +48,8 @@
  * the table's re-render when a filter changes (60fps).
  *
  * In the floating bar the bar gives way first: the stamp's label, the switch's label, the buttons' labels, the stamp.
- * The chips fold only once it has nothing left to fold (fit-6, or its wrapped row); the bar runs this fit at each level
+ * The chips fold only once it has nothing left to fold (fit-tools, round 19: the last step before the range folds; a
+ * phone shell's open bar); the bar runs this fit at each level
  * it tries (shellBar fitChips). Folding on their own first, the chips hid one platform behind "+1" while another of the
  * same width stayed whole beside the title, depending on which of the two measured first (round 15).
  */
@@ -102,7 +103,9 @@ async function fit() {
   const cbar = root.closest('.cbar')
   // .m-open: a phone shell's expanded bar (up to 820px, where list pages already show their chips from 768px) holds
   // everything on its own rows and has no level left to give: the chips fold into its full-width row.
-  if (cbar && !cbar.matches('.fit-6, .fit-wrap, .m-open')) {
+  // (Round 19: the bar's second row, fit-wrap, is gone; the chips fold at fit-tools, once "updated at" has gone (fit-6)
+  // and the tools have left for the account menu.)
+  if (cbar && !cbar.matches('.fit-tools, .m-open')) {
     folded.value = 0
     afterFit()
     return

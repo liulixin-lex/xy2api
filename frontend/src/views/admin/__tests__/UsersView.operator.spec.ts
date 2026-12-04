@@ -7,6 +7,8 @@ import { useAdminAccessStore } from '@/stores/adminAccess'
 import { useAuthStore } from '@/stores/auth'
 import UsersView from '../UsersView.vue'
 import { PageBarStub } from './accountsViewStubs'
+// Round 19: the page's reads pass { signal } (aborted when a newer read or leaving the page replaces them); call
+// assertions expect it as the last argument.
 
 /** A bulk action: from 768px in the floating bar's bulk bar, shown while rows are ticked (batch 3). */
 const bulkItem = async (wrapper: ReturnType<typeof mount>, test: string) => wrapper.get(`[data-test="${test}"]`)
@@ -278,7 +280,7 @@ describe('UsersView operator attribute batches', () => {
     await new Promise(resolve => setTimeout(resolve, 80))
     await flushPromises()
     if (empty) expect(api.getBatchUserAttributes).not.toHaveBeenCalled()
-    else expect(api.getBatchUserAttributes).toHaveBeenCalledWith([42])
+    else expect(api.getBatchUserAttributes).toHaveBeenCalledWith([42], expect.objectContaining({ signal: expect.any(AbortSignal) }))
     wrapper.unmount()
   })
 })

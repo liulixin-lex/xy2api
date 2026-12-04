@@ -4,7 +4,9 @@
        dates apply; the parent paper carries the frame. -->
   <div class="utr">
     <div class="utr__bar">
-      <span v-if="!loading && items.length > 0" class="utr__count num">{{ t('admin.usage.tokenRanking.userCount', { count: items.length }) }}</span>
+      <!-- Round 19 fix pass (A7): a failed refresh keeps the rows and says so in one quiet line here (no row, no jump). -->
+      <span v-if="!spinner && failed && items.length > 0" class="utr__stale" data-testid="utr-stale">{{ t('admin.insight.staleNote') }}</span>
+      <span v-if="!spinner && items.length > 0" class="utr__count num">{{ t('admin.usage.tokenRanking.userCount', { count: items.length }) }}</span>
       <div class="w-28">
         <Select v-model="limit" :options="limitOptions" @change="load" />
       </div>
@@ -37,7 +39,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-if="loading">
+          <tr v-if="spinner">
             <td :colspan="sortableColumns.length + 5" class="utr__state utr__fill">
               <LoadingSpinner />
             </td>
@@ -82,6 +84,8 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getUserBreakdown, type UserBreakdownParams } from '@/api/admin/dashboard'
+import { sameValue } from '@/composables/useLiveTable'
+import { resourceKey, useRequestSlot } from '@/composables/useRefreshScheduler'
 import { rollingWindow } from '@/components/admin/insight/insightTime'
 import { formatCompactNumber, formatUsdTotal } from '@/utils/format'
 import type { UserBreakdownItem } from '@/types'
@@ -121,7 +125,17 @@ const limitOptions = [
 ]
 
 const items = ref<UserBreakdownItem[]>([])
-const loading = ref(false)
+/*
+ * Round 19 (R8, R10): the query the rows on screen were read for. A refresh of it (the page's manual refresh) keeps them
+ * on screen with no spinner, keeps them when it fails, and an equal answer keeps the very list; a new query (filters,
+ * dates, sort, size) shows the spinner and, when it fails, no rows. Each read replaces the last on the wire too, and
+ * leaving the tab or the page aborts it.
+ */
+const shownFor = ref('')
+const spinner = ref(false)
+/** The last read of the rows on screen failed: they are the last good answer (A7). */
+const failed = ref(false)
+const slot = useRequestSlot<Awaited<ReturnType<typeof getUserBreakdown>>>()
 const sortBy = ref<SortKey>('total_tokens')
 const limit = ref(50)
 let reqSeq = 0
@@ -163,7 +177,12 @@ const setSort = (key: SortKey) => {
 
 const load = async () => {
   const seq = ++reqSeq
-  loading.value = true
+  // The query, not the rolling window's exact times (they move with every read).
+  const key = resourceKey('dashboard/user-breakdown', {
+    ...props.filters, rolling: !!props.rolling, start_date: props.startDate, end_date: props.endDate,
+    model: props.model, sort_by: sortBy.value, limit: limit.value
+  })
+  spinner.value = shownFor.value !== key
   try {
     const params: UserBreakdownParams = {
       ...props.filters,
@@ -172,14 +191,22 @@ const load = async () => {
       limit: limit.value,
     }
     if (props.model) params.model = props.model
-    const res = await getUserBreakdown(params)
-    if (seq !== reqSeq) return
-    items.value = res.users || []
+    // Round 19 fix pass (A5): keyed by the query, so asking again what is on the wire joins it; a new query replaces it.
+    const answer = await slot.run(key, (signal) => getUserBreakdown(params, { signal }))
+    if (!answer || seq !== reqSeq) return
+    const next = answer.value.users || []
+    if (!sameValue(items.value, next)) items.value = next
+    shownFor.value = key
+    failed.value = false
   } catch {
     if (seq !== reqSeq) return
-    items.value = []
+    if (shownFor.value !== key) {
+      items.value = []
+      shownFor.value = ''
+    }
+    failed.value = true
   } finally {
-    if (seq === reqSeq) loading.value = false
+    if (seq === reqSeq) spinner.value = false
   }
 }
 
@@ -204,6 +231,17 @@ defineExpose({ reload: load })
   padding: 10px var(--cell-pad-x, 16px);
 }
 .utr__count {
+  font-size: var(--fs-micro);
+  color: var(--ink-3);
+}
+/* One muted note before the count and the size picker, written whole (the project cuts no text with an ellipsis,
+   review 4 #23): short of room it wraps to a second, balanced line, still lower than the bar's controls. */
+.utr__stale {
+  flex: 1 1 0;
+  min-width: 8em;
+  text-align: right;
+  text-wrap: balance;
+  line-height: 1.2;
   font-size: var(--fs-micro);
   color: var(--ink-3);
 }

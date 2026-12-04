@@ -151,9 +151,10 @@ export async function getStats(params: {
   end_time?: string
   timezone?: string
   nocache?: number
-}): Promise<AdminUsageStatsResponse> {
+}, options?: { signal?: AbortSignal }): Promise<AdminUsageStatsResponse> {
   const { data } = await apiClient.get<AdminUsageStatsResponse>('/admin/usage/stats', {
-    params
+    params,
+    signal: options?.signal
   })
   return data
 }
@@ -168,8 +169,8 @@ export interface UsageRates {
  * The site's RPM / TPM over the last 5 minutes (round 17 review): the dashboard stats' two figures on their own, under
  * usage:view (an operator with the usage module but not the dashboard could not read GET /admin/dashboard/stats).
  */
-export async function getRates(): Promise<UsageRates> {
-  const { data } = await apiClient.get<UsageRates>('/admin/usage/rates')
+export async function getRates(options: { signal?: AbortSignal } = {}): Promise<UsageRates> {
+  const { data } = await apiClient.get<UsageRates>('/admin/usage/rates', { signal: options?.signal })
   return data
 }
 

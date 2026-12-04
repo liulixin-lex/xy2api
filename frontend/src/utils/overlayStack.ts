@@ -82,9 +82,11 @@ export const pressedOutside = (root: Element | null | undefined) =>
   press instanceof Node && press.isConnected && !root?.contains(press)
 
 /**
- * The record a table row shows (DataTable's data-row-id). A table that reuses its rows (DataTable reuseRows) writes
- * another record into the same elements after a sort or a page: an opener in a row is that record's only while the row
- * still shows it, and its copy is looked for in the record's row only, never in another record's.
+ * The record a table row shows (DataTable's data-row-id). Rows are keyed by their record (round 19: no table reuses its
+ * rows by place any more), so an opener stays in its record's row through a sort or records arriving above it. When the
+ * opener itself was re-rendered, its copy (same data-*) is looked for in the record's own row only: the same control of
+ * another record (same data-testid, another row) is never a return target. A row element that came to show another
+ * record (a table outside DataTable) does not count as the opener's either.
  */
 const rowOf = (el: Element | null) => el?.closest('[data-row-id]')?.getAttribute('data-row-id') ?? null
 const inRow = (el: Element, row: string | null) => row === null || rowOf(el) === row

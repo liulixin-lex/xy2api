@@ -5,7 +5,7 @@
     <div class="v2-viz__head">
       <h2 class="v2-viz__t">
         {{ t('channelMonitorV2.chart.title') }}
-        <UiHint :text="t('channelMonitorV2.chart.description')" />
+        <UiHint :text="`${t('channelMonitorV2.chart.description')}\n${t('channelMonitorV2.chart.wheelZoomX')}`" />
       </h2>
       <span class="v2-tag">{{ bucketLabel }}</span>
       <span class="v2-viz__sp"></span>
@@ -25,8 +25,8 @@
           <span class="v2-series"><i class="is-ttft"></i>{{ t('channelMonitorV2.metrics.ttftP50') }}<b class="num">{{ formatMonitorMs(series.ttft[readAt]) }}</b></span>
         </div>
         <!-- Two charts on one cursor: the rates (error with its area, cache over it) on a percent scale, the first
-             token's P50 in milliseconds under them. The wheel zooms the time range around the pointer, shift or a
-             sideways wheel pans it. -->
+             token's P50 in milliseconds under them. Ctrl/⌘ + wheel zooms the time range around the pointer, a sideways
+             swipe (or Shift + wheel) pans it; a plain wheel scrolls the page (round 19). -->
         <div ref="chartRef" class="v2-trend" @wheel="onChartWheel">
           <AreaChart
             :data="rateData"
@@ -187,12 +187,21 @@ function onCursor(i: number | null) {
   if (i == null) readIdx.value = -1
 }
 
+/*
+ * Round 19 (P1): the wheel belongs to the page. A plain vertical wheel over the chart scrolls the page and is never
+ * held back (round 18 zoomed on it); Ctrl/⌘ + wheel (a trackpad pinch) zooms the time range around the pointer, and a
+ * sideways swipe (or Shift + wheel) pans a zoomed range. An unzoomed sideways swipe is the browser's.
+ */
 function onChartWheel(event: WheelEvent) {
-  // Plain vertical wheel zooms X (narrower time range); shift/horizontal pans.
+  const zoomKey = event.ctrlKey || event.metaKey
+  const sideways = !zoomKey && (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY))
+  if (!zoomKey && (!sideways || zoom.value.span >= 1)) return
   event.preventDefault()
-  const ratio = clientXRatio(event.clientX, chartRef.value)
+  // Shift + wheel moves on either axis (Chromium on Windows turns it into deltaX): the larger one pans.
+  const delta = Math.abs(event.deltaX) >= Math.abs(event.deltaY) ? event.deltaX : event.deltaY
+  const move = zoomKey ? { deltaY: event.deltaY, deltaX: 0, shiftKey: false } : { deltaX: delta, deltaY: 0, shiftKey: false }
   chartMode.value = 'none'
-  zoom.value = applyWheelZoom(zoom.value, event, ratio)
+  zoom.value = applyWheelZoom(zoom.value, move, clientXRatio(event.clientX, chartRef.value))
 }
 
 function resetChartZoom() {

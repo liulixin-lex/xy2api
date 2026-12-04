@@ -346,7 +346,9 @@
   /* A floating bar's folded button (theme/shell.css: the bar's fit-3 and a tight bulk bar; theme/phone.css: a phone's
      closed bar): its icon alone, no side padding. Here, after .btn and its sizes in this layer, it wins without
      !important; in the theme's layer the 14px sides left the 16px icon 4px wide. */
-  .cbar.fit-3 .cbar__actions .btn--foldable,
+  .cbar.fit-3 .cbar__actions .btn--foldable:not(.btn--primary),
+  .cbar.fit-labels .cbar__actions .btn:not(.btn--primary, .btn--icon):has(> svg),
+  .cbar.fit-primary .cbar__actions .btn--primary:not(.btn--icon):has(> svg),
   .cbar__bulk.is-tight .btn--foldable {
     padding: 0;
   }
@@ -757,19 +759,22 @@
   /* ============ 开关 ============ */
   .switch {
     @apply relative h-6 w-11 cursor-pointer rounded-full;
-    background-color: var(--ink-4);
+    background-color: var(--color-switch-off);
     @apply transition-colors duration-200;
   }
 
-  /* 开着的开关是状态（启用、可调度），用成功绿，不用交互色：一列全开的开关不会变成一条交互色竖带 */
   .switch-active {
     background-color: var(--switch-on);
+  }
+  @media (hover: hover) {
+    .switch:not(:disabled):hover { background-color: var(--color-switch-off-hover); }
+    .switch.switch-active:not(:disabled):hover { background-color: var(--color-switch-on-hover); }
   }
 
   .switch-thumb {
     @apply absolute left-0.5 top-0.5 h-5 w-5 rounded-full;
-    background-color: var(--surface-elevated);
-    box-shadow: 0 1px 2px rgba(var(--shade), .2);
+    background-color: var(--color-switch-thumb);
+    box-shadow: var(--switch-thumb-shadow);
     @apply transition-transform duration-200;
   }
 

@@ -31,7 +31,6 @@
         :data="data"
         :row-key="rowKey"
         :row-class="rowClass"
-        reuse-rows
         :dimmed="dimmed"
         :loading="loading"
         :server-side-sort="serverSideSort"
@@ -64,22 +63,17 @@
           Below 768px it is the frozen identity column (TableIdentityCell's two lines), as before.
         -->
         <template #cell-email="{ row }">
-          <template v-if="identityKey === 'email'">
+          <span class="ut-pick" :class="{ 'w-full': identityKey === 'email' }" data-testid="usage-user-cell">
             <button
-              v-if="row.user?.email"
+              v-if="row.user?.email && identityKey === 'email'"
               type="button"
               data-testid="usage-identity-user"
               class="relative block w-full text-left text-sm font-medium text-primary-600 before:absolute before:inset-x-0 before:-inset-y-3 before:content-[''] dark:text-primary-400"
               :title="row.user.email"
               @click.stop="$emit('userClick', row.user_id, row.user?.email)"
             ><BreakText :text="row.user.email" kind="email" class="block whitespace-normal underline decoration-dashed underline-offset-2" /></button>
-            <CellEmpty v-else />
-            <!-- The same small deleted mark as from 768px, under the address in the frozen cell (R18 fix). -->
-            <span v-if="row.user?.deleted_at" class="ut-mark ut-mark--del ut-mark--below" data-testid="usage-user-deleted">{{ word('admin.usage.userDeletedBadge') }}</span>
-          </template>
-          <span v-else class="ut-pick" data-testid="usage-user-cell">
             <button
-              v-if="row.user?.email"
+              v-else-if="row.user?.email"
               type="button"
               data-testid="usage-user-email"
               class="ut-email"
@@ -87,7 +81,7 @@
               @click.stop="$emit('userClick', row.user_id, row.user?.email)"
             ><BreakText :text="row.user.email" kind="email" /></button>
             <CellEmpty v-else />
-            <span v-if="row.user?.deleted_at" class="ut-mark ut-mark--del" data-testid="usage-user-deleted">{{ word('admin.usage.userDeletedBadge') }}</span>
+            <span v-if="row.user?.deleted_at" class="ut-mark ut-mark--del" :class="{ 'ut-mark--below': identityKey === 'email' }" data-testid="usage-user-deleted">{{ word('admin.usage.userDeletedBadge') }}</span>
             <button
               v-if="picks?.user && row.user_id"
               type="button"
@@ -104,10 +98,10 @@
         </template>
 
         <template #cell-api_key="{ row }">
-          <TableIdentityCell v-if="identityKey === 'api_key' && row.api_key?.name" :primary="row.api_key.name" />
           <!-- Round 18: inside 150px (one line for nearly every name), breaking only at a space, "-", "_" or "." -->
-          <span v-else-if="row.api_key?.name" class="ut-pick" data-testid="usage-key-name">
-            <BreakText :text="row.api_key.name" kind="slug" class="tx-1 text-sm" />
+          <div v-if="row.api_key?.name" class="ut-pick" data-testid="usage-key-name">
+            <TableIdentityCell v-if="identityKey === 'api_key'" :primary="row.api_key.name" />
+            <BreakText v-else :text="row.api_key.name" kind="slug" class="tx-1 text-sm" />
             <button
               v-if="picks?.api_key && row.api_key_id"
               type="button"
@@ -116,7 +110,7 @@
               data-testid="usage-pick-api_key"
               @click.stop="$emit('cellPick', 'api_key', row)"
             ><svg class="ut-pick__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 5.25h16.5l-6.25 7.5v5.25l-4 1.75v-7L3.75 5.25z" /></svg>{{ pickWord('api_key', row.api_key_id) }}</button>
-          </span>
+          </div>
           <CellEmpty v-else />
         </template>
 
@@ -203,6 +197,7 @@
         <template #cell-group="{ row }">
           <span v-if="groupLabel(row, showFallbackOrigin)" class="ut-pick" data-testid="usage-group">
             <GroupBadge
+              tone="usage"
               :name="groupLabel(row, showFallbackOrigin)"
               :platform="servedGroupShown(row, showFallbackOrigin) ? row.group?.platform : undefined"
               :subscription-type="servedGroupShown(row, showFallbackOrigin) ? row.group?.subscription_type : undefined"
@@ -237,6 +232,7 @@
         <template #cell-served_group="{ row }">
           <span v-if="crossGroup(row, showFallbackOrigin) && row.group?.name" class="ut-pick" data-testid="usage-served-group-cell">
             <GroupBadge
+              tone="usage"
               :name="row.group.name"
               :platform="row.group.platform"
               :subscription-type="row.group.subscription_type"
@@ -607,7 +603,7 @@ import { formatCacheHitRate, formatTokenSpeed, hasUsageTokenMetrics } from '@/ut
 import { resolveUsageRequestType } from '@/utils/usageRequestType'
 import BreakText from '@/components/common/BreakText.vue'
 import UsageHeadFilter from './UsageHeadFilter.vue'
-import type { CellPickKind, CellPicks, HeadFilterOption, HeadFilterSpec } from './headFilter'
+import { HOVER_PICK_QUERY, isPicked, pickWordKey, type CellPickKind, type CellPicks, type HeadFilterOption, type HeadFilterSpec } from './headFilter'
 // The kinds' colours from the one map; spans, not CategoryTag, so a page of records adds no component per row
 import { categoryCat } from '@/utils/categoryTone'
 import DataTable from '@/components/common/DataTable.vue'
@@ -815,18 +811,8 @@ const headColumn = sourceColumn
 
 /* ---- click-to-filter (只看此用户 …) ---- */
 /** Whether the page filters on this value now (the button then reads "clear"). */
-const pickOn = (kind: CellPickKind, value: unknown) => {
-  const current = props.picks?.[kind]?.value
-  return current != null && current !== '' && current === value
-}
-const PICK_WORDS: Record<CellPickKind, string> = {
-  user: 'admin.usage.pick.user',
-  api_key: 'admin.usage.pick.apiKey',
-  account: 'admin.usage.pick.account',
-  model: 'admin.usage.pick.model',
-  group: 'admin.usage.pick.group',
-}
-const pickWord = (kind: CellPickKind, value: unknown) => word(pickOn(kind, value) ? 'admin.usage.pick.clear' : PICK_WORDS[kind])
+const pickOn = (kind: CellPickKind, value: unknown) => isPicked(props.picks, kind, value)
+const pickWord = (kind: CellPickKind, value: unknown) => word(pickWordKey(props.picks, kind, value))
 /**
  * The group "only this group" filters on: always the SERVING group (the admin list's group filter matches it). An
  * ordinary row's group cell shows that group; a fallback row offers it on the 服务分组 cell only (R18 fix).
@@ -856,7 +842,7 @@ const resultWord = (result: number) => (RESULT_WORDS[result] ? word(RESULT_WORDS
 const timePart = (value: string) => formatListDateTime(value).split(' ')[1] ?? ''
 const datePart = (value: string) => formatListDateTime(value).split(' ')[0] ?? ''
 /** A mouse-first computer (a touch screen beside the mouse included): no "Details" beside the time, as before the plan. */
-const mouseFirst = useMediaQuery('(hover: hover) and (pointer: fine)')
+const mouseFirst = useMediaQuery(HOVER_PICK_QUERY)
 const isAdmin = computed(() => props.viewer === 'admin')
 
 const currentPageIps = computed(() =>
@@ -966,8 +952,9 @@ const hideTokenTooltip = () => {
   tokenTooltipData.value = null
 }
 
-// The table reuses its rows (round 11, G4): after a sort, a page or new rows, the icon a tip was shown for may hold
-// another record, so the tips go; pointing at an icon again shows its record's.
+// New data closes the tips: rows are keyed by record since round 19, but a sort, a page or rows arriving above can
+// move the icon a tip was placed for, and a refreshed record may carry new figures; pointing at an icon again shows its
+// record's, placed where it is now.
 watch(
   () => props.data,
   () => {

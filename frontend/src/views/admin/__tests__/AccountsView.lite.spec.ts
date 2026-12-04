@@ -400,7 +400,7 @@ describe('admin AccountsView lite account list', () => {
     wrapper.unmount()
   })
 
-  it('keeps the action menu open during internal scrolling and a scroll that leaves its button in place, closes it on table scrolling', async () => {
+  it('keeps the action menu open during internal scrolling and while its button remains visible, closing after it leaves view (round 19)', async () => {
     const wrapper = mountView(false)
     await flushPromises()
 
@@ -419,8 +419,15 @@ describe('admin AccountsView lite account list', () => {
     await flushPromises()
     expect(wrapper.findComponent(AccountActionMenu).props('show')).toBe(true)
 
-    wrapper.get('[data-test="row-more"]').element.getBoundingClientRect = () => ({ top: -40, left: 0 }) as DOMRect
+    const anchor = wrapper.get('[data-test="row-more"]').element
+    anchor.getBoundingClientRect = () => new DOMRect(200, 160, 32, 28)
     wrapper.getComponent(DataTableStub).element.dispatchEvent(new Event('scroll'))
+    await new Promise(requestAnimationFrame)
+    expect(wrapper.findComponent(AccountActionMenu).props('show')).toBe(true)
+
+    anchor.getBoundingClientRect = () => new DOMRect(200, -40, 32, 28)
+    wrapper.getComponent(DataTableStub).element.dispatchEvent(new Event('scroll'))
+    await new Promise(requestAnimationFrame)
     await flushPromises()
     expect(wrapper.findComponent(AccountActionMenu).props('show')).toBe(false)
     wrapper.unmount()

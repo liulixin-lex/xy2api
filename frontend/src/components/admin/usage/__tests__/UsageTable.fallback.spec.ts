@@ -26,11 +26,12 @@ import UsageTable from '../UsageTable.vue'
 // Availability fallback is internal routing: only the admin usage page shows
 // "fallback: origin → serving group"; users see their own group only.
 const DataTableGroupStub = {
-  props: ['data'],
+  props: ['data', 'columns'],
   template: `
     <div>
       <div v-for="row in data" :key="row.request_id" :data-request-id="row.request_id">
         <slot name="cell-group" :row="row" />
+        <slot v-if="columns.some(col => col.key === 'served_group')" name="cell-served_group" :row="row" />
       </div>
     </div>
   `,
@@ -98,10 +99,11 @@ describe('UsageTable availability fallback marker', () => {
 
   // Round 15 (the owner's admin usage page: every group capsule grey, no icon, no rate): the server records the
   // requested group on every row, the serving one too. A row served by the group it asked for shows that group in full.
-  it('paints a row served by the group it asked for in its platform, with its rate', () => {
+  it('round 19: paints requested and serving groups indigo and keeps the known platform mark and rate', () => {
     const served = { id: 3, name: 'Main', platform: 'openai', rate_multiplier: 0.5, subscription_type: 'standard' }
     const wrapper = mountTable({
       viewer: 'admin',
+      columns: [{ key: 'served_group', label: 'Serving group' }],
       showFallbackOrigin: true,
       data: [
         { ...baseRow, request_id: 'req-same', group_id: 3, group: served, origin_group_id: 3, origin_group_name: 'Main' },
@@ -109,12 +111,19 @@ describe('UsageTable availability fallback marker', () => {
       ],
     })
     const same = wrapper.get('[data-request-id="req-same"] .group-badge')
-    expect(same.attributes('data-pf')).toBe('openai')
+    expect(same.attributes('data-cat')).toBe('6')
+    expect(same.attributes('data-pf')).toBeUndefined()
+    expect(same.find('.group-badge__icon').exists()).toBe(true)
     expect(same.text()).toContain('0.5x')
     // A real fallback still shows its origin by name, beside the marker (the row carries no more of the origin)
     const cross = wrapper.get('[data-request-id="req-cross"] .group-badge')
+    expect(cross.attributes('data-cat')).toBe('6')
     expect(cross.attributes('data-pf')).toBeUndefined()
     expect(cross.text()).toBe('Main')
+    const serving = wrapper.get('[data-request-id="req-cross"] [data-testid="usage-served-group-cell"] .group-badge')
+    expect(serving.attributes('data-cat')).toBe('6')
+    expect(serving.attributes('data-platform')).toBe('openai')
+    expect(serving.text()).toContain('Backup')
     expect(wrapper.find('[data-request-id="req-cross"] [data-testid="usage-fallback-marker"]').exists()).toBe(true)
   })
 
