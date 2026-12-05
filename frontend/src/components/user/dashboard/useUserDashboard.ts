@@ -13,7 +13,7 @@
  * (trend only) supersedes an earlier trend but never the models a range change is still loading.
  */
 import { computed, reactive, ref, shallowRef } from 'vue'
-import { usageAPI, type UserDashboardStats } from '@/api/usage'
+import { usageAPI, type UserDashboardBaseline, type UserDashboardStats, type UserDashboardTodayStats, type PlatformDashboardStats } from '@/api/usage'
 import { getMyPlatformQuotas } from '@/api/user'
 import type { ModelStat, PlatformQuotaItem, TrendDataPoint, UsageLog } from '@/types'
 import { addDays, buildSlots, granFor, localDate, spanOf, type DateSpan, type Gran, type RangeId } from '@/components/admin/insight/insightTime'
@@ -29,6 +29,41 @@ export interface UserDashState {
 
 /** How many of the range's newest records the dashboard lists */
 export const RECENT_ROWS = 8
+
+function totalWithDelta(total = 0, today = 0, todayAtFullRead = 0) {
+  return total + (today - todayAtFullRead)
+}
+
+function applyToday(base: UserDashboardBaseline, today: UserDashboardTodayStats): UserDashboardStats {
+  const original = new Map(base.by_platform?.map(p => [p.platform, p]))
+  const current = new Map(today.by_platform?.map(p => [p.platform, p]))
+  const platforms: PlatformDashboardStats[] = []
+  for (const platform of new Set([...original.keys(), ...current.keys()])) {
+    const before = original.get(platform)
+    const now = current.get(platform)
+    const requests = totalWithDelta(before?.total_requests, now?.today_requests, before?.today_requests)
+    if (requests === 0) continue // Its only records belonged to today and have since been removed.
+    platforms.push({
+      platform,
+      today_requests: now?.today_requests ?? 0,
+      today_tokens: now?.today_tokens ?? 0,
+      today_actual_cost: now?.today_actual_cost ?? 0,
+      total_requests: requests,
+      total_tokens: totalWithDelta(before?.total_tokens, now?.today_tokens, before?.today_tokens),
+      total_actual_cost: totalWithDelta(before?.total_actual_cost, now?.today_actual_cost, before?.today_actual_cost)
+    })
+  }
+  const sum = totalWithDelta(base.total_duration_sum_ms, today.today_duration_sum_ms, base.today_duration_sum_ms)
+  const count = totalWithDelta(base.total_duration_count, today.today_duration_count, base.today_duration_count)
+  const stats: UserDashboardBaseline = {
+    ...base, ...today, by_platform: platforms,
+    total_duration_sum_ms: sum, total_duration_count: count, average_duration_ms: count ? sum / count : 0
+  }
+  for (const field of ['requests', 'input_tokens', 'output_tokens', 'cache_creation_tokens', 'cache_read_tokens', 'tokens', 'cost', 'actual_cost'] as const) {
+    stats[`total_${field}`] = totalWithDelta(base[`total_${field}`], today[`today_${field}`], base[`today_${field}`])
+  }
+  return stats
+}
 
 export function useUserDashboard(initial: Partial<UserDashState> = {}) {
   const S = reactive<UserDashState>({
@@ -55,13 +90,29 @@ export function useUserDashboard(initial: Partial<UserDashState> = {}) {
   /** What the range's snapshot still waits for: its trend, and the models of the last range asked for */
   const pending = { trend: false, models: false }
 
-  async function loadStats() {
+  let baseline: UserDashboardBaseline | null = null
+
+  async function loadStats(tick = false) {
+    // A timer must never supersede a slow full read (entry, manual refresh or rollover).
+    if (tick && loading.stats) return
     const s = ++seq.stats
     loading.stats = true
     try {
-      const r = await usageAPI.getDashboardStats()
+      if (tick && baseline?.today_start) {
+        const today = await usageAPI.getDashboardStats('today')
+        if (s !== seq.stats) return
+        if (today.today_start === baseline.today_start) {
+          stats.value = applyToday(baseline, today)
+          failed.stats = false
+          return
+        }
+        // Keep displaying the previous snapshot until the new day's full read succeeds.
+        baseline = null
+      }
+      const full = await usageAPI.getDashboardStats('full')
       if (s !== seq.stats) return
-      stats.value = r
+      baseline = full
+      stats.value = full
       failed.stats = false
     } catch {
       if (s === seq.stats) failed.stats = true
@@ -96,7 +147,7 @@ export function useUserDashboard(initial: Partial<UserDashState> = {}) {
     } catch {
       if (s === seq.range) {
         failed.range = true
-        trend.value = []
+        if (withModels) trend.value = []
       }
       if (ownsModels()) {
         failed.range = true
@@ -132,6 +183,7 @@ export function useUserDashboard(initial: Partial<UserDashState> = {}) {
       const r = await usageAPI.query({
         page: 1,
         page_size: RECENT_ROWS,
+        exact_total: false,
         start_date: span.value.start,
         end_date: span.value.end,
         sort_by: 'created_at',
@@ -171,7 +223,7 @@ export function useUserDashboard(initial: Partial<UserDashState> = {}) {
 
   async function loadTick() {
     now.value = Date.now()
-    await Promise.allSettled([loadStats(), loadSnapshot(false), loadRecent()])
+    await Promise.allSettled([loadStats(true), loadSnapshot(false), loadRecent()])
   }
 
   /* ---------------- view model ---------------- */

@@ -27,9 +27,9 @@ func (r *userRatesRepo) GetRecentRates(_ context.Context, userID int64) (*usages
 	return &usagestats.UsageRates{RPM: 4, TPM: 1200}, nil
 }
 
-func (r *userRatesRepo) GetUserDashboardStats(context.Context, int64) (*usagestats.UserDashboardStats, error) {
+func (r *userRatesRepo) GetUserDashboardStats(context.Context, int64, bool) (*usagestats.UserDashboardSnapshot, error) {
 	r.dashboardReads++
-	return &usagestats.UserDashboardStats{}, nil
+	return &usagestats.UserDashboardSnapshot{}, nil
 }
 
 func TestUserUsageRatesAreTheCallersOwn(t *testing.T) {

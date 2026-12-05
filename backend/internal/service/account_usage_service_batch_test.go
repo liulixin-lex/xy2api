@@ -91,7 +91,7 @@ func (r *usageBatchLogRepoStub) GetBatchAPIKeyUsageStats(context.Context, []int6
 func (r *usageBatchLogRepoStub) GetRecentRates(context.Context, int64) (*usagestats.UsageRates, error) {
 	return nil, nil
 }
-func (r *usageBatchLogRepoStub) GetUserDashboardStats(context.Context, int64) (*usagestats.UserDashboardStats, error) {
+func (r *usageBatchLogRepoStub) GetUserDashboardStats(context.Context, int64, bool) (*usagestats.UserDashboardSnapshot, error) {
 	return nil, nil
 }
 func (r *usageBatchLogRepoStub) GetAPIKeyDashboardStats(context.Context, int64) (*usagestats.UserDashboardStats, error) {
