@@ -218,12 +218,37 @@ describe('DataTable sideways scroll state', () => {
     let tableWidth = 1500
     Object.defineProperty(box, 'clientWidth', { configurable: true, get: () => 1300 })
     Object.defineProperty(box, 'scrollWidth', { configurable: true, get: () => Math.max(1300, tableWidth) })
+    vi.spyOn(table, 'getBoundingClientRect').mockImplementation(() => ({ width: tableWidth }) as DOMRect)
     // The wrapper narrowed first: the table still has its old width, so it scrolls.
     resized(box)
     await nextTick()
     expect(box.classList.contains('is-scrollable')).toBe(true)
     // Then the page narrows its columns: only the table changes size, and it is watched too.
     tableWidth = 1290
+    resized(table)
+    await nextTick()
+    expect(box.classList.contains('is-scrollable')).toBe(false)
+    wrapper.unmount()
+  })
+
+  // Round 20: the edge shades the class switches on stick out past a table that fits (a page-scrolling list does not
+  // clip them) and the box's scrollWidth counts them; the table's own width decides, so the class does not keep itself on.
+  it('reads the table, not the box: its own edge shades past a table that fits do not keep is-scrollable (round 20)', async () => {
+    stubViewport(true)
+    const resized = observeResizes()
+    const wrapper = mount(DataTable, { props: { columns, data: rows(1), rowKey: 'id' } })
+    await nextTick()
+    const box = wrapper.get('.table-wrapper').element as HTMLElement
+    const table = box.querySelector(':scope > table')!
+    let tableWidth = 1400
+    Object.defineProperty(box, 'clientWidth', { configurable: true, get: () => 1300 })
+    // The shades (14px) stick out once the class is on.
+    Object.defineProperty(box, 'scrollWidth', { configurable: true, get: () => Math.max(tableWidth, 1300) + (box.classList.contains('is-scrollable') ? 14 : 0) })
+    vi.spyOn(table, 'getBoundingClientRect').mockImplementation(() => ({ width: tableWidth }) as DOMRect)
+    resized(table)
+    await nextTick()
+    expect(box.classList.contains('is-scrollable')).toBe(true)
+    tableWidth = 1300
     resized(table)
     await nextTick()
     expect(box.classList.contains('is-scrollable')).toBe(false)

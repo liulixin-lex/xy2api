@@ -195,6 +195,18 @@ export function useColumnFit(options: ColumnFitOptions) {
     setIdentityScrolls(scrolls)
   }
 
+  /**
+   * Round 20 (accounts flip fix): whether the table overflows its box, read from the table's own width, not the box's
+   * scrollWidth. The frozen columns' edge shades the scrollable class switches on stick out past a table that fits (a
+   * page that scrolls as a whole does not clip its table's box), and scrollWidth counts them: the class kept itself on
+   * after a moment's overflow, shading a table that does not scroll. A table not laid out (no width) falls back to the
+   * box's scrollWidth.
+   */
+  const overflows = (wrapper: HTMLElement, width: number) => {
+    const tableWidth = wrapper.querySelector<HTMLElement>(':scope > table')?.getBoundingClientRect().width
+    return (tableWidth || wrapper.scrollWidth) - width > 0.5
+  }
+
   /** The visible width last written (--dt-view-w): written again only when it changes (round 19). */
   let viewWidth = -1
   // First loads and page changes keep the initial fit. A refresh can replace part of a settled page.
@@ -211,7 +223,7 @@ export function useColumnFit(options: ColumnFitOptions) {
     // In a full table, a shrinking cap can still be transitioning when the new gap is already in force: the overflow is
     // read on the fit's own animation frame before the scrollable class is published.
     if (fittingRefresh && fitWrote && !hooks.windowed() && typeof requestAnimationFrame !== 'undefined') checkOverflowAfterFit = true
-    else isScrollable.value = wrapper.scrollWidth > width
+    else isScrollable.value = overflows(wrapper, width)
     measureIdentity(wrapper)
     measureFreeze(wrapper)
     hooks.afterCheck()
@@ -438,7 +450,7 @@ export function useColumnFit(options: ColumnFitOptions) {
         fitWrote = false
         if (checkOverflowAfterFit) {
           checkOverflowAfterFit = false
-          isScrollable.value = wrapper.scrollWidth > wrapper.clientWidth
+          isScrollable.value = overflows(wrapper, wrapper.clientWidth)
         }
       })
     }
