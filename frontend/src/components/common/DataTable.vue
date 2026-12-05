@@ -1792,13 +1792,16 @@ defineExpose({
      Round 18: a block capped by a max-w-* class too, and it wraps inside its cap (G4: until round 18 it took the cell's
      nowrap and ran past its cap over the next column — the redeem notes, the usage lists' agent and request ids). A
      column with a width of its own (Column.width) is not sized by its content: its cells fill it and wrap in it. */
-  .table-wrapper :deep(td.dt-col:not(.dt-fixed) :is(.ld-c, .cd-wrap, .table-identity, .table-identity-box, [class*='max-w-']):not(:is(.ld-c, .cd-wrap, .table-identity, .table-identity-box, [class*='max-w-'], .dt-wrap) *)) {
+  /* The capped ancestor matches every sibling with that class substring (Selectors 4 "n of S").
+     A bare [class*=...] ancestor makes Blink restyle the entire document whenever a modal toggles a
+     class on html or body. :where keeps the existing specificity. */
+  .table-wrapper :deep(td.dt-col:not(.dt-fixed) :is(.ld-c, .cd-wrap, .table-identity, .table-identity-box, [class*='max-w-']):not(:is(.ld-c, .cd-wrap, .table-identity, .table-identity-box, :where(:nth-child(n of [class*='max-w-'])), .dt-wrap) *)) {
     width: max-content;
   }
-  .table-wrapper :deep(td.dt-col:not(.dt-fixed) [class*='max-w-']:not(.truncate, .whitespace-nowrap, :is(.ld-c, .cd-wrap, .table-identity, .table-identity-box, [class*='max-w-'], .dt-wrap) *)) {
+  .table-wrapper :deep(td.dt-col:not(.dt-fixed) [class*='max-w-']:not(.truncate, .whitespace-nowrap, :is(.ld-c, .cd-wrap, .table-identity, .table-identity-box, :where(:nth-child(n of [class*='max-w-'])), .dt-wrap) *)) {
     white-space: normal;
   }
-  .table-wrapper :deep(td.dt-col.text-right:not(.dt-fixed) [class*='max-w-']:not(:is(.ld-c, .cd-wrap, .table-identity, .table-identity-box, [class*='max-w-'], .dt-wrap) *)) {
+  .table-wrapper :deep(td.dt-col.text-right:not(.dt-fixed) [class*='max-w-']:not(:is(.ld-c, .cd-wrap, .table-identity, .table-identity-box, :where(:nth-child(n of [class*='max-w-'])), .dt-wrap) *)) {
     margin-left: auto;
   }
   /* Anything else a cell holds is at least as wide as its whole line: at 1px a column would size to its content's
@@ -1815,7 +1818,7 @@ defineExpose({
   /* Chromium breaks a line at a <wbr> even under white-space: nowrap (measured): in a one-line column it would wrap
      there and its column shrink to the longest piece. A column that may wrap (its .dt-wrap box, or a width of its own)
      keeps them, and so does a capped block that wraps inside its cap (an e-mail before its "@"). */
-  .table-wrapper :deep(td.dt-col:not(.dt-fixed) wbr:not(:is(.dt-wrap, .ld-c, .cd-wrap, .table-identity, .table-identity-box, [class*='max-w-']) *)) {
+  .table-wrapper :deep(td.dt-col:not(.dt-fixed) wbr:not(:is(.dt-wrap, .ld-c, .cd-wrap, .table-identity, .table-identity-box, :where(:nth-child(n of [class*='max-w-']))) *)) {
     display: none;
   }
 }

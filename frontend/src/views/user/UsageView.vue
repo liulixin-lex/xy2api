@@ -30,7 +30,7 @@
       :trend="trendData"
       :yesterday="yesterdayTrend"
       :range="rangeId"
-      :span="{ start: startDate, end: endDate }"
+      :span="insightSpan"
       :gran="granularity"
       :now="loadedAt"
       :range-text="rangeText"
@@ -38,7 +38,7 @@
       :models-loading="modelStatsLoading"
       :groups="groupStats"
       :endpoints="inboundEndpointStats"
-      :filters="{ model: filters.model, group_id: filters.group_id }"
+      :filters="insightFilters"
       :metric="insightMetric"
       :mode="insightMode"
       :roll="insightRoll"
@@ -280,7 +280,7 @@
       :row="openRow"
       :picks="hoverPicks ? undefined : cellPicks"
       @cell-pick="onCellPick"
-      :list="usageLogs.map((r) => r.id)"
+      :list="openList"
       :index="openIndex"
       :show-token-speed="appStore.cachedPublicSettings?.user_usage_token_speed_enabled === true"
       :show-cache-hit-rate="appStore.cachedPublicSettings?.user_usage_cache_hit_rate_enabled === true"
@@ -1118,6 +1118,9 @@ function onBarMore(item: MenuItem) {
 }
 
 /* ---------------- request drawer ---------------- */
+const insightSpan = computed(() => ({ start: startDate.value, end: endDate.value }))
+const insightFilters = computed(() => ({ model: filters.value.model, group_id: filters.value.group_id }))
+const openList = computed(() => usageLogs.value.map(row => row.id))
 const openRow = ref<UsageLog | null>(null)
 const openIndex = computed(() => (openRow.value ? usageLogs.value.findIndex((r) => r.id === openRow.value!.id) : -1))
 function openRequest(row: UsageLog) {

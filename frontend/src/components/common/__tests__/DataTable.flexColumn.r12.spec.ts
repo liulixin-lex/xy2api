@@ -367,7 +367,7 @@ describe('DataTable widths (round 18, G2)', () => {
     expect(block).toContain(`th.dt-col.dt-fixed${S}{width:var(--dt-w)}`)
     // The outermost wrapping block of a cell (two-line cells, capped e-mails, identity boxes) is as wide as its content,
     // up to its own cap: at 1px its column would size to the block's narrowest wrap. Not inside a wrap box, which caps it.
-    expect(block).toMatch(/td\.dt-col:not\(\.dt-fixed\):is\(\.ld-c,\.cd-wrap,\.table-identity,\.table-identity-box,\[class\*=max-w-\]\):not\(:is\(\.ld-c,\.cd-wrap,\.table-identity,\.table-identity-box,\[class\*=max-w-\],\.dt-wrap\)\*\)\{width:max-content\}/)
+    expect(block).toMatch(/td\.dt-col:not\(\.dt-fixed\):is\(\.ld-c,\.cd-wrap,\.table-identity,\.table-identity-box,\[class\*=max-w-\]\):not\(:is\(\.ld-c,\.cd-wrap,\.table-identity,\.table-identity-box,:where\(:nth-child\(nof\[class\*=max-w-\]\)\),\.dt-wrap\)\*\)\{width:max-content\}/)
     // A block capped by a max-w-* class wraps inside its cap instead of running past it over the next column (G4).
     expect(block).toMatch(/td\.dt-col:not\(\.dt-fixed\)\[class\*=max-w-\]:not\(\.truncate,\.whitespace-nowrap,[^{]*\{white-space:normal\}/)
     // Anything else directly in a cell is at least as wide as its whole line (no collapse to its narrowest wrap), light.
@@ -375,7 +375,7 @@ describe('DataTable widths (round 18, G2)', () => {
     // through it to the content, as in a real row.
     expect(block).toMatch(/:where\(td\.dt-col:not\(\.dt-fixed\)>:not\(\.ld-c,\.cd-wrap,\.table-identity,\.table-identity-box,\[class\*=max-w-\],\.dt-wrap,\.dt-sz-carrier\)\),[^{]*:where\(td\.dt-col:not\(\.dt-fixed\)>\.dt-sz-carrier>:not\(\.ld-c,\.cd-wrap,\.table-identity,\.table-identity-box,\[class\*=max-w-\],\.dt-wrap\)\)\{min-width:max-content\}/)
     // A <wbr> (Chromium breaks there even under nowrap) does nothing in a one-line column; a wrap box keeps it.
-    expect(block).toMatch(/td\.dt-col:not\(\.dt-fixed\)wbr:not\(:is\(\.dt-wrap,\.ld-c,\.cd-wrap,\.table-identity,\.table-identity-box,\[class\*=max-w-\]\)\*\)\{display:none\}/)
+    expect(block).toMatch(/td\.dt-col:not\(\.dt-fixed\)wbr:not\(:is\(\.dt-wrap,\.ld-c,\.cd-wrap,\.table-identity,\.table-identity-box,:where\(:nth-child\(nof\[class\*=max-w-\]\)\)\)\*\)\{display:none\}/)
     // Round 19: fitGaps measures the one-line widths on copies in the table's probe (a contained, hidden, empty-when-idle
     // box), never by switching the live table to one line: no dt-measure rule is left.
     expect(css).not.toContain('dt-measure')

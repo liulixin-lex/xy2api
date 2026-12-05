@@ -132,8 +132,9 @@
         <template #info>
           <template v-if="activeTab !== 'ranking'">
             <span v-if="countShown" data-testid="usage-count">{{ t('common.table.count', { n: (activeTab === 'errors' ? errTotal : usageTotal).toLocaleString() }) }}</span>
+            <span v-else-if="reservedCount !== null" class="usage-count-reserved invisible" aria-hidden="true">{{ t('common.table.count', { n: reservedCount.toLocaleString() }) }}</span>
             <template v-if="hiddenSort">
-              <span v-if="countShown" class="table-toolbar__sep" aria-hidden="true">·</span>
+              <span v-if="countShown || reservedCount !== null" class="table-toolbar__sep" :class="{ invisible: !countShown }" aria-hidden="true">·</span>
               <TableSortHint :label="hiddenSort.label" :order="hiddenSort.order" />
             </template>
           </template>
@@ -616,6 +617,13 @@ const usageTotalExact = computed(() => {
   return !!answer && usageTotalIsExact(answer.filters, answer)
 })
 const countShown = computed(() => activeTab.value === 'errors' || usageTotalExact.value)
+// Keep the previous count's exact width in the wrapping phone toolbar while its replacement is pending.
+const reservedCount = computed(() => {
+  const last = usageAnswer.value
+  return usageLoading.value && !currentUsageAnswer.value && last && usageTotalIsExact(last.filters, last)
+    ? last.total
+    : null
+})
 /**
  * The pagination's total. While a page is on its way (or failed) it shows the page asked for as an open range, and
  * "next" goes no further than the last answer for this list showed pages for: never past a page not yet answered
@@ -1450,3 +1458,8 @@ watch(modelDistributionSource, (source) => {
 
 defineExpose({ requestedModelStats, refreshData, applyCustom })
 </script>
+
+<style scoped>
+/* TableToolbar inserts its status separator after a nonempty info slot. Reserve that gap too. */
+.usage-count-reserved + :deep(.table-toolbar__sep) { visibility: hidden; }
+</style>

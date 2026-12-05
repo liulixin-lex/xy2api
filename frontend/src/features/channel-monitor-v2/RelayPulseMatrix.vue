@@ -80,43 +80,18 @@
               {{ formatPercent(entry.row.metrics.cache_rate) }}
             </strong>
             <div class="pulse-track grid items-stretch" :style="pulseStyle">
-              <span
+              <PulseMatrixCell
                 v-for="slot in entry.slots"
                 :key="slot.start"
-                class="pulse-cell relative border-0 p-0 outline-offset-1"
-                :class="[
-                  slot.bucket ? cellClass(slot.bucket.health, slot.bucket.metrics.request_count) : 'health-unknown',
-                  slot.bucket ? healthFillClass(cellClass(slot.bucket.health, slot.bucket.metrics.request_count)) : '',
-                  slot.bucket ? 'has-data' : 'is-empty',
-                ]"
-                tabindex="0"
-                role="img"
-                :title="slot.bucket ? bucketTooltip(slot.bucket) : t('channelMonitorV2.matrix.noTrafficAt', { time: formatBucketRange(slot.start) })"
-                :aria-label="slot.bucket ? bucketTooltip(slot.bucket) : t('channelMonitorV2.matrix.noTrafficAt', { time: formatBucketRange(slot.start) })"
-                @mouseenter="showTooltip($event, slot)"
-                @mousemove="moveTooltip($event)"
-                @mouseleave="hideTooltip"
-                @focus="showTooltip($event, slot)"
-                @blur="hideTooltip"
-              >
-                <span class="pulse-tooltip" role="tooltip">
-                  <template v-if="slot.bucket">
-                    <span class="pulse-tooltip-line pulse-tooltip-title">{{ formatBucketRange(slot.start) }}</span>
-                    <span class="pulse-tooltip-line">{{ t('channelMonitorV2.matrix.scoreLine', { score: formatScore(slot.bucket.health) }) }}</span>
-                    <span class="pulse-tooltip-line">{{ t('channelMonitorV2.metrics.successRateValue', { value: successRate(slot.bucket.metrics) }) }}</span>
-                    <span class="pulse-tooltip-line">{{ t('channelMonitorV2.metrics.ttftValue', { value: latencyPrivacy(slot.bucket.metrics.ttft) }) }}</span>
-                    <span v-if="showThroughput" class="pulse-tooltip-line">{{ t('channelMonitorV2.metrics.tpsValue', { value: formatTps(slot.bucket.metrics.tpm) }) }}</span>
-                    <span class="pulse-tooltip-line">{{ t('channelMonitorV2.metrics.cacheRateValue', { value: formatPercent(slot.bucket.metrics.cache_rate) }) }}</span>
-                    <span class="pulse-tooltip-line">{{ t('channelMonitorV2.metrics.errorRateValue', { value: formatPercent(slot.bucket.metrics.error_rate) }) }}</span>
-                    <span v-if="showThroughput" class="pulse-tooltip-line">{{ t('channelMonitorV2.metrics.rpmValue', { value: formatRate(slot.bucket.metrics.rpm) }) }}</span>
-                    <span class="pulse-tooltip-line">{{ t('channelMonitorV2.metrics.durationValue', { value: latencyPrivacy(slot.bucket.metrics.duration) }) }}</span>
-                  </template>
-                  <template v-else>
-                    <span class="pulse-tooltip-line pulse-tooltip-title">{{ formatBucketRange(slot.start) }}</span>
-                    <span class="pulse-tooltip-line">{{ t('channelMonitorV2.matrix.noTraffic') }}</span>
-                  </template>
-                </span>
-              </span>
+                :start="slot.start"
+                :bucket="slot.bucket"
+                :health-mode="healthMode"
+                :describe="describeBucket"
+                :empty-label="emptyLabel"
+                @show="showTooltip"
+                @move="moveTooltip"
+                @hide="hideTooltip"
+              />
             </div>
           </div>
         </div>
@@ -156,6 +131,7 @@
 
 <script setup lang="ts">
 import UiHint from '@/components/ui/UiHint.vue'
+import PulseMatrixCell from './PulseMatrixCell.vue'
 import BreakText from '@/components/common/BreakText.vue'
 import './statusV2.css'
 import { useI18n } from 'vue-i18n'
@@ -239,6 +215,7 @@ const tooltipRef = ref<HTMLElement | null>(null)
 const zoom = ref<ZoomState>(resetZoom())
 const zoomed = computed(() => isZoomed(zoom.value))
 
+const bucketSeconds = computed(() => props.coverage.bucket_seconds)
 const allBucketStarts = computed(() => {
   // X-axis always spans the UI-selected range [requested_start, requested_end).
   // Partial backfill leaves empty cells until coverage_start/data_through fill in.
@@ -396,8 +373,8 @@ function formatScore(health: MonitorHealth): string {
   return `${Math.round(score)}`
 }
 
-function bucketTooltip(bucket: MonitorMatrixBucket): string {
-  return bucketTooltipLines(bucket).join('\n')
+function describeBucket(start: string, bucket?: MonitorMatrixBucket) {
+  return bucket ? bucketTooltipLines(bucket) : [formatBucketRange(start), t('channelMonitorV2.matrix.noTraffic')]
 }
 
 function bucketTooltipLines(bucket: MonitorMatrixBucket): string[] {
@@ -421,16 +398,15 @@ function bucketTooltipLines(bucket: MonitorMatrixBucket): string[] {
   lines.push(t('channelMonitorV2.metrics.durationValue', { value: latencyPrivacy(metrics.duration) }))
   return lines
 }
-function emptyTooltipLines(start: string): string[] {
-  return [formatBucketRange(start), t('channelMonitorV2.matrix.noTraffic')]
+function emptyLabel(start: string) {
+  return t('channelMonitorV2.matrix.noTrafficAt', { time: formatBucketRange(start) })
 }
 
 /** What the card points at: the pointer (a hover) or the focused block, in window coordinates. */
 type Anchor = { x: number; top: number; bottom: number }
 let anchor: Anchor | null = null
 
-function showTooltip(event: MouseEvent | FocusEvent, slot: AlignedSlot) {
-  const lines = slot.bucket ? bucketTooltipLines(slot.bucket) : emptyTooltipLines(slot.start)
+function showTooltip(event: MouseEvent | FocusEvent, lines: string[]) {
   const changed = !floatingTooltip.visible || lines.join('\n') !== floatingTooltip.lines.join('\n')
   floatingTooltip.lines = lines
   floatingTooltip.visible = true
@@ -501,19 +477,21 @@ function formatMs(value: number | null) {
   return formatMonitorMs(value)
 }
 
+const axisFormatter = computed(() => new Intl.DateTimeFormat(locale.value || undefined, {
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+}))
+const endFormatter = computed(() => new Intl.DateTimeFormat(locale.value || undefined, { hour: '2-digit', minute: '2-digit' }))
 function formatAxisTime(value: string) {
-  return new Intl.DateTimeFormat(locale.value || undefined, {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(value))
+  return axisFormatter.value.format(new Date(value))
 }
 
 function formatBucketRange(value: string) {
   const start = new Date(value)
-  const end = new Date(start.getTime() + props.coverage.bucket_seconds * 1000)
-  return `${formatAxisTime(start.toISOString())} - ${new Intl.DateTimeFormat(locale.value || undefined, { hour: '2-digit', minute: '2-digit' }).format(end)}`
+  const end = new Date(start.getTime() + bucketSeconds.value * 1000)
+  return `${formatAxisTime(start.toISOString())} - ${endFormatter.value.format(end)}`
 }
 </script>
 
@@ -595,50 +573,6 @@ function formatBucketRange(value: string) {
   z-index: 5;
 }
 
-/* CSS-only hover tooltip — no click modal, no absolute request counts.
-   Native title is also provided so dense/scrolling layouts can always show the
-   full content even when a browser clips transformed children. */
-.pulse-tooltip {
-  pointer-events: none;
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 50%;
-  z-index: 40;
-  min-width: 11.5rem;
-  max-width: 16rem;
-  transform: translateX(-50%) translateY(4px);
-  border-radius: var(--r-ctl);
-  border: 0;
-  background: var(--surface-elevated);
-  padding: 0.5rem 0.625rem;
-  box-shadow: var(--shadow-dropdown, var(--drawer-shadow));
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity 0.12s ease, transform 0.12s ease, visibility 0.12s;
-  white-space: nowrap;
-}
-.pulse-tooltip-line {
-  display: block;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--ink-2);
-}
-.pulse-tooltip-title {
-  margin-bottom: 0.2rem;
-  font-weight: var(--fw-strong);
-  color: var(--ink-1);
-}
-.pulse-cell:hover .pulse-tooltip,
-.pulse-cell:focus-visible .pulse-tooltip {
-  opacity: 1;
-  visibility: visible;
-  transform: translateX(-50%) translateY(0);
-}
-/* Keep semantic/test text in-cell, but render the visible tooltip through body
-   Teleport so it cannot be clipped by the matrix viewport. */
-.pulse-tooltip {
-  display: none;
-}
 .matrix-floating-tooltip {
   pointer-events: none;
   position: fixed;

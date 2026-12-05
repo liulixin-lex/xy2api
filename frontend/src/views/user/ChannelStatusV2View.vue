@@ -157,7 +157,7 @@
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="row in modelRows" :key="`${row.platform}:${row.model}`" class="is-click" tabindex="0" @click="drillModel(row)" @keydown.enter="drillModel(row)">
+                <tr v-for="row in modelRows" v-memo="[row, row.metrics, row.health, showThroughput, locale]" :key="`${row.platform}:${row.model}`" class="is-click" tabindex="0" @click="drillModel(row)" @keydown.enter="drillModel(row)">
                   <td class="v2-plat">{{ row.platform }}</td>
                   <td>
                     <!-- The model with its health as a small mark before it (the header's word starts where the name does). -->
@@ -236,7 +236,7 @@
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="row in userRows" :key="row.user_id || row.display_label" :class="{ 'is-self': row.is_self }">
+                <tr v-for="row in userRows" v-memo="[row, row.metrics, row.rank, row.display_label, row.is_self, showThroughput, locale]" :key="row.user_id || row.display_label" :class="{ 'is-self': row.is_self }">
                   <td class="v2-rank is-num"><MonitorRankBadge :rank="row.rank" /></td>
                   <td>
                     <span class="v2-user">
@@ -287,7 +287,7 @@ import SwapIn from '@/components/ui/SwapIn'
  * first token and cache in its ink.
  */
 import { useI18n } from 'vue-i18n'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowReactive, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import PageBar from '@/components/layout/PageBar.vue'
@@ -304,6 +304,8 @@ import MetricCell from '@/features/channel-monitor-v2/MetricCell.vue'
 import MonitorRankBadge from '@/features/channel-monitor-v2/MonitorRankBadge.vue'
 import MonitorTrendChart from '@/features/channel-monitor-v2/MonitorTrendChart.vue'
 import RelayPulseMatrix from '@/features/channel-monitor-v2/RelayPulseMatrix.vue'
+import { patchFields, reconcileRows, shareBuckets } from '@/features/channel-monitor-v2/refreshData'
+import { sameValue } from '@/composables/useLiveTable'
 import { useFitTableGaps } from '@/features/channel-monitor-v2/fitTableGaps'
 import { useAuthStore } from '@/stores/auth'
 import { useAdminAccessStore } from '@/stores/adminAccess'
@@ -404,18 +406,19 @@ const activeTab = ref<Tab>(parseTab(route.query.tab, showUserRanking.value))
 const matrixGroupBy = ref<MonitorMatrixGroupBy>(parseMatrixGroupBy(route.query.group_by))
 const healthMode = ref<HealthMode>(parseHealthMode(route.query.health_mode))
 const trendView = ref<TrendView>(parseTrendView(route.query.trend_view))
-const dimensions = ref<MonitorDimensions>({ platforms: [], groups: [], models: [] })
-const snapshot = ref<MonitorSnapshot | null>(null)
-const matrix = ref<MonitorMatrixResponse | null>(null)
-const modelRows = ref<MonitorModelRow[]>([])
-const errorRows = ref<MonitorErrorRow[]>([])
-const userRows = ref<MonitorUserRow[]>([])
+const dimensions = shallowRef<MonitorDimensions>({ platforms: [], groups: [], models: [] })
+const snapshot = shallowRef<MonitorSnapshot | null>(null)
+const matrix = shallowRef<MonitorMatrixResponse | null>(null)
+const modelRows = shallowRef<MonitorModelRow[]>([])
+const errorRows = shallowRef<MonitorErrorRow[]>([])
+const userRows = shallowRef<MonitorUserRow[]>([])
 const loading = ref(false)
 const tabLoading = ref(false)
 const refreshing = ref(false)
 const expandedErrors = ref(new Set<string>())
 let controller: AbortController | null = null
 let sequence = 0
+let tabSequence = 0
 let autoRefreshTimer: number | null = null
 
 const hasDimensionFilter = computed(
@@ -553,6 +556,7 @@ function syncQuery() {
   })
 }
 /** Dimensions catalog: range only — never re-filtered by platform/group/model selection. */
+const catalogs = new Map<string, MonitorDimensions>()
 async function loadDimensions(signal?: AbortSignal, id = sequence) {
   const rangeOnly: MonitorFilter = {
     range: filter.value.range,
@@ -560,9 +564,15 @@ async function loadDimensions(signal?: AbortSignal, id = sequence) {
     groupIds: [],
     models: [],
   }
-  const next = await api.getDimensions(rangeOnly, isAdmin.value, signal)
-  if (id !== sequence) return
-  dimensions.value = next
+  const admin = isAdmin.value
+  const key = `${admin}:${rangeOnly.range}`
+  const cached = catalogs.get(key)
+  // Revalidate before publishing: a stale catalog for a revisited range could prune a valid selection.
+  const next = await api.getDimensions(rangeOnly, admin, signal)
+  if (id !== sequence || signal?.aborted) return
+  const catalog = cached && sameValue(cached, next) ? cached : next
+  catalogs.set(key, catalog)
+  dimensions.value = catalog
 }
 
 async function loadMetrics(signal?: AbortSignal, id = sequence) {
@@ -570,79 +580,82 @@ async function loadMetrics(signal?: AbortSignal, id = sequence) {
     api.getSnapshot(filter.value, isAdmin.value, signal),
     api.getMatrix(filter.value, matrixGroupBy.value, isAdmin.value, signal),
   ])
-  if (id !== sequence) return
-  snapshot.value = nextSnapshot
-  matrix.value = nextMatrix
+  if (id !== sequence || signal?.aborted) return
+  if (snapshot.value) {
+    nextSnapshot.trend = shareBuckets(snapshot.value.trend ?? [], nextSnapshot.trend ?? [])
+    patchFields(snapshot.value, nextSnapshot)
+  } else {
+    snapshot.value = shallowReactive(nextSnapshot)
+  }
+
+  const current = () => id === sequence && !signal?.aborted
+  nextMatrix.items = await reconcileRows(matrix.value?.items ?? [], nextMatrix.items ?? [],
+    row => JSON.stringify([row.platform, row.group_id, row.model]), current, (row, next) => {
+      next.buckets = shareBuckets(row.buckets ?? [], next.buckets ?? [])
+      patchFields(row, next)
+    })
+  if (!current()) return
+  if (matrix.value) patchFields(matrix.value, nextMatrix)
+  else matrix.value = shallowReactive(nextMatrix)
   scheduleAutoRefresh()
   await loadTab(signal, id)
 }
 
-async function reload(silent = true) {
+async function reload(silent = true, withDimensions = true) {
   controller?.abort()
   const request = new AbortController()
   controller = request
   const id = ++sequence
+  tabLoading.value = false
   refreshing.value = true
   if (!silent) loading.value = true
   try {
-    // Catalog + metrics in parallel; catalog ignores dimension filters so options never shrink.
     await Promise.all([
-      loadDimensions(request.signal, id),
+      withDimensions && loadDimensions(request.signal, id),
       loadMetrics(request.signal, id),
     ])
   } catch (error) {
-    if ((error as { name?: string }).name !== 'CanceledError') {
+    if (id === sequence && !request.signal.aborted) {
       appStore.showError(extractApiErrorMessage(error, t('channelMonitorV2.loadFailed')))
     }
   } finally {
     if (id === sequence) {
       loading.value = false
-      tabLoading.value = false
       refreshing.value = false
     }
   }
 }
 
-/** When only range changes, still refresh dimensions; dimension filters only re-load metrics. */
-async function reloadMetricsOnly(silent = true) {
-  controller?.abort()
-  const request = new AbortController()
-  controller = request
-  const id = ++sequence
-  refreshing.value = true
-  if (!silent) loading.value = true
-  try {
-    await loadMetrics(request.signal, id)
-  } catch (error) {
-    if ((error as { name?: string }).name !== 'CanceledError') {
-      appStore.showError(extractApiErrorMessage(error, t('channelMonitorV2.loadFailed')))
-    }
-  } finally {
-    if (id === sequence) {
-      loading.value = false
-      tabLoading.value = false
-      refreshing.value = false
-    }
-  }
-}
 async function loadTab(signal?: AbortSignal, id = sequence) {
+  const tab = activeTab.value
+  const request = ++tabSequence
+  const current = () => id === sequence && request === tabSequence && !signal?.aborted
   tabLoading.value = true
   try {
-    if (activeTab.value === 'models') {
-      modelRows.value = (await api.getModels(filter.value, isAdmin.value, signal)).items || []
-    } else if (activeTab.value === 'errors') {
-      errorRows.value = (await api.getErrors(filter.value, isAdmin.value, signal)).items || []
+    if (tab === 'models') {
+      const { items } = await api.getModels(filter.value, isAdmin.value, signal)
+      if (!current()) return
+      const rows = await reconcileRows(modelRows.value, items || [], r => JSON.stringify([r.platform, r.model]), current)
+      if (current()) modelRows.value = rows
+    } else if (tab === 'errors') {
+      const { items } = await api.getErrors(filter.value, isAdmin.value, signal)
+      if (!current()) return
+      const rows = await reconcileRows(errorRows.value, items || [], r => r.category, current)
+      if (current()) errorRows.value = rows
     } else if (showUserRanking.value) {
-      userRows.value = (await api.getUsers(filter.value, isAdmin.value, signal)).items || []
+      const { items } = await api.getUsers(filter.value, isAdmin.value, signal)
+      if (!current()) return
+      const rows = await reconcileRows(userRows.value, items || [], r => r.user_id || r.display_label, current)
+      if (current()) userRows.value = rows
     } else {
       userRows.value = []
     }
   } catch (error) {
     const e = error as { name?: string; code?: string }
-    if (e?.name === 'AbortError' || e?.name === 'CanceledError' || e?.code === 'ERR_CANCELED') return
+    if (!current() || e?.name === 'AbortError' || e?.name === 'CanceledError' || e?.code === 'ERR_CANCELED') return
     appStore.showError(extractApiErrorMessage(error, t('channelMonitorV2.detailLoadFailed')))
   } finally {
-    if (id === sequence) tabLoading.value = false
+    if (current()) tabLoading.value = false
   }
 }
 function setRange(value: MonitorRange) {
@@ -750,13 +763,13 @@ watch(
     const rangeChanged = filter.value.range !== lastRange
     lastRange = filter.value.range
     if (rangeChanged) void reload(true)
-    else void reloadMetricsOnly(true)
+    else void reload(true, false)
   },
   { deep: true }
 )
 watch(matrixGroupBy, () => {
   syncQuery()
-  void reloadMetricsOnly(true)
+  void reload(true, false)
 })
 watch(healthMode, syncQuery)
 watch(trendView, syncQuery)
@@ -775,6 +788,7 @@ onMounted(async () => {
   void reload(false)
 })
 onBeforeUnmount(() => {
+  sequence++
   controller?.abort()
   if (autoRefreshTimer) window.clearInterval(autoRefreshTimer)
 })
