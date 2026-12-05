@@ -120,16 +120,25 @@ describe("the guard on Vue's internal component scope", () => {
     wrapper.unmount()
   })
 
-  it('passes over a component without a pausable scope (a Vue that changed it) and still pauses the others', async () => {
+  // Review 4 (#12): all or nothing. A row with any component it cannot pause is not paused at all (its text and a
+  // control in it never update on different schedules); until then the others in it were paused.
+  it('pauses nothing in a row with a component without a pausable scope (a Vue that changed it)', async () => {
     const { wrapper, row } = host()
     const real = (row.value as unknown as { $: ComponentInternalInstance }).$
     const leaf = (real.subTree.children as Array<{ component?: ComponentInternalInstance }>).find((child) => child.component)!.component!
     // The row as a Vue without `instance.scope` would hand it over: no scope on the row, its children as they are.
     const reshaped = { $: { subTree: real.subTree } as unknown as ComponentInternalInstance }
-    expect(() => setRowPaused(reshaped, true)).not.toThrow()
-    expect((leaf.scope as unknown as { _isPaused: boolean })._isPaused).toBe(true)
+    expect(setRowPaused(reshaped, true)).toBe(false)
+    expect((leaf.scope as unknown as { _isPaused: boolean })._isPaused).toBe(false)
     expect((real.scope as unknown as { _isPaused: boolean })._isPaused).toBe(false)
-    setRowPaused(reshaped, false)
+    // A child without one: the row is not paused either.
+    const leafless = { $: { ...real, subTree: { ...real.subTree, children: (real.subTree.children as unknown[]).map((child) => ((child as { component?: unknown }).component ? { ...(child as object), component: { subTree: null } } : child)) } } as unknown as ComponentInternalInstance }
+    expect(setRowPaused(leafless, true)).toBe(false)
+    expect((real.scope as unknown as { _isPaused: boolean })._isPaused).toBe(false)
+    // A whole row: paused, and resumed.
+    expect(setRowPaused(row.value as never, true)).toBe(true)
+    expect((leaf.scope as unknown as { _isPaused: boolean })._isPaused).toBe(true)
+    setRowPaused(row.value as never, false)
     expect((leaf.scope as unknown as { _isPaused: boolean })._isPaused).toBe(false)
     // Nothing at all: nothing done.
     expect(() => setRowPaused({ $: { subTree: null } as unknown as ComponentInternalInstance }, true)).not.toThrow()
@@ -283,9 +292,18 @@ describe("the flip rule reads the fit's own column need (columnNeedOf, tableNeed
     const tableEl = box.querySelector('table')!
     const blank = box.querySelector<HTMLElement>('thead th.dt-filler')!
     // One line: the name 180px (50 over its 130 cap), the notes 290px (90 over its 200), read from the fit's probe.
+    // Review 4 (#6): a boosted column is as wide as its boosted content (180, 290) while its header's own line is
+    // narrower (60); a copy of the header in the probe tells that line.
+    const head = { 0: 60, 1: 60 } as Record<string, number>
     const real = HTMLElement.prototype.getBoundingClientRect
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.tagName === 'TH' && this.closest('.dt-probe')) return { width: head[this.dataset.col!] ?? 0 } as DOMRect
       if (this.closest('.dt-probe')) return { width: this.dataset.wcol === '0' ? 180 : 290 } as DOMRect
+      if (this.tagName === 'TH' && this.dataset.col !== undefined) {
+        const style = getComputedStyle(this)
+        const pad = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0)
+        return { width: Math.max(head[this.dataset.col] ?? 0, (this.dataset.col === '0' ? 180 : 290) + pad) } as DOMRect
+      }
       return real.call(this)
     })
     let tableWidth = 1000
@@ -303,6 +321,15 @@ describe("the flip rule reads the fit's own column need (columnNeedOf, tableNeed
     // Laid out with them, the blank is what is left: the need reads the same.
     blankWidth = 300 - 50 - 90 - 2 * 40
     expect(columnNeedOf(box)).toBe(700)
+    // Review 4 (#6): the name's header is 210px on its one line: the name column is that wide with or without its 50px
+    // boost, so the boost is not taken off (taken off, a real overflow of the columns could read as a fit).
+    head[0] = 210
+    expect(columnNeedOf(box)).toBe(750)
+    // 160px on its line (its padding on top, as the cells'): the boost widens the column by 20 only.
+    const nameHead = getComputedStyle(box.querySelector<HTMLElement>('th[data-col="0"]')!)
+    head[0] = 160 + (parseFloat(nameHead.paddingLeft) || 0) + (parseFloat(nameHead.paddingRight) || 0)
+    expect(columnNeedOf(box)).toBe(730)
+    head[0] = 60
     // A wider value (+120) arrives into the gaps and room fitted to the one before: the table is 1040 in its 1000 box
     // for a moment, but its columns need 820, and the flip rule's tableNeed says so (no switch, DataTable refits).
     tableWidth = 1040
@@ -354,6 +381,12 @@ describe('the visible width (--dt-view-w) is a rule on its readers, not a proper
     view = 982
     report()
     expect(getComputedStyle(identity).getPropertyValue('--dt-view-w')).toBe('982px')
+    // Review 4 (#13): the document window's copies of its rows (measureClones: .dt-probe > .dt-sandbox > table) read it
+    // as the live cells do.
+    const probe = box.querySelector<HTMLElement>(':scope > .dt-probe')!
+    probe.innerHTML = '<div class="dt-sandbox is-max"><table class="dt-sb-table"><tbody><tr><td class="sticky-col"><span class="table-identity">alpha</span></td></tr></tbody></table></div>'
+    expect(getComputedStyle(probe.querySelector('.table-identity')!).getPropertyValue('--dt-view-w')).toBe('982px')
+    probe.replaceChildren()
     wrapper.unmount()
   })
 })

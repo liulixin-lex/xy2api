@@ -264,6 +264,30 @@ describe('AccountsView with Gd and the page/box rule (round 20 phase 2)', () => 
     wrapper.unmount()
   })
 
+  // Review 4 (#5): a region that draws every row gets a new result whose columns fit the page mode. The table keeps its
+  // height and its width (stretched to the box), its columns the same: no observer reports anything, and rowsAllDrawn
+  // stays true. The page looks again after the new result's render.
+  it('looks again after a result is replaced in a region that draws every row, and goes back once it fits', async () => {
+    viewport(1440, true)
+    const wrapper = mountView()
+    await flushPromises()
+    boxEl = document.querySelector<HTMLElement>('.table-wrapper')
+    setTable({ box: 1200, width: 1290, windowed: false })
+    reportSizes()
+    await frame()
+    await settle()
+    expect(seen.pageScroll).toBe(false)
+    // In the region, every row drawn; another result (a refresh) whose columns need 1050px: nothing is reported.
+    setTable({ box: 1188, width: 1050, windowed: false })
+    listAccounts.mockResolvedValue({ items: ROWS.map((row) => ({ ...row, id: row.id + 1000, name: `n-${row.id}` })), total: 100, page: 1, page_size: 100, pages: 1 })
+    document.querySelector<HTMLElement>('[data-test="bar-refresh"]')!.click()
+    await flushPromises()
+    await frame()
+    await flushPromises()
+    expect(seen.pageScroll).toBe(true)
+    wrapper.unmount()
+  })
+
   it('stays in the region when every row of the new result is drawn but they do not fit', async () => {
     viewport(1440, true)
     const wrapper = mountView()

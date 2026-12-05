@@ -38,7 +38,8 @@ const SIG_CACHE_MAX = 2000
 export const wideLayout = () =>
   typeof window === 'undefined' || typeof window.matchMedia !== 'function' || window.matchMedia('(min-width: 768px)').matches
 
-export type WrapBox = { col: number; cap: number; class: string; style: Record<string, string> }
+/** `fixed`: the cap never grows to the column's one-line width (Column.wrapFixed; review 3, #11). */
+export type WrapBox = { col: number; cap: number; fixed?: boolean; class: string; style: Record<string, string> }
 
 /** What the document window adds to the fit (late-bound: the window is set up after the fit). */
 export type FitHooks = {
@@ -110,9 +111,10 @@ export function useColumnFit(options: ColumnFitOptions) {
    * .table-identity, .table-identity-box and .ld-c in a frozen cell). The value is a rule on them here, as the gap is: on
    * the wrapper it was inherited by every element of the table, and each change restyled them all. The region's own
    * gutter changes the width after a page/box switch, and that write landed in a later frame (often mid-scroll): 200-350
-   * ms of style at 4x CPU with Gd's 100 rows drawn.
+   * ms of style at 4x CPU with Gd's 100 rows drawn. Review 4 (#13): the document window's copies of its rows
+   * (measureClones: .dt-probe > .dt-sandbox > table) read it too, or a copied identity measured against 100vw.
    */
-  const viewWidthReaders = `${fitRows} > .sticky-col :is(.table-identity, .table-identity-box, .ld-c)`
+  const viewWidthReaders = `:is(${fitRoot} > table, ${fitRoot} > .dt-probe > table, ${fitRoot} > .dt-probe > .dt-sandbox > table) > :is(thead, tbody) > tr > .sticky-col :is(.table-identity, .table-identity-box, .ld-c)`
   const sheet = typeof document === 'undefined' ? null : createFitSheet(document)
   onUnmounted(() => sheet?.dispose())
 
@@ -329,7 +331,8 @@ export function useColumnFit(options: ColumnFitOptions) {
       return
     }
     const boxes = wrapBoxes.value
-    if (!boxes.some(Boolean) || !wideLayout()) {
+    // Review 3 (#11): a fixed cap is never boosted, so its one-line widths are not needed.
+    if (!boxes.some((box) => box && !box.fixed) || !wideLayout()) {
       dirtyRows.clear()
       allRowsDirty = true
       return
@@ -347,7 +350,7 @@ export function useColumnFit(options: ColumnFitOptions) {
       for (const box of tr.querySelectorAll<HTMLElement>(':scope > td > .dt-wrap[data-wcol]')) {
         const col = Number(box.dataset.wcol)
         const key = columns[col]?.key
-        if (key === undefined || !boxes[col]) continue
+        if (key === undefined || !boxes[col] || boxes[col]!.fixed) continue
         const sig = wrapSignature(box)
         if (cells.get(key)?.sig === sig) continue
         const known = widthsBySig.get(key)?.get(sig)
@@ -379,7 +382,8 @@ export function useColumnFit(options: ColumnFitOptions) {
     const needs: Array<{ col: number; need: number }> = []
     const columns = options.columns()
     wrapBoxes.value.forEach((box, col) => {
-      if (!box) return
+      // A fixed cap (review 3, #11) takes no part in sharing the spare room.
+      if (!box || box.fixed) return
       const key = columns[col].key
       let widest = 0
       for (const cells of rowWraps.values()) {
@@ -680,7 +684,7 @@ export function useColumnFit(options: ColumnFitOptions) {
    * at the time of asking: a wider value that lands in gaps fitted to the narrower one before it widens the table for a
    * moment (a frame, more while the browser is busy), and this reads the same before and after the fit catches up. Read
    * where layout is already clean (an animation frame after a ResizeObserver report): it reads two boxes and forces
-   * nothing more. Null with no table laid out.
+   * nothing more (with a boost applied, a few more: boostAdds). Null with no table laid out.
    */
   const columnNeed = (): number | null => {
     const wrapper = wrapperRef.value
@@ -688,12 +692,42 @@ export function useColumnFit(options: ColumnFitOptions) {
     const width = table?.getBoundingClientRect().width
     if (!wrapper || !width) return null
     const filler = wrapper.querySelector<HTMLElement>(':scope > table > thead > tr > th.dt-filler')
-    let boosted = 0
-    if (boostApplied.some(Boolean)) {
-      const needOf = new Map(wrapNeeds().map(({ col, need }) => [col, need]))
-      boosted = boostApplied.reduce((sum, value, col) => sum + Math.min(value || 0, needOf.get(col) ?? 0), 0)
-    }
-    return width - (filler?.getBoundingClientRect().width ?? 0) - dataGapCount.value * gapExtra - boosted
+    return width - (filler?.getBoundingClientRect().width ?? 0) - dataGapCount.value * gapExtra - boostAdds(wrapper)
+  }
+  /** A header cell's least width (its one line, its padding, a width of its own), read from a copy in the probe. */
+  const headMinWidth = (th: HTMLElement) => {
+    const probe = probeRef.value
+    if (!probe) return 0
+    const table = document.createElement('table')
+    const copy = th.cloneNode(true) as HTMLElement
+    table.appendChild(document.createElement('thead')).appendChild(document.createElement('tr')).appendChild(copy)
+    probe.appendChild(table)
+    const width = copy.getBoundingClientRect().width
+    probe.replaceChildren()
+    return width
+  }
+  /**
+   * Review 4 (#6): what the boosts add to the table's width now. A boosted column is only as much wider as its boost
+   * takes it past the column's other widths: its header's own line (a header wider than the boosted content keeps the
+   * column as wide without the boost), a width of its own. A boost that widens nothing is not taken back, so a real
+   * overflow never reads as a fit.
+   */
+  const boostAdds = (wrapper: HTMLElement): number => {
+    if (!boostApplied.some(Boolean)) return 0
+    const needOf = new Map(wrapNeeds().map(({ col, need }) => [col, need]))
+    const boxes = wrapBoxes.value
+    let adds = 0
+    boostApplied.forEach((value, col) => {
+      const used = Math.min(value || 0, needOf.get(col) ?? 0)
+      const box = boxes[col]
+      if (!(used > 0) || !box) return
+      const th = wrapper.querySelector<HTMLElement>(`:scope > table > thead > tr > th[data-col="${col}"]`)
+      if (!th) return
+      const style = getComputedStyle(th)
+      const unboosted = Math.max(box.cap + (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0), headMinWidth(th))
+      adds += Math.max(0, Math.min(used, th.getBoundingClientRect().width - unboosted))
+    })
+    return adds
   }
   let needBox: Element | null = null
 

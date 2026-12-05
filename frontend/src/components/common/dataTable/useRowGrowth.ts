@@ -1,6 +1,6 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { defaultRangeExtractor, type Range } from '@tanstack/vue-virtual'
-import { setRowPaused } from '../DataTableRow'
+import { catchUpRow, setRowPaused } from '../DataTableRow'
 import { onScrollStart, sinceScroll, userScrolling, whenScrollIdle } from './scrollIdle'
 
 /*
@@ -21,8 +21,9 @@ import { onScrollStart, sinceScroll, userScrolling, whenScrollIdle } from './scr
  * the 31-column page), far more than the scroll: so a live refresh renders the rows in view only, nothing in the table
  * changes while the page scrolls, and the rows in view take what changed once the page has been still SETTLE_MS. An
  * IntersectionObserver tells which rows are in view (against the table's box while it windows them, else the window),
- * so nothing is measured on the main thread. Before printing every row resumes; the browser's find (Ctrl/Cmd+F) brings
- * the paused rows up to date once.
+ * so nothing is measured on the main thread. Before printing every row resumes; the browser's find (Ctrl/Cmd+F) draws
+ * the whole page and brings the paused rows up to date once. A press, a key or focus inside a paused row brings that row
+ * up to date first, so a control acts on what it shows.
  *
  * Only for a table whose rows can be paused (DataTableRow's rowsPausable: Vue's per-component scope): without it the
  * table windows as before, rows coming and going with the scroll.
@@ -92,7 +93,7 @@ export function growRange(
 }
 
 export type RowGrowthOptions = {
-  /** The page's growRows prop (0 or less: off). */
+  /** The page's growRows prop (0 or less: off): the cap, a page longer than it does not grow. */
   growRows: () => number | undefined
   /** The page holds the growth for now (a page/box switch pending). */
   hold: () => boolean
@@ -110,11 +111,16 @@ export type RowGrowthOptions = {
 
 export function useRowGrowth(options: RowGrowthOptions) {
   const { shouldVirtualize, sortedData } = options
-  /** The most rows the table draws (0: Gd off, the window alone). */
+  /**
+   * The most rows the table draws (0: Gd off, the window alone). Review 4 (#2): a page longer than the cap does not grow
+   * at all; it windows as before round 20, nothing paused (drawn in part, the rest of it was out of reach of the find
+   * all the same).
+   */
   const growCap = computed(() => {
     const rows = options.growRows() ?? 0
     if (options.docWindow || !options.pausable || !(rows > 0)) return 0
-    return Math.max(rows, options.threshold() + 1)
+    const cap = Math.max(rows, options.threshold() + 1)
+    return (sortedData.value?.length ?? 0) > cap ? 0 : cap
   })
   /** Rows out of view are paused, windowed or not (a page that grows its rows). */
   const pauseRows = computed(() => growCap.value > 0)
@@ -138,17 +144,29 @@ export function useRowGrowth(options: RowGrowthOptions) {
   })
 
   let growPerSlice = 2
-  let growHandle: number | ReturnType<typeof setTimeout> | null = null
+  /**
+   * What is pending of the growth, as its own cancel: the idle request for the next slice, or the drawn slice's animation
+   * frame or timer (review 4: #3, each handle cancelled by its own API only; #11, a slice's timing is cancelled too).
+   */
+  let cancelGrow: (() => void) | null = null
+  /** A slice is drawn and not yet timed: no other starts before its sample is in (review 4, #11). */
+  let sliceOut = false
+  /** Bumped by every stop (a hold, another result, the window off, unmount): a drawn slice's continuation ends then. */
+  let growRun = 0
   let growWaitScroll: (() => void) | null = null
-  const onIdle = (run: () => void) =>
-    typeof requestIdleCallback === 'function' ? requestIdleCallback(run, { timeout: 400 }) : setTimeout(run, 60)
-  const offIdle = (handle: number | ReturnType<typeof setTimeout>) => {
-    if (typeof cancelIdleCallback === 'function') cancelIdleCallback(handle as number)
-    clearTimeout(handle as ReturnType<typeof setTimeout>)
+  const onIdle = (run: () => void): (() => void) => {
+    if (typeof requestIdleCallback === 'function') {
+      const id = requestIdleCallback(run, { timeout: 400 })
+      return () => cancelIdleCallback(id)
+    }
+    const id = setTimeout(run, 60)
+    return () => clearTimeout(id)
   }
   const stopGrow = () => {
-    if (growHandle !== null) offIdle(growHandle)
-    growHandle = null
+    growRun++
+    cancelGrow?.()
+    cancelGrow = null
+    sliceOut = false
     growWaitScroll?.()
     growWaitScroll = null
   }
@@ -158,11 +176,11 @@ export function useRowGrowth(options: RowGrowthOptions) {
     return drawn.hi - drawn.lo + 1 < Math.min(growCap.value, count)
   }
   const scheduleGrow = () => {
-    if (!alive || growHandle !== null || growWaitScroll || options.hold() || !growing()) return
-    growHandle = onIdle(growSlice)
+    if (!alive || cancelGrow || sliceOut || growWaitScroll || options.hold() || !growing()) return
+    cancelGrow = onIdle(growSlice)
   }
   const growSlice = async () => {
-    growHandle = null
+    cancelGrow = null
     if (options.hold() || !growing() || !drawn) return
     if (userScrolling() || sinceScroll() < SETTLE_MS) {
       growWaitScroll = whenSettled(() => {
@@ -178,21 +196,28 @@ export function useRowGrowth(options: RowGrowthOptions) {
     const up = Math.min(take - down, drawn.lo)
     if (down + up <= 0) return
     drawn = { lo: drawn.lo - up, hi: drawn.hi + down }
+    const run = growRun
+    sliceOut = true
     const start = performance.now()
     growTick.value++
     await nextTick()
+    if (run !== growRun) return
     const rendered = performance.now() - start
     // The frame's style, layout and paint: from its animation frame to the first task after it.
-    requestAnimationFrame(() => {
-      const frame = performance.now()
-      setTimeout(() => {
-        const cost = rendered + performance.now() - frame
+    const frame = requestAnimationFrame(() => {
+      const painted = performance.now()
+      const timer = setTimeout(() => {
+        cancelGrow = null
+        sliceOut = false
+        const cost = rendered + performance.now() - painted
         // Most of a slice's cost is the table's own (its layout and paint again), whatever the rows: the next slice is
         // sized in proportion, so it settles where a slice costs about the budget.
         growPerSlice = Math.max(1, Math.min(16, Math.floor(((down + up) * GROW_BUDGET_MS) / Math.max(1, cost))))
         scheduleGrow()
       })
+      cancelGrow = () => clearTimeout(timer)
     })
+    cancelGrow = () => cancelAnimationFrame(frame)
   }
 
   /* ---- Pausing ---- */
@@ -208,18 +233,22 @@ export function useRowGrowth(options: RowGrowthOptions) {
   let stopScrollStart: (() => void) | null = null
   const pauseRow = (el: Element) => {
     if (pausedRows.has(el) || !el.isConnected) return
-    pausedRows.add(el)
-    setRowPaused(rowOfEl.get(el), true)
+    // Review 4 (#12): a row that cannot be paused whole stays live (not counted as paused).
+    if (setRowPaused(rowOfEl.get(el), true)) pausedRows.add(el)
   }
   const resumeRow = (el: Element) => {
     if (pausedRows.delete(el)) setRowPaused(rowOfEl.get(el), false)
   }
-  const onRowsSeen = (entries: IntersectionObserverEntry[]) => {
+  const onRowsSeen = (entries: IntersectionObserverEntry[], observer: IntersectionObserver) => {
+    // Review 4 (#9): a report an observer let go of had queued is not this table's any more.
+    if (observer !== pauseObserver) return
     for (const entry of entries) {
       if (!rowOfEl.has(entry.target)) continue
       if (entry.isIntersecting) {
         inZone.add(entry.target)
+        // Review 4 (#7): a row that comes into view during a scroll (mounted by it) is paused until the page is still.
         if (!frozen) resumeRow(entry.target)
+        else pauseRow(entry.target)
       } else {
         inZone.delete(entry.target)
         pauseRow(entry.target)
@@ -242,6 +271,17 @@ export function useRowGrowth(options: RowGrowthOptions) {
     for (const el of pausedRows) setRowPaused(rowOfEl.get(el), false)
     pausedRows.clear()
   }
+  /**
+   * Review 4 (#1): a press, a key or focus inside a paused row (in the capture phase, before any control in it acts):
+   * the row is brought up to date in this task, so its switch or check box acts on the record and selection as they
+   * are, not as the row last showed them. It stays live until the next scroll, or until it leaves the view.
+   */
+  const onRowIntent = (event: Event) => {
+    const row = (event.target as Element | null)?.closest?.('tr[data-row-id]')
+    if (row && pausedRows.delete(row)) catchUpRow(rowOfEl.get(row))
+  }
+  const INTENT_EVENTS = ['pointerdown', 'keydown', 'focusin'] as const
+  let intentTarget: HTMLElement | null = null
   /** Every paused row brought up to date at once and paused again (the browser's find reads the rows out of view too). */
   const catchUpPaused = () => {
     const rows = [...pausedRows].filter((el) => el.isConnected)
@@ -252,8 +292,20 @@ export function useRowGrowth(options: RowGrowthOptions) {
       })
     )
   }
+  /**
+   * The browser's find. Review 4 (#4): it finds only what is mounted, so a page still growing (its first window, a
+   * result just replaced) draws all its rows now, in the flush that brings the paused rows up to date; the rows out of
+   * view then pause as any drawn row does.
+   */
   const onFindKey = (event: KeyboardEvent) => {
-    if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'f') catchUpPaused()
+    if (!((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'f')) return
+    const count = sortedData.value?.length ?? 0
+    if (shouldVirtualize.value && growCap.value && count > 0 && (!drawn || drawn.lo > 0 || drawn.hi < count - 1)) {
+      stopGrow()
+      drawn = { lo: 0, hi: count - 1 }
+      growTick.value++
+    }
+    catchUpPaused()
   }
   const onBeforePrint = () => resumeAll()
   const onAfterPrint = () => {
@@ -288,6 +340,8 @@ export function useRowGrowth(options: RowGrowthOptions) {
     cancelThaw = null
     stopScrollStart?.()
     stopScrollStart = null
+    for (const type of INTENT_EVENTS) intentTarget?.removeEventListener(type, onRowIntent, true)
+    intentTarget = null
     window.removeEventListener('beforeprint', onBeforePrint)
     window.removeEventListener('afterprint', onAfterPrint)
     window.removeEventListener('keydown', onFindKey, { capture: true })
@@ -298,6 +352,14 @@ export function useRowGrowth(options: RowGrowthOptions) {
     if (pauseObserver || (inBox && !root) || typeof IntersectionObserver === 'undefined') return
     pauseObserver = new IntersectionObserver(onRowsSeen, { root })
     stopScrollStart = onScrollStart(onScrollBegin)
+    // Review 4 (#7): made during a scroll (a switch between the box and the page while the reader scrolls), it is frozen
+    // from the start, as if it had seen the scroll begin.
+    if (userScrolling() || sinceScroll() < SETTLE_MS) {
+      frozen = true
+      cancelThaw = whenSettled(onScrollEnd)
+    }
+    intentTarget = options.wrapper.value
+    for (const type of INTENT_EVENTS) intentTarget?.addEventListener(type, onRowIntent, true)
     window.addEventListener('beforeprint', onBeforePrint)
     window.addEventListener('afterprint', onAfterPrint)
     window.addEventListener('keydown', onFindKey, { capture: true, passive: true })
@@ -313,6 +375,8 @@ export function useRowGrowth(options: RowGrowthOptions) {
     if (!el || !pauseRows.value || rowOfEl.has(el)) return
     rowOfEl.set(el, instance)
     pauseObserver?.observe(el)
+    // Review 4 (#7): a row mounted during a scroll takes no change until the page is still again.
+    if (pauseObserver && frozen) pauseRow(el)
   }
 
   // Growing follows the window: on while rows are windowed, off otherwise.
@@ -355,7 +419,10 @@ export function useRowGrowth(options: RowGrowthOptions) {
       () => (pauseRows.value ? (shouldVirtualize.value ? 'box' : 'page') : 'off'),
       (where) => {
         stopPausing(where === 'off')
-        if (where !== 'off') startPausing(where === 'box')
+        if (where !== 'off') return startPausing(where === 'box')
+        // Review 4 (#9): pausing off (the phone layout, a page past the cap): the rows were resumed; none is kept.
+        rowOfEl.clear()
+        pausedRows.clear()
       },
       { flush: 'post', immediate: true }
     )
@@ -397,6 +464,8 @@ export function useRowGrowth(options: RowGrowthOptions) {
       let added = 0
       for (const key of current) if (!before.has(key)) added++
       if (added > NEW_RESULT_KEYS) {
+        // Review 4 (#11): a slice of the result before is cancelled, its timing with it.
+        stopGrow()
         drawn = null
         growTick.value++
       }

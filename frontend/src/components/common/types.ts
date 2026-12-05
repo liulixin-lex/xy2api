@@ -22,6 +22,12 @@ export interface Column {
    * on one line, as wide as its widest value. Pair it with BreakText so a value breaks only at its natural points.
    */
   wrap?: number
+  /**
+   * Round 20 (review 3, #11): the `wrap` cap holds whatever room the table has. The fit never widens it to the column's
+   * one-line width, and the column takes no part in sharing the spare room (the accounts' status in the phone layout:
+   * a reason wider than the cap folds whole into the status's tip).
+   */
+  wrapFixed?: boolean
   /** Contiguous columns with the same group share a header cell above them (slot `header-group-<group>`). */
   group?: string
   /** aria-sort for a column whose sorting the parent manages. */

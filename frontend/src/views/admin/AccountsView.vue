@@ -135,7 +135,7 @@
               <label class="acc-hit"><input type="checkbox" class="acc-check" :checked="allVisibleSelected" :indeterminate="someVisibleSelected" :disabled="!canManage" :aria-label="t('common.selectAll')" @click.stop @change="toggleVisible(($event.target as HTMLInputElement).checked)" /></label>
             </template>
             <template #cell-select="{ row }">
-              <div class="acell acell--row"><label class="acc-hit"><input type="checkbox" class="acc-check" :checked="isSelected(row.id)" :disabled="!canManage" :aria-label="row.name" @click="noteRowCheckShift" @change="handleRowCheck(row.id, $event)" /></label></div>
+              <div class="acell acell--row"><label class="acc-hit"><input type="checkbox" class="acc-check" :checked="isSelected(row.id)" :disabled="!canManage" :aria-label="row.name" @click="noteRowCheckShift" @change="handleRowCheck(row.id)" /></label></div>
             </template>
             <template #cell-name="{ row }">
               <div class="acell acell--name">
@@ -174,7 +174,7 @@
             </template>
             <template #cell-schedulable="{ row }">
               <div class="acell acc-sched-switch" data-test="account-sched">
-                <AccountSwitch :checked="row.schedulable" :label="`${rowWords.schedulable} · ${row.name}`" :disabled="!canManage" :busy="togglingSchedulable.has(row.id)" tone="sched" @toggle="handleToggleSchedulable(row, $event)" />
+                <AccountSwitch :checked="row.schedulable" :label="`${rowWords.schedulable} · ${row.name}`" :disabled="!canManage" :busy="togglingSchedulable.has(row.id)" tone="sched" @toggle="handleToggleSchedulable(row)" />
               </div>
             </template>
             <template #header-groups="{ column }">
@@ -681,16 +681,21 @@ const { phone, coarse, desktop } = useTableViewport()
 /** The row's actions are only "⋯" (its menu starting with "edit"): a phone, or touch below 1024px (round 10, 980t). */
 const menuOnly = computed(() => phone.value || (coarse.value && !desktop.value))
 /**
- * The rows past which the table windows them. In the phone layout a page of up to 150 rows is drawn whole, so its
+ * The longest page drawn whole (round 20): in the phone layout at once, with a mouse by Gd's growth. A longer page
+ * windows its rows as before round 20 (review 4, #2: no growth, nothing paused).
+ */
+const WHOLE_PAGE_ROWS = 150
+/**
+ * The rows past which the table windows them. In the phone layout a page of up to WHOLE_PAGE_ROWS is drawn whole, so its
  * columns hold the whole page's widths while it scrolls (round 20); wider layouts window from 50, as before.
  */
-const virtualizeThreshold = computed(() => (menuOnly.value ? 150 : 50))
+const virtualizeThreshold = computed(() => (menuOnly.value ? WHOLE_PAGE_ROWS : 50))
 /**
  * Round 20 phase 2 (Gd, the owner's 「电脑端账号页改用 Gd」): with a mouse the windowed table goes on to draw the whole
- * page (up to 150 rows) in idle time after it opens, and pauses the rows out of view: a scroll then brings no row in,
- * so it keeps 60 frames a second. The phone layout keeps its whole-page render (virtualizeThreshold above).
+ * page (up to WHOLE_PAGE_ROWS) in idle time after it opens, and pauses the rows out of view: a scroll then brings no row
+ * in, so it keeps 60 frames a second. The phone layout keeps its whole-page render (virtualizeThreshold above).
  */
-const growRows = computed(() => (menuOnly.value ? 0 : 150))
+const growRows = computed(() => (menuOnly.value ? 0 : WHOLE_PAGE_ROWS))
 /** The row height the table windows on before it measures (the --row-height of the page's CSS). */
 const rowEstimate = computed(() => (phone.value ? 78 : 68))
 const toggleableColumnKeys = computed(() => toggleableColumns.value.map((column) => column.key))
@@ -989,7 +994,9 @@ const allColumns = computed(() => [
   ...(ALIGN[column.key] ? { align: ALIGN[column.key] } : {}),
   // Round 20: a phone keeps the status's cap too (STATUS_WRAP): a reason wider than the cap folds whole into the status's
   // tip, as from 768px (before, a phone's status column took the whole reason on one line, up to 567px wide).
-  ...(WRAP[column.key] && (!menuOnly.value || column.key === 'status') ? { wrap: WRAP[column.key] } : {})
+  ...(WRAP[column.key] && (!menuOnly.value || column.key === 'status') ? { wrap: WRAP[column.key] } : {}),
+  // Review 3 (#11): there the cap holds (a touch tablet's spare room never widens it to the reason's one line).
+  ...(menuOnly.value && column.key === 'status' ? { wrapFixed: true } : {})
 } as Column)))
 const PINNED = new Set(['select', 'name', 'actions'])
 const toggleableColumns = computed(() => allColumns.value.filter((column) => !PINNED.has(column.key)))
@@ -1197,6 +1204,11 @@ const scheduleFit = () => {
 watch(() => dataTableRef.value?.rowsAllDrawn, (all) => {
   if (all && !tableFits.value) scheduleFit()
 })
+// Review 4 (#5): a result replaced in a region that draws every row (the table as tall and as wide as before, its
+// columns the same): no observer reports it, and its rows may fit the page mode now.
+watch(rows, () => {
+  if (!tableFits.value && dataTableRef.value?.rowsAllDrawn) void nextTick(scheduleFit)
+}, { flush: 'post' })
 // Only desktop can switch to page scrolling. A phone keeps the bounded region regardless of its table width.
 const fitBox = computed(() => desktop.value ? dataTableRef.value?.tableWrapperEl as HTMLElement | null : null)
 useResizeObserver(fitBox, scheduleFit)
@@ -1288,7 +1300,7 @@ let rowCheckShift = false
 const noteRowCheckShift = (event: MouseEvent) => {
   rowCheckShift = event.shiftKey
 }
-const handleRowCheck = (id: number, event: Event) => {
+const handleRowCheck = (id: number) => {
   const ids = rows.value.map((account) => account.id)
   const from = selectionAnchor === null ? -1 : ids.indexOf(selectionAnchor)
   const to = ids.indexOf(id)
@@ -1296,7 +1308,9 @@ const handleRowCheck = (id: number, event: Event) => {
   rowCheckShift = false
   if (shift && from !== -1 && to !== -1 && from !== to) {
     const range = ids.slice(Math.min(from, to), Math.max(from, to) + 1)
-    const checked = (event.target as HTMLInputElement).checked
+    // Review 4 (#1): the range takes the clicked row's new state from the selection, not from its box (a row paused
+    // during a scroll may still show a state the selection has left).
+    const checked = !isSelected(id)
     batchUpdate((draft) => range.forEach((rowId) => (checked ? draft.add(rowId) : draft.delete(rowId))))
   } else {
     toggleSel(id)
@@ -1326,7 +1340,9 @@ const handleAccountUpdated = (account: Account) => {
   if (isColumnVisible('upstream_balance')) void table.refresh('balance')
 }
 const togglingSchedulable = reactive(new Set<number>())
-const handleToggleSchedulable = async (row: LiveAccount, next: boolean) => {
+/** Review 4 (#1): the switch turns scheduling to the opposite of the record's, whatever the switch last showed. */
+const handleToggleSchedulable = async (row: LiveAccount) => {
+  const next = !row.schedulable
   togglingSchedulable.add(row.id)
   try {
     await table.edit(row.id, 'schedulable', next, async () => {

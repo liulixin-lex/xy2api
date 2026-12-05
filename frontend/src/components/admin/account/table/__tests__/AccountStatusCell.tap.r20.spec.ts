@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 
 import AccountStatusCell from '../AccountStatusCell.vue'
 
@@ -73,6 +73,83 @@ describe('AccountStatusCell: with a mouse', () => {
     expect(status.attributes('data-stop')).toBeUndefined()
     await status.trigger('click')
     expect(showTipNow).not.toHaveBeenCalled()
+    w.unmount()
+  })
+})
+
+/** A pointer event of the given kind (jsdom has no PointerEvent: a MouseEvent with its pointerType). */
+const pointer = (type: string, pointerType: string) => {
+  const event = new MouseEvent(type, { bubbles: true, cancelable: true })
+  Object.defineProperty(event, 'pointerType', { value: pointerType })
+  return event
+}
+
+// Review 3 (#13): the pointer that presses decides, not only the device's primary one. On a touch-first device a mouse
+// click on the status is a desktop click (the drawer opens: no data-stop at the click, no tip); a touch or pen tap shows
+// the tip and is kept from the row.
+describe('AccountStatusCell on a touch-first device: the pointer that presses', () => {
+  const withReason = { status: 'error', error_message: 'Upstream returned 401: invalid_api_key — the key was revoked' }
+
+  it('lets a mouse click go to the row (no tip), and a touch tap after it shows the tip only', async () => {
+    const w = cell(withReason, true)
+    const status = w.get('[data-test="account-status"]')
+    status.element.dispatchEvent(pointer('pointerdown', 'mouse'))
+    await nextTick()
+    expect(status.attributes('data-stop')).toBeUndefined()
+    status.element.dispatchEvent(pointer('click', 'mouse'))
+    expect(showTipNow).not.toHaveBeenCalled()
+    // A finger on the same status next.
+    status.element.dispatchEvent(pointer('pointerdown', 'touch'))
+    await nextTick()
+    expect(status.attributes('data-stop')).toBe('')
+    status.element.dispatchEvent(pointer('click', 'touch'))
+    expect(showTipNow).toHaveBeenCalledWith(status.element)
+    w.unmount()
+  })
+
+  it('takes a click without a pointer kind by its press (a browser whose click is not a PointerEvent)', async () => {
+    const w = cell(withReason, true)
+    const status = w.get('[data-test="account-status"]')
+    status.element.dispatchEvent(pointer('pointerdown', 'mouse'))
+    await nextTick()
+    await status.trigger('click')
+    expect(showTipNow).not.toHaveBeenCalled()
+    status.element.dispatchEvent(pointer('pointerdown', 'pen'))
+    await nextTick()
+    await status.trigger('click')
+    expect(showTipNow).toHaveBeenCalledTimes(1)
+    w.unmount()
+  })
+
+  it('keeps the temporarily-unschedulable button on its dialog for a mouse too', async () => {
+    const w = cell({ temp_unschedulable_until: later(10), temp_unschedulable_reason: 'too many 5xx' }, true)
+    const button = w.get('button.account-status__label')
+    button.element.dispatchEvent(pointer('pointerdown', 'mouse'))
+    await nextTick()
+    button.element.dispatchEvent(pointer('click', 'mouse'))
+    expect(w.emitted('show-temp-unsched')).toHaveLength(1)
+    expect(showTipNow).not.toHaveBeenCalled()
+    w.unmount()
+  })
+})
+
+// Review 3 (#12): a status whose only tip is a learned stream-only limit stops having a tip once the limit expires, on
+// the page's clock: no data-stop, and a tap goes to the row (the drawer), not to an empty tip.
+describe('AccountStatusCell: a learned limit that expires', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('stops taking taps once its only tip has expired', async () => {
+    vi.useFakeTimers()
+    const w = cell({ capability_learned: [{ protocol: 'openai', mode: 'stream_only', expires_at: new Date(Date.now() + 2_500).toISOString() }] }, true)
+    const status = w.get('[data-test="account-status"]')
+    expect(status.attributes('data-stop')).toBe('')
+    await status.trigger('click')
+    expect(showTipNow).toHaveBeenCalledTimes(1)
+    // Past its end, nothing else about the account changing: the page's clock ticks it out.
+    await vi.advanceTimersByTimeAsync(4_000)
+    expect(status.attributes('data-stop')).toBeUndefined()
+    await status.trigger('click')
+    expect(showTipNow).toHaveBeenCalledTimes(1)
     w.unmount()
   })
 })

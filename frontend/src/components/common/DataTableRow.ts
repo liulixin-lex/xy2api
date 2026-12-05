@@ -220,7 +220,7 @@ export const DataTableSizerRow = defineComponent({
  * Each component's own scope is `instance.scope`, which Vue 3.5 keeps on the internal instance but leaves out of its
  * public types (EffectScope's pause and resume are public). A Vue that renames or reshapes it must not break a table:
  * pausable() tells whether this Vue has it, and a table whose rows cannot be paused draws as it did before Gd (its
- * window only, rows coming and going with the scroll). setRowPaused passes over any component without such a scope.
+ * window only, rows coming and going with the scroll). A row with any component without such a scope is not paused.
  */
 const scopeOf = (instance: ComponentInternalInstance | null | undefined): EffectScope | null => {
   const scope = (instance as { scope?: unknown } | null | undefined)?.scope
@@ -232,23 +232,52 @@ export function rowsPausable(instance: ComponentInternalInstance | null | undefi
   return scopeOf(instance) !== null
 }
 
-/** Pauses (or resumes) a drawn row and every component inside it. A component without a pausable scope is passed over. */
-export function setRowPaused(row: { $: ComponentInternalInstance } | null | undefined, paused: boolean) {
-  const root = row?.$
-  if (!root) return
-  const visit = (instance: ComponentInternalInstance) => {
-    const scope = scopeOf(instance)
-    if (scope) {
-      if (paused) scope.pause()
-      else scope.resume()
-    }
+/**
+ * Pauses (or resumes) a drawn row and every component inside it. Review 4 (#12): all or nothing. The row's components
+ * are gathered first; if any has no pausable scope, nothing in the row is paused (its text and a control in it never
+ * update on different schedules) and the answer is false. Resuming resumes every scope there is.
+ */
+/** Each component of a row, the row first; a component's own subtree is read after `visit` has run for it. */
+function eachRowComponent(root: ComponentInternalInstance, visit: (instance: ComponentInternalInstance) => void) {
+  const enter = (instance: ComponentInternalInstance) => {
+    visit(instance)
     walk(instance.subTree)
   }
   const walk = (vnode: VNode | null | undefined) => {
     if (!vnode) return
-    if (vnode.component) return visit(vnode.component)
+    if (vnode.component) return enter(vnode.component)
     const children = vnode.children
     if (Array.isArray(children)) for (const child of children) if (child && typeof child === 'object') walk(child as VNode)
   }
-  visit(root)
+  enter(root)
+}
+
+export function setRowPaused(row: { $: ComponentInternalInstance } | null | undefined, paused: boolean): boolean {
+  const root = row?.$
+  if (!root) return false
+  const scopes: Array<EffectScope | null> = []
+  eachRowComponent(root, (instance) => scopes.push(scopeOf(instance)))
+  if (paused && scopes.some((scope) => !scope)) return false
+  for (const scope of scopes) {
+    if (!scope) continue
+    if (paused) scope.pause()
+    else scope.resume()
+  }
+  return true
+}
+
+/**
+ * Review 4 (#1): a paused row brought up to date in this task (a press, a key or focus inside it, about to act on what
+ * it shows): resumed, then each of its components a change has marked out of date renders now, the row first, its
+ * children with the props it gave them (Vue's internal `instance.job`, the update it queues, run only when out of date;
+ * a Vue without it renders them in the next flush, as any resume does).
+ */
+export function catchUpRow(row: { $: ComponentInternalInstance } | null | undefined) {
+  const root = row?.$
+  if (!root) return
+  setRowPaused(row, false)
+  eachRowComponent(root, (instance) => {
+    const job = (instance as { job?: unknown }).job
+    if (typeof job === 'function') job()
+  })
 }

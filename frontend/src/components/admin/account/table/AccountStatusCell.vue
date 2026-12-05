@@ -1,5 +1,5 @@
 <template>
-  <div ref="rootRef" class="account-status" data-test="account-status" :data-state="view.state" :data-stop="coarse && hasTip ? '' : undefined" v-tip="tip" @click="onTap">
+  <div ref="rootRef" class="account-status" data-test="account-status" :data-state="view.state" :data-stop="stopsTap ? '' : undefined" v-tip="tip" @pointerdown="onPress" @click="onTap">
     <span class="status-dot" :class="`status-dot--${view.tone}`" aria-hidden="true"></span>
     <component
       :is="view.state === 'temp' ? 'button' : 'span'"
@@ -139,6 +139,14 @@ onBeforeUnmount(() => {
   watching = false
 })
 
+/**
+ * The learned stream-only entries still ahead (review 3, #12): on the page's shared clock while one is, so the status
+ * stops having a tip (and taking taps) once the last expires; the tip and hasTip read this one answer.
+ */
+const learnedLimits = computed(() => {
+  const learned = (props.account as Account & { capability_learned?: AccountCapabilityLearned[] | null }).capability_learned
+  return activeStreamOnly(learned, currentTime()).length ? activeStreamOnly(learned, now.value) : []
+})
 const tip = () => {
   const lines: string[] = []
   if (view.value.state === 'error' && props.account.error_message) lines.push(props.account.error_message)
@@ -150,7 +158,7 @@ const tip = () => {
   }
   for (const limit of modelLimits.value) lines.push(t('admin.accounts.status.modelRateLimitedUntil', { model: limit.model, time: formatShortTime(limit.reset_at) }))
   // Round 18: a learned stream-only limit is a column of its own (optional, "能力"); the status's tip still says it.
-  const learned = activeStreamOnly((props.account as Account & { capability_learned?: AccountCapabilityLearned[] | null }).capability_learned, currentTime())
+  const learned = learnedLimits.value
   if (learned.length) {
     const { unit, n } = streamOnlyRemaining(learned, currentTime())
     lines.push(`${t('admin.resilience.capability.badge')} · ${t('admin.resilience.capability.left', { time: t(`admin.resilience.capability.${unit}`, { n }) })}`)
@@ -162,22 +170,33 @@ const tip = () => {
  * cap is folded into the tip (a phone keeps the cap from round 20). While there is a tip, a touch screen's status
  * carries `data-stop`, so the tap does not open the drawer as well (AccountsView's ROW_CONTROLS). A mouse is as before:
  * hovering shows the tip and a click opens the drawer. The temp state's own button keeps its dialog.
+ * Review 3 (#13): what counts is the pointer that pressed, not only the device's primary one: a mouse on a touch-first
+ * device clicks as on a desktop (the drawer opens; its press takes `data-stop` off before the click), and only a
+ * touch or pen activation that shows the tip is kept from the row.
  */
 const coarse = usePointerCoarse()
 /** Whether tip() writes anything, without writing it (a touch screen asks it of every row as the page draws them). */
 const hasTip = computed(() => {
-  const account = props.account as Account & { capability_learned?: AccountCapabilityLearned[] | null }
+  const account = props.account
   const state = view.value.state
   return (
     (state === 'error' && !!account.error_message) ||
     (state === 'temp' && !!account.temp_unschedulable_reason) ||
     !!view.value.until ||
     modelLimits.value.length > 0 ||
-    activeStreamOnly(account.capability_learned, currentTime()).length > 0
+    learnedLimits.value.length > 0
   )
 })
+/** The kind of the last press on the status ('' before any: the device's primary pointer then). */
+const pressedBy = ref('')
+const onPress = (event: PointerEvent) => {
+  pressedBy.value = event.pointerType ?? ''
+}
+const stopsTap = computed(() => coarse.value && hasTip.value && pressedBy.value !== 'mouse')
 const onTap = (event: MouseEvent) => {
-  if (!coarse.value || !hasTip.value || (event.target as Element | null)?.closest('button')) return
+  // The click's own pointer where the browser gives it (a click is a PointerEvent), else the press before it.
+  const by = (event as PointerEvent).pointerType || pressedBy.value
+  if (!coarse.value || by === 'mouse' || !hasTip.value || (event.target as Element | null)?.closest('button')) return
   showTipNow(event.currentTarget)
 }
 </script>

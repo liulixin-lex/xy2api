@@ -85,6 +85,7 @@
                 cell.column.headerClass
               ]"
               :style="widthStyle(cell.column)"
+              :data-col="cell.index"
               @click="cell.column.sortable && handleSort(cell.column.key)"
             >
               <!-- A sortable header is a button across its whole cell (mobile list plan): a click anywhere on the cell, or
@@ -296,6 +297,7 @@ import { TABLE_REGION_KEY } from '@/components/layout/tableRegion'
 import { isNewResult } from '@/utils/resultSwap'
 import { motionAllowed } from '@/utils/interactionSpring'
 import { useColumnFit, type FitHooks, type WrapBox } from './dataTable/useColumnFit'
+import { useBoxAnchor } from './dataTable/boxAnchor'
 import { createWindowState, useDocumentWindow } from './dataTable/useDocumentWindow'
 import { useWindowFocus } from './dataTable/useWindowFocus'
 import { useRowHold } from './dataTable/useRowHold'
@@ -943,12 +945,14 @@ const wrapBoxes = computed<Array<WrapBox | null>>(() =>
     const cap = column.wrap ?? (column.flex && column.key !== 'actions' ? DEFAULT_WRAP : undefined)
     if (!cap) return null
     const align = column.align ?? classAlign(column.class) ?? 'left'
-    // The cap grows by --dt-boost when the table has room to show the column's content on one line (the fit).
+    // The cap grows by --dt-boost when the table has room to show the column's content on one line (the fit); a fixed
+    // cap (Column.wrapFixed, review 3 #11) never does.
     return {
       col: index,
       cap,
+      ...(column.wrapFixed ? { fixed: true } : {}),
       class: normalizeClass(['dt-wrap', { 'dt-wrap--end': align === 'right', 'dt-wrap--mid': align === 'center' }]),
-      style: { maxWidth: `calc(${cap}px + var(--dt-boost, 0px))` }
+      style: { maxWidth: column.wrapFixed ? `${cap}px` : `calc(${cap}px + var(--dt-boost, 0px))` }
     }
   })
 )
@@ -1090,6 +1094,19 @@ const growth = useRowGrowth({
 })
 const { pauseRows } = growth
 
+/* Round 20 (review 3, #4): the box window's reading place as it comes on or goes off (dataTable/boxAnchor). */
+const boxAnchor = docWindow
+  ? null
+  : useBoxAnchor({
+      wrapper: tableWrapperRef,
+      body: bodyRef,
+      shouldVirtualize,
+      sortedData,
+      keyText,
+      // The starts for the options just set (getMeasurements: private in TanStack's types only; measurementsCache lags).
+      starts: () => (rowVirtualizer.value as unknown as { getMeasurements(): Array<{ start: number } | undefined> }).getMeasurements()
+    })
+
 const rowVirtualizer = (docWindow ? useWindowVirtualizer(windowOptions as any) : useVirtualizer(computed(() => ({
   count: shouldVirtualize.value ? (sortedData.value?.length ?? 0) : 0,
   // Round 19: off while every row is rendered, so it neither observes the box nor listens to its scroll.
@@ -1112,6 +1129,7 @@ const rowVirtualizer = (docWindow ? useWindowVirtualizer(windowOptions as any) :
   measureElement: measureRowFromObserver,
   // Round 20 phase 2 (Gd): the window plus the rows grown around it (undefined: TanStack's own range).
   rangeExtractor: growth.extractor.value,
+  initialOffset: () => boxAnchor?.seed() ?? 0,
 })))) as unknown as import('vue').Ref<Virtualizer<any, Element>>
 
 const virtualItems = computed(() => rowVirtualizer.value.getVirtualItems())
