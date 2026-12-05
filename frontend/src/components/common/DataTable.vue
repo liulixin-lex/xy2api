@@ -24,8 +24,10 @@
          row count and each mounted row's number (aria-rowindex, written with its place). -->
     <table class="w-full min-w-max" :aria-rowcount="docWindow ? headerRows.length + sortedData.length : undefined">
       <!-- The scrolled state sits on the header, not the wrapper (round 10, T9): a class change on an element restyles its
-           whole subtree under the site's `[class*=…] > *` rules, and the wrapper holds every row. -->
-      <thead class="table-header bg-surface-header" :class="[{ 'is-scrolled-y': scrolledY }, headClass]">
+           whole subtree under the site's `[class*=…] > *` rules, and the wrapper holds every row.
+           Round 20 (p2 §3.3, reveal once): while the skeleton shows, the header keeps its band but not its labels
+           (dt-veiled, the styles); they show with the first rows. -->
+      <thead class="table-header bg-surface-header" :class="[{ 'is-scrolled-y': scrolledY, 'dt-veiled': showSkeleton }, headClass]">
         <tr v-for="(headerRow, rowIndex) in headerRows" :key="rowIndex" :aria-rowindex="docWindow ? rowIndex + 1 : undefined">
           <th
             v-if="selectable && rowIndex === 0"
@@ -1610,6 +1612,17 @@ defineExpose({
 }
 .table-wrapper .table-header.is-scrolled-y .sticky-header-cell {
   background-color: var(--color-bg-header);
+}
+/* Round 20 (p2 §3.3, the owner: the columns move once when a list first opens; "量好再显示", show it once it is measured):
+   while the skeleton shows there are no rows, and an automatic table sizes its columns by their labels alone, packed to
+   the left with the blank taking the rest. When the rows came the labels moved to the columns the rows need (users 713 px,
+   audit logs 959 px at 1920). Now the header keeps its band, its line and its height while the skeleton shows, and its
+   labels show with the first rows, in the frame that lays them out and fits them (the fit runs in that frame's
+   ResizeObserver step, before it is painted), so the first columns seen are the settled ones. Only the pixels: nothing
+   is laid out differently, and opacity (not visibility) keeps the labels in the accessibility tree and a focused header
+   control focused (a sort that reloads an empty list from the server shows the skeleton under it). */
+.table-header.dt-veiled .sticky-header-cell > * {
+  opacity: 0;
 }
 /* Inside the header the solid fill is the header band: the pages' own stuck-header rules (desk/list/listDesk.css, the
    accounts page) paint var(--dt-solid) on the header cells, and the 9px they fill above the header (each cell's outline)

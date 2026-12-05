@@ -128,6 +128,7 @@
         <div ref="tableAreaRef" class="ld-table ld-table--first-line relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
           <PendingChangesPill :count="pending" :label="changesText" :tip="t('common.pendingChanges.tip')" @merge="applyPending" />
           <DataTable
+            :head-class="paper.headClass.value"
             ref="groupsTableRef"
             :scroll-label="t('admin.groups.title')"
             :columns="columns"

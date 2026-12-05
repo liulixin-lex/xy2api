@@ -45,7 +45,7 @@
           <ListColumnSettings test-id="commerce-columns" :columns="optional.columns.value" :is-visible="optional.isVisible" :at-default="optional.atDefault.value" @toggle="optional.toggle" @reset="optional.reset" />
         </div>
         <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col">
-          <OrderTable ref="orderTableRef" :orders="orders" :loading="loading" :scroll-label="t('nav.myOrders')" :is-visible="optional.isVisible">
+          <OrderTable ref="orderTableRef" :head-class="paper.headClass.value" :orders="orders" :loading="loading" :scroll-label="t('nav.myOrders')" :is-visible="optional.isVisible">
             <!-- The row's actions: view a hosted checkout, cancel a pending order, ask for a refund. -->
             <template #actions="{ row }">
               <div class="ld-ops pd-order-ops">

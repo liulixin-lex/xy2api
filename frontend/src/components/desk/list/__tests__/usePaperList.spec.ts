@@ -475,7 +475,8 @@ describe('usePaperList', () => {
       // The area's top passes above the line: stuck; back below it: not.
       live.cb([{ boundingClientRect: new DOMRect(0, 20, 800, 500), isIntersecting: true } as unknown as IntersectionObserverEntry], {} as IntersectionObserver)
       expect(api().headStuck.value).toBe(true)
-      expect(api().layoutClass.value).toMatchObject({ 'is-head-stuck': true })
+      expect(api().headClass.value).toBe('is-head-stuck')
+      expect(api().layoutClass.value).toEqual({ 'ld-page': true })
       live.cb([{ boundingClientRect: new DOMRect(0, 300, 800, 500), isIntersecting: false } as unknown as IntersectionObserverEntry], {} as IntersectionObserver)
       expect(api().headStuck.value).toBe(false)
       // Scrolling reads no box.

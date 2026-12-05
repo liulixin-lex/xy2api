@@ -298,8 +298,15 @@ export function usePaperList(options: {
     if (rect?.height && rect.top < stickTop()) window.scrollBy({ top: rect.top - stickTop(), behavior: 'auto' })
   }
 
-  /** The layout's classes: the page-scroll mode and the stuck header (listDesk.css). */
-  const layoutClass = computed(() => ({ 'ld-page': pageScroll.value, 'is-head-stuck': pageScroll.value && headStuck.value }))
+  /** The layout's class: the page-scroll mode (listDesk.css). */
+  const layoutClass = computed(() => ({ 'ld-page': pageScroll.value }))
+  /**
+   * The header's class while it is stuck under the bar (listDesk.css), for DataTable's head-class. Round 20 (p2 §3.1):
+   * on the header, not the layout. A class change on the layout restyled the whole list at the moment the header stuck
+   * or came loose (80–170 ms at 4x CPU on 100 rows, a dropped run of frames in mid-scroll); on the header it restyles
+   * the header's cells alone.
+   */
+  const headClass = computed(() => (pageScroll.value && headStuck.value ? 'is-head-stuck' : undefined))
 
-  return { pageScroll, headStuck, layoutClass, scrollToList, remeasure: schedule }
+  return { pageScroll, headStuck, headClass, layoutClass, scrollToList, remeasure: schedule }
 }

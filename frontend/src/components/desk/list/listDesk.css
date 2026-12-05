@@ -26,8 +26,10 @@
 /* Stuck: the header takes the solid paper and fills the 8px of air up to the bar, so passing rows never show there.
    The fill is each header cell's own outline, clipped to the 9px above it (a cell in collapsed borders paints no
    box-shadow). Not a positioned ::before: on Windows that strip became a layer of its own that took the labels after it,
-   and their text lost ClearType (round 12 B, batch 3); the outline is painted with the cell, in its layer. */
-.ld-layout.is-head-stuck .table-wrapper .sticky-header-cell {
+   and their text lost ClearType (round 12 B, batch 3); the outline is painted with the cell, in its layer.
+   Round 20 (p2 §3.1): the stuck state is a class on the header (usePaperList headClass → DataTable head-class), not on
+   the layout, whose class change restyled every row; :where() keeps the old rule's specificity. */
+.ld-layout .table-wrapper :where(thead).is-head-stuck .sticky-header-cell {
   background-color: var(--dt-solid);
   outline: 9px solid var(--surface-base);
   outline-offset: 0;
