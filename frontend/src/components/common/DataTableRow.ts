@@ -1,4 +1,4 @@
-import { computed, defineComponent, getCurrentInstance, h, normalizeClass, onBeforeUnmount, renderSlot, toDisplayString, type PropType, type Slots, type VNode } from 'vue'
+import { computed, defineComponent, EffectScope, getCurrentInstance, h, normalizeClass, onBeforeUnmount, renderSlot, toDisplayString, type ComponentInternalInstance, type PropType, type Slots, type VNode } from 'vue'
 import type { Column } from './types'
 
 /**
@@ -209,3 +209,46 @@ export const DataTableSizerRow = defineComponent({
     }
   }
 })
+
+/*
+ * Round 20 phase 2 (Gd, desktop accounts at 60 frames a second): a drawn row that is out of view, or any drawn row while
+ * the page scrolls, is paused. The row and every component inside it keep what they show: a record that changes
+ * meanwhile marks them out of date, and they render the change once resumed (Vue's EffectScope pause: the effects that
+ * would have run are queued and run on resume). A new prop from the table (the columns, the selection) still renders at
+ * once: Vue runs a component's update for its props whatever the pause.
+ *
+ * Each component's own scope is `instance.scope`, which Vue 3.5 keeps on the internal instance but leaves out of its
+ * public types (EffectScope's pause and resume are public). A Vue that renames or reshapes it must not break a table:
+ * pausable() tells whether this Vue has it, and a table whose rows cannot be paused draws as it did before Gd (its
+ * window only, rows coming and going with the scroll). setRowPaused passes over any component without such a scope.
+ */
+const scopeOf = (instance: ComponentInternalInstance | null | undefined): EffectScope | null => {
+  const scope = (instance as { scope?: unknown } | null | undefined)?.scope
+  return scope instanceof EffectScope && typeof scope.pause === 'function' && typeof scope.resume === 'function' ? scope : null
+}
+
+/** Whether this Vue keeps a pausable effect scope on a component instance (the given one: any of the app's will do). */
+export function rowsPausable(instance: ComponentInternalInstance | null | undefined): boolean {
+  return scopeOf(instance) !== null
+}
+
+/** Pauses (or resumes) a drawn row and every component inside it. A component without a pausable scope is passed over. */
+export function setRowPaused(row: { $: ComponentInternalInstance } | null | undefined, paused: boolean) {
+  const root = row?.$
+  if (!root) return
+  const visit = (instance: ComponentInternalInstance) => {
+    const scope = scopeOf(instance)
+    if (scope) {
+      if (paused) scope.pause()
+      else scope.resume()
+    }
+    walk(instance.subTree)
+  }
+  const walk = (vnode: VNode | null | undefined) => {
+    if (!vnode) return
+    if (vnode.component) return visit(vnode.component)
+    const children = vnode.children
+    if (Array.isArray(children)) for (const child of children) if (child && typeof child === 'object') walk(child as VNode)
+  }
+  visit(root)
+}

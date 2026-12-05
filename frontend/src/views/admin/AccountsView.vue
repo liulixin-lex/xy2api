@@ -126,6 +126,8 @@
             :head-class="headClass"
             :overscan="5"
             :virtualize-threshold="virtualizeThreshold"
+            :grow-rows="growRows"
+            :grow-hold="growHold"
             @sort="handleSort"
           >
             <template #empty><p class="tbl-empty" data-test="table-empty">{{ t('admin.accounts.tableEmpty') }}</p></template>
@@ -683,6 +685,12 @@ const menuOnly = computed(() => phone.value || (coarse.value && !desktop.value))
  * columns hold the whole page's widths while it scrolls (round 20); wider layouts window from 50, as before.
  */
 const virtualizeThreshold = computed(() => (menuOnly.value ? 150 : 50))
+/**
+ * Round 20 phase 2 (Gd, the owner's 「电脑端账号页改用 Gd」): with a mouse the windowed table goes on to draw the whole
+ * page (up to 150 rows) in idle time after it opens, and pauses the rows out of view: a scroll then brings no row in,
+ * so it keeps 60 frames a second. The phone layout keeps its whole-page render (virtualizeThreshold above).
+ */
+const growRows = computed(() => (menuOnly.value ? 0 : 150))
 /** The row height the table windows on before it measures (the --row-height of the page's CSS). */
 const rowEstimate = computed(() => (phone.value ? 78 : 68))
 const toggleableColumnKeys = computed(() => toggleableColumns.value.map((column) => column.key))
@@ -1054,6 +1062,13 @@ let settling: { need: number; ready: boolean } | null = null
  * that fits again ends it.
  */
 let owing: { due: boolean } | null = null
+/**
+ * Round 20 phase 2: a switch from the page mode to the region is pending (`settling` or `owing`). The table holds its
+ * growth (Gd) meanwhile: a growth slice that ran first put the real switch at 1280 and 1024 px 0.6–0.9 s later and made
+ * it 7–15 % dearer (track 辛, §6). Read after each measureFit (measureFitAndHold); below 1024px nothing switches.
+ */
+const switchPending = ref(false)
+const growHold = computed(() => desktop.value && switchPending.value)
 let cancelSettle = () => {}
 let cancelOwing = () => {}
 /** Looks again once the browser is idle (a 250 ms timer without requestIdleCallback). */
@@ -1155,9 +1170,23 @@ const measureFit = () => {
   overflowed = null
   tableFits.value = true
 }
-const scheduleFit = () => {
-  if (!fitFrame && typeof requestAnimationFrame === 'function') fitFrame = requestAnimationFrame(measureFit)
+/** measureFit, then Gd's hold: on while a switch to the region is pending. */
+const measureFitAndHold = () => {
+  measureFit()
+  const pending = !!(settling || owing)
+  if (switchPending.value !== pending) switchPending.value = pending
 }
+const scheduleFit = () => {
+  if (!fitFrame && typeof requestAnimationFrame === 'function') fitFrame = requestAnimationFrame(measureFitAndHold)
+}
+/**
+ * Round 20 phase 2 (the flip fix's review, finding 1): the region goes back to the page mode once it draws every row and
+ * they fit. A new page or filter draws its window first; Gd then grows it to every row, and it can end the growth at
+ * the size it had, which no ResizeObserver reports: the table tells it (rowsAllDrawn), and the fit is looked at again.
+ */
+watch(() => dataTableRef.value?.rowsAllDrawn, (all) => {
+  if (all && !tableFits.value) scheduleFit()
+})
 // Only desktop can switch to page scrolling. A phone keeps the bounded region regardless of its table width.
 const fitBox = computed(() => desktop.value ? dataTableRef.value?.tableWrapperEl as HTMLElement | null : null)
 useResizeObserver(fitBox, scheduleFit)

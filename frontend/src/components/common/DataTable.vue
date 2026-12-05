@@ -202,7 +202,7 @@
             </tr>
             <DataTableRow
               v-else
-              :ref="item.measure ? measureRowComponent : undefined"
+              :ref="item.measure || pauseRows ? measureRowComponent : undefined"
               :data-row-id="resolveRowKey(item.row, item.index)"
               :data-index="shouldVirtualize && !docWindow ? item.index : undefined"
               :row="item.row"
@@ -284,12 +284,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, ref, shallowReactive, onMounted, onUnmounted, watch, nextTick, normalizeClass, type ComponentPublicInstance } from 'vue'
+import { computed, getCurrentInstance, inject, ref, shallowReactive, onMounted, onUnmounted, watch, nextTick, normalizeClass, type ComponentPublicInstance } from 'vue'
 import { useVirtualizer, useWindowVirtualizer, defaultRangeExtractor, observeElementRect as observeElementRectDefault, type Range, type Virtualizer } from '@tanstack/vue-virtual'
 import { useI18n } from 'vue-i18n'
 import type { Column } from './types'
 import Icon from '@/components/icons/Icon.vue'
-import DataTableRow, { DataTableSizerRow, DataTableWindow, type DataTableWindowState } from './DataTableRow'
+import DataTableRow, { DataTableSizerRow, DataTableWindow, rowsPausable, type DataTableWindowState } from './DataTableRow'
 import { TABLE_REGION_KEY } from '@/components/layout/tableRegion'
 import { isNewResult } from '@/utils/resultSwap'
 import { motionAllowed } from '@/utils/interactionSpring'
@@ -300,6 +300,7 @@ import { useRowHold } from './dataTable/useRowHold'
 import { buildRenderRows, nextLaidOut, withPads, type RenderRow } from './dataTable/windowRows'
 import { windowingOff } from './dataTable/probes'
 import { holdReducedMotionRule } from './dataTable/reducedMotion'
+import { useRowGrowth } from './dataTable/useRowGrowth'
 
 const { t } = useI18n()
 
@@ -366,6 +367,16 @@ interface Props {
    * estimated-vs-actual row heights when rows have variable height.
    */
   virtualizeThreshold?: number
+  /**
+   * Round 20 phase 2 (Gd): a table that windows its rows in its box draws up to this many rows (0: only its window).
+   * The rows beyond the window are added in idle slices after the first paint, none while the page scrolls, until the
+   * page of rows is drawn. With it, windowed or not, drawn rows out of view are paused, and every drawn row while the
+   * page scrolls: a change of their record renders once they are in view with the page still (dataTable/useRowGrowth).
+   * Not for a document-windowed table.
+   */
+  growRows?: number
+  /** Round 20 phase 2 (Gd): no growth slice for now (the page is about to switch between page and box mode). */
+  growHold?: boolean
   /**
    * Round 20: a page table (the document scrolls it, not a bounded region) windows its rows against the document once
    * the page has more rows than virtualizeThreshold. Its columns, row heights and reading place stay those of the fully
@@ -1050,6 +1061,20 @@ const windowOptions = computed(() => {
   }
 })
 
+/* Round 20 phase 2 (Gd): the box window's growth to the whole page and the paused rows (dataTable/useRowGrowth). */
+const growth = useRowGrowth({
+  growRows: () => props.growRows,
+  hold: () => !!props.growHold,
+  threshold,
+  pausable: rowsPausable(getCurrentInstance()),
+  docWindow,
+  shouldVirtualize,
+  sortedData,
+  body: bodyRef,
+  wrapper: tableWrapperRef
+})
+const { pauseRows } = growth
+
 const rowVirtualizer = (docWindow ? useWindowVirtualizer(windowOptions as any) : useVirtualizer(computed(() => ({
   count: shouldVirtualize.value ? (sortedData.value?.length ?? 0) : 0,
   // Round 19: off while every row is rendered, so it neither observes the box nor listens to its scroll.
@@ -1070,6 +1095,8 @@ const rowVirtualizer = (docWindow ? useWindowVirtualizer(windowOptions as any) :
   // 把测量类 ResizeObserver 回调批到 rAF,避免滚动中同步 reflow 风暴导致的校正抖动/空白
   useAnimationFrameWithResizeObserver: true,
   measureElement: measureRowFromObserver,
+  // Round 20 phase 2 (Gd): the window plus the rows grown around it (undefined: TanStack's own range).
+  rangeExtractor: growth.extractor.value,
 })))) as unknown as import('vue').Ref<Virtualizer<any, Element>>
 
 const virtualItems = computed(() => rowVirtualizer.value.getVirtualItems())
@@ -1100,7 +1127,9 @@ const measureRowComponent = (instance: any) => {
     const rowIndex = String(headRowCount.value + place.index + 1)
     if (el.getAttribute('aria-rowindex') !== rowIndex) el.setAttribute('aria-rowindex', rowIndex)
   }
-  if (el) rowVirtualizer.value.measureElement(el as Element)
+  // Round 20 phase 2 (Gd): the ref is set on every drawn row while rows are paused, also when none is windowed.
+  if (el && shouldVirtualize.value) rowVirtualizer.value.measureElement(el as Element)
+  growth.seeRow(el, instance)
 }
 
 /*
@@ -1294,6 +1323,9 @@ const syncRowPlaces = () => {
 }
 watch(renderRows, syncRowPlaces, { flush: 'post' })
 onMounted(syncRowPlaces)
+// Round 20 phase 2 (Gd): another page, filter or order draws its window alone again; rendered rows go on growing.
+watch(rowIdentityKeys, (current, previous) => growth.keysChanged(current, previous), { flush: 'pre' })
+watch(renderRows, () => growth.rowsRendered(), { flush: 'post' })
 /**
  * Round 20: the switch's hidden rows (renderRows), hidden in the patch that leaves them out of the window, before the
  * frame: display none, so the table lays out and paints only the window's rows, as it will once they are unmounted. A
@@ -1483,6 +1515,8 @@ defineExpose({
   sortedData,
   resolveRowKey,
   tableWrapperEl: tableWrapperRef,
+  /** Round 20 phase 2: the table draws every row of its page now (none windowed, or grown to them all). */
+  rowsAllDrawn: growth.allDrawn,
 })
 </script>
 

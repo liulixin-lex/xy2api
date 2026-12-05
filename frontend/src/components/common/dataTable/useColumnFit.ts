@@ -69,6 +69,18 @@ export type ColumnFitOptions = {
 
 type WrapWidth = { sig: string; width: number }
 
+/*
+ * Round 20 phase 2 (the accounts flip rule, track A): what each mounted table's columns need, by its scroll box (the
+ * wrapper DataTable exposes as tableWrapperEl). A page that picks between scrolling as a whole and a bounded region
+ * (AccountsView's measureFit, usePaperList's measure) holds only that box; it asks here by it, so no list page has to
+ * pass anything on. A box with no fit attached (not mounted yet, or gone) answers null.
+ */
+const needByBox = new WeakMap<Element, () => number | null>()
+/** The fit's own column need for the table in this scroll box (columnNeed below), or null without a fit. */
+export function columnNeedOf(box: Element): number | null {
+  return needByBox.get(box)?.() ?? null
+}
+
 const wrapSignature = (box: HTMLElement) => `${box.getElementsByTagName('*').length}\u0001${box.textContent ?? ''}`
 
 export function useColumnFit(options: ColumnFitOptions) {
@@ -93,6 +105,14 @@ export function useColumnFit(options: ColumnFitOptions) {
    */
   const boostSelector = (col: number) => `${fitRows} > td > .dt-wrap[data-wcol="${col}"], ${fitRows} > td > .dt-sz-carrier > .dt-wrap[data-wcol="${col}"]`
   const identityCells = `${fitRows} > :is(td, th):is(.sticky-col-left, .sticky-col-left-second)`
+  /**
+   * Round 20 phase 2 (track A): what reads the visible width (--dt-view-w): a frozen identity's cap (DataTable's styles:
+   * .table-identity, .table-identity-box and .ld-c in a frozen cell). The value is a rule on them here, as the gap is: on
+   * the wrapper it was inherited by every element of the table, and each change restyled them all. The region's own
+   * gutter changes the width after a page/box switch, and that write landed in a later frame (often mid-scroll): 200-350
+   * ms of style at 4x CPU with Gd's 100 rows drawn.
+   */
+  const viewWidthReaders = `${fitRows} > .sticky-col :is(.table-identity, .table-identity-box, .ld-c)`
   const sheet = typeof document === 'undefined' ? null : createFitSheet(document)
   onUnmounted(() => sheet?.dispose())
 
@@ -221,7 +241,7 @@ export function useColumnFit(options: ColumnFitOptions) {
     const width = wrapper.clientWidth
     if (width !== viewWidth) {
       viewWidth = width
-      wrapper.style.setProperty('--dt-view-w', `${width}px`)
+      sheet?.set(viewWidthReaders, '--dt-view-w', `${width}px`)
     }
     // In a full table, a shrinking cap can still be transitioning when the new gap is already in force: the overflow is
     // read on the fit's own animation frame before the scrollable class is published.
@@ -653,7 +673,33 @@ export function useColumnFit(options: ColumnFitOptions) {
     })
   }
 
+  /**
+   * Round 20 phase 2 (the flip rule): what the columns need now, without what the fit gives back once it runs — the
+   * table less its blank (.dt-filler), the extra gaps (gapExtra on each of the dataGapCount gaps) and what the one-line
+   * boosts add (only what each boosted column's content still takes beyond its cap). It is fitGaps's own `need`, read
+   * at the time of asking: a wider value that lands in gaps fitted to the narrower one before it widens the table for a
+   * moment (a frame, more while the browser is busy), and this reads the same before and after the fit catches up. Read
+   * where layout is already clean (an animation frame after a ResizeObserver report): it reads two boxes and forces
+   * nothing more. Null with no table laid out.
+   */
+  const columnNeed = (): number | null => {
+    const wrapper = wrapperRef.value
+    const table = wrapper?.querySelector<HTMLElement>(':scope > table')
+    const width = table?.getBoundingClientRect().width
+    if (!wrapper || !width) return null
+    const filler = wrapper.querySelector<HTMLElement>(':scope > table > thead > tr > th.dt-filler')
+    let boosted = 0
+    if (boostApplied.some(Boolean)) {
+      const needOf = new Map(wrapNeeds().map(({ col, need }) => [col, need]))
+      boosted = boostApplied.reduce((sum, value, col) => sum + Math.min(value || 0, needOf.get(col) ?? 0), 0)
+    }
+    return width - (filler?.getBoundingClientRect().width ?? 0) - dataGapCount.value * gapExtra - boosted
+  }
+  let needBox: Element | null = null
+
   const detach = () => {
+    if (needBox) needByBox.delete(needBox)
+    needBox = null
     resizeObserver?.disconnect()
     resizeObserver = null
     bodyObserver?.disconnect()
@@ -670,6 +716,9 @@ export function useColumnFit(options: ColumnFitOptions) {
   const attach = () => {
     const wrapper = wrapperRef.value
     if (!wrapper) return
+    // Round 20 phase 2: the flip rule asks for the column need by this box (columnNeedOf).
+    needBox = wrapper
+    needByBox.set(wrapper, columnNeed)
     watchBody(wrapBoxes.value.some(Boolean))
     // Web fonts arriving (or a font setting) change the text's widths: measure the wrapped content again.
     const fonts = typeof document === 'undefined' ? undefined : document.fonts
@@ -750,7 +799,9 @@ export function useColumnFit(options: ColumnFitOptions) {
     boosts: () => boostApplied,
     viewWidth: () => viewWidth,
     /** A phone's identity scrolls with the table (not frozen). */
-    identityScrolls: () => identityScrolls
+    identityScrolls: () => identityScrolls,
+    /** Round 20 phase 2: what the columns need now, without the fit's extra (the flip rule's input; columnNeedOf). */
+    columnNeed
   }
 }
 

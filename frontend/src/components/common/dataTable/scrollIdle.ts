@@ -24,6 +24,13 @@ export type ScrollIdle = {
   whenScrollIdle(run: () => void): () => void
   /** The table is about to scroll the page to `y` itself: the scroll event that follows is not the reader's. */
   noteOwnScroll(y: number): void
+  /**
+   * Round 20 phase 2 (Gd): `run` is told each time the reader starts a scroll (a scroll event while none was under
+   * way: after scrollend, or SCROLL_IDLE_MS without one where there is no scrollend). Returns its removal.
+   */
+  onScrollStart(run: () => void): () => void
+  /** Round 20 phase 2 (Gd): milliseconds since the reader's last scroll event (Infinity: none yet). */
+  sinceScroll(): number
   dispose(): void
 }
 
@@ -35,6 +42,7 @@ export function createScrollIdle(win: Window, now: Clock = () => performance.now
   let scrollOpen = false
   let ownY: number | null = null
   const waiters = new Set<() => void>()
+  const starts = new Set<() => void>()
   let timer: ReturnType<typeof setTimeout> | undefined
 
   const userScrolling = () =>
@@ -77,8 +85,10 @@ export function createScrollIdle(win: Window, now: Clock = () => performance.now
       ownY = null
       if (own) return
     }
+    const starting = starts.size > 0 && !userScrolling()
     lastScrollAt = now()
     scrollOpen = true
+    if (starting) starts.forEach((run) => run())
   }
   const onScrollEnd = () => {
     scrollOpen = false
@@ -97,17 +107,29 @@ export function createScrollIdle(win: Window, now: Clock = () => performance.now
     noteOwnScroll(y: number) {
       ownY = y
     },
+    onScrollStart(run: () => void) {
+      starts.add(run)
+      return () => {
+        starts.delete(run)
+      }
+    },
+    sinceScroll: () => now() - lastScrollAt,
     dispose() {
       win.removeEventListener('scroll', onScroll, options)
       win.removeEventListener('scrollend', onScrollEnd, options)
       if (timer !== undefined) clearTimeout(timer)
       waiters.clear()
+      starts.clear()
     }
   }
 }
 
 const shared: ScrollIdle | null = typeof window === 'undefined' ? null : createScrollIdle(window)
 
+/** Round 20 phase 2 (Gd): told when the reader starts a scroll anywhere on the page; returns its removal. */
+export const onScrollStart = (run: () => void) => (shared ? shared.onScrollStart(run) : () => {})
+/** Round 20 phase 2 (Gd): milliseconds since the reader's last scroll event. */
+export const sinceScroll = () => shared?.sinceScroll() ?? Number.POSITIVE_INFINITY
 export const userScrolling = () => shared?.userScrolling() ?? false
 export const whenScrollIdle = (run: () => void) => (shared ? shared.whenScrollIdle(run) : (run(), () => {}))
 export const scrollIdle = () => new Promise<void>((resolve) => whenScrollIdle(resolve))
