@@ -33,6 +33,13 @@ function memoryStorage(seed: Record<string, string> = {}) {
   }
 }
 
+/** The event another tab's write raises here (the test setup's localStorage is not a jsdom Storage: set it after). */
+function storageEvent(key: string | null, newValue: string | null = null) {
+  const event = new StorageEvent('storage', { key, newValue })
+  Object.defineProperty(event, 'storageArea', { value: window.localStorage })
+  return event
+}
+
 // Round 20 (review p2 §3.2, option 甲): the shell remembers its last answers per user, in this browser.
 describe('the shell remembers its last answers', () => {
   beforeEach(() => {
@@ -125,11 +132,82 @@ describe('the shell remembers its last answers', () => {
     try {
       expect(recallShellAnswers(7)).toBeNull()
       expect(() => rememberShellAnswers(7, { batch: true })).not.toThrow()
-      // this page load still has it; the next one draws as before
-      expect(recallShellAnswers(7)).toEqual({ batch: true })
+      // nothing remembered: the shell draws the live answers alone, as before
+      expect(recallShellAnswers(7)).toBeNull()
     } finally {
       restore()
     }
+  })
+
+  it('recalls nothing for the rest of the page load once a write is refused (live answers only)', () => {
+    const storage = memoryStorage()
+    const restore = useStorage(storage)
+    try {
+      rememberShellAnswers(7, { batch: true })
+      expect(recallShellAnswers(7)).toEqual({ batch: true })
+      // the storage fills up: the new answer is not kept, and the older stored one is not drawn either
+      storage.setItem = () => {
+        throw new DOMException('full', 'QuotaExceededError')
+      }
+      const answers = useShellAnswers(() => 7)
+      expect(answers.value).toEqual({ batch: true })
+      expect(() => rememberShellAnswers(7, { batch: false, sub: { count: 1, tones: ['ok'] } })).not.toThrow()
+      expect(recallShellAnswers(7)).toBeNull()
+      expect(answers.value).toBeNull()
+      // nor another user's, nor after a sign-out and a sign-in as the same user
+      expect(recallShellAnswers(8)).toBeNull()
+    } finally {
+      restore()
+    }
+  })
+
+  it('keeps nothing in the page when there is no storage', () => {
+    const restore = useStorage({} as Partial<Storage>)
+    Object.defineProperty(window, 'localStorage', { configurable: true, get: () => undefined })
+    try {
+      rememberShellAnswers(7, { batch: true })
+      expect(recallShellAnswers(7)).toBeNull()
+    } finally {
+      restore()
+    }
+  })
+
+  it("changes only the answer it is given: another tab's newer answers and users stay", () => {
+    rememberShellAnswers(7, { batch: true, sub: { count: 1, tones: ['ok'] } })
+    expect(recallShellAnswers(7)).toEqual({ batch: true, sub: { count: 1, tones: ['ok'] } })
+    // another tab (no storage event reaches this page yet) writes a new count for user 7 and an entry for user 9
+    const stored = JSON.parse(localStorage.getItem(SHELL_ANSWERS_KEY)!)
+    const key7 = Object.keys(stored)[0]
+    const key9 = key7.replace(/#7$/, '#9')
+    stored[key7].sub = { count: 2, tones: ['ok', 'warn'] }
+    stored[key9] = { batch: false, t: Date.now() }
+    localStorage.setItem(SHELL_ANSWERS_KEY, JSON.stringify(stored))
+    // this page's batch answer changes: its older copy of the map does not restore the count or drop user 9
+    rememberShellAnswers(7, { batch: false })
+    resetShellAnswersCache()
+    expect(recallShellAnswers(7)).toEqual({ batch: false, sub: { count: 2, tones: ['ok', 'warn'] } })
+    expect(recallShellAnswers(9)).toEqual({ batch: false })
+  })
+
+  it("reads the map again when another tab writes it", async () => {
+    rememberShellAnswers(7, { sub: { count: 1, tones: ['ok'] } })
+    const answers = useShellAnswers(() => 7)
+    expect(answers.value).toEqual({ sub: { count: 1, tones: ['ok'] } })
+    const stored = JSON.parse(localStorage.getItem(SHELL_ANSWERS_KEY)!)
+    const key7 = Object.keys(stored)[0]
+    stored[key7].sub = { count: 3, tones: ['err', 'ok', 'ok'] }
+    const value = JSON.stringify(stored)
+    localStorage.setItem(SHELL_ANSWERS_KEY, value)
+    // an unrelated key changes nothing
+    window.dispatchEvent(storageEvent('other'))
+    expect(recallShellAnswers(7)).toEqual({ sub: { count: 1, tones: ['ok'] } })
+    window.dispatchEvent(storageEvent(SHELL_ANSWERS_KEY, value))
+    await nextTick()
+    expect(answers.value).toEqual({ sub: { count: 3, tones: ['err', 'ok', 'ok'] } })
+    // another tab clears the storage
+    localStorage.clear()
+    window.dispatchEvent(storageEvent(null))
+    expect(recallShellAnswers(7)).toBeNull()
   })
 
   it('works without storage at all', () => {

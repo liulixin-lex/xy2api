@@ -83,7 +83,10 @@ describe('reveal once: the header’s labels show with the first rows', () => {
   })
 
   it('hides the labels by opacity alone: nothing is laid out differently, nothing leaves the accessibility tree', () => {
-    const rule = dataTable.match(/\.table-header\.dt-veiled \.sticky-header-cell > \* \{([^}]*)\}/)
-    expect(rule?.[1].trim()).toBe('opacity: 0;')
+    const rule = dataTable.match(/\.table-header\.dt-veiled \.sticky-header-cell > :where\(:not\(([^{]*)\)\) \{([^}]*)\}/)
+    expect(rule?.[2].trim()).toBe('opacity: 0;')
+    // Review #8: a header control with keyboard focus (and its ring) and a check box that can be used stay visible;
+    // :where() keeps the rule's weight that of `> *`.
+    expect(rule?.[1].split(/,\s*/)).toEqual([':focus-visible', ':has(:focus-visible)', ":has(input[type='checkbox']:enabled)"])
   })
 })

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import { nextTick } from 'vue'
+import { defineComponent, h, nextTick, type PropType, type Slots } from 'vue'
 
 import type { ApiKey, Group } from '@/types'
 import { keysAPI } from '@/api'
@@ -167,8 +167,24 @@ const TablePageLayoutStub = {
   `,
 }
 
+/**
+ * A row's usage cell as the table's row renders it: its own component, which renders again only when what its cell read
+ * changed (its props, the row and the table's slots object, stay the same objects). Counts its renders per key.
+ */
+const usageRenders = new Map<number, number>()
+const UsageCellProbe = defineComponent({
+  props: { row: { type: Object as PropType<ApiKey>, required: true }, slots: { type: Object as PropType<Slots>, required: true } },
+  setup(props) {
+    return () => {
+      usageRenders.set(props.row.id, (usageRenders.get(props.row.id) ?? 0) + 1)
+      return h('div', props.slots['cell-usage']?.({ value: undefined, row: props.row }))
+    }
+  },
+})
+
 const DataTableStub = {
   name: 'DataTable',
+  components: { UsageCellProbe },
   props: { columns: Array, data: Array, selectedKeys: Array, selectable: Boolean, sort: Object },
   emits: ['sort', 'update:selectedKeys'],
   template: `
@@ -197,7 +213,7 @@ const DataTableStub = {
         </div>
         <slot name="cell-actions" :row="row" />
         <div data-test="key-usage">
-          <slot name="cell-usage" :value="undefined" :row="row" />
+          <UsageCellProbe :row="row" :slots="$slots" />
         </div>
         <div data-test="current-concurrency">
           <slot name="cell-current_concurrency" :value="row.current_concurrency" :row="row" />
@@ -534,6 +550,7 @@ describe('user KeysView column settings', () => {
       1: { api_key_id: 1, today_actual_cost: 1, total_actual_cost: 10 },
       2: { api_key_id: 2, today_actual_cost: 2, total_actual_cost: 20 },
     } })
+    usageRenders.clear()
     const wrapper = await mountView()
     const usage = () => wrapper.findAll('[data-test="key-usage"]').map((cell) => cell.text().replace(/\s+/g, ' '))
     expect(usage()).toEqual(['keys.today$1.0000keys.total$10.0000', 'keys.today$2.0000keys.total$20.0000'])
@@ -542,9 +559,13 @@ describe('user KeysView column settings', () => {
       1: { api_key_id: 1, today_actual_cost: 1, total_actual_cost: 10 },
       2: { api_key_id: 2, today_actual_cost: 3, total_actual_cost: 21 },
     } })
+    const rendersBefore = new Map(usageRenders)
     await wrapper.get('button[title="Refresh"]').trigger('click')
     await flushPromises()
     expect(usage()).toEqual(['keys.today$1.0000keys.total$10.0000', 'keys.today$3.0000keys.total$21.0000'])
+    // Only key 2's cell rendered again (review #14: replacing the whole figures map re-renders every row's cell).
+    expect(usageRenders.get(1)).toBe(rendersBefore.get(1))
+    expect(usageRenders.get(2)).toBeGreaterThan(rendersBefore.get(2)!)
 
     getDashboardApiKeysUsage.mockResolvedValue({ stats: { 2: { api_key_id: 2, today_actual_cost: 3, total_actual_cost: 21 } } })
     await wrapper.get('button[title="Refresh"]').trigger('click')

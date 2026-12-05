@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, effectScope, nextTick, ref, watch } from 'vue'
 import { keysAPI } from '@/api/keys'
 import { useAuthStore } from '@/stores/auth'
 import { rememberShellAnswers, useShellAnswers } from '@/components/layout/shellMemory'
@@ -34,21 +34,34 @@ function retire(userId: number | null) {
   failed.value = false
 }
 
+/** The answer from here on is `userId`'s (null: signed out, nothing to ask): the previous session's lookup and answer go. */
+function follow(userId: number | null) {
+  retire(userId)
+  loaded.value = userId === null
+  hasAllowedBatchImageKey.value = false
+}
+
+/** The credential the API client sends (it reads it from storage on each request: another tab's sign-in changes it). */
+function credential(): string | null {
+  try {
+    return localStorage.getItem('auth_token')
+  } catch {
+    return null
+  }
+}
+
+/** A lookup ended by a sign-out, another user or another credential: its answer belongs to no one. */
+class Retired extends Error {}
+
 async function loadBatchImageAccess(force = false): Promise<boolean> {
   const authStore = useAuthStore()
   if (!authStore.isAuthenticated) {
-    retire(null)
-    loaded.value = true
-    hasAllowedBatchImageKey.value = false
+    follow(null)
     return false
   }
 
   const userId = authStore.user?.id ?? null
-  if (owner.value !== userId) {
-    retire(userId)
-    loaded.value = false
-    hasAllowedBatchImageKey.value = false
-  }
+  if (owner.value !== userId) follow(userId)
 
   if (loaded.value && !force) {
     return hasAllowedBatchImageKey.value
@@ -59,11 +72,27 @@ async function loadBatchImageAccess(force = false): Promise<boolean> {
   }
 
   const current = ++generation
-  loading.value = true
-  failed.value = false
-  const request = (async () => {
+  let token = credential()
+  /** Still this session: not retired, the same signed-in user. */
+  const sameSession = () => current === generation && authStore.isAuthenticated && (authStore.user?.id ?? null) === userId
+  /** Still this session's lookup, with the credential it went out with. */
+  const ours = () => sameSession() && credential() === token
+  /**
+   * The credential changed in the middle of the lookup within this session. This tab's own refresh of it (the store
+   * holds the new one) asks again with it, once per change; any other credential (another tab signed in, whose user
+   * this tab cannot know yet) ends the lookup.
+   */
+  const renewed = () => {
+    const now = credential()
+    if (!sameSession() || now === token || now !== authStore.token) return false
+    token = now
+    return true
+  }
+  /** One pass over the pages; null: the session or its credential changed before it ended. */
+  const scan = async (): Promise<boolean | null> => {
     let page = 1
     while (true) {
+      if (!ours()) return null
       const response = await keysAPI.list(page, pageSize, {
         status: 'active',
         sort_by: 'created_at',
@@ -76,16 +105,24 @@ async function loadBatchImageAccess(force = false): Promise<boolean> {
 
       page += 1
     }
-  })()
-    .then((allowed) => {
-      if (current === generation) {
+  }
+  loading.value = true
+  failed.value = false
+  const request = (async () => {
+    while (true) {
+      const allowed = await scan()
+      if (allowed !== null && ours()) {
         hasAllowedBatchImageKey.value = allowed
         loaded.value = true
         rememberShellAnswers(userId, { batch: allowed })
+        return allowed
       }
-      return allowed
-    })
-    .catch(() => {
+      if (!renewed()) throw new Retired()
+    }
+  })()
+    .catch((error) => {
+      // Not this session's: dropped. The new session's own lookup (followSession) answers for it.
+      if (error instanceof Retired) return false
       if (current === generation) {
         hasAllowedBatchImageKey.value = false
         loaded.value = false
@@ -104,8 +141,33 @@ async function loadBatchImageAccess(force = false): Promise<boolean> {
   return request
 }
 
+/**
+ * Round 20 (review #2): the lookup follows the session for the app's lifetime, not only when a page asks. A sign-out or
+ * another user (another tab signed in as someone else, and this tab's user refresh brought their id) retires the
+ * previous lookup and its answer at once, and the new user's lookup starts without waiting for a page to call refresh;
+ * a sign-in after a sign-out asks again, even for the same user.
+ */
+let followed = false
+function followSession() {
+  if (followed) return
+  followed = true
+  const authStore = useAuthStore()
+  effectScope(true).run(() => {
+    watch(
+      () => (authStore.isAuthenticated ? authStore.user?.id ?? null : null),
+      (userId) => {
+        follow(userId)
+        // Not in this step: a sign-in sets the user before it stores the credential the lookup goes out with.
+        if (userId !== null) void nextTick(() => loadBatchImageAccess())
+      },
+      { flush: 'sync' }
+    )
+  })
+}
+
 export function useBatchImageAccess() {
   const authStore = useAuthStore()
+  followSession()
   const remembered = useShellAnswers(() => authStore.user?.id)
   /** The live answer, for the signed-in user only. */
   const mine = () => owner.value === (authStore.user?.id ?? null)

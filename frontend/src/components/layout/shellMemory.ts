@@ -13,6 +13,11 @@ import { getAPIBaseURL } from '@/api/url'
  * Keyed by user id and site (the base path and API base: two sites served from one origin share its storage). At most
  * MAX_USERS entries, the oldest dropped. Every read and write is guarded: storage that is missing, full or refused
  * reads as nothing remembered.
+ *
+ * Other tabs share the stored map: a write reads it afresh and changes only the answer it was given (an older copy in
+ * this page never restores another tab's answers or drops its users), and the page's copy is read again when another
+ * tab writes it (the storage event). A write the storage refuses ends recall for this page load: the shell then draws
+ * the live answers alone, as it did before round 20, rather than an answer kept only in this page.
  */
 
 /** A subscription dot's colour (SubscriptionProgressMini): unlimited or under 70%, from 70%, from 90%. */
@@ -77,11 +82,16 @@ function validEntry(value: unknown): Entry | null {
   return entry
 }
 
-function readAll(): Record<string, Entry> {
-  const store = storage()
-  if (!store) return {}
+/** The stored map, or null when the storage refuses the read. A corrupt map reads as empty. */
+function readStored(store: Storage): Record<string, Entry> | null {
+  let raw: string | null
   try {
-    const parsed: unknown = JSON.parse(store.getItem(SHELL_ANSWERS_KEY) || '{}')
+    raw = store.getItem(SHELL_ANSWERS_KEY)
+  } catch {
+    return null
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw || '{}')
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
     const out: Record<string, Entry> = {}
     for (const [key, value] of Object.entries(parsed)) {
@@ -94,10 +104,33 @@ function readAll(): Record<string, Entry> {
   }
 }
 
-/** The stored map, read once per page load; writes keep it and the storage in step (and bump `version`). */
+function readAll(): Record<string, Entry> {
+  const store = storage()
+  return (store && readStored(store)) || {}
+}
+
+/** The stored map as this page last read it; read again after another tab writes it, and after this page's writes. */
 let cache: Record<string, Entry> | null = null
+/** The storage refused a read or a write this page load: nothing is recalled until the next one (live answers only). */
+let refused = false
 const version = shallowRef(0)
-const all = () => (cache ??= readAll())
+const all = (): Record<string, Entry> => (refused ? {} : (cache ??= readAll()))
+
+function refuse() {
+  refused = true
+  cache = null
+  version.value++
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    // key null: another tab cleared the storage
+    if (event.key !== null && event.key !== SHELL_ANSWERS_KEY) return
+    if (event.storageArea !== storage()) return
+    cache = null
+    version.value++
+  })
+}
 
 /** The answers remembered for a user, or null (none: a first visit, another user, no storage). */
 export function recallShellAnswers(userId: number | string | null | undefined): ShellAnswers | null {
@@ -108,33 +141,37 @@ export function recallShellAnswers(userId: number | string | null | undefined): 
   return answers
 }
 
-/** Remember a user's latest answers (only the parts given). Writes nothing when they are what is remembered. */
+/**
+ * Remember a user's latest answers (only the parts given). Writes nothing when they are what is remembered. The stored
+ * map is read afresh and only these parts change (another tab may have written since this page read it).
+ */
 export function rememberShellAnswers(userId: number | string | null | undefined, patch: ShellAnswers): void {
   if (userId == null) return
+  const store = storage()
+  if (!store) return
+  const map = readStored(store)
+  if (!map) return refuse()
   const key = keyOf(userId)
-  const map = all()
   const prev = map[key]
-  const next: Entry = { ...prev, ...patch, t: Date.now() }
   const same =
     !!prev &&
     (!('sub' in patch) || JSON.stringify(prev.sub) === JSON.stringify(patch.sub)) &&
     (!('batch' in patch) || prev.batch === patch.batch)
   if (same) return
-  const updated: Record<string, Entry> = { ...map, [key]: next }
+  const updated: Record<string, Entry> = { ...map, [key]: { ...prev, ...patch, t: Date.now() } }
   const keys = Object.keys(updated)
   if (keys.length > MAX_USERS) {
     keys.sort((a, b) => updated[a].t - updated[b].t)
     for (const old of keys.slice(0, keys.length - MAX_USERS)) delete updated[old]
   }
-  cache = updated
-  version.value++
-  const store = storage()
-  if (!store) return
   try {
     store.setItem(SHELL_ANSWERS_KEY, JSON.stringify(updated))
   } catch {
-    // full or refused: this page load still has them (cache), the next one draws as before
+    // full or refused: the stored answer is now older than the live one, so nothing is recalled this page load
+    return refuse()
   }
+  cache = updated
+  version.value++
 }
 
 /** The signed-in user's remembered answers (null while signed out, or when none are remembered). */
@@ -145,8 +182,9 @@ export function useShellAnswers(userId: () => number | string | null | undefined
   })
 }
 
-/** Tests: forget the page load's copy (the next read goes to storage again). */
+/** Tests: forget the page load's copy and any refusal (the next read goes to storage again). */
 export function resetShellAnswersCache(): void {
   cache = null
+  refused = false
   version.value++
 }

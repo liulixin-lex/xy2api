@@ -25,11 +25,14 @@ function makeStore() {
   let reply = deferred<Sub[]>()
   const store = reactive({
     activeSubscriptions: [] as Sub[],
+    /** the user the rows belong to (the real store binds it to the signed-in user) */
+    owner: null as number | null,
     loaded: false,
     loading: true,
     hasActiveSubscriptions: computed((): boolean => store.activeSubscriptions.length > 0),
     fetchActiveSubscriptions: vi.fn(() => reply.promise),
     answer(subs: Sub[]) {
+      store.owner = state.auth?.user?.id ?? null
       store.activeSubscriptions = subs
       store.loaded = true
       store.loading = false

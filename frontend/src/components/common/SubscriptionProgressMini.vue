@@ -9,6 +9,7 @@
       :aria-expanded="tooltipOpen ? 'true' : 'false'"
       :aria-controls="tooltipOpen ? panelId : undefined"
       :title="t('subscriptionProgress.viewDetails')"
+      @blur="cancelPendingOpen"
     >
       <Icon name="creditCard" size="sm" class="sub-mini-icon" />
       <div class="flex items-center gap-1.5">
@@ -319,9 +320,22 @@ watch(
   liveBadge,
   (badge) => {
     if (badge === undefined) return
-    rememberShellAnswers(authStore.user?.id, { sub: JSON.parse(badge) as SubscriptionBadgeMemo | null })
+    // Only under the user the rows belong to (review #1): an answer asked for another user is never remembered as theirs.
+    const id = authStore.user?.id
+    if (id == null || subscriptionStore.owner !== id) return
+    rememberShellAnswers(id, { sub: JSON.parse(badge) as SubscriptionBadgeMemo | null })
   },
   { immediate: true }
+)
+// Another user while mounted (another tab signed in as someone else): the store has dropped the previous user's rows; the
+// panel and an open still waiting go with them, and the badge draws the new user's live answer alone.
+watch(
+  () => authStore.user?.id,
+  () => {
+    closeTooltip()
+    awaiting.value = false
+  },
+  { flush: 'sync' }
 )
 
 function getMaxUsagePercentage(sub: UserSubscription): number {
@@ -399,15 +413,38 @@ function getDaysRemainingClass(expiresAt: string): string {
   return 'text-[var(--ink-3)]'
 }
 
+/*
+ * A click on the remembered badge (round 20) waits for the live subscriptions. Escape, the focus leaving the button, a
+ * click elsewhere or another user cancels the wait (review #10), so the panel never opens late and takes the focus.
+ */
+let waitingOpen = 0
+let openTickets = 0
+function onWaitingKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') cancelPendingOpen()
+}
+function cancelPendingOpen() {
+  if (!waitingOpen) return
+  waitingOpen = 0
+  document.removeEventListener('keydown', onWaitingKeydown)
+}
+
 async function toggleTooltip(event?: MouseEvent) {
   if (tooltipOpen.value) return closeTooltip()
   // A click on the remembered badge (round 20): the panel lists the live subscriptions, so it opens once they are in.
   if (remembered.value) {
+    if (waitingOpen) return
+    const ticket = (waitingOpen = ++openTickets)
+    const user = authStore.user?.id
+    document.addEventListener('keydown', onWaitingKeydown)
     try {
       await subscriptionStore.fetchActiveSubscriptions()
     } catch {
+      if (waitingOpen === ticket) cancelPendingOpen()
       return
     }
+    if (waitingOpen !== ticket) return
+    cancelPendingOpen()
+    if (authStore.user?.id !== user) return
     if (tooltipOpen.value || !hasActiveSubscriptions.value || !containerRef.value) return
   }
   placePanel()
@@ -424,6 +461,7 @@ async function toggleTooltip(event?: MouseEvent) {
 }
 
 function closeTooltip() {
+  cancelPendingOpen()
   tooltipOpen.value = false
   window.removeEventListener('resize', onViewportChange)
   window.removeEventListener('scroll', onViewportChange, true)

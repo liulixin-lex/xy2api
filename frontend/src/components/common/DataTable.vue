@@ -1654,8 +1654,10 @@ defineExpose({
    labels show with the first rows, in the frame that lays them out and fits them (the fit runs in that frame's
    ResizeObserver step, before it is painted), so the first columns seen are the settled ones. Only the pixels: nothing
    is laid out differently, and opacity (not visibility) keeps the labels in the accessibility tree and a focused header
-   control focused (a sort that reloads an empty list from the server shows the skeleton under it). */
-.table-header.dt-veiled .sticky-header-cell > * {
+   control focused (a sort that reloads an empty list from the server shows the skeleton under it). Review #8: a control
+   with keyboard focus (and its ring), and a check box that can be used (a page's own select-all), stay visible; :where()
+   keeps the rule's weight as it was. */
+.table-header.dt-veiled .sticky-header-cell > :where(:not(:focus-visible, :has(:focus-visible), :has(input[type='checkbox']:enabled))) {
   opacity: 0;
 }
 /* Inside the header the solid fill is the header band: the pages' own stuck-header rules (desk/list/listDesk.css, the
