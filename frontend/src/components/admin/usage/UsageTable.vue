@@ -37,6 +37,11 @@
         :sort="sort"
         :scroll-label="scrollLabel"
         :clickable-rows="rowOpen"
+        window-scroll
+        :virtualize-threshold="40"
+        :overscan="5"
+        :measure-sig="measureSig"
+        :result-key="resultKey"
         @sort="(key, order) => $emit('sort', key, order)"
         @row-click="(row: AdminUsageLog) => rowOpen && $emit('open', row)"
       >
@@ -678,6 +683,11 @@ interface Props {
   headFilters?: Record<string, HeadFilterSpec>
   /** The cells that offer "only this one" (只看此用户 …), with the value each kind filters on now (or none). */
   picks?: CellPicks
+  /**
+   * Round 20 (decision 2): the query the rows answer (passed to DataTable's resultKey). Rows for the same query are a
+   * refresh, even when none of the old records is left; rows for another one are a new result set.
+   */
+  resultKey?: unknown
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -763,6 +773,17 @@ const scrollToTop = () => tableRef.value?.scrollToTop()
 defineExpose({ isAtTop, scrollToTop })
 
 const rowKey = (row: AdminUsageLog) => `${row.source ?? 'usage'}:${row.id}`
+
+/*
+ * Round 20: the list windows its rows against the page's scroll above 40 records (DataTable's window-scroll), with the
+ * fully rendered page's columns, heights and reading place. A row's region cell renders the lookup's state, not a field
+ * of the record: the window measures the record again when it changes (measure-sig).
+ */
+const measureSig = (row: AdminUsageLog) => {
+  if (!showIpGeoToolbar.value || !row.ip_address) return ''
+  const entry = getEntry(row.ip_address)
+  return `${entry.status}\u0001${entry.label ?? ''}`
+}
 
 // The region lookup fills the region column (round 18: the IP and its region are two columns).
 const showIpGeoToolbar = computed(() => props.columns.some((col) => col.key === 'ip_geo'))

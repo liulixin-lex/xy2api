@@ -77,6 +77,8 @@ function layout(box: HTMLElement, oneLine: (text: string) => number) {
 
 const box = (wrapper: ReturnType<typeof mount>) => wrapper.get('.table-wrapper').element as HTMLElement
 
+const firstBoost = (el: HTMLElement) => getComputedStyle(el.querySelector('.dt-wrap[data-wcol="0"]')!).getPropertyValue('--dt-boost')
+
 describe('DataTable one-line room (round 18 fix pass, round 19 measuring)', () => {
   it('boosts a lone wrapped data column (no gap to share), also beside the frozen actions', async () => {
     const { report } = stubLayout()
@@ -89,12 +91,30 @@ describe('DataTable one-line room (round 18 fix pass, round 19 measuring)', () =
       const el = box(wrapper)
       layout(el, () => 215)
       report(el)
-      expect(el.style.getPropertyValue('--dt-boost-0')).toBe('120px')
+      expect(firstBoost(el)).toBe('120px')
+      expect(el.style.getPropertyValue('--dt-boost-0')).toBe('')
       // No gaps: no extra gap either.
-      expect(el.style.getPropertyValue('--dt-gap-half')).toBe('')
+      expect(getComputedStyle(el.querySelector('th.dt-col')!).getPropertyValue('--dt-gap-half')).toBe('')
       wrapper.unmount()
       vi.restoreAllMocks()
     }
+  })
+
+  it('gives the boost to a sizing row’s box too, in its carrier (round 20: the window’s widths come from it)', async () => {
+    const { report } = stubLayout()
+    const columns = [{ key: 'name', label: 'Name', wrap: 95 }]
+    const wrapper = mount(DataTable, { attachTo: document.body, props: { rowKey: 'id', columns, data: [{ id: 1, name: 'north division south division west' }] } })
+    await nextTick()
+    const el = box(wrapper)
+    layout(el, () => 215)
+    report(el)
+    // A sizing row as DataTableSizerRow lays it out (the window's tbody.dt-sizer): the box one level down, in a carrier.
+    const sizer = document.createElement('tbody')
+    sizer.className = 'dt-sizer'
+    sizer.innerHTML = '<tr><td class="dt-col"><div class="dt-sz-carrier"><div class="dt-wrap" data-wcol="0">x</div></div></td></tr>'
+    el.querySelector('table')!.appendChild(sizer)
+    expect(getComputedStyle(sizer.querySelector('.dt-wrap')!).getPropertyValue('--dt-boost')).toBe('120px')
+    wrapper.unmount()
   })
 
   it('reads the one-line widths from copies in the probe, never by switching the live rows to one line', async () => {
@@ -108,7 +128,7 @@ describe('DataTable one-line room (round 18 fix pass, round 19 measuring)', () =
     const { live } = layout(el, (text) => (text.length > 10 ? 300 : 153))
     report(el)
     await nextTick()
-    expect(el.style.getPropertyValue('--dt-boost-0')).toBe('180px')
+    expect(firstBoost(el)).toBe('180px')
     // The live wrap boxes were never measured, and the table never took a one-line class.
     expect(live).not.toHaveBeenCalled()
     expect(classes.some((c) => c.includes('dt-measure'))).toBe(false)
@@ -127,14 +147,14 @@ describe('DataTable one-line room (round 18 fix pass, round 19 measuring)', () =
     // The first value needs 900px on one line: more than the room.
     layout(el, (text) => (text.length > 10 ? 900 : 153))
     report(el)
-    expect(el.style.getPropertyValue('--dt-boost-0')).toBe('')
+    expect(firstBoost(el)).toBe('')
     // Same row, a shorter value: the body's change asks for a fit (the box observed again), which runs in the report.
     const before = kicks(el)
     await wrapper.setProps({ data: [{ id: 1, name: 'short', n: 1 }] })
     await nextTick()
     expect(kicks(el)).toBe(before + 1)
     report(el)
-    expect(el.style.getPropertyValue('--dt-boost-0')).toBe('33px')
+    expect(firstBoost(el)).toBe('33px')
     wrapper.unmount()
   })
 
@@ -147,7 +167,7 @@ describe('DataTable one-line room (round 18 fix pass, round 19 measuring)', () =
     const el = box(wrapper)
     layout(el, (text) => (text.length > 10 ? 900 : 153))
     report(el)
-    expect(el.style.getPropertyValue('--dt-boost-0')).toBe('')
+    expect(firstBoost(el)).toBe('')
     // A rename saved into the same row (no new array, no size the observers see): measured again.
     const before = kicks(el)
     rows[0].name = 'short'
@@ -155,7 +175,7 @@ describe('DataTable one-line room (round 18 fix pass, round 19 measuring)', () =
     await nextTick()
     expect(kicks(el)).toBe(before + 1)
     report(el)
-    expect(el.style.getPropertyValue('--dt-boost-0')).toBe('33px')
+    expect(firstBoost(el)).toBe('33px')
     wrapper.unmount()
   })
 
@@ -169,7 +189,7 @@ describe('DataTable one-line room (round 18 fix pass, round 19 measuring)', () =
     layout(el, (text) => 60 + text.length * 10)
     report(el, { width: 800, height: 100 })
     expect(trace().probes).toBe(1)
-    expect(el.style.getPropertyValue('--dt-boost-0')).toBe('')
+    expect(firstBoost(el)).toBe('')
     // The same records again (new objects): nothing renders differently, nothing is measured or fitted.
     const fits = trace().fits
     await wrapper.setProps({ data: page([1, 'alpha'], [2, 'beta']) })
@@ -187,12 +207,12 @@ describe('DataTable one-line room (round 18 fix pass, round 19 measuring)', () =
     await nextTick()
     report(el)
     expect(trace().probes).toBe(2)
-    expect(el.style.getPropertyValue('--dt-boost-0')).toBe('20px')
+    expect(firstBoost(el)).toBe('20px')
     // Its record leaves the page: the column is as wide as its widest remaining row again.
     await wrapper.setProps({ data: page([3, 'beta'], [1, 'alpha'], [2, 'beta']) })
     await nextTick()
     report(el)
-    expect(el.style.getPropertyValue('--dt-boost-0')).toBe('')
+    expect(firstBoost(el)).toBe('')
     wrapper.unmount()
   })
 
@@ -204,7 +224,7 @@ describe('DataTable one-line room (round 18 fix pass, round 19 measuring)', () =
     const el = box(wrapper)
     layout(el, (text) => 60 + text.length * 10)
     report(el, { width: 800, height: 400 })
-    expect(el.style.getPropertyValue('--dt-boost-0')).toBe('40px')
+    expect(firstBoost(el)).toBe('40px')
     const fits = trace().fits
     // Rows in or out: the box is only taller.
     report(el, { width: 800, height: 460 })
@@ -245,7 +265,7 @@ describe('DataTable one-line room (round 18 fix pass, round 19 measuring)', () =
     await new Promise((resolve) => setTimeout(resolve, 350))
     expect(kicks(el)).toBe(before + 1)
     report(el)
-    expect(el.style.getPropertyValue('--dt-boost-0')).toBe('150px')
+    expect(firstBoost(el)).toBe('150px')
     expect(trace().fitsWhileScrolling ?? 0).toBe(0)
     wrapper.unmount()
   })
@@ -265,14 +285,25 @@ describe('DataTable phone identity (round 18 fix pass, R-render #5, #11)', () =>
     cell.style.lineHeight = '20px'
     let height = 40
     cell.getBoundingClientRect = () => ({ width: 180, height }) as DOMRect
+    // Round 20: written to the table's own fit sheet on the identity cells (left: auto), no longer as a class on the
+    // wrapper: a wrapper class restyled every cell of the table (E1: a 56 ms phone refresh).
+    // (jsdom's computed `left` is 'auto' by default: the rule itself is read, and that it matches the identity cells.)
+    const own = `[data-dt-fit="${el.dataset.dtFit}"]`
+    const letGo = () =>
+      (document.adoptedStyleSheets ?? [])
+        .flatMap((sheet) => Array.from(sheet.cssRules) as CSSStyleRule[])
+        .filter((rule) => rule.selectorText?.includes(own) && rule.style?.getPropertyValue('left') === 'auto')
+    const scrolls = () => letGo().some((rule) => el.querySelector('tbody td.sticky-col-left')!.matches(rule.selectorText))
     report(el)
-    expect(el.classList.contains('dt-id-scrolls')).toBe(false)
+    expect(scrolls()).toBe(false)
     height = 60
     report(el)
-    expect(el.classList.contains('dt-id-scrolls')).toBe(true)
+    expect(scrolls()).toBe(true)
+    expect(letGo().some((rule) => el.querySelector('thead th.sticky-col-left')!.matches(rule.selectorText))).toBe(true)
+    expect(el.classList.contains('dt-id-scrolls')).toBe(false)
     height = 40
     report(el)
-    expect(el.classList.contains('dt-id-scrolls')).toBe(false)
+    expect(scrolls()).toBe(false)
     wrapper.unmount()
   })
 })

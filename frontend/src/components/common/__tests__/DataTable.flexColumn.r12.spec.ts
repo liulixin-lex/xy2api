@@ -158,13 +158,13 @@ describe('DataTable widths (round 18, G2)', () => {
     const tr = wrapper.get('tbody tr')
     const tds = cellsOf(tr, 'td')
     const box = (td: HTMLElement) => td.querySelector<HTMLElement>(':scope > .dt-wrap')
-    // The cap, plus the one-line room fitGaps may give the column (--dt-boost-<column index>).
-    expect(box(tds[0])?.style.maxWidth).toBe('calc(480px + var(--dt-boost-0, 0px))')
+    // The cap, plus the one-line room fitGaps may give the column (--dt-boost on that column’s wrap boxes).
+    expect(box(tds[0])?.style.maxWidth).toBe('calc(480px + var(--dt-boost, 0px))')
     expect(box(tds[0])?.dataset.wcol).toBe('0')
     expect(box(tds[0])?.textContent).toBe('alpha')
-    expect(box(tds[1])?.style.maxWidth).toBe('calc(200px + var(--dt-boost-1, 0px))')
+    expect(box(tds[1])?.style.maxWidth).toBe('calc(200px + var(--dt-boost, 0px))')
     expect(box(tds[2])?.classList.contains('dt-wrap--end')).toBe(true)
-    expect(box(tds[2])?.style.maxWidth).toBe('calc(120px + var(--dt-boost-2, 0px))')
+    expect(box(tds[2])?.style.maxWidth).toBe('calc(120px + var(--dt-boost, 0px))')
     // A column without `wrap` (and the actions, flex or not) stays one line, its content straight in the cell.
     expect(box(tds[3])).toBeNull()
     expect(tds[3].classList.contains('whitespace-nowrap')).toBe(true)
@@ -213,13 +213,14 @@ describe('DataTable widths (round 18, G2)', () => {
     tableEl.getBoundingClientRect = () => ({ width: tableWidth }) as DOMRect
     blank.getBoundingClientRect = () => ({ width: blankWidth }) as DOMRect
     const report = () => callbacks.forEach((cb) => cb([{ target: box } as ResizeObserverEntry], {} as ResizeObserver))
-    const boost = (i: number) => box.style.getPropertyValue(`--dt-boost-${i}`)
-    const gap = () => box.style.getPropertyValue('--dt-gap-half')
+    const boost = (i: number) => getComputedStyle(box.querySelector(`.dt-wrap[data-wcol="${i}"]`)!).getPropertyValue('--dt-boost')
+    const gap = () => getComputedStyle(box.querySelector('th.dt-col')!).getPropertyValue('--dt-gap-half')
     // 300px of room: 50 to the name, 90 to the notes (both whole), the 160 left → two gaps of 40 (the cap), the rest blank.
     report()
     expect(boost(0)).toBe('50px')
     expect(boost(1)).toBe('90px')
     expect(gap()).toBe('20px')
+    expect(box.style.getPropertyValue('--dt-gap-half')).toBe('')
     expect(box.classList.contains('dt-measure')).toBe(false)
     // The layout now shows the boosts and the gaps taken from the blank: the same answer.
     blankWidth = 300 - 50 - 90 - 2 * 40
@@ -302,7 +303,7 @@ describe('DataTable widths (round 18, G2)', () => {
     tableEl.getBoundingClientRect = () => ({ width: tableWidth }) as DOMRect
     blank.getBoundingClientRect = () => ({ width: blankWidth }) as DOMRect
     const report = () => callbacks.forEach((cb) => cb([{ target: box } as ResizeObserverEntry], {} as ResizeObserver))
-    const gap = () => box.style.getPropertyValue('--dt-gap-half')
+    const gap = () => getComputedStyle(box.querySelector('th.dt-col')!).getPropertyValue('--dt-gap-half')
     // Four data columns, three gaps; 300px of room: 40px each (the cap), the rest stays the blank.
     report()
     expect(gap()).toBe('20px')
@@ -370,7 +371,9 @@ describe('DataTable widths (round 18, G2)', () => {
     // A block capped by a max-w-* class wraps inside its cap instead of running past it over the next column (G4).
     expect(block).toMatch(/td\.dt-col:not\(\.dt-fixed\)\[class\*=max-w-\]:not\(\.truncate,\.whitespace-nowrap,[^{]*\{white-space:normal\}/)
     // Anything else directly in a cell is at least as wide as its whole line (no collapse to its narrowest wrap), light.
-    expect(block).toMatch(/:where\(td\.dt-col:not\(\.dt-fixed\)>:not\(\.ld-c,\.cd-wrap,\.table-identity,\.table-identity-box,\[class\*=max-w-\],\.dt-wrap\)\)\{min-width:max-content\}/)
+    // Round 20 (xb): a sizing row's content sits in a zero-height carrier (DataTableSizerRow), so the rule reaches
+    // through it to the content, as in a real row.
+    expect(block).toMatch(/:where\(td\.dt-col:not\(\.dt-fixed\)>:not\(\.ld-c,\.cd-wrap,\.table-identity,\.table-identity-box,\[class\*=max-w-\],\.dt-wrap,\.dt-sz-carrier\)\),[^{]*:where\(td\.dt-col:not\(\.dt-fixed\)>\.dt-sz-carrier>:not\(\.ld-c,\.cd-wrap,\.table-identity,\.table-identity-box,\[class\*=max-w-\],\.dt-wrap\)\)\{min-width:max-content\}/)
     // A <wbr> (Chromium breaks there even under nowrap) does nothing in a one-line column; a wrap box keeps it.
     expect(block).toMatch(/td\.dt-col:not\(\.dt-fixed\)wbr:not\(:is\(\.dt-wrap,\.ld-c,\.cd-wrap,\.table-identity,\.table-identity-box,\[class\*=max-w-\]\)\*\)\{display:none\}/)
     // Round 19: fitGaps measures the one-line widths on copies in the table's probe (a contained, hidden, empty-when-idle

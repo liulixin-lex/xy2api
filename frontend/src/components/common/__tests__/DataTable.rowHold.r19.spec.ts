@@ -8,7 +8,8 @@ vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 
 // Round 19 (P1): the rows being read stay where they are on screen when records arrive above them. Where the browser has
 // no scroll anchoring (Safari before 27; Chrome keeps no table row at a phone's width), the table reads the first row in
-// view before the new rows go in and scrolls by its shift once, in a ResizeObserver report after the frame's layout.
+// view before the new rows go in and scrolls by its shift in a ResizeObserver report after the frame's layout (round 20:
+// and in the reports that follow while the refresh settles).
 // jsdom has no layout and no anchoring: each row is ROW_H tall, the page scrolled by `scroll`.
 const ROW_H = 40
 let listTop = 0
@@ -81,7 +82,22 @@ describe('DataTable holds the rows being read where the browser does not (round 
     // Row 4 is back where it was read.
     const row4 = document.querySelector<HTMLElement>('tr[data-row-id="4"]')!
     expect(row4.getBoundingClientRect().top).toBe(20)
-    // One report only: the body is not watched any more.
+    // Round 20: the hold follows the refresh's later layouts while it settles (WebKit 412: the fit that followed moved
+    // the row ~400 px a report later and it stayed there). A later report with no shift writes nothing; one after the
+    // fit changed the rows above puts the row back again.
+    expect(reportBody()).toBe(true)
+    expect(scrollBy).toHaveBeenCalledTimes(1)
+    listTop += 30
+    reportBody()
+    expect(scrollBy).toHaveBeenCalledTimes(2)
+    expect(scrollBy).toHaveBeenLastCalledWith(0, 30)
+    expect(row4.getBoundingClientRect().top).toBe(20)
+    // Past the settle time the next report ends the hold: the body is not watched any more.
+    const now = performance.now()
+    vi.spyOn(performance, 'now').mockReturnValue(now + 1000)
+    listTop += 30
+    expect(reportBody()).toBe(true)
+    expect(scrollBy).toHaveBeenCalledTimes(2)
     expect(reportBody()).toBe(false)
     w.unmount()
   })

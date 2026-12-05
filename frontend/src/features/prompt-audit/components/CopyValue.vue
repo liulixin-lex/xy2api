@@ -8,7 +8,7 @@
       v-if="value"
       v-tip="done ? t('admin.promptDesk.copied') : t('common.copy')"
       type="button"
-      class="pa-copy__btn row-tool"
+      class="pa-copy__btn row-tool dt-gap-reader"
       :class="{ 'is-done': done }"
       :aria-label="`${t('common.copy')} ${label}`"
       data-test="copy-value"

@@ -142,8 +142,8 @@ describe('touch targets', () => {
     // Round 11 F2: the strip draws no edge line; the frozen column's soft shade starts past it.
     expect(block).not.toMatch(/box-shadow/)
     expect(block).toMatch(/\.is-scrollable :deep\(\.sticky-col-right\)::after \{\s*right: calc\(100% \+ 8px\);/)
-    // Keyboard focus keeps clear of the strip too.
-    expect(source).toContain("right: Math.round(rightCell ? width(rightCell) + stripWidth : 0)")
+    // Keyboard focus keeps clear of the strip too (round 20: the frozen insets are the column fit's, dataTable/useColumnFit).
+    expect(read('common/dataTable/useColumnFit.ts')).toContain("right: Math.round(rightCell ? width(rightCell) + stripWidth : 0)")
   })
 
   // Follow-ups after #96, package A item 3: touch targets outside the tables.

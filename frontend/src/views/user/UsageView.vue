@@ -217,6 +217,7 @@
           row-open
           :row-class="usageRowClass"
           :data="usageLogs"
+          :result-key="usageAnswerQuery"
           :loading="loading"
           :dimmed="usageTransitioning"
           :columns="visibleColumns"
@@ -633,12 +634,22 @@ const buildUsageListParams = (page: number, pageSize: number): UsageQueryParams 
  * (a filter, a page, a sort, the manual refresh) still reads at once. Leaving the page aborts what is in flight.
  */
 const usageTableRef = ref<InstanceType<typeof UsageTable> | null>(null)
+/**
+ * Round 20 (decision 2): the query the rows on screen answer (filters, range, page, size, order), set with the answer
+ * that brings them. The table holds the reader's place through rows for the same query (a refresh) and starts from the
+ * top for another one, also when a refresh leaves none of the old records.
+ */
+const usageListQuery = () => JSON.stringify([normalizedFilters.value, rangeId.value, pagination.page, pagination.page_size, sortState.sort_by, sortState.sort_order])
+const usageAnswerQuery = ref<string | null>(null)
 const liveLogs = useLiveTable<UsageLog>({
   getId: (row) => row.id,
   // Read-only records whose nested values are only replaced whole (round 11, G4): reactive by top-level field.
   shallowRows: true,
   fetchPage: async (signal) => {
+    const query = usageListQuery()
     const res = await usageAPI.query(buildUsageListParams(pagination.page, pagination.page_size), { signal })
+    // The engine aborts what a newer load replaces: an answer that comes back unaborted is the one it takes.
+    if (!signal.aborted) usageAnswerQuery.value = query
     return { items: res.items, total: res.total }
   },
   membershipIntervalMs: REFRESH_MS,

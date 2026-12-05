@@ -167,6 +167,7 @@
           show-end-to-end
           :ip-toolbar-to="desktopView ? '#ux-ipgeo-slot' : undefined"
           :data="usageRows"
+          :result-key="usageAnswer?.query"
           :loading="usageLoading"
           :columns="visibleColumns"
           :server-side-sort="true"

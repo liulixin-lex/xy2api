@@ -1,4 +1,4 @@
-import { computed, defineComponent, h, normalizeClass, renderSlot, toDisplayString, type PropType, type Slots, type VNode } from 'vue'
+import { computed, defineComponent, getCurrentInstance, h, normalizeClass, onBeforeUnmount, renderSlot, toDisplayString, type PropType, type Slots, type VNode } from 'vue'
 import type { Column } from './types'
 
 /**
@@ -63,6 +63,23 @@ export default defineComponent({
     // Round 19: an index change can move a highlight. Equal normalized classes keep the row's render effect asleep.
     const rowClass = computed(() => normalizeClass(props.rowClass?.(props.row, props.place.index)))
 
+    /*
+     * Round 20 (xb, cross-engine): a row the window unmounts while the pointer is on it (a wheel scroll carries it out of
+     * the window) is told the pointer left, as a row scrolled away in the full render is. A removed element gets no
+     * mouseleave, and WebKit unmounted the row before its post-scroll hit test: a cell's hover tip (the usage Token tip,
+     * hidden on mouseleave) stayed on screen without its row. The hovered elements, deepest first, get mouseout (it
+     * bubbles: delegated handlers) and mouseleave each.
+     */
+    const instance = getCurrentInstance()
+    onBeforeUnmount(() => {
+      const tr = instance?.subTree.el as HTMLElement | null
+      if (!tr || !tr.isConnected || !tr.matches(':hover')) return
+      const hovered = [tr, ...Array.from(tr.querySelectorAll<HTMLElement>(':hover'))]
+      const init = { bubbles: false, cancelable: false, view: window }
+      hovered[hovered.length - 1].dispatchEvent(new MouseEvent('mouseout', { ...init, bubbles: true }))
+      for (let i = hovered.length - 1; i >= 0; i--) hovered[i].dispatchEvent(new MouseEvent('mouseleave', init))
+    })
+
     return () => {
       const cells: VNode[] = []
       if (props.selectable) {
@@ -121,7 +138,8 @@ export default defineComponent({
 
 /** What the window of rows shows: the rows in it, and the spacers' heights above and below them. */
 export interface DataTableWindowState {
-  rows: Array<{ index: number; row: any; measure: boolean; place: { index: number } }>
+  /** The rows (and, round 20, the spacer of a gap: { gap: true, key, height }); the sizing rows and sandbox reuse it. */
+  rows: Array<any>
   top: number
   bottom: number
 }
@@ -140,5 +158,54 @@ export const DataTableWindow = defineComponent({
   },
   setup(props, { slots }) {
     return () => slots.default?.(props.source())
+  }
+})
+
+/**
+ * Round 20: one of the window's sizing rows. A windowed table mounts only the rows near the viewport, so the
+ * browser's auto layout would size its columns from those rows alone. Each column of a sizing row holds the cell of the
+ * record that is widest in that column on the whole page (by min-content in one row, by max-content in the other), drawn
+ * by the same cell slot as a real row. Each cell's content sits in a zero-height carrier (.dt-sz-carrier, see the
+ * table's styles) and the rows are `visibility: hidden`: no height, no paint, no overflow, but still part of the column
+ * width computation, so the columns are the ones the fully rendered page would have. (Round 20, xb: not `visibility:
+ * collapse`, which WebKit and Gecko count in the scroll box's overflow, and under which Gecko collapses flex items.)
+ */
+export const DataTableSizerRow = defineComponent({
+  name: 'DataTableSizerRow',
+  props: {
+    /** The record whose cell sizes each column, by column index (null: an empty cell). */
+    rows: { type: Array as PropType<any[]>, required: true },
+    columns: { type: Array as PropType<Column[]>, required: true },
+    cellClasses: { type: Array as PropType<string[]>, required: true },
+    wrapBoxes: { type: Array as PropType<Array<{ col?: number; cap?: number; class: string; style: Record<string, string> } | null>>, default: () => [] },
+    fillerAt: { type: Number, default: -1 },
+    selectClass: { type: String, default: '' },
+    selectable: { type: Boolean, default: false },
+    cellSlots: { type: Object as PropType<Slots>, required: true }
+  },
+  setup(props) {
+    return () => {
+      const cells: VNode[] = []
+      if (props.selectable) cells.push(h('td', { class: ['dt-select w-11 min-w-11 px-3 py-3 text-center', props.selectClass] }))
+      props.columns.forEach((column, colIndex) => {
+        if (colIndex === props.fillerAt) cells.push(h('td', { key: '\u0000filler', class: 'dt-filler' }))
+        const row = props.rows[colIndex]
+        const box = props.wrapBoxes[colIndex]
+        const content = row == null
+          ? []
+          : [renderSlot(props.cellSlots, `cell-${column.key}`, { row, value: row[column.key] }, () => [
+              toDisplayString(column.formatter ? column.formatter(row[column.key], row) : row[column.key])
+            ])]
+        // Round 20 (xb, cross-engine): the cell's content sits in a zero-height carrier (.dt-sz-carrier: height 0, its
+        // overflow clipped), so the row is 0 tall without visibility: collapse. WebKit and Gecko counted a collapsed
+        // row's content in the scroll box's overflow (the box scrolled vertically; WebKit's classic scrollbar then
+        // narrowed every column), and Gecko collapses flex items under an inherited `collapse` (their width
+        // contribution went to 0). The carrier is the content's only box, so the cell's widths are the content's.
+        const inner = box && row != null ? [h('div', { class: box.class, style: box.style, 'data-wcol': box.col }, content)] : content
+        cells.push(h('td', { key: column.key, class: props.cellClasses[colIndex] }, row == null ? [] : [h('div', { class: 'dt-sz-carrier' }, inner)]))
+      })
+      if (props.fillerAt === props.columns.length) cells.push(h('td', { key: '\u0000filler', class: 'dt-filler' }))
+      return h('tr', { class: 'dt-sizer-row' }, cells)
+    }
   }
 })
