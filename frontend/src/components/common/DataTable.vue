@@ -448,7 +448,12 @@ const checkScrollable = () => {
     viewWidth = width
     wrapper.style.setProperty('--dt-view-w', `${width}px`)
   }
-  isScrollable.value = wrapper.scrollWidth > width
+  // Round 20: the table's own width, not the box's scrollWidth. The frozen columns' edge shades this class switches on
+  // stick out past a table that fits (a page that scrolls as a whole does not clip its table's box), and scrollWidth
+  // counts them: the class kept itself on after a moment's overflow, shading a table that does not scroll. A table not
+  // laid out (no width) falls back to the box's scrollWidth.
+  const tableWidth = wrapper.querySelector<HTMLElement>(':scope > table')?.getBoundingClientRect().width
+  isScrollable.value = (tableWidth || wrapper.scrollWidth) - width > 0.5
   measureIdentity(wrapper)
   measureFreeze(wrapper)
 }
