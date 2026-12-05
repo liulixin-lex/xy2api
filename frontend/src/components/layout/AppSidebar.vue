@@ -283,7 +283,7 @@ const adminSettingsStore = useAdminSettingsStore()
 // Sidebar badges show ticket + chat totals.
 const supportBadges = useSupportBadges()
 const adminAccessStore = useAdminAccessStore()
-const { canUseBatchImage, refreshBatchImageAccess } = useBatchImageAccess()
+const { batchImageEntryShown, refreshBatchImageAccess } = useBatchImageAccess()
 
 const sidebarCollapsed = computed(() => appStore.sidebarCollapsed)
 const mobileOpen = computed(() => appStore.mobileOpen)
@@ -779,7 +779,8 @@ const flagRiskControl = makeSidebarFlag(FeatureFlags.riskControl)
 const flagPluginManagement = makeSidebarFlag(FeatureFlags.pluginManagement)
 const flagOpsMonitoring = () => adminSettingsStore.opsMonitoringEnabled
 const flagAdminPayment = () => adminSettingsStore.paymentEnabled
-const flagBatchImageAccess = () => canUseBatchImage.value
+// Round 20 (p2 §3.2 甲): until this user's answer is in, the one this browser last saw for them (useBatchImageAccess).
+const flagBatchImageAccess = () => batchImageEntryShown.value
 
 // buildSelfNavItems 构造用户自己的导航项（用户端主菜单和管理员的"我的账户"子菜单共享这组声明）。
 // withDashboard=true 时包含仪表盘（用户端），false 时不含（管理员的个人区已经有独立仪表盘入口）。

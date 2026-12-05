@@ -131,6 +131,8 @@ export const useSubscriptionStore = defineStore('subscriptions', () => {
     // State
     activeSubscriptions,
     loading,
+    /** A live answer is in (round 20: the top bar's badge draws the remembered one until then) */
+    loaded,
     hasActiveSubscriptions,
 
     // Actions

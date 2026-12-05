@@ -1,5 +1,5 @@
 <template>
-  <div v-if="subscriptionFeatureEnabled && hasActiveSubscriptions" class="relative" ref="containerRef">
+  <div v-if="subscriptionFeatureEnabled && badgeShown" class="relative" ref="containerRef">
     <!-- Mini Progress Display -->
     <button
       ref="triggerRef"
@@ -15,14 +15,14 @@
         <!-- Combined progress indicator -->
         <div class="flex items-center gap-0.5">
           <div
-            v-for="(sub, index) in displaySubscriptions.slice(0, 3)"
+            v-for="(tone, index) in badgeTones"
             :key="index"
             class="h-2 w-2 rounded-full"
-            :class="getProgressDotClass(sub)"
+            :class="DOT_CLASS[tone]"
           ></div>
         </div>
         <span class="sub-mini-count num">
-          {{ activeSubscriptions.length }}
+          {{ badgeCount }}
         </span>
       </div>
     </button>
@@ -194,10 +194,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
-import { useSubscriptionStore } from '@/stores'
+import { useAuthStore, useSubscriptionStore } from '@/stores'
+import { rememberShellAnswers, useShellAnswers, type DotTone, type SubscriptionBadgeMemo } from '@/components/layout/shellMemory'
 import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 import type { UserSubscription } from '@/types'
 import { getExpirationDateRelation } from '@/utils/subscriptionQuota'
@@ -206,6 +207,7 @@ import { getFloatingPanelPosition } from '@/utils/floatingPanel'
 const { t } = useI18n()
 
 const subscriptionStore = useSubscriptionStore()
+const authStore = useAuthStore()
 
 const containerRef = ref<HTMLElement | null>(null)
 const panelRef = ref<HTMLElement | null>(null)
@@ -289,6 +291,39 @@ const displaySubscriptions = computed(() => {
   })
 })
 
+/*
+ * Round 20 (review p2 §3.2, option 甲): the badge showed only once the subscriptions were in, and pushed the bar's tools
+ * 65px aside. Until this visit's first answer is in, it draws what this browser last drew for this user (shellMemory:
+ * the dots and the count), so the tools are where they will stay; the answer changes it only where it differs. A first
+ * visit, another user, no storage, or a request that ends without an answer: as before (the live data alone).
+ */
+const DOT_CLASS: Record<DotTone, string> = { ok: 'bg-[var(--ok)]', warn: 'bg-[var(--warn)]', err: 'bg-[var(--err)]' }
+const shellAnswers = useShellAnswers(() => authStore.user?.id)
+/** No answer yet this visit (the request App.vue started, or this component's own, is still out). */
+const awaiting = ref(!subscriptionStore.loaded)
+const remembered = computed<SubscriptionBadgeMemo | null>(() =>
+  awaiting.value && !subscriptionStore.loaded && !hasActiveSubscriptions.value ? shellAnswers.value?.sub ?? null : null
+)
+const badgeShown = computed(() => hasActiveSubscriptions.value || !!remembered.value)
+const badgeTones = computed<DotTone[]>(() =>
+  remembered.value ? remembered.value.tones : displaySubscriptions.value.slice(0, 3).map(dotTone)
+)
+const badgeCount = computed(() => (remembered.value ? remembered.value.count : activeSubscriptions.value.length))
+/** The badge as drawn from the live answer (null: none), remembered for the next visit. */
+const liveBadge = computed(() => {
+  if (!subscriptionStore.loaded) return undefined
+  const subs = activeSubscriptions.value
+  return JSON.stringify(subs.length ? { count: subs.length, tones: displaySubscriptions.value.slice(0, 3).map(dotTone) } : null)
+})
+watch(
+  liveBadge,
+  (badge) => {
+    if (badge === undefined) return
+    rememberShellAnswers(authStore.user?.id, { sub: JSON.parse(badge) as SubscriptionBadgeMemo | null })
+  },
+  { immediate: true }
+)
+
 function getMaxUsagePercentage(sub: UserSubscription): number {
   const percentages: number[] = []
   if (sub.group?.daily_limit_usd) {
@@ -311,15 +346,15 @@ function isUnlimited(sub: UserSubscription): boolean {
   )
 }
 
-function getProgressDotClass(sub: UserSubscription): string {
+function dotTone(sub: UserSubscription): DotTone {
   // Unlimited subscriptions get a special color
   if (isUnlimited(sub)) {
-    return 'bg-[var(--ok)]'
+    return 'ok'
   }
   const maxPercentage = getMaxUsagePercentage(sub)
-  if (maxPercentage >= 90) return 'bg-[var(--err)]'
-  if (maxPercentage >= 70) return 'bg-[var(--warn)]'
-  return 'bg-[var(--ok)]'
+  if (maxPercentage >= 90) return 'err'
+  if (maxPercentage >= 70) return 'warn'
+  return 'ok'
 }
 
 function getProgressBarClass(used: number | undefined, limit: number | null | undefined): string {
@@ -364,8 +399,17 @@ function getDaysRemainingClass(expiresAt: string): string {
   return 'text-[var(--ink-3)]'
 }
 
-function toggleTooltip(event?: MouseEvent) {
+async function toggleTooltip(event?: MouseEvent) {
   if (tooltipOpen.value) return closeTooltip()
+  // A click on the remembered badge (round 20): the panel lists the live subscriptions, so it opens once they are in.
+  if (remembered.value) {
+    try {
+      await subscriptionStore.fetchActiveSubscriptions()
+    } catch {
+      return
+    }
+    if (tooltipOpen.value || !hasActiveSubscriptions.value || !containerRef.value) return
+  }
   placePanel()
   tooltipOpen.value = true
   window.addEventListener('resize', onViewportChange)
@@ -398,9 +442,14 @@ onMounted(() => {
   // Trigger initial fetch if not already loaded
   // The actual data loading is handled by App.vue globally
   if (!subscriptionFeatureEnabled.value) return
-  subscriptionStore.fetchActiveSubscriptions().catch((error) => {
-    console.error('Failed to load subscriptions in SubscriptionProgressMini:', error)
-  })
+  subscriptionStore
+    .fetchActiveSubscriptions()
+    .catch((error) => {
+      console.error('Failed to load subscriptions in SubscriptionProgressMini:', error)
+    })
+    .finally(() => {
+      awaiting.value = false
+    })
 })
 
 onBeforeUnmount(() => {

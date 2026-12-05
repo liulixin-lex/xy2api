@@ -168,4 +168,10 @@ defineExpose({ replayTour })
 .app-shell[data-settling] > .app {
   visibility: hidden;
 }
+/* Round 20 (p2 §4): AppHeader writes the bars' height (--bars-h, when they are not one row) on <main>, where every
+   reader is, not on <html>, so a change restyles the page and not the sidebar and bars too. The shell above the content
+   (app.css :root --shell-top, the same sum) is taken again here, so TablePageLayout sees it. */
+.app-main {
+  --shell-top: calc(var(--gutter) + var(--bars-h, var(--bar-h)) + var(--hero-space));
+}
 </style>

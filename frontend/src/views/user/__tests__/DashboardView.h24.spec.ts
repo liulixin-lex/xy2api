@@ -37,7 +37,7 @@ vi.mock('vue-router', () => ({
   useRouter: () => ({ push: api.push, replace: api.replace })
 }))
 vi.mock('@/composables/useBatchImageAccess', () => ({
-  useBatchImageAccess: () => ({ canUseBatchImage: ref(api.batch), refreshBatchImageAccess: vi.fn() })
+  useBatchImageAccess: () => ({ canUseBatchImage: ref(api.batch), batchImageEntryShown: ref(api.batch), refreshBatchImageAccess: vi.fn() })
 }))
 vi.mock('vue-i18n', async () => {
   const actual = await vi.importActual<typeof import('vue-i18n')>('vue-i18n')

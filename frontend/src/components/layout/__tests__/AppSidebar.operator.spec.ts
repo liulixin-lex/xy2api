@@ -58,7 +58,7 @@ vi.mock('@/composables/useCommandPalette', async (importOriginal) => {
 })
 
 vi.mock('@/composables/useBatchImageAccess', () => ({
-  useBatchImageAccess: () => ({ canUseBatchImage: ref(false), refreshBatchImageAccess: vi.fn() })
+  useBatchImageAccess: () => ({ canUseBatchImage: ref(false), batchImageEntryShown: ref(false), refreshBatchImageAccess: vi.fn() })
 }))
 
 vi.mock('@/components/common/VersionBadge.vue', () => ({

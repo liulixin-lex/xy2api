@@ -24,7 +24,7 @@ vi.mock('@/stores', () => ({
 }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => stores.app }))
 vi.mock('@/api/admin/access', () => ({ getMeAccess: vi.fn() }))
-vi.mock('@/composables/useBatchImageAccess', () => ({ useBatchImageAccess: () => ({ canUseBatchImage: ref(false), refreshBatchImageAccess: vi.fn() }) }))
+vi.mock('@/composables/useBatchImageAccess', () => ({ useBatchImageAccess: () => ({ canUseBatchImage: ref(false), batchImageEntryShown: ref(false), refreshBatchImageAccess: vi.fn() }) }))
 vi.mock('@/components/common/VersionBadge.vue', () => ({ default: { name: 'VersionBadge', render: () => null } }))
 
 import AppSidebar from '../AppSidebar.vue'

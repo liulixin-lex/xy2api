@@ -18,7 +18,7 @@
       <template #actions>
         <UiButton variant="secondary" icon="gift" class="btn--foldable" :label="t('userInsight.dash.redeem')" data-testid="ud-redeem" @click="router.push('/redeem')" />
         <UiButton variant="primary" icon="plus" class="btn--foldable" :label="t('dashboard.createApiKey')" data-testid="ud-create-key" @click="router.push({ path: '/keys', query: { create: '1' } })" />
-        <template v-if="canUseBatchImage">
+        <template v-if="batchImageEntryShown">
           <UiButton
             ref="moreBtn"
             variant="ghost"
@@ -201,7 +201,7 @@ const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 const appStore = useAppStore()
-const { canUseBatchImage, refreshBatchImageAccess } = useBatchImageAccess()
+const { batchImageEntryShown, refreshBatchImageAccess } = useBatchImageAccess()
 
 const REFRESH_MS = 30_000
 const RANGES: RangeId[] = ['today', 'h24', 'd7', 'd30', 'custom']
