@@ -6,10 +6,10 @@
     role="img"
     :title="label"
     :aria-label="label"
-    @mouseenter="show"
+    @mouseenter="emit('show', $event)"
     @mousemove="emit('move', $event)"
     @mouseleave="emit('hide')"
-    @focus="show"
+    @focus="emit('show', $event)"
     @blur="emit('hide')"
   >
     <span class="pulse-tooltip" role="tooltip" style="display: none">
@@ -31,7 +31,7 @@ const props = defineProps<{
   emptyLabel: (start: string) => string
 }>()
 const emit = defineEmits<{
-  show: [event: MouseEvent | FocusEvent, lines: string[]]
+  show: [event: MouseEvent | FocusEvent]
   move: [event: MouseEvent]
   hide: []
 }>()
@@ -41,7 +41,4 @@ const tone = computed(() => props.bucket
 // The native title, screen-reader label and floating card use the same formatted reading.
 const lines = computed(() => props.describe(props.start, props.bucket))
 const label = computed(() => props.bucket ? lines.value.join('\n') : props.emptyLabel(props.start))
-function show(event: MouseEvent | FocusEvent) {
-  emit('show', event, lines.value)
-}
 </script>

@@ -4,12 +4,12 @@ import { sameValue } from '@/composables/useLiveTable'
 import { yieldToMain } from '@/composables/useRefreshScheduler'
 
 /** Replace only changed fields of a keyed row. Optional fields can disappear on the next response. */
-export function patchFields<T extends object>(current: T, next: T) {
+export function stageFields<T extends object>(current: T, next: T, edits: Array<() => void>) {
   for (const key of Object.keys(current) as (keyof T)[]) {
-    if (!Object.prototype.hasOwnProperty.call(next, key)) delete current[key]
+    if (!Object.prototype.hasOwnProperty.call(next, key)) edits.push(() => { delete current[key] })
   }
   for (const key of Object.keys(next) as (keyof T)[]) {
-    if (!sameValue(current[key], next[key])) current[key] = next[key]
+    if (!sameValue(current[key], next[key])) edits.push(() => { current[key] = next[key] })
   }
 }
 
@@ -23,24 +23,27 @@ export function shareBuckets(previous: MonitorMatrixBucket[], next: MonitorMatri
   return buckets.length === previous.length && buckets.every((bucket, i) => bucket === previous[i]) ? previous : buckets
 }
 
-/** Each row owns shallow reactive fields. Preserve the list itself when membership and order are unchanged. */
+/** Compare in slices. Only the current request may publish edits and membership, in one turn. */
 export async function reconcileRows<T extends object>(
-  previous: T[], incoming: T[], key: (row: T) => string | number,
-  current: () => boolean, patch: (row: T, next: T) => void = patchFields,
-): Promise<T[]> {
-  if (!previous.length) return incoming.map(row => shallowReactive(row))
+  previous: T[], incoming: T[], key: (row: T) => string | number, current: () => boolean,
+  publish: (rows: T[]) => void, prepare?: (previous: T, next: T) => T,
+) {
   const byKey = new Map(previous.map(row => [key(row), row]))
   const rows: T[] = []
+  const edits: Array<() => void> = []
   let deadline = performance.now() + 5
   for (const value of incoming) {
     if (performance.now() >= deadline) {
       await yieldToMain()
-      if (!current()) return previous
+      if (!current()) return
       deadline = performance.now() + 5
     }
     const row = byKey.get(key(value))
-    if (row) patch(row, value)
+    if (row) stageFields(row, prepare ? prepare(row, value) : value, edits)
     rows.push(row ?? shallowReactive(value))
   }
-  return rows.length === previous.length && rows.every((row, i) => row === previous[i]) ? previous : rows
+  const sameOrder = rows.length === previous.length && rows.every((row, i) => row === previous[i])
+  if (!current()) return
+  for (const apply of edits) apply()
+  publish(sameOrder ? previous : rows)
 }

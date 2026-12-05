@@ -287,7 +287,7 @@ import SwapIn from '@/components/ui/SwapIn'
  * first token and cache in its ink.
  */
 import { useI18n } from 'vue-i18n'
-import { computed, onBeforeUnmount, onMounted, ref, shallowReactive, shallowRef, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowReactive, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import PageBar from '@/components/layout/PageBar.vue'
@@ -304,7 +304,8 @@ import MetricCell from '@/features/channel-monitor-v2/MetricCell.vue'
 import MonitorRankBadge from '@/features/channel-monitor-v2/MonitorRankBadge.vue'
 import MonitorTrendChart from '@/features/channel-monitor-v2/MonitorTrendChart.vue'
 import RelayPulseMatrix from '@/features/channel-monitor-v2/RelayPulseMatrix.vue'
-import { patchFields, reconcileRows, shareBuckets } from '@/features/channel-monitor-v2/refreshData'
+import { reconcileRows, shareBuckets, stageFields } from '@/features/channel-monitor-v2/refreshData'
+import { useRequestSlot } from '@/composables/useRefreshScheduler'
 import { sameValue } from '@/composables/useLiveTable'
 import { useFitTableGaps } from '@/features/channel-monitor-v2/fitTableGaps'
 import { useAuthStore } from '@/stores/auth'
@@ -406,7 +407,7 @@ const activeTab = ref<Tab>(parseTab(route.query.tab, showUserRanking.value))
 const matrixGroupBy = ref<MonitorMatrixGroupBy>(parseMatrixGroupBy(route.query.group_by))
 const healthMode = ref<HealthMode>(parseHealthMode(route.query.health_mode))
 const trendView = ref<TrendView>(parseTrendView(route.query.trend_view))
-const dimensions = shallowRef<MonitorDimensions>({ platforms: [], groups: [], models: [] })
+const dimensions = shallowRef<MonitorDimensions | null>(null)
 const snapshot = shallowRef<MonitorSnapshot | null>(null)
 const matrix = shallowRef<MonitorMatrixResponse | null>(null)
 const modelRows = shallowRef<MonitorModelRow[]>([])
@@ -417,6 +418,7 @@ const tabLoading = ref(false)
 const refreshing = ref(false)
 const expandedErrors = ref(new Set<string>())
 let controller: AbortController | null = null
+let viewerReady = false
 let sequence = 0
 let tabSequence = 0
 let autoRefreshTimer: number | null = null
@@ -427,14 +429,14 @@ const hasDimensionFilter = computed(
 // Full platform catalog (never pruned). Groups/models cascade by selected platforms
 // so choosing a platform narrows the other pickers without collapsing platforms.
 const platformOptions = computed(() =>
-  (dimensions.value.platforms || []).map((item) => ({
+  (dimensions.value?.platforms || []).map((item) => ({
     value: item.value,
     label: item.label,
   }))
 )
 const selectedPlatforms = computed(() => new Set(filter.value.platforms))
 const groupOptions = computed(() =>
-  (dimensions.value.groups || [])
+  (dimensions.value?.groups || [])
     .filter(
       (item) =>
         selectedPlatforms.value.size === 0 ||
@@ -447,7 +449,7 @@ const groupOptions = computed(() =>
     }))
 )
 const modelOptions = computed(() =>
-  (dimensions.value.models || [])
+  (dimensions.value?.models || [])
     .filter(
       (item) =>
         selectedPlatforms.value.size === 0 ||
@@ -556,52 +558,53 @@ function syncQuery() {
   })
 }
 /** Dimensions catalog: range only — never re-filtered by platform/group/model selection. */
-const catalogs = new Map<string, MonitorDimensions>()
-async function loadDimensions(signal?: AbortSignal, id = sequence) {
-  const rangeOnly: MonitorFilter = {
-    range: filter.value.range,
-    platforms: [],
-    groupIds: [],
-    models: [],
+const catalogRequest = useRequestSlot<void>()
+let catalogRange: MonitorRange | null = null
+function loadDimensions(revalidate: boolean) {
+  const { range } = filter.value
+  if (range !== catalogRange) {
+    catalogRange = range
+    dimensions.value = null
   }
+  if (!revalidate && dimensions.value) return
   const admin = isAdmin.value
-  const key = `${admin}:${rangeOnly.range}`
-  const cached = catalogs.get(key)
-  // Revalidate before publishing: a stale catalog for a revisited range could prune a valid selection.
-  const next = await api.getDimensions(rangeOnly, admin, signal)
-  if (id !== sequence || signal?.aborted) return
-  const catalog = cached && sameValue(cached, next) ? cached : next
-  catalogs.set(key, catalog)
-  dimensions.value = catalog
+  const key = JSON.stringify([authStore.user?.id, admin, range])
+  return catalogRequest.run(key, async signal => {
+    const next = await api.getDimensions({ range, platforms: [], groupIds: [], models: [] }, admin, signal)
+    if (!signal.aborted && range === filter.value.range && !sameValue(dimensions.value, next)) {
+      dimensions.value = next
+    }
+  })
 }
 
-async function loadMetrics(signal?: AbortSignal, id = sequence) {
+async function loadMetrics(signal: AbortSignal, id: number) {
   const [nextSnapshot, nextMatrix] = await Promise.all([
     api.getSnapshot(filter.value, isAdmin.value, signal),
     api.getMatrix(filter.value, matrixGroupBy.value, isAdmin.value, signal),
   ])
-  if (id !== sequence || signal?.aborted) return
-  if (snapshot.value) {
-    nextSnapshot.trend = shareBuckets(snapshot.value.trend ?? [], nextSnapshot.trend ?? [])
-    patchFields(snapshot.value, nextSnapshot)
-  } else {
-    snapshot.value = shallowReactive(nextSnapshot)
-  }
-
-  const current = () => id === sequence && !signal?.aborted
-  nextMatrix.items = await reconcileRows(matrix.value?.items ?? [], nextMatrix.items ?? [],
-    row => JSON.stringify([row.platform, row.group_id, row.model]), current, (row, next) => {
-      next.buckets = shareBuckets(row.buckets ?? [], next.buckets ?? [])
-      patchFields(row, next)
-    })
+  const current = () => id === sequence && !signal.aborted
   if (!current()) return
-  if (matrix.value) patchFields(matrix.value, nextMatrix)
-  else matrix.value = shallowReactive(nextMatrix)
+  const edits: Array<() => void> = []
+  if (snapshot.value) {
+    stageFields(snapshot.value, {
+      ...nextSnapshot, trend: shareBuckets(snapshot.value.trend ?? [], nextSnapshot.trend ?? []),
+    }, edits)
+  }
+  await reconcileRows(matrix.value?.items ?? [], nextMatrix.items ?? [],
+    row => JSON.stringify([row.platform, row.group_id, row.model]), current, items => {
+      if (!snapshot.value) snapshot.value = shallowReactive(nextSnapshot)
+      const next = { ...nextMatrix, items }
+      if (matrix.value) stageFields(matrix.value, next, edits)
+      else matrix.value = shallowReactive(next)
+      for (const apply of edits) apply()
+    }, (row, next) => ({ ...next, buckets: shareBuckets(row.buckets ?? [], next.buckets ?? []) }))
+  if (!current()) return
   scheduleAutoRefresh()
   await loadTab(signal, id)
 }
 
 async function reload(silent = true, withDimensions = true) {
+  if (!viewerReady) return
   controller?.abort()
   const request = new AbortController()
   controller = request
@@ -611,7 +614,7 @@ async function reload(silent = true, withDimensions = true) {
   if (!silent) loading.value = true
   try {
     await Promise.all([
-      withDimensions && loadDimensions(request.signal, id),
+      loadDimensions(withDimensions),
       loadMetrics(request.signal, id),
     ])
   } catch (error) {
@@ -626,7 +629,8 @@ async function reload(silent = true, withDimensions = true) {
   }
 }
 
-async function loadTab(signal?: AbortSignal, id = sequence) {
+async function loadTab(signal = controller?.signal, id = sequence) {
+  if (!viewerReady) return
   const tab = activeTab.value
   const request = ++tabSequence
   const current = () => id === sequence && request === tabSequence && !signal?.aborted
@@ -635,18 +639,18 @@ async function loadTab(signal?: AbortSignal, id = sequence) {
     if (tab === 'models') {
       const { items } = await api.getModels(filter.value, isAdmin.value, signal)
       if (!current()) return
-      const rows = await reconcileRows(modelRows.value, items || [], r => JSON.stringify([r.platform, r.model]), current)
-      if (current()) modelRows.value = rows
+      await reconcileRows(modelRows.value, items || [], r => JSON.stringify([r.platform, r.model]), current,
+        rows => { modelRows.value = rows })
     } else if (tab === 'errors') {
       const { items } = await api.getErrors(filter.value, isAdmin.value, signal)
       if (!current()) return
-      const rows = await reconcileRows(errorRows.value, items || [], r => r.category, current)
-      if (current()) errorRows.value = rows
+      await reconcileRows(errorRows.value, items || [], r => r.category, current,
+        rows => { errorRows.value = rows })
     } else if (showUserRanking.value) {
       const { items } = await api.getUsers(filter.value, isAdmin.value, signal)
       if (!current()) return
-      const rows = await reconcileRows(userRows.value, items || [], r => r.user_id || r.display_label, current)
-      if (current()) userRows.value = rows
+      await reconcileRows(userRows.value, items || [], r => r.user_id || r.display_label, current,
+        rows => { userRows.value = rows })
     } else {
       userRows.value = []
     }
@@ -782,15 +786,34 @@ watch(showUserRanking, (allowed) => {
     activeTab.value = 'models'
   }
 })
-onMounted(async () => {
-  // Operators: know channels:view before the first fetch picks the admin or user API.
-  if (authStore.canAccessAdmin) await access.ensureLoaded()
-  void reload(false)
-})
-onBeforeUnmount(() => {
-  sequence++
-  controller?.abort()
-  if (autoRefreshTimer) window.clearInterval(autoRefreshTimer)
+onMounted(() => {
+  watch([() => authStore.user?.id, () => authStore.canAccessAdmin, isAdmin], async (_viewer, _old, onCleanup) => {
+    const id = sequence
+    onCleanup(() => {
+      viewerReady = false
+      sequence++
+      controller?.abort()
+      catalogRequest.abort()
+      dimensions.value = null
+      snapshot.value = null
+      matrix.value = null
+      modelRows.value = []
+      errorRows.value = []
+      userRows.value = []
+      expandedErrors.value.clear()
+      if (autoRefreshTimer !== null) window.clearInterval(autoRefreshTimer)
+      autoRefreshTimer = null
+    })
+    if (authStore.canAccessAdmin) {
+      // Let the access store finish resetting grants for a new identity.
+      await nextTick()
+      if (id !== sequence) return
+      await access.ensureLoaded()
+      if (id !== sequence) return
+    }
+    viewerReady = true
+    void reload(false)
+  }, { immediate: true, flush: 'sync' })
 })
 </script>
 

@@ -88,7 +88,7 @@
                 :health-mode="healthMode"
                 :describe="describeBucket"
                 :empty-label="emptyLabel"
-                @show="showTooltip"
+                @show="showTooltip($event, entry.row, slot.start)"
                 @move="moveTooltip"
                 @hide="hideTooltip"
               />
@@ -109,7 +109,7 @@
          focused block), centred and shifted to stay inside the window, below it when there is no room above. -->
     <Teleport to="body">
       <div
-        v-if="floatingTooltip.visible"
+        v-if="tooltipLines"
         ref="tooltipRef"
         class="matrix-floating-tooltip"
         :style="{ left: `${floatingTooltip.x}px`, top: `${floatingTooltip.y}px`, visibility: floatingTooltip.placed ? undefined : 'hidden' }"
@@ -117,7 +117,7 @@
         data-testid="pulse-tooltip"
       >
         <span
-          v-for="(line, index) in floatingTooltip.lines"
+          v-for="(line, index) in tooltipLines"
           :key="`${index}:${line}`"
           class="matrix-floating-tooltip-line"
           :class="index === 0 ? 'matrix-floating-tooltip-title' : ''"
@@ -183,12 +183,11 @@ const props = withDefaults(
 type AlignedSlot = { start: string; bucket?: MonitorMatrixBucket }
 
 const floatingTooltip = reactive({
-  visible: false,
+  bucket: null as { row: string; start: string } | null,
   /** Whether x/y are the measured place yet (the card is hidden for the one frame before). */
   placed: false,
   x: 0,
   y: 0,
-  lines: [] as string[],
 })
 
 /** The channel's dimensions the rows carry, each a column: the platform always, the group and the model when present. */
@@ -406,23 +405,38 @@ function emptyLabel(start: string) {
 type Anchor = { x: number; top: number; bottom: number }
 let anchor: Anchor | null = null
 
-function showTooltip(event: MouseEvent | FocusEvent, lines: string[]) {
-  const changed = !floatingTooltip.visible || lines.join('\n') !== floatingTooltip.lines.join('\n')
-  floatingTooltip.lines = lines
-  floatingTooltip.visible = true
+const tooltipLines = computed(() => {
+  const active = floatingTooltip.bucket
+  if (!active) return null
+  const index = bucketStartIndex.value.get(active.start)
+  if (index === undefined) return null
+  const slot = alignedRows.value.find(entry => rowKey(entry.row) === active.row)?.slots[index]
+  return slot ? describeBucket(slot.start, slot.bucket) : null
+})
+
+watch(tooltipLines, lines => {
+  if (lines) placeTooltip()
+  else hideTooltip()
+}, { flush: 'post' })
+
+function showTooltip(event: MouseEvent | FocusEvent, row: MonitorMatrixRow, start: string) {
+  const key = rowKey(row)
+  if (floatingTooltip.bucket?.row !== key || floatingTooltip.bucket.start !== start) {
+    floatingTooltip.placed = false
+    floatingTooltip.bucket = { row: key, start }
+  }
   anchor = anchorOf(event)
-  if (changed) floatingTooltip.placed = false
   void nextTick(placeTooltip)
 }
 
 function moveTooltip(event: MouseEvent) {
-  if (!floatingTooltip.visible) return
+  if (!floatingTooltip.bucket) return
   anchor = anchorOf(event)
   placeTooltip()
 }
 
 function hideTooltip() {
-  floatingTooltip.visible = false
+  floatingTooltip.bucket = null
   floatingTooltip.placed = false
   anchor = null
 }
