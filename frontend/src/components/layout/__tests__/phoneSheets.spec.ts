@@ -2,7 +2,7 @@
 // sheet now (the bottom edge, a grab, the mist, a modal layer); the desktop keeps its own look and behaviour.
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { defineComponent, h, nextTick } from 'vue'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -253,6 +253,118 @@ describe('the announcements', () => {
   })
 })
 
+// Round 20: the tab bar and the dock step aside while a layer is in <body> through m-layer-open on <html>
+// (utils/rootClass.ts), no longer a :root:has() rule. As the old rule saw the layer's node, the class stays through the
+// layer's fade and goes with the node: the tab bar comes back only once the sheet has faded out.
+describe('the tab bar steps aside until the layer has left the page', () => {
+  const layerOpen = () => document.documentElement.classList.contains('m-layer-open')
+  afterEach(() => { document.documentElement.className = '' })
+  const real = { stubs: { Icon: true, transition: false } }
+
+  it('the search: through its fade, a reopen mid-fade included', async () => {
+    viewport(true)
+    const Page = defineComponent({ render: () => h('div') })
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: Page }] })
+    await router.push('/')
+    mounted.push(mount(defineComponent({ render: () => h(CommandPalette) }), { attachTo: app, global: { ...real, plugins: [router] } }))
+    await settle()
+    expect(layerOpen()).toBe(false)
+    useCommandPalette().togglePalette()
+    expect(layerOpen()).toBe(true)
+    await settle()
+    useCommandPalette().closePalette()
+    await settle()
+    expect(document.querySelector('[data-test="command-palette"]')).not.toBeNull()
+    expect(layerOpen()).toBe(true)
+    useCommandPalette().togglePalette()
+    await settle()
+    await leaveOver()
+    expect(layerOpen()).toBe(true)
+    useCommandPalette().closePalette()
+    await settle()
+    expect(layerOpen()).toBe(true)
+    await leaveOver()
+    expect(document.querySelector('[data-test="command-palette"]')).toBeNull()
+    expect(layerOpen()).toBe(false)
+  })
+
+  it('Select: the phone sheet through its fade; the desktop list never', async () => {
+    viewport(true)
+    const w = mount(Select, { attachTo: app, props: { modelValue: 'a', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }], ariaLabel: 'M' }, global: real })
+    mounted.push(w)
+    await settle()
+    w.get('button').element.click()
+    await settle()
+    expect(layerOpen()).toBe(true)
+    document.querySelector<HTMLElement>('.m-pop-scrim')!.click()
+    await settle()
+    expect(document.querySelector('.select-sheet')).not.toBeNull()
+    expect(layerOpen()).toBe(true)
+    await leaveOver()
+    expect(document.querySelector('.select-sheet')).toBeNull()
+    expect(layerOpen()).toBe(false)
+
+    viewport(false)
+    const d = mount(Select, { attachTo: app, props: { modelValue: 'a', options: [{ value: 'a', label: 'A' }], ariaLabel: 'M' }, global: real })
+    mounted.push(d)
+    await settle()
+    d.get('button').element.click()
+    await settle()
+    expect(document.querySelector('.select-dropdown-portal')).not.toBeNull()
+    expect(layerOpen()).toBe(false)
+  })
+
+  it('the announcements: the list and the detail, closed one after the other', async () => {
+    viewport(true)
+    markRead.mockResolvedValue(undefined)
+    useAnnouncementStore().announcements = [
+      { id: 1, title: 'Notice one', content: 'One', notify_mode: 'silent', created_at: '2026-09-30', updated_at: '2026-09-30' }
+    ] as never
+    const w = mount(AnnouncementBell, { attachTo: app, global: real })
+    mounted.push(w)
+    await settle()
+    w.get('.bell-btn').element.click()
+    await settle()
+    expect(layerOpen()).toBe(true)
+    document.querySelector<HTMLElement>('[data-announcement="1"]')!.click()
+    await settle()
+    expect(document.querySelectorAll('.ann-overlay')).toHaveLength(2)
+    const esc = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    esc()
+    await settle()
+    esc()
+    await settle()
+    expect(document.querySelectorAll('.ann-overlay').length).toBeGreaterThan(0)
+    expect(layerOpen()).toBe(true)
+    await leaveOver()
+    expect(document.querySelectorAll('.ann-overlay')).toHaveLength(0)
+    expect(layerOpen()).toBe(false)
+  })
+
+  it('a dialog: through its fade, and at once when it unmounts', async () => {
+    viewport(true)
+    const { default: BaseDialog } = await import('@/components/common/BaseDialog.vue')
+    const show = ref(true)
+    const w = mount(defineComponent({ render: () => h(BaseDialog, { show: show.value, title: 'T' }, () => 'body') }), { attachTo: app, global: real })
+    mounted.push(w)
+    await settle()
+    expect(layerOpen()).toBe(true)
+    show.value = false
+    await settle()
+    expect(document.querySelector('[data-base-dialog]')).not.toBeNull()
+    expect(layerOpen()).toBe(true)
+    await leaveOver()
+    expect(document.querySelector('[data-base-dialog]')).toBeNull()
+    expect(layerOpen()).toBe(false)
+    show.value = true
+    await settle()
+    expect(layerOpen()).toBe(true)
+    w.unmount()
+    mounted.splice(mounted.indexOf(w), 1)
+    expect(layerOpen()).toBe(false)
+  })
+})
+
 // Review 2D-12: stuck bars, the fog band, the "all" sheet and a popover from it made five backdrop-filters at once.
 describe('the phone frost budget (theme/phone.css)', async () => {
   const { readFileSync } = await import('node:fs')
@@ -277,7 +389,10 @@ describe('the phone frost budget (theme/phone.css)', async () => {
   })
 
   it('keeps the tab bar and the dock without frost under every sheet, the new ones included', () => {
-    expect(css).toMatch(/:root:has\([^)]*body > \.select-sheet[^)]*body > \.ann-overlay\) :is\(\.m-tabbar, \.m-dock\) \{\s*-webkit-backdrop-filter: none; backdrop-filter: none;/)
+    // Round 20: the layers' owners set m-layer-open on <html> (utils/rootClass.ts); no :root:has() rule, which made
+    // every row attached or detached anywhere ask the root's rules again.
+    expect(css).toMatch(/:root\.m-layer-open :is\(\.m-tabbar, \.m-dock\) \{\s*-webkit-backdrop-filter: none; backdrop-filter: none;/)
+    expect(css.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/:root:has\(/)
   })
 })
 

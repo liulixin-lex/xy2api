@@ -190,7 +190,8 @@ body { overflow-x: hidden; }
   transition: transform var(--motion-base) var(--ease-out), opacity var(--motion-exit) var(--ease-out);
 }
 .m-dock.is-on { transform: none; opacity: 1; pointer-events: auto; }
-:root:has(.m-dock.is-on) .m-tabbar { transform: translateY(calc(100% + var(--m-dock-b) + 12px)); opacity: 0; pointer-events: none; }
+/* m-dock-on on <html>: the dock is up (AppHeader, utils/rootClass.ts; round 20, no longer :root:has(.m-dock.is-on)) */
+:root.m-dock-on .m-tabbar { transform: translateY(calc(100% + var(--m-dock-b) + 12px)); opacity: 0; pointer-events: none; }
 .m-dock .cbar__bulk { position: relative; inset: auto; opacity: 1; transform: none; pointer-events: auto; padding: 0; }
 /* Two rows: "selected N" (and the page's note or "select all results") with ✕ on the right; under it the actions, each
    an icon over its word. Whatever the page puts in the bar, a line break (::after) keeps the head on its own row. */
@@ -213,7 +214,7 @@ body { overflow-x: hidden; }
 .m-dock .ui-bulkbar .btn--danger { color: var(--err-ink); }
 .m-dock .cbar__result { flex-wrap: wrap; row-gap: 2px; }
 /* While the dock is up the page's end clears it too */
-:root:has(.m-dock.is-on) .main-col { padding-bottom: calc(var(--m-page-b) + 56px); }
+:root.m-dock-on .main-col { padding-bottom: calc(var(--m-page-b) + 56px); }
 
 /* ---------------------------------------------------------------------
    3. Glass: the tab bar, the dock and every bottom sheet ("all", drawers, popovers, dialogs)
@@ -244,7 +245,12 @@ body { overflow-x: hidden; }
 }
 /* A sheet is open: the tab bar and the dock step aside and drop their frost (on screen at most four backdrop-filters:
    the two bars, the fog band and the sheet). */
-:root:has(.sidebar.is-mobile-open, body > .drawer-host, body > .pop, body > .select-sheet, body > [data-base-dialog], body > .cp-overlay, body > .ann-overlay) :is(.m-tabbar, .m-dock) {
+/* Round 20: m-layer-open on <html> is set by the layers' owners (utils/rootClass.ts) while the layer is in the page,
+   its exit included: a drawer, a popover, a select sheet, a dialog, the command palette, the announcements and the keys
+   page's group picker until their node leaves <body>; the phone's sidebar while it is open. It replaces a :root:has()
+   over those nodes, which made every element attached or detached anywhere (a windowed row scrolled into view) ask the
+   root's rules again. */
+:root.m-layer-open :is(.m-tabbar, .m-dock) {
   -webkit-backdrop-filter: none; backdrop-filter: none; opacity: 0; transform: translateY(24px); pointer-events: none;
 }
 /* Something is open above (the overlay stack makes the page and every layer under the top modal one inert): what lies

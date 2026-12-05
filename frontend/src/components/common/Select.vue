@@ -59,7 +59,12 @@
         @wheel.prevent
         @touchmove.prevent
       ></div>
-      <Transition name="select-dropdown">
+      <Transition
+        name="select-dropdown"
+        @before-leave="layerHooks.onBeforeLeave"
+        @after-leave="layerHooks.onAfterLeave"
+        @leave-cancelled="layerHooks.onLeaveCancelled"
+      >
         <div
           v-if="isOpen"
           ref="dropdownRef"
@@ -145,6 +150,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { useLayerRootClass, ROOT_LAYER_OPEN } from '@/utils/rootClass'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import UiSheetGrab from '@/components/ui/UiSheetGrab.vue'
@@ -244,6 +250,9 @@ const DROPDOWN_Z = 100000020
 /** A phone (≤820px): the list rises from the bottom edge as the shell's sheet, a modal layer (the search, the options
  *  and the choice work as they do on the desktop) */
 const phone = usePhoneShell()
+/** On a phone the open list is a sheet in <body>, a layer above the page (theme/phone.css: the tab bar steps aside
+ *  until it has faded out) */
+const layerHooks = useLayerRootClass(ROOT_LAYER_OPEN, () => isOpen.value && !!phone.value)
 
 // The open menu is a sub-layer of whatever it was opened from (page, dialog, drawer, board): while open it owns
 // Escape and keeps focus even when the layer below re-renders (overlayStack). On a phone it is a modal sheet: what it

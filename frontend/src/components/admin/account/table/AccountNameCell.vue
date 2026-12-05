@@ -8,7 +8,7 @@
       class="account-name__main account-name__link"
       data-test="account-name"
     ><BreakText :text="account.name" kind="slug" /></a>
-    <span v-else class="account-name__main" data-test="account-name"><BreakText :text="account.name" kind="slug" /></span>
+    <BreakText v-else class="account-name__main" data-test="account-name" :text="account.name" kind="slug" />
   </div>
 </template>
 

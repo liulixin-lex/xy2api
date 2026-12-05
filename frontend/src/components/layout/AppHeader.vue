@@ -384,6 +384,7 @@
  * frosted glass over a fog band that swallows what scrolls under them.
  */
 import { ref, computed, inject, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
+import { useRootClass, ROOT_DOCK_ON } from '@/utils/rootClass'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAppStore, useAuthStore, useOnboardingStore, useSubscriptionStore } from '@/stores'
@@ -440,6 +441,8 @@ function setTarget(key: keyof typeof targets, el: unknown) {
    it is on, a kept action, refresh) that opens in place into a glass block with everything, and the bulk bar drops to
    the bottom edge. ---- */
 const phone = usePhoneShell()
+// The dock is up (theme/phone.css reads it on <html>, no longer through :root:has()).
+useRootClass(ROOT_DOCK_ON, () => !!phone.value && !!state.bulk)
 /** The page's metric: the bars' glass and the sticky fog take its light (data-metric on the bars) */
 const shellMetric = useCurrentShellMetric()
 const barOpen = ref(false)

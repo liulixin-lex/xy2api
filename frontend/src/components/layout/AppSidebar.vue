@@ -185,6 +185,7 @@
  * drawer over the page. Entries, order, flags and permissions are unchanged (the script below).
  */
 import { computed, defineAsyncComponent, h, inject, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { useRootClass, ROOT_LAYER_OPEN } from '@/utils/rootClass'
 import { useMediaQuery } from '@vueuse/core'
 import { useAppearance } from '@/composables/useAppearance'
 import { flattenNav, registerCommandEntries } from '@/composables/useCommandPalette'
@@ -286,6 +287,8 @@ const { canUseBatchImage, refreshBatchImageAccess } = useBatchImageAccess()
 
 const sidebarCollapsed = computed(() => appStore.sidebarCollapsed)
 const mobileOpen = computed(() => appStore.mobileOpen)
+// The phone's sidebar ("all") is a layer above the page (theme/phone.css).
+useRootClass(ROOT_LAYER_OPEN, () => mobileOpen.value)
 /** Below 1024px the sidebar is a drawer; closed, it is out of reach (inert, and hidden by the styles). */
 const desktop = useMediaQuery('(min-width: 1024px)')
 /** Folded is the desktop's state alone (AppLayout writes <html class="sidebar-collapsed"> from 1024px): below it the

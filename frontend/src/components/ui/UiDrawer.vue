@@ -55,6 +55,7 @@
  * Previous / next (also K / J) walk the list it was opened from; Esc closes it and focus goes back to the opener.
  */
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { useRootClass, ROOT_LAYER_OPEN } from '@/utils/rootClass'
 import { useI18n } from 'vue-i18n'
 import { createSpring, motionAllowed, riseIn } from '@/utils/interactionSpring'
 import Icon from '@/components/icons/Icon.vue'
@@ -113,6 +114,8 @@ const phone = usePhoneShell()
 /** The page's metric: the scrim and the drawer's light take it (mounted on body, away from the page's own) */
 const shellMetric = useCurrentShellMetric()
 const rendered = ref(false)
+// A drawer host in <body> is a layer above the page, until its exit has played (theme/phone.css).
+useRootClass(ROOT_LAYER_OPEN, () => rendered.value)
 const shown = ref(false)
 let exitTimer: ReturnType<typeof setTimeout> | undefined
 

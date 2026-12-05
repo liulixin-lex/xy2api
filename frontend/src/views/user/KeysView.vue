@@ -983,6 +983,7 @@
 	import { ref, reactive, computed, watch, onMounted, onUnmounted, type ComponentPublicInstance } from 'vue'
 	import { useRoute, useRouter } from 'vue-router'
 	import { useOverlayLayer } from '@/composables/useOverlayLayer'
+	import { useRootClass, ROOT_LAYER_OPEN } from '@/utils/rootClass'
 	import { useI18n } from 'vue-i18n'
 	import { useAppStore } from '@/stores/app'
 	import { useOnboardingStore } from '@/stores/onboarding'
@@ -1267,6 +1268,8 @@ const dropdownRef = ref<HTMLElement | null>(null)
 	// below, re-renders below keep their hands off its focus, and a dialog opening above closes it.
 	const groupSelectorLayer = useOverlayLayer(() => groupSelectorKeyId.value !== null && !!dropdownPosition.value, { root: dropdownRef, modal: false, floor: 100000020, onEscape: () => { groupSelectorKeyId.value = null; dropdownPosition.value = null } })
 const dropdownPosition = ref<{ top?: number; bottom?: number; left: number } | null>(null)
+// The group picker in <body> is a layer above the page (theme/phone.css).
+useRootClass(ROOT_LAYER_OPEN, () => groupSelectorKeyId.value !== null && !!dropdownPosition.value)
 const groupButtonRefs = ref<Map<number, HTMLElement>>(new Map())
 let abortController: AbortController | null = null
 

@@ -48,6 +48,7 @@
  * arrow keys, and a layer opened from it still closes first.
  */
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { useRootClass, ROOT_LAYER_OPEN } from '@/utils/rootClass'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
 import { followAnchor, overlayPosition } from '@/utils/tip'
 import { trapTab } from '@/utils/overlayStack'
@@ -85,6 +86,8 @@ const phone = usePhoneShell()
 /** The page's metric: the glass takes its light (mounted on body, away from the page's own) */
 const shellMetric = useCurrentShellMetric()
 const rendered = ref(false)
+// A popover in <body> is a layer above the page, until its exit has played (theme/phone.css).
+useRootClass(ROOT_LAYER_OPEN, () => rendered.value)
 const shown = ref(false)
 const above = ref(false)
 
