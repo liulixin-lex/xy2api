@@ -218,6 +218,7 @@
           :row-class="usageRowClass"
           :data="usageLogs"
           :result-key="usageAnswerQuery"
+          :inactive="activeTab !== 'usage'"
           :loading="loading"
           :dimmed="usageTransitioning"
           :columns="visibleColumns"
@@ -1120,14 +1121,19 @@ function onBarMore(item: MenuItem) {
 /* ---------------- request drawer ---------------- */
 const insightSpan = computed(() => ({ start: startDate.value, end: endDate.value }))
 const insightFilters = computed(() => ({ model: filters.value.model, group_id: filters.value.group_id }))
-const openList = computed(() => usageLogs.value.map(row => row.id))
+/*
+ * Round 20 (review 3, #7): the drawer steps through the rows the table shows, which a refresh joins once measured (and
+ * a scroll has ended), not through an answer the table has not shown yet.
+ */
+const shownLogs = computed<UsageLog[]>(() => (usageTableRef.value?.shownRows as UsageLog[] | undefined) ?? usageLogs.value)
+const openList = computed(() => shownLogs.value.map(row => row.id))
 const openRow = ref<UsageLog | null>(null)
-const openIndex = computed(() => (openRow.value ? usageLogs.value.findIndex((r) => r.id === openRow.value!.id) : -1))
+const openIndex = computed(() => (openRow.value ? shownLogs.value.findIndex((r) => r.id === openRow.value!.id) : -1))
 function openRequest(row: UsageLog) {
   openRow.value = row
 }
 function stepRequest(dir: -1 | 1) {
-  const next = usageLogs.value[openIndex.value + dir]
+  const next = shownLogs.value[openIndex.value + dir]
   if (next) openRow.value = next
 }
 const usageRowClass = (row: UsageLog) => (openRow.value && openRow.value.id === row.id ? 'is-active' : undefined)

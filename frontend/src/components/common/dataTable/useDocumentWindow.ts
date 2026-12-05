@@ -83,7 +83,12 @@ export function createWindowState(data: readonly any[], threshold: number) {
     /** What a row loses with no row below it (its part of the collapsed row line), measured. */
     rowTrim: 0,
     /** The window's own range (first and last index, overscan included) as last extracted. */
-    windowSpan: null as [number, number] | null
+    windowSpan: null as [number, number] | null,
+    /**
+     * The rows last published are a new result set (another query, or no query and little in common), not a refresh of
+     * the rows before them: DataTable starts them from the top and holds no reading place through them.
+     */
+    shownFresh: false
   }
 }
 export type WindowState = ReturnType<typeof createWindowState>
@@ -98,6 +103,11 @@ export type DocumentWindowOptions = {
   measureSig: () => ((row: any) => string) | undefined
   /** The page's query (filters, page, order): a refresh keeps it, a new result set changes it (undefined: unknown). */
   resultKey: () => unknown
+  /**
+   * The page hides the table (another tab, v-show): nothing of it is laid out, so nothing is measured or switched until it
+   * shows again (review 3, #2).
+   */
+  inactive: () => boolean
   wrapper: Ref<HTMLElement | null>
   body: Ref<HTMLElement | null>
   sandbox: Ref<HTMLElement | null>
@@ -117,7 +127,7 @@ export type DocumentWindowOptions = {
 }
 
 type SandboxRead = { keys: string[]; sigs: string[]; gen: number; hsig: string; heights: number[]; tall: boolean[]; mins: number[][]; maxs: number[][]; wraps: Array<Map<string, number>> }
-type MeasureRequest = { keys: Set<string>; asked: Set<string>; after: number; changed: string[]; resolve: (changed: string[]) => void }
+type MeasureRequest = { keys: Set<string>; asked: Set<string>; after: number; changed: string[]; resolve: (changed: string[] | null) => void }
 /**
  * The reader's place (round 19's rule by record, decision 2): the rows in view, the round-19 row first (the first whose
  * top is in view, or the one across that line) and the rest by their distance from it; and the body's bottom edge, for
@@ -142,6 +152,29 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
 
   const recordSig = createRecordSig(o.measureSig)
   const isCurrent = (row: any, m: RecordMeasure | undefined) => !!m && m.gen === widthGen && m.sig === recordSig(row)
+
+  /*
+   * Round 20 (review 3, #2): the usage pages hide the table with v-show on their other tabs. Its nodes stay in the
+   * document with no layout: a cell reads 0 wide and a row 0 tall. So while it is hidden nothing is measured, switched or
+   * read for the reader's place; the work goes on from the next frame once it shows (whenActive), and a sandbox batch
+   * the table was hidden under between two passes is measured again (layoutEpoch).
+   */
+  let layoutEpoch = 0
+  let activeWaiters: Array<() => void> = []
+  const whenActive = () =>
+    new Promise<void>((resolve) => {
+      if (!o.inactive()) resolve()
+      else activeWaiters.push(resolve)
+    })
+  const wakeActive = () => {
+    const run = activeWaiters
+    activeWaiters = []
+    run.forEach((fn) => fn())
+  }
+  watch(o.inactive, (hidden) => {
+    if (hidden) layoutEpoch++
+    else wakeActive()
+  })
 
   /** Each column's cell of a row, by column index (the check box cell and the blank skipped). */
   const columnCells = (tr: Element): Array<HTMLElement | null> => {
@@ -284,6 +317,12 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
   const measureQueue = new Map<string, any>()
   const measureRequests = new Set<MeasureRequest>()
   let measuring = false
+  /**
+   * Round 20 (review 3, #1): the sandbox worker's lifetime. A table that goes, or a result set that another replaces,
+   * retires it (retireMeasure): a run still on its way stops at its next step, stores nothing and queues nothing again,
+   * and whoever waits for its measures is told they will not come (null).
+   */
+  let measureLife = 0
   /** Batches started so far: a request is answered by the batches that start after it. */
   let batchSeq = 0
   /** The last batch's slowest pass, per record (ms). */
@@ -292,7 +331,7 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
    * Draws the records in the sandbox and measures them, a batch at a time, each pass in a task of its own. `first`:
    * records waiting to be shown go ahead of a background re-measure. Resolves with the keys whose height changed.
    */
-  function requestMeasure(items: Array<{ key: string; row: any }>, first: boolean): Promise<string[]> {
+  function requestMeasure(items: Array<{ key: string; row: any }>, first: boolean): Promise<string[] | null> {
     if (first && measureQueue.size) {
       const rest = [...measureQueue]
       measureQueue.clear()
@@ -305,18 +344,24 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
       if (!measuring) void runMeasure()
     })
   }
-  async function measureBatch(batch: Array<[string, any]>): Promise<SandboxRead | null> {
+  async function measureBatch(batch: Array<[string, any]>, life: number): Promise<SandboxRead | null> {
+    // The batch is read in three tasks: it is measured again when the table was hidden at, or in between, any of them.
+    const epoch = layoutEpoch
+    const lost = () => life !== measureLife || o.inactive() || epoch !== layoutEpoch
     let start = performance.now()
     state.sandboxBatch.value = batch.map(([key, row]) => ({ key, row }))
     await nextTick()
+    if (lost()) return null
     const read = heightPass(batch)
     let slowest = performance.now() - start
     if (!read) return null
     await afterFrame()
+    if (lost()) return null
     start = performance.now()
     if (!minPass(read)) return null
     slowest = Math.max(slowest, performance.now() - start)
     await afterFrame()
+    if (lost()) return null
     start = performance.now()
     if (!maxPass(read)) return null
     slowest = Math.max(slowest, performance.now() - start)
@@ -325,12 +370,21 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
     return read
   }
   async function runMeasure() {
+    const life = measureLife
+    const current = () => life === measureLife
     measuring = true
     // A run's first batch with rows on screen takes at most SANDBOX_FIRST: the cost known may be another moment's.
     let timed = false
+    /** Batches in a row that came back unread with the table shown (a sandbox that never draws them): dropped after 3. */
+    let misses = 0
     try {
       while (measureQueue.size) {
         await afterFrame()
+        if (!current()) return
+        if (o.inactive()) {
+          await whenActive()
+          continue
+        }
         if (!measureQueue.size) break
         const budgeted = hasRows.value
         const fits = passCost > 0 ? Math.max(1, Math.min(SANDBOX_SLICE, Math.floor(SANDBOX_BUDGET_MS / passCost))) : SANDBOX_FIRST
@@ -339,15 +393,21 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
         const batch = [...measureQueue].slice(0, size)
         for (const [key] of batch) measureQueue.delete(key)
         const seq = ++batchSeq
-        const read = await measureBatch(batch)
+        const read = await measureBatch(batch, life)
+        // Retired meanwhile (the table went, or another result set came): nothing is stored or queued again.
+        if (!current()) return
         // The batch's rows go at once (no restyle of them in the next frame); the next batch draws its own.
         sandboxRef.value?.classList.remove('is-min', 'is-max')
         state.sandboxBatch.value = []
         if (!read) {
-          // A record changed while it was measured: it goes again (its newest row), unless already queued again.
-          for (const [key, row] of batch) if (!measureQueue.has(key)) measureQueue.set(key, row)
+          // The table was hidden between two passes, or the batch's rows were not drawn: it goes again (each record's
+          // newest row), unless already queued again; a batch that keeps failing with the table shown is dropped.
+          const shown = !o.inactive()
+          misses = shown ? misses + 1 : 0
+          if (!shown || misses <= 3) for (const [key, row] of batch) if (!measureQueue.has(key)) measureQueue.set(key, row)
           continue
         }
+        misses = 0
         const changed = storeRead(read)
         state.typicalHeight = medianHeight([...measures.values()].map((m) => m.h))
         for (const request of measureRequests) {
@@ -361,13 +421,28 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
         }
       }
     } finally {
-      state.sandboxBatch.value = []
-      measuring = false
-      // Nothing left to measure: whatever is still asked was measured by a batch that started before it was asked.
-      for (const request of [...measureRequests]) {
-        measureRequests.delete(request)
-        request.resolve(request.changed)
+      // A retired run leaves the worker to the next one (retireMeasure has settled its requests).
+      if (current()) {
+        state.sandboxBatch.value = []
+        measuring = false
+        // Nothing left to measure: whatever is still asked was measured by a batch that started before it was asked.
+        for (const request of [...measureRequests]) {
+          measureRequests.delete(request)
+          request.resolve(request.changed)
+        }
       }
+    }
+  }
+  /** Retires the sandbox worker (the table goes, or another result set replaces the rows it measures). */
+  function retireMeasure() {
+    measureLife++
+    measuring = false
+    measureQueue.clear()
+    if (state.sandboxBatch.value.length) state.sandboxBatch.value = []
+    sandboxRef.value?.classList.remove('is-min', 'is-max')
+    for (const request of [...measureRequests]) {
+      measureRequests.delete(request)
+      request.resolve(null)
     }
   }
 
@@ -521,11 +596,12 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
     if (moveFocusToLast(row, table, focus) !== 'row' && state.pinnedKey.value === last) state.pinnedKey.value = null
   }
 
-  /** Shows the records (all measured) and keeps the reader's row where it is. */
-  function publish(next: any[], arrival?: ArrivalView) {
+  /** Shows the records (all measured) and keeps the reader's row where it is; `fresh`: they are a new result set. */
+  function publish(next: any[], arrival?: ArrivalView, fresh = false) {
     // Held whenever the new rows are windowed, also when the rows on screen are not yet (38 -> 44 records).
-    const hold = next.length > threshold() && hasRows.value ? readHold(arrival) : null
+    const hold = next.length > threshold() && hasRows.value && !fresh ? readHold(arrival) : null
     const focus = captureRowFocus(bodyRef.value)
+    state.shownFresh = fresh
     state.published.value = next
     updateSizer()
     applyHold(hold)
@@ -561,9 +637,12 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
       return all || !isCurrent(row, m) || m?.hsig !== liveHeightSig ? [{ key, row }] : []
     })
     if (!items.length) return
+    const life = measureLife
     void requestMeasure(items, false).then(async (changed) => {
+      if (changed === null) return
       // A hold writes the page's scroll: never while the reader scrolls (on iOS it would stop the momentum).
       if (userScrolling()) await scrollIdle()
+      if (life !== measureLife) return
       updateSizer()
       applyHeights(changed)
       // The one-line widths may have changed with the same widest records (fonts, zoom): fit again.
@@ -574,15 +653,32 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
   /* ---- New rows ---- */
 
   let stageToken = 0
-  /** The rows last given are a new result set: another query (when the page says so), else no record in common. */
+  /**
+   * The rows last given are a new result set. Round 20 (review 3, #3): a page that says which query its rows answer
+   * (resultKey) decides it: another query is a new result set (a page size of 500 after 100 keeps the first 100 records
+   * and is still one), the same query a refresh. Without a key, rows with little in common are one (isNewResult).
+   */
   let lastResultKey = o.resultKey()
   const newResult = (next: any[]) => {
     const key = o.resultKey()
-    const same = key !== undefined && key === lastResultKey
+    const before = lastResultKey
     lastResultKey = key
-    if (same) return false
+    if (key !== undefined) return key !== before
     return isNewResult(o.keysOf(state.published.value), o.keysOf(next))
   }
+  /*
+   * The key goes with the answer that brings it. An answer for another query with the very same records leaves the rows
+   * as they are (no data change reaches stageData): its key is taken once the task that brought it is over, so the next
+   * answer for that query is its refresh. The rows of an answer arrive in the same task as its key.
+   */
+  let keyTimer: ReturnType<typeof setTimeout> | undefined
+  watch(o.resultKey, () => {
+    if (keyTimer !== undefined) clearTimeout(keyTimer)
+    keyTimer = setTimeout(() => {
+      keyTimer = undefined
+      lastResultKey = o.resultKey()
+    }, 0)
+  })
 
   /**
    * New rows: shown at once, as the full table shows them, when they are a small page, a new result set (rendered in
@@ -592,12 +688,28 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
    */
   function stageData(next: any[]) {
     const token = ++stageToken
+    if (keyTimer !== undefined) clearTimeout(keyTimer)
+    keyTimer = undefined
     stageNote('data', { rows: next.length })
-    const fresh = newResult(next)
+    takeData(next, newResult(next), token)
+  }
+  function takeData(next: any[], fresh: boolean, token: number) {
+    // Round 20 (review 3, #8, decision 6): records for the query on screen that every row shows at once (a short page,
+    // a page still rendered in full) wait for a scroll under way, momentum included, to end; only the latest answer
+    // goes. A new query is shown at once. (Windowed, they are measured now and shown when the scroll ends, below.)
+    const refresh = !fresh && hasRows.value
+    if (refresh && userScrolling() && (next.length <= threshold() || !state.windowReady.value)) {
+      stageNote('held')
+      void scrollIdle().then(() => {
+        if (token === stageToken) takeData(next, false, token)
+      })
+      return
+    }
     if (next.length <= threshold()) {
       stopFull()
+      if (fresh) retireMeasure()
       state.windowReady.value = true
-      publish(next)
+      publish(next, undefined, fresh)
       return
     }
     if (!hasRows.value || fresh) {
@@ -605,6 +717,7 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
       return
     }
     if (!state.windowReady.value) {
+      state.shownFresh = false
       state.published.value = next
       fullSized = false
       updateSizer()
@@ -621,7 +734,7 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
       return
     }
     void requestMeasure(missing, true).then(async (changed) => {
-      if (token !== stageToken) return
+      if (changed === null || token !== stageToken) return
       stageNote('measured', { rows: missing.length })
       // The answer's last pass and the patch never share a task.
       if (missing.length) await afterFrame()
@@ -693,7 +806,10 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
   /** Shows a new result set at once, rendered in full, and windows it once measured. */
   function showFull(next: any[]) {
     stopFull()
+    // What the sandbox still measures is the replaced rows' (review 3, #1).
+    retireMeasure()
     state.windowReady.value = false
+    state.shownFresh = true
     state.published.value = next
     updateSizer()
     void nextTick(() => stageNote('shown', { rows: next.length, full: true }))
@@ -777,6 +893,10 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
       // After the frame: the first one is the full render's first paint.
       await afterFrame()
       if (token !== fullToken) return
+      if (o.inactive()) {
+        await whenActive()
+        continue
+      }
       const data = sortedData.value ?? []
       if (data.length <= threshold()) return
       const fonts = typeof document === 'undefined' ? undefined : document.fonts
@@ -924,6 +1044,10 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
     while (state.keepRange.value) {
       await afterFrame()
       if (token !== fullToken) return
+      if (o.inactive()) {
+        await whenActive()
+        continue
+      }
       if (userScrolling()) {
         await scrollIdle()
         continue
@@ -965,6 +1089,7 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
     )
     const trimLive = state.rowTrim
     const changed = await requestMeasure(data.map((row, index) => ({ key: keyText(row, index), row })), false)
+    if (changed === null) return
     let heightDiff = 0
     let minDiff = 0
     let maxDiff = 0
@@ -983,6 +1108,10 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
   onUnmounted(() => {
     stageToken++
     stopFull()
+    retireMeasure()
+    if (keyTimer !== undefined) clearTimeout(keyTimer)
+    // Whatever waits for the table to show again ends (each checks its own token).
+    wakeActive()
   })
   onMounted(() => {
     // Rows given at mount are rendered in full, then windowed.
@@ -1005,7 +1134,8 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
   /* ---- The body's place in the document (the window virtualizer's scrollMargin) ---- */
   const updateBodyOrigin = () => {
     const body = bodyRef.value
-    if (!body) return
+    // Hidden, the body has no place (its top reads 0): the last one stands until it shows again.
+    if (!body || o.inactive()) return
     const top = body.getBoundingClientRect().top + window.scrollY
     if (Math.abs(top - state.bodyOrigin.value) > 0.25) state.bodyOrigin.value = top
   }
@@ -1167,6 +1297,8 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
       remeasure(true)
     },
     afterCheck() {
+      // Hidden: nothing the fit read is this table's layout (the rows' heights would be measured against 0 widths).
+      if (o.inactive()) return
       updateBodyOrigin()
       // What the rows' heights depend on changed (a boost, a phone's column): measured again, in the background.
       const sig = heightSignature()

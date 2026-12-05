@@ -21,8 +21,9 @@
       <div class="table-progress__bar"></div>
     </div>
     <!-- Round 20: a document-windowed table mounts only the rows near the viewport; a screen reader is told the page's
-         row count and each mounted row's number (aria-rowindex, written with its place). -->
-    <table class="w-full min-w-max" :aria-rowcount="docWindow ? headerRows.length + sortedData.length : undefined">
+         row count and each mounted row's number (aria-rowindex, written with its place). Only while records show
+         (review 3, #14): the empty message's row and the skeleton are not the page's rows. -->
+    <table class="w-full min-w-max" :aria-rowcount="docWindow && hasRows ? headerRows.length + sortedData.length : undefined">
       <!-- The scrolled state sits on the header, not the wrapper (round 10, T9): a class change on an element restyles its
            whole subtree under the site's `[class*=…] > *` rules, and the wrapper holds every row.
            Round 20 (p2 §3.3, reveal once): while the skeleton shows, the header keeps its band but not its labels
@@ -141,8 +142,9 @@
         </tr>
       </thead>
       <tbody ref="bodyRef" class="table-body bg-surface" :style="dimmed ? DIMMED_BODY : undefined" @focusin="onBodyFocusIn">
-        <!-- Loading skeleton: only while there is nothing to show yet -->
-        <tr v-if="showSkeleton" v-for="i in 5" :key="i" class="table-row-border">
+        <!-- Loading skeleton: only while there is nothing to show yet. Placeholders, not rows: hidden from assistive
+             technology (the table is aria-busy meanwhile). -->
+        <tr v-if="showSkeleton" v-for="i in 5" :key="i" class="table-row-border" aria-hidden="true">
           <td v-if="selectable" :class="['dt-select w-11 min-w-11 px-3 py-3', builtinSelectStickyClass]">
             <div class="mx-auto h-4 w-4 animate-pulse rounded bg-surface-pill"></div>
           </td>
@@ -300,6 +302,7 @@ import { useRowHold } from './dataTable/useRowHold'
 import { buildRenderRows, nextLaidOut, withPads, type RenderRow } from './dataTable/windowRows'
 import { windowingOff } from './dataTable/probes'
 import { holdReducedMotionRule } from './dataTable/reducedMotion'
+import { holdScrollIdle } from './dataTable/scrollIdle'
 import { useRowGrowth } from './dataTable/useRowGrowth'
 
 const { t } = useI18n()
@@ -394,6 +397,11 @@ interface Props {
    * (from the top). Without it, rows that share no record with the old ones are a new result set.
    */
   resultKey?: unknown
+  /**
+   * Round 20 (review 3, #2): the page hides the table for now (a tab's v-show). A document-windowed table measures
+   * nothing and takes no row size while hidden (its nodes have no layout), and goes on once it shows again.
+   */
+  inactive?: boolean
   /** Enable controlled row selection. Stable row keys are strongly recommended. */
   selectable?: boolean
   /** Restrict row and current-page selection; omitted means every row is selectable. */
@@ -1017,6 +1025,9 @@ const measureRowFromObserver = (element: Element, entry: ResizeObserverEntry | u
     const box = entry.borderBoxSize?.[0]
     const size = box ? box.blockSize : entry.contentRect.height
     if (!docWindow) return Math.round(size)
+    // Round 20 (review 3, #2): a page that hides the table (another tab) leaves its rows without layout, each reported
+    // 0 tall: a row keeps its size until the table shows again (a laid-out row is never 0 tall).
+    if (props.inactive || size <= 0) return keptRowSize(element, instance)
     // Round 20: a document-windowed row keeps its fraction, and its size is always its size as a middle row of the
     // table. The 1px row line is each row's collapsed top border, half in the row above it: a row with a spacer (no
     // line) or nothing after it lays out that half shorter (62.5px for 63). Recorded as laid out, a row measured next to
@@ -1024,6 +1035,10 @@ const measureRowFromObserver = (element: Element, entry: ResizeObserverEntry | u
     const next = nextLaidOut(element)
     return next && next.dataset.rowId !== undefined ? size : size + windowState.rowTrim
   }
+  return keptRowSize(element, instance)
+}
+/** A row's size as last known (measured, else estimated), for a report that says nothing about it. */
+function keptRowSize(element: Element, instance: Virtualizer<HTMLElement, Element>) {
   const index = instance.indexFromElement(element)
   return instance.measurementsCache[index]?.size ?? (props.estimateRowHeight ?? 56)
 }
@@ -1228,9 +1243,13 @@ const sharesNoRow = (current: RowIdentityToken[], previous: RowIdentityToken[]) 
   const previousKeys = new Set(previous)
   return !current.some((key) => previousKeys.has(key))
 }
-/** Whether the rows that changed (this flush) answer the query already shown; read by every watcher of the change. */
+/**
+ * Whether the rows that changed (this flush) answer the query already shown; read by every watcher of the change.
+ * Round 20 (review 3, #3): a document-windowed table's rows change when it publishes them, and it publishes each answer
+ * as what it decided when the answer came (a refresh or a new result set, by the page's key): that decision stands.
+ */
 const resultOfKeys = { same: false }
-watch(rowIdentityKeys, () => (resultOfKeys.same = sameResult()), { flush: 'pre' })
+watch(rowIdentityKeys, () => (resultOfKeys.same = docWindow ? !windowState.shownFresh : sameResult()), { flush: 'pre' })
 
 // Back to the top in the next frame, with that frame's layout: the new rows are being applied right now, and measuring
 // the scroll parents here would lay the whole page out once more.
@@ -1249,7 +1268,10 @@ onUnmounted(() => {
 watch(
   rowIdentityKeys,
   (current, previous) => {
-    const newPage = !resultOfKeys.same && sharesNoRow(current, previous)
+    // Round 20 (review 3, #3): where the page says which query its rows answer, another query starts from the top
+    // whatever it shares (a page size of 500 after 100); without it, a batch that shares no row does.
+    const newPage =
+      previous.length > 0 && current.length > 0 && (props.resultKey !== undefined ? !resultOfKeys.same : sharesNoRow(current, previous))
     fit.setRefresh(previous.length > 0 && current.length > 0 && !newPage)
     if (newPage) scrollToTopSoon()
     // Round 19 (P1): a row that left the page takes its wrap widths with it; it may have been a column's widest.
@@ -1383,6 +1405,7 @@ const docWin = docWindow
       estimateRowHeight: () => props.estimateRowHeight ?? 56,
       measureSig: () => props.measureSig,
       resultKey: () => props.resultKey,
+      inactive: () => !!props.inactive,
       wrapper: tableWrapperRef,
       body: bodyRef,
       sandbox: sandboxRef,
@@ -1430,6 +1453,14 @@ onMounted(() => {
   releaseMotionRule = holdReducedMotionRule()
 })
 onUnmounted(() => releaseMotionRule?.())
+
+// Round 20 (review 3, #16): the page's scroll listeners (dataTable/scrollIdle) are there while a table is. Released
+// after the window's own unmount (registered above), so what still waits for a scroll to end finds itself retired.
+let releaseScrollIdle: (() => void) | null = null
+onMounted(() => {
+  releaseScrollIdle = holdScrollIdle()
+})
+onUnmounted(() => releaseScrollIdle?.())
 
 // 数据/列变化时重新检查滚动状态
 // The sideways scroll is read in the ResizeObserver's callback only (after layout, no forced reflow): new rows or

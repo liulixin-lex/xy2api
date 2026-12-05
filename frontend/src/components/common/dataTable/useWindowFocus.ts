@@ -90,9 +90,11 @@ export function useWindowFocus(o: WindowFocusOptions) {
     // A mounted row passed over shows that the browser stops nowhere in a row (rows render the same cells): the full
     // render would pass over the unmounted ones too. If this browser's stops were taken to include its links and
     // buttons, they are not (Firefox on macOS without "Keyboard navigation", too).
+    // Round 20 (review 3, #9): a row the switch to the window still keeps but hides (data-dt-hidden, display none) is
+    // not one the browser passed over: it could not stop there. Such rows count as unmounted.
     const passed = Array.from(body.children).filter((tr) => {
       const index = (tr as HTMLElement).dataset.index
-      return index !== undefined && (Number(index) - a) * dir > 0 && (b - Number(index)) * dir > 0
+      return index !== undefined && !tr.hasAttribute('data-dt-hidden') && (Number(index) - a) * dir > 0 && (b - Number(index)) * dir > 0
     }) as HTMLElement[]
     if (passed.length) {
       if (!all && passed.some((tr) => focusablesOf(tr).some((el) => el.tabIndex >= 0 && !el.matches(TEXT_STOP)))) linksAreStops = false

@@ -17,6 +17,11 @@ let scroll = 0
 const scrollBy = vi.fn((_x: number, y: number) => {
   scroll += y
 })
+/** Review 3, #6: the hold's corrections are instant scrolls to an absolute place, recorded here as the move they make. */
+const instantScrollTo = (options: ScrollToOptions) => {
+  if (options.behavior !== 'instant') throw new Error(`a correction scrolled with behavior ${options.behavior}`)
+  scrollBy(0, (options.top ?? scroll) - scroll)
+}
 
 class FakeResizeObserver {
   static all: FakeResizeObserver[] = []
@@ -55,6 +60,7 @@ beforeEach(() => {
   vi.stubGlobal('ResizeObserver', FakeResizeObserver)
   vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scroll)
   vi.stubGlobal('scrollBy', scrollBy)
+  vi.stubGlobal('scrollTo', instantScrollTo)
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     const at = this.tagName === 'TR' && this.parentElement ? [...this.parentElement.children].indexOf(this) : 0
     const top = listTop + at * ROW_H - scroll

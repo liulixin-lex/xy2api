@@ -6,7 +6,7 @@ import { reactive } from 'vue'
 
 import { createFitSheet } from '../dataTable/fitSheet'
 import { holdReducedMotionRule, REDUCED_MOTION_SELECTOR } from '../dataTable/reducedMotion'
-import { createScrollIdle, SCROLL_IDLE_MS, SCROLL_STALE_MS } from '../dataTable/scrollIdle'
+import { createScrollIdle, scrollPageBy, SCROLL_IDLE_MS, SCROLL_STALE_MS } from '../dataTable/scrollIdle'
 import { buildRenderRows, isPrepend, listEnd, nextLaidOut, offsetOfKey, PAD_BOTTOM_KEY, PAD_TOP_KEY, shrinkStep, withPads } from '../dataTable/windowRows'
 import { createRecordSig, medianHeight, pickSizer, sameSizer, shallowSig, type RecordMeasure } from '../dataTable/recordMeasure'
 import { captureRowFocus, moveFocusToLast, sameControl } from '../dataTable/rowFocus'
@@ -145,9 +145,14 @@ describe('scrollIdle: whether the reader is scrolling (decision 6)', () => {
     if (withScrollEnd) target.onscrollend = null
     return target as unknown as Window & { scrollY: number }
   }
-  const scrollOf = (win: Window) => {
+  const scrollOf = (win: Window, target: EventTarget = win.document) => {
     const event = new Event('scroll')
-    Object.defineProperty(event, 'target', { value: win.document })
+    Object.defineProperty(event, 'target', { value: target })
+    win.dispatchEvent(event)
+  }
+  const scrollEndOf = (win: Window, target: EventTarget = win.document) => {
+    const event = new Event('scrollend')
+    Object.defineProperty(event, 'target', { value: target })
     win.dispatchEvent(event)
   }
 
@@ -208,6 +213,57 @@ describe('scrollIdle: whether the reader is scrolling (decision 6)', () => {
     idle.dispose()
   })
 
+  // Review 3, #10: one boolean for every scroll target let a sideways box's scrollend release the waiters while the page
+  // still coasted (a hold then wrote the page's offset into the reader's momentum).
+  it('with scrollend: ends each scroll target on its own; the waiters go when the last one ends', () => {
+    const win = fakeWindow(true)
+    const idle = createScrollIdle(win, () => 0)
+    const box = document.createElement('div')
+    scrollOf(win)
+    scrollOf(win, box)
+    const ran: string[] = []
+    idle.whenScrollIdle(() => ran.push('idle'))
+    scrollEndOf(win, box)
+    expect(ran).toEqual([])
+    expect(idle.userScrolling()).toBe(true)
+    scrollEndOf(win)
+    expect(ran).toEqual(['idle'])
+    expect(idle.userScrolling()).toBe(false)
+    idle.dispose()
+  })
+
+  it('with scrollend: a target whose scrollend never comes counts SCROLL_STALE_MS after its own last event', () => {
+    vi.useFakeTimers()
+    let clock = 0
+    const win = fakeWindow(true)
+    const idle = createScrollIdle(win, () => clock)
+    const box = document.createElement('div')
+    scrollOf(win, box) // the box goes away mid-scroll: no scrollend for it
+    clock = 400
+    scrollOf(win)
+    const ran: number[] = []
+    idle.whenScrollIdle(() => ran.push(clock))
+    clock = 500
+    scrollEndOf(win)
+    expect(ran).toEqual([])
+    clock = SCROLL_STALE_MS + 1
+    vi.advanceTimersByTime(SCROLL_STALE_MS + 1)
+    expect(ran).toEqual([SCROLL_STALE_MS + 1])
+    idle.dispose()
+  })
+
+  it('lets whoever waits go when it stops listening (no table holds it any more)', () => {
+    const win = fakeWindow(true)
+    const idle = createScrollIdle(win, () => 0)
+    scrollOf(win)
+    const ran: string[] = []
+    idle.whenScrollIdle(() => ran.push('idle'))
+    idle.detach()
+    expect(ran).toEqual(['idle'])
+    expect(idle.userScrolling()).toBe(false)
+    idle.dispose()
+  })
+
   it('does not count the table’s own page scroll (a hold) as the reader’s', () => {
     const win = fakeWindow(true)
     const idle = createScrollIdle(win, () => 0)
@@ -218,6 +274,25 @@ describe('scrollIdle: whether the reader is scrolling (decision 6)', () => {
     scrollOf(win)
     expect(idle.userScrolling()).toBe(true)
     idle.dispose()
+  })
+})
+
+// Review 3, #6: the root scrolls smoothly (style.css `scroll-smooth`); the numeric scrollBy glided the row being read, and
+// the place recorded right after it was the old one.
+describe('scrollPageBy: the table’s own correction is an instant scroll to an absolute place', () => {
+  it('scrolls to where the page is plus the shift, instantly, never with scrollBy', () => {
+    let y = 300
+    vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => y)
+    const by = vi.spyOn(window, 'scrollBy').mockImplementation(() => undefined)
+    const to = vi.spyOn(window, 'scrollTo').mockImplementation(((options: ScrollToOptions) => {
+      y = options.top ?? y
+    }) as never)
+    scrollPageBy(40)
+    expect(to).toHaveBeenCalledWith({ top: 340, behavior: 'instant' })
+    expect(by).not.toHaveBeenCalled()
+    scrollPageBy(0.2)
+    expect(to).toHaveBeenCalledTimes(1)
+    vi.restoreAllMocks()
   })
 })
 

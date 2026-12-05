@@ -14,6 +14,17 @@ let bar = 0
 const scrollBy = vi.fn((_x: number, y: number) => {
   scroll += y
 })
+/**
+ * Review 3, #6: the table's corrections are instant scrolls to an absolute place (the root scrolls smoothly, and the
+ * numeric window.scrollBy glided the row being read). Recorded as the move they make; window.scrollBy fails the test.
+ */
+const instantScrollTo = (options: ScrollToOptions) => {
+  if (options.behavior !== 'instant') throw new Error(`a correction scrolled with behavior ${options.behavior}`)
+  scrollBy(0, (options.top ?? scroll) - scroll)
+}
+const smoothScrollBy = () => {
+  throw new Error('a correction used window.scrollBy (smooth on the root)')
+}
 const heightOf = (key: string) => (Number(key) >= 100 ? 50 : 40)
 
 class FakeResizeObserver {
@@ -80,7 +91,8 @@ beforeEach(() => {
   FakeResizeObserver.all = []
   vi.stubGlobal('ResizeObserver', FakeResizeObserver)
   vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scroll)
-  vi.stubGlobal('scrollBy', scrollBy)
+  vi.stubGlobal('scrollTo', instantScrollTo)
+  vi.stubGlobal('scrollBy', smoothScrollBy)
   vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(() => [{}] as unknown as DOMRectList)
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     const rect = (top: number, height: number) => ({ top, bottom: top + height, left: 0, right: 800, width: 800, height, x: 0, y: top, toJSON: () => ({}) }) as DOMRect

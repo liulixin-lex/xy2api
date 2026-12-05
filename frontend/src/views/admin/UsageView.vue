@@ -169,6 +169,7 @@
           :ip-toolbar-to="desktopView ? '#ux-ipgeo-slot' : undefined"
           :data="usageRows"
           :result-key="usageAnswer?.query"
+          :inactive="activeTab !== 'usage'"
           :loading="usageLoading"
           :columns="visibleColumns"
           :server-side-sort="true"
@@ -1415,14 +1416,18 @@ const insightSpan = computed(() => ({ start: startDate.value, end: endDate.value
 const insightModels = computed(() => ({ requested: requestedModelStats.value, upstream: upstreamModelStats.value, mapping: mappingModelStats.value }))
 const insightEndpoints = computed(() => ({ inbound: inboundEndpointStats.value, upstream: upstreamEndpointStats.value, path: endpointPathStats.value }))
 const insightWindows = computed(() => ({ model: { ...modelWindows }, group: groupWindow.value, endpoint: endpointWindow.value }))
-const openList = computed(() => usageRows.value.map(usageRowId))
-
-/* The request drawer: the row as the list returned it; J / K walk the page. */
+/*
+ * The request drawer: the row as the list returned it; J / K walk the page. Round 20 (review 3, #7): the rows the table
+ * shows, which a refresh joins once measured (and a scroll has ended): the drawer's list, place and steps are the rows
+ * the reader sees, not an answer the table has not shown yet.
+ */
+const shownUsageRows = computed(() => usageTableRef.value?.shownRows ?? usageRows.value)
+const openList = computed(() => shownUsageRows.value.map(usageRowId))
 const openRow = ref<AdminUsageLog | null>(null)
-const openIndex = computed(() => (openRow.value ? usageRows.value.findIndex((r) => usageRowId(r) === usageRowId(openRow.value!)) : -1))
+const openIndex = computed(() => (openRow.value ? shownUsageRows.value.findIndex((r) => usageRowId(r) === usageRowId(openRow.value!)) : -1))
 const openRequest = (row: AdminUsageLog) => { openRow.value = row }
 const stepRequest = (dir: -1 | 1) => {
-  const next = usageRows.value[openIndex.value + dir]
+  const next = shownUsageRows.value[openIndex.value + dir]
   if (next) openRow.value = next
 }
 

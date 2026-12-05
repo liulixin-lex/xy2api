@@ -5,6 +5,7 @@ vi.mock('@/components/usage/UsageExportTasks.vue', async () => {
 })
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { defineComponent, h, ref } from 'vue'
 
 import UsageView from '../UsageView.vue'
 import UsageTable from '@/components/admin/usage/UsageTable.vue'
@@ -290,6 +291,41 @@ describe('user UsageView', () => {
     await flushPromises()
     expect(wrapper.findComponent(UserRequestDrawer).props('row')).toMatchObject({ id: 1 })
     expect(wrapper.findComponent(UserRequestDrawer).props('index')).toBe(0)
+    wrapper.unmount()
+  })
+
+  // Round 20, review 3: #7 the drawer walks the rows the table shows (a refresh joins the table once measured and once a
+  // scroll has ended, so for a moment the page's newer answer is not what the reader sees); #2 the table is told when
+  // another tab hides it.
+  it('steps the request drawer through the rows the table shows, and tells the table when the errors tab hides it', async () => {
+    const shownRows = ref<unknown[]>([])
+    const TableShowing = defineComponent({
+      name: 'UsageTable',
+      props: { columns: Array, showCacheHitRate: Boolean, showTokenSpeed: Boolean, showFallbackOrigin: { type: Boolean, default: undefined }, viewer: String, rowOpen: Boolean, data: Array, headFilters: Object, picks: Object, inactive: Boolean },
+      emits: ['open', 'headPick', 'headClear', 'cellPick'],
+      setup(_, { expose }) {
+        expose({ shownRows, isAtTop: () => true, scrollToTop: () => {} })
+        return () => h('div')
+      },
+    })
+    const wrapper = mountUsageView({ UsageTable: TableShowing })
+    await flushPromises()
+    const table = wrapper.findComponent(TableShowing)
+    expect(table.props('inactive')).toBe(false)
+    // Record 9 is still on screen; the page's newer answer (record 1 only) left it out.
+    const older = { ...usageLog, id: 9 }
+    shownRows.value = [older, usageLog]
+    table.vm.$emit('open', older)
+    await flushPromises()
+    const drawer = wrapper.findComponent(UserRequestDrawer)
+    expect(drawer.props('list')).toEqual([9, 1])
+    expect(drawer.props('index')).toBe(0)
+    drawer.vm.$emit('step', 1)
+    await flushPromises()
+    expect(wrapper.findComponent(UserRequestDrawer).props('row')).toMatchObject({ id: 1 })
+    ;(wrapper.vm as any).activeTab = 'errors'
+    await flushPromises()
+    expect(table.props('inactive')).toBe(true)
     wrapper.unmount()
   })
 
