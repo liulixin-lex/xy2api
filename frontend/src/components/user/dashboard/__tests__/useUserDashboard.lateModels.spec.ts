@@ -11,6 +11,7 @@ const api = vi.hoisted(() => ({
   getMyPlatformQuotas: vi.fn()
 }))
 
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ user: { id: 41 } }) }))
 vi.mock('@/api/usage', () => ({
   usageAPI: {
     getDashboardStats: api.getDashboardStats,
@@ -36,6 +37,7 @@ function deferred() {
 describe('useUserDashboard · an automatic refresh during a range change', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    localStorage.setItem('auth_user', JSON.stringify({ id: 41 }))
     api.getDashboardStats.mockResolvedValue(null)
     api.getDashboardTrend.mockResolvedValue({ trend: [] })
     api.query.mockResolvedValue({ items: [] })

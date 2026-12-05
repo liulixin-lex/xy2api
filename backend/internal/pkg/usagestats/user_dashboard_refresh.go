@@ -3,6 +3,7 @@ package usagestats
 import "time"
 
 type DashboardDay struct {
+	UserID             int64     `json:"user_id"`
 	TodayStart         time.Time `json:"today_start"`
 	TodayDurationSumMs int64     `json:"today_duration_sum_ms"`
 	TodayDurationCount int64     `json:"today_duration_count"`

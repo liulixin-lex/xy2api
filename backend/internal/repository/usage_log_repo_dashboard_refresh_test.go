@@ -2,12 +2,16 @@ package repository
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/liulixin-lex/xy2api/internal/pkg/pagination"
 	"github.com/liulixin-lex/xy2api/internal/pkg/timezone"
 	"github.com/liulixin-lex/xy2api/internal/pkg/usagestats"
+	"github.com/liulixin-lex/xy2api/internal/service"
 	"github.com/stretchr/testify/require"
 )
 
@@ -41,4 +45,29 @@ func TestDashboardRecentPageSkipsCount(t *testing.T) {
 	require.NoError(t, err)
 	require.Zero(t, page.Total)
 	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestDashboardRecentPageBoundary(t *testing.T) {
+	for _, count := range []int{8, 9} {
+		t.Run(fmt.Sprintf("%d_rows", count), func(t *testing.T) {
+			db, mock := newSQLMock(t)
+			repo := &usageLogRepository{sql: db}
+			rows := sqlmock.NewRows(strings.Split(usageLogSelectColumns, ", "))
+			for id := count; id > 0; id-- {
+				row := prepareUsageLogInsert(&service.UsageLog{UserID: 42, CreatedAt: time.Unix(int64(id), 0)})
+				rows.AddRow(anySliceToDriverValues(append([]any{int64(id)}, row.args...))...)
+			}
+			mock.ExpectQuery(`^SELECT id, .* FROM usage_logs WHERE user_id = \$1 ORDER BY created_at DESC, id DESC LIMIT \$2 OFFSET \$3$`).
+				WithArgs(42, 9, 0).WillReturnRows(rows)
+			params := pagination.PaginationParams{Page: 1, PageSize: 8, SortBy: "created_at"}
+			logs, page, err := repo.listUsageLogsWithFastPagination(context.Background(), "WHERE user_id = $1", []any{int64(42)}, params)
+			require.NoError(t, err)
+			require.Len(t, logs, 8)
+			for i, log := range logs {
+				require.EqualValues(t, count-i, log.ID)
+			}
+			require.Equal(t, count == 9, page.Pages > params.Page)
+			require.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
 }

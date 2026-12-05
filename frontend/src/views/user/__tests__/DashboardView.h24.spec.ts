@@ -29,7 +29,7 @@ vi.mock('@/api/usage', () => ({
 }))
 vi.mock('@/api/user', () => ({ getMyPlatformQuotas: api.getMyPlatformQuotas }))
 vi.mock('@/stores/auth', () => ({
-  useAuthStore: () => ({ user: { balance: 286.42 }, isSimpleMode: api.simple, refreshUser: api.refreshUser })
+  useAuthStore: () => ({ user: { id: 41, balance: 286.42 }, isSimpleMode: api.simple, refreshUser: api.refreshUser })
 }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showError: vi.fn() }) }))
 vi.mock('vue-router', () => ({
@@ -80,6 +80,7 @@ const shortDay = (d: string) => d.slice(5).replace('-', '/')
 
 describe('user DashboardView · the last 24 hours', () => {
   beforeEach(() => {
+    localStorage.setItem('auth_user', JSON.stringify({ id: 41 }))
     Object.values(api).forEach((f) => typeof f === 'function' && (f as ReturnType<typeof vi.fn>).mockReset())
     vi.useFakeTimers({ toFake: ['Date'] })
     // 12:35 on 20 May: the 24 whole hours run from 19 May 12:00 to 20 May 12:00.

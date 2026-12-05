@@ -501,6 +501,7 @@ func (h *UsageHandler) DashboardStats(c *gin.Context) {
 		return
 	}
 
+	stats.UserID = subject.UserID
 	switch scope {
 	case "today":
 		response.Success(c, stats.TodayStats())

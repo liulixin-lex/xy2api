@@ -29,7 +29,7 @@ vi.mock('@/api/usage', () => ({
 }))
 vi.mock('@/api/user', () => ({ getMyPlatformQuotas: api.getMyPlatformQuotas }))
 vi.mock('@/stores/auth', () => ({
-  useAuthStore: () => ({ user: { balance: 286.42 }, isSimpleMode: api.simple, refreshUser: api.refreshUser })
+  useAuthStore: () => ({ user: { id: 41, balance: 286.42 }, isSimpleMode: api.simple, refreshUser: api.refreshUser })
 }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showError: vi.fn() }) }))
 vi.mock('vue-router', () => ({
@@ -79,6 +79,7 @@ const $ = (sel: string) => document.querySelector<HTMLElement>(sel)
 
 describe('user DashboardView', () => {
   beforeEach(() => {
+    localStorage.setItem('auth_user', JSON.stringify({ id: 41 }))
     Object.values(api).forEach((f) => typeof f === 'function' && (f as ReturnType<typeof vi.fn>).mockReset())
     api.simple = false
     api.batch = false

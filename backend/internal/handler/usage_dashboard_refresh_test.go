@@ -72,6 +72,7 @@ func TestUserDashboardScopes(t *testing.T) {
 		require.Contains(t, legacy, k)
 	}
 	full := get("/stats?scope=full")
+	require.Equal(t, 42., full["user_id"])
 	require.Equal(t, "2026-12-05T00:00:00Z", full["today_start"])
 	require.Equal(t, 180., full["total_duration_sum_ms"])
 	require.Equal(t, 3., full["total_duration_count"])
@@ -79,6 +80,7 @@ func TestUserDashboardScopes(t *testing.T) {
 		require.Equal(t, v, full[k], k)
 	}
 	today := get("/stats?scope=today")
+	require.Equal(t, full["user_id"], today["user_id"])
 	require.Equal(t, full["today_start"], today["today_start"])
 	require.Equal(t, 70., today["today_duration_sum_ms"])
 	require.Equal(t, 2., today["today_duration_count"])

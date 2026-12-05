@@ -62,6 +62,7 @@ export interface UserDashboardStats extends DashboardCurrentStats {
 }
 
 interface DashboardDay {
+  user_id: number
   today_start: string
   today_duration_sum_ms: number
   today_duration_count: number
@@ -288,8 +289,8 @@ export async function getById(id: number): Promise<UsageLog> {
  * @returns Dashboard statistics for current user
  */
 export function getDashboardStats(): Promise<UserDashboardStats>
-export function getDashboardStats(scope: 'full'): Promise<UserDashboardBaseline>
-export function getDashboardStats(scope: 'today'): Promise<UserDashboardTodayStats>
+export function getDashboardStats(scope: 'full'): Promise<UserDashboardBaseline | UserDashboardStats>
+export function getDashboardStats(scope: 'today'): Promise<UserDashboardTodayStats | UserDashboardStats>
 export async function getDashboardStats(scope?: 'today' | 'full'): Promise<UserDashboardStats | UserDashboardTodayStats> {
   const { data } = await apiClient.get<UserDashboardStats | UserDashboardTodayStats>('/usage/dashboard/stats', { params: { scope } })
   return data
