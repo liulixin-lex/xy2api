@@ -865,7 +865,7 @@ import UiChip from '@/components/ui/UiChip.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import AccountBarChips, { type BarChip } from '@/components/desk/AccountBarChips.vue'
 import ListToolRow from '@/components/desk/list/ListToolRow.vue'
-import { usePaperList } from '@/components/desk/list/usePaperList'
+import { columnKeys, usePaperList } from '@/components/desk/list/usePaperList'
 import { useTableViewport } from '@/composables/useTableViewport'
 import { formatListDateTime } from '@/utils/format'
 import ModelWhitelistSelector from '@/components/account/ModelWhitelistSelector.vue'
@@ -1817,7 +1817,7 @@ async function failOn(tab: SettingsTab, field: string, message: string): Promise
 const { phone, desktop } = useTableViewport()
 const tableAreaRef = ref<HTMLElement | null>(null)
 const tableRef = ref<InstanceType<typeof DataTable> | null>(null)
-const paper = usePaperList({ area: tableAreaRef, scrollBox: () => tableRef.value?.tableWrapperEl ?? null, desktop })
+const paper = usePaperList({ area: tableAreaRef, scrollBox: () => tableRef.value?.tableWrapperEl ?? null, desktop, columns: () => columnKeys(shownRecordColumns.value) })
 const backToList = () => paper.scrollToList(() => tableRef.value?.scrollToTop?.())
 
 // The full desktop set fits in a 1500px table area. Saved choices take precedence.

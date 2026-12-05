@@ -269,7 +269,7 @@ import type { MenuItem } from '@/components/ui/types'
 import AccountBarChips, { type BarChip } from '@/components/desk/AccountBarChips.vue'
 import ListToolRow from '@/components/desk/list/ListToolRow.vue'
 import ListColumnSettings from '@/components/desk/list/ListColumnSettings.vue'
-import { usePaperList } from '@/components/desk/list/usePaperList'
+import { columnKeys, usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/desk/list/formDialog.css'
 import '@/components/admin/commerceDesk/commerceDesk.css'
@@ -422,7 +422,7 @@ async function loadAnnouncements() {
 
 const tableAreaRef = ref<HTMLElement | null>(null)
 const tableRef = ref<InstanceType<typeof DataTable> | null>(null)
-const paper = usePaperList({ area: tableAreaRef, scrollBox: () => tableRef.value?.tableWrapperEl ?? null, desktop })
+const paper = usePaperList({ area: tableAreaRef, scrollBox: () => tableRef.value?.tableWrapperEl ?? null, desktop, columns: () => columnKeys(columns.value) })
 const backToList = () => paper.scrollToList(() => tableRef.value?.scrollToTop?.())
 const pageRange = computed(() => ({
   from: pagination.total ? (pagination.page - 1) * pagination.page_size + 1 : 0,

@@ -588,7 +588,7 @@ import { categoryTone } from '@/utils/categoryTone'
 import type { MenuItem } from '@/components/ui/types'
 import AccountBarChips, { type BarChip } from '@/components/desk/AccountBarChips.vue'
 import ListToolRow from '@/components/desk/list/ListToolRow.vue'
-import { usePaperList } from '@/components/desk/list/usePaperList'
+import { columnKeys, usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/desk/list/formDialog.css'
 import UserDrawer from '@/components/admin/user/drawer/UserDrawer.vue'
@@ -1325,7 +1325,7 @@ const onSearchInput = (value: string) => {
 
 // ---- The paper: from 1024px the page scrolls and the header sticks under the bar while the table fits ----
 const tableAreaRef = ref<HTMLElement | null>(null)
-const paper = usePaperList({ area: tableAreaRef, scrollBox: () => usersTableRef.value?.tableWrapperEl ?? null, desktop })
+const paper = usePaperList({ area: tableAreaRef, scrollBox: () => usersTableRef.value?.tableWrapperEl ?? null, desktop, columns: () => columnKeys(columns.value) })
 
 // ---- The user drawer: a row opens it, the row stays marked; previous / next walk the page's rows ----
 const drawer = reactive<{ open: boolean; id: number | null; tab: UserDrawerTab }>({ open: false, id: null, tab: 'overview' })

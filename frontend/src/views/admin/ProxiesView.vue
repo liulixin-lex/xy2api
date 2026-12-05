@@ -534,7 +534,7 @@ import ProxyDrawer, { type ProxyDrawerTab } from '@/components/admin/proxy/drawe
 import AccountBarChips, { type BarChip } from '@/components/desk/AccountBarChips.vue'
 import ListToolRow from '@/components/desk/list/ListToolRow.vue'
 import ListColumnSettings from '@/components/desk/list/ListColumnSettings.vue'
-import { usePaperList } from '@/components/desk/list/usePaperList'
+import { columnKeys, usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/desk/list/formDialog.css'
 import '@/components/admin/rowTools.css'
@@ -937,7 +937,7 @@ const sortHint = computed(() => {
 const tableSort = computed(() => ({ key: sortState.sort_by, order: sortState.sort_order }))
 
 // ---- The paper: from 1024px the page scrolls and the header sticks under the bar while the table fits ----
-const paper = usePaperList({ area: tableAreaRef, scrollBox: () => dataTableRef.value?.tableWrapperEl ?? null, desktop })
+const paper = usePaperList({ area: tableAreaRef, scrollBox: () => dataTableRef.value?.tableWrapperEl ?? null, desktop, columns: () => columnKeys(columns.value) })
 const scrollToList = () => paper.scrollToList(() => dataTableRef.value?.scrollToTop?.())
 
 const createModeOptions = computed(() => [

@@ -75,7 +75,7 @@ import Pagination from '@/components/common/Pagination.vue'
 import ListColumnSettings from '@/components/desk/list/ListColumnSettings.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import { useTicketColumns } from './useTicketColumns'
-import { usePaperList } from '@/components/desk/list/usePaperList'
+import { columnKeys, usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import './ticketDesk.css'
 import { useTableViewport } from '@/composables/useTableViewport'
@@ -149,7 +149,7 @@ async function load() {
 
 const tableAreaRef = ref<HTMLElement | null>(null)
 const tableRef = ref<InstanceType<typeof DataTable> | null>(null)
-const paper = usePaperList({ area: tableAreaRef, scrollBox: () => tableRef.value?.tableWrapperEl ?? null, desktop })
+const paper = usePaperList({ area: tableAreaRef, scrollBox: () => tableRef.value?.tableWrapperEl ?? null, desktop, columns: () => columnKeys(columns.value) })
 const backToList = () => paper.scrollToList(() => tableRef.value?.scrollToTop?.())
 const rangeText = computed(() => {
   if (!total.value) return '0 / 0'
