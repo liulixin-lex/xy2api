@@ -322,7 +322,7 @@ import UiSegmented from '@/components/ui/UiSegmented.vue'
 import AccountBarChips, { type BarChip } from '@/components/desk/AccountBarChips.vue'
 import ListToolRow from '@/components/desk/list/ListToolRow.vue'
 import ListColumnSettings from '@/components/desk/list/ListColumnSettings.vue'
-import { usePaperList } from '@/components/desk/list/usePaperList'
+import { columnKeys, usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/desk/list/formDialog.css'
 import '@/components/admin/rowTools.css'
@@ -528,7 +528,7 @@ const pageRange = computed(() => {
 // ---- The paper: from 1024px the page scrolls and the header sticks under the bar while the table fits ----
 const tableAreaRef = ref<HTMLElement | null>(null)
 const tableRef = ref<InstanceType<typeof DataTable> | null>(null)
-const paper = usePaperList({ area: tableAreaRef, scrollBox: () => (tableRef.value as { tableWrapperEl?: HTMLElement } | null)?.tableWrapperEl ?? null, desktop })
+const paper = usePaperList({ area: tableAreaRef, scrollBox: () => (tableRef.value as { tableWrapperEl?: HTMLElement } | null)?.tableWrapperEl ?? null, desktop, columns: () => columnKeys(columns.value) })
 const toList = () => paper.scrollToList(() => (tableRef.value as { scrollToTop?: () => void } | null)?.scrollToTop?.())
 
 // ---- The drawer ----

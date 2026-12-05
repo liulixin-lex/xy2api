@@ -595,7 +595,7 @@ import UiDrawer from '@/components/ui/UiDrawer.vue'
 import type { MenuItem } from '@/components/ui/types'
 import ListToolRow from '@/components/desk/list/ListToolRow.vue'
 import ListColumnSettings from '@/components/desk/list/ListColumnSettings.vue'
-import { usePaperList } from '@/components/desk/list/usePaperList'
+import { columnKeys, usePaperList } from '@/components/desk/list/usePaperList'
 import UsageFilterTags, { type UsageFilterTag } from '@/components/admin/usage/UsageFilterTags.vue'
 import StatusDot, { type StatusDotTone } from '@/components/common/StatusDot.vue'
 import BreakText from '@/components/common/BreakText.vue'
@@ -1352,7 +1352,7 @@ function onRowMenu(item: MenuItem) {
 /* The list on paper: from 1024px the page scrolls and the header sticks under the bar (usePaperList). */
 const tableAreaRef = ref<HTMLElement | null>(null)
 const jobsTableRef = ref<InstanceType<typeof DataTable> | null>(null)
-const paper = usePaperList({ area: tableAreaRef, scrollBox: () => jobsTableRef.value?.tableWrapperEl ?? null, desktop })
+const paper = usePaperList({ area: tableAreaRef, scrollBox: () => jobsTableRef.value?.tableWrapperEl ?? null, desktop, columns: () => columnKeys(columns.value) })
 
 /* The filters: the search waits for typing to pause; the selects apply at once. */
 let searchTimer: ReturnType<typeof setTimeout> | undefined

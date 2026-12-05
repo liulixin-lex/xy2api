@@ -127,7 +127,7 @@ import GroupBadge from '@/components/common/GroupBadge.vue'
 import BreakText from '@/components/common/BreakText.vue'
 import ListColumnSettings from '@/components/desk/list/ListColumnSettings.vue'
 import { useCdColumns } from '@/components/admin/commerceDesk/useCdColumns'
-import { usePaperList } from '@/components/desk/list/usePaperList'
+import { columnKeys, usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/admin/commerceDesk/commerceDesk.css'
 import PlanEditDialog from './PlanEditDialog.vue'
@@ -284,7 +284,7 @@ async function handleDeletePlan() {
 const barStamp = computed(() => (syncedAt.value === null ? null : stampTime(new Date(syncedAt.value))))
 const tableAreaRef = ref<HTMLElement | null>(null)
 const tableRef = ref<InstanceType<typeof DataTable> | null>(null)
-const paper = usePaperList({ area: tableAreaRef, scrollBox: () => (tableRef.value as { tableWrapperEl?: HTMLElement } | null)?.tableWrapperEl ?? null, desktop })
+const paper = usePaperList({ area: tableAreaRef, scrollBox: () => (tableRef.value as { tableWrapperEl?: HTMLElement } | null)?.tableWrapperEl ?? null, desktop, columns: () => columnKeys(planColumns.value) })
 const drawer = reactive<{ open: boolean; id: number | null }>({ open: false, id: null })
 const drawerPlan = computed(() => (drawer.id === null ? null : plans.value.find((p) => p.id === drawer.id) ?? null))
 const rowIds = computed(() => plans.value.map((p) => p.id))

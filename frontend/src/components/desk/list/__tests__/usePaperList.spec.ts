@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import { mount } from '@vue/test-utils'
-import { usePaperList } from '../usePaperList'
+import { columnKeys, usePaperList } from '../usePaperList'
 
 /** A scroll box whose content is `content` px wide in a box of `box` px. */
 const scrollBox = (box: number, content: number) => {
@@ -52,6 +52,8 @@ describe('usePaperList', () => {
     /** A scroll box holding a table; `windowed` adds DataTable's spacer row (rows not drawn). */
     const tableBox = (box: number, content: number, windowed = false) => {
       const el = scrollBox(box, content)
+      let boxWidth = box
+      let drawn = content
       const table = document.createElement('table')
       table.createTHead().insertRow().insertCell().textContent = 'Name'
       const body = table.createTBody()
@@ -65,21 +67,28 @@ describe('usePaperList', () => {
       }
       setWindowed(windowed)
       const setContent = (next: number) => {
-        Object.defineProperty(el, 'scrollWidth', { configurable: true, get: () => Math.max(box, next) })
-        Object.defineProperty(table, 'getBoundingClientRect', { configurable: true, value: () => new DOMRect(0, 0, Math.max(box, next), 100) })
+        drawn = next
+        Object.defineProperty(el, 'scrollWidth', { configurable: true, get: () => Math.max(boxWidth, next) })
+        Object.defineProperty(table, 'getBoundingClientRect', { configurable: true, value: () => new DOMRect(0, 0, Math.max(boxWidth, next), 100) })
       }
       setContent(content)
       el.append(table)
-      return { el, setWindowed, setContent }
+      /** The box's own width: the region's is the paper less its scrollbar gutter, the page mode's the paper's. */
+      const setBox = (next: number) => {
+        boxWidth = next
+        Object.defineProperty(el, 'clientWidth', { configurable: true, get: () => next })
+        setContent(drawn)
+      }
+      return { el, table, setWindowed, setContent, setBox }
     }
-    const paperHost = (box: HTMLElement, paper: { width: number }) => {
+    const paperHost = (box: HTMLElement, paper: { width: number }, columns?: () => string) => {
       let api!: ReturnType<typeof usePaperList>
       const el = document.createElement('div')
       Object.defineProperty(el, 'getBoundingClientRect', { configurable: true, value: () => new DOMRect(0, 0, paper.width, 600) })
       const area = ref<HTMLElement | null>(el)
       const wrapper = mount(defineComponent({
         setup() {
-          api = usePaperList({ area, scrollBox: () => box, desktop: ref(true) })
+          api = usePaperList({ area, scrollBox: () => box, desktop: ref(true), columns })
           return () => h('div')
         }
       }))
@@ -227,6 +236,186 @@ describe('usePaperList', () => {
       // 2 s on: the region, whose box makes DataTable fit again.
       await new Promise<void>((resolve) => setTimeout(resolve, 700))
       await frame()
+      expect(api().pageScroll.value).toBe(false)
+      wrapper.unmount()
+    })
+
+    // Review #2: hiding the column that overflowed can leave the box and the table their sizes (the blank takes its room),
+    // so no observer reports it; and two sets of columns whose headers read the same differ by their keys.
+    it('measures again when the columns change, by their keys, and leaves the region for other columns that fit', async () => {
+      const t = tableBox(1200, 1290)
+      const paper = { width: 1240 }
+      const keys = ref(['name', 'note', 'wide'])
+      const { wrapper, api } = paperHost(t.el, paper, () => columnKeys(keys.value.map((key) => ({ key }))))
+      await nextTick()
+      await frame()
+      await settle()
+      expect(api().pageScroll.value).toBe(false)
+      // The region (its box narrower by a 12px gutter) windows its rows; the wide value is not drawn, the blank fills the box.
+      t.setBox(1188)
+      t.setWindowed(true)
+      t.setContent(1188)
+      api().remeasure()
+      await frame()
+      expect(api().pageScroll.value).toBe(false)
+      // Other columns still wider than the page mode's box (1200px): the region, now for them.
+      keys.value = ['name', 'other']
+      t.setContent(1230)
+      await nextTick()
+      await frame()
+      await frame()
+      expect(api().pageScroll.value).toBe(false)
+      // The wide column hidden, the header's text and every size as they were, nothing remeasured by hand: the page mode.
+      t.setContent(1188)
+      keys.value = ['name', 'note']
+      await nextTick()
+      await frame()
+      await frame()
+      expect(api().pageScroll.value).toBe(true)
+      wrapper.unmount()
+    })
+
+    // Review #3: grown by the overflow, the table can still overflow the region's box (narrower by its gutter) while it fits
+    // the page mode's. Before, that took an early return and kept the region.
+    it("goes back once the paper has grown by the overflow, though the table still overflows the region's narrower box", async () => {
+      const t = tableBox(1200, 1205)
+      const paper = { width: 1240 }
+      const { wrapper, api } = paperHost(t.el, paper)
+      await nextTick()
+      await frame()
+      await settle()
+      expect(api().pageScroll.value).toBe(false)
+      t.setBox(1188)
+      t.setWindowed(true)
+      api().remeasure()
+      await frame()
+      expect(api().pageScroll.value).toBe(false)
+      // Grown by 4px, less than the overflow (5px): the region.
+      paper.width = 1244
+      t.setBox(1192)
+      api().remeasure()
+      await frame()
+      expect(api().pageScroll.value).toBe(false)
+      // Grown by 6px (the overflow + 1px) while the table grew too, past the page mode's box (1206px): the region.
+      paper.width = 1246
+      t.setBox(1194)
+      t.setContent(1210)
+      api().remeasure()
+      await frame()
+      expect(api().pageScroll.value).toBe(false)
+      // The same table: 11px over the region's box, within the page mode's: the page mode, and it stays there.
+      t.setContent(1205)
+      api().remeasure()
+      await frame()
+      expect(api().pageScroll.value).toBe(true)
+      t.setBox(1206)
+      t.setWindowed(false)
+      api().remeasure()
+      await frame()
+      await settle()
+      expect(api().pageScroll.value).toBe(true)
+      wrapper.unmount()
+    })
+
+    // Where the page's scrollbar is wider than the region's gutter (bars not reserved, 15–17 px), the region's box is the
+    // wider one, and a table that fits it is as wide as that box (DataTable's blank fills it): the way back reads what the
+    // drawn rows' columns need, for other columns and for a wider paper alike.
+    it("reads what the region's columns need on the way back, not a table stretched to a box wider than the page mode's", async () => {
+      const t = tableBox(1200, 1290)
+      const filler = t.table.tHead!.rows[0].insertCell()
+      filler.classList.add('dt-filler')
+      let blank = 0
+      Object.defineProperty(filler, 'getBoundingClientRect', { configurable: true, value: () => new DOMRect(0, 0, blank, 40) })
+      const paper = { width: 1240 }
+      const keys = ref(['name', 'note', 'wide'])
+      const { wrapper, api } = paperHost(t.el, paper, () => columnKeys(keys.value.map((key) => ({ key }))))
+      const boxed = async () => {
+        await nextTick()
+        await frame()
+        await settle()
+        expect(api().pageScroll.value).toBe(false)
+        // The region, 3px wider than the page mode's box; its drawn rows' columns need 1150px, the blank fills the rest.
+        t.setBox(1203)
+        t.setWindowed(true)
+        t.setContent(1203)
+        blank = 53
+        api().remeasure()
+        await frame()
+        expect(api().pageScroll.value).toBe(false)
+      }
+      await boxed()
+      // The wide column hidden: these columns fit the page mode's box (1200px), though the table as drawn is 1203px.
+      keys.value = ['name', 'note']
+      await nextTick()
+      await frame()
+      await frame()
+      expect(api().pageScroll.value).toBe(true)
+      // Wider columns again, every row drawn: the region (by 90px).
+      t.setBox(1200)
+      t.setWindowed(false)
+      t.setContent(1290)
+      blank = 0
+      keys.value = ['name', 'note', 'wide']
+      await boxed()
+      // The paper 89px wider (the region's box 1292px, the table stretched to it): the region.
+      paper.width = 1329
+      t.setBox(1292)
+      t.setContent(1292)
+      blank = 142
+      api().remeasure()
+      await frame()
+      expect(api().pageScroll.value).toBe(false)
+      // 91px wider: the page mode, the table as drawn 3px wider than the page mode's box (1291px).
+      paper.width = 1331
+      t.setBox(1294)
+      t.setContent(1294)
+      blank = 144
+      api().remeasure()
+      await frame()
+      expect(api().pageScroll.value).toBe(true)
+      wrapper.unmount()
+    })
+
+    // Review #5: one deadline for the gap-only wait, from the first time it was seen; a width that keeps moving (a live
+    // value while DataTable's fit waits for the scrolling to stop) does not put it off.
+    it('takes the region 2 s after a gap-only overflow was first seen, however its width moves meanwhile', async () => {
+      const t = tableBox(1200, 1100)
+      const head = t.el.querySelector('thead tr') as HTMLTableRowElement
+      for (let i = 0; i < 10; i++) head.insertCell().classList.add('dt-gl', 'dt-gr')
+      const { wrapper, api } = paperHost(t.el, { width: 1240 })
+      await nextTick()
+      await frame()
+      t.el.style.setProperty('--dt-gap-half', '6px')
+      // Columns 1180–1182px all along (120px of gaps), the drawn width moving every 0.5 s.
+      for (const width of [1300, 1302, 1300]) {
+        t.setContent(width)
+        api().remeasure()
+        await frame()
+        expect(api().pageScroll.value).toBe(true)
+        await new Promise<void>((resolve) => setTimeout(resolve, 500))
+      }
+      // 2 s from the first: the region (a wait restarted by the last change would run until 3 s).
+      await new Promise<void>((resolve) => setTimeout(resolve, 700))
+      await frame()
+      expect(api().pageScroll.value).toBe(false)
+      wrapper.unmount()
+    })
+
+    // Review #6: a box drawn scaled (a dialog's entrance at 0.98) reads its layout: drawn, the table looks narrower than
+    // the box it overflows.
+    it('reads a box drawn scaled from its layout, scrollWidth against clientWidth', async () => {
+      const t = tableBox(1200, 1100)
+      const { wrapper, api } = paperHost(t.el, { width: 1240 })
+      await nextTick()
+      await frame()
+      // Laid out 1209px in a 1200px box; drawn at 0.98, the table reads 1185px and the box 1176px.
+      Object.defineProperty(t.el, 'offsetWidth', { configurable: true, get: () => 1200 })
+      Object.defineProperty(t.el, 'getBoundingClientRect', { configurable: true, value: () => new DOMRect(0, 0, 1176, 600) })
+      Object.defineProperty(t.el, 'scrollWidth', { configurable: true, get: () => 1209 })
+      Object.defineProperty(t.table, 'getBoundingClientRect', { configurable: true, value: () => new DOMRect(0, 0, 1185, 100) })
+      api().remeasure()
+      await frame()
+      await settle()
       expect(api().pageScroll.value).toBe(false)
       wrapper.unmount()
     })

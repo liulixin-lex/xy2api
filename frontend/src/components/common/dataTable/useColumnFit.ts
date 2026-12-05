@@ -200,9 +200,12 @@ export function useColumnFit(options: ColumnFitOptions) {
    * scrollWidth. The frozen columns' edge shades the scrollable class switches on stick out past a table that fits (a
    * page that scrolls as a whole does not clip its table's box), and scrollWidth counts them: the class kept itself on
    * after a moment's overflow, shading a table that does not scroll. A table not laid out (no width) falls back to the
-   * box's scrollWidth.
+   * box's scrollWidth. A box drawn scaled (a dialog's entrance at 0.98: its drawn width differs from its laid-out
+   * offsetWidth) reads its layout as before, scrollWidth against clientWidth: the drawn table would read narrower than
+   * the box it overflows, and the transform ending reports no resize to correct it.
    */
   const overflows = (wrapper: HTMLElement, width: number) => {
+    if (Math.abs(wrapper.getBoundingClientRect().width - wrapper.offsetWidth) > 1) return wrapper.scrollWidth > width
     const tableWidth = wrapper.querySelector<HTMLElement>(':scope > table')?.getBoundingClientRect().width
     return (tableWidth || wrapper.scrollWidth) - width > 0.5
   }

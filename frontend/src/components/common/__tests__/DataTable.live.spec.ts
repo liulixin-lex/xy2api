@@ -255,6 +255,29 @@ describe('DataTable sideways scroll state', () => {
     wrapper.unmount()
   })
 
+  // Round 20 review #6: a box drawn scaled (a dialog's entrance at 0.98) reads its layout as before round 20, scrollWidth
+  // against clientWidth: drawn, the table looks narrower than the box it overflows, and the transform ending reports no
+  // resize to correct it (the region's keyboard stop and edge shades would stay off).
+  it('reads a box drawn scaled from its layout, not from its drawn table (round 20)', async () => {
+    stubViewport(true)
+    const resized = observeResizes()
+    const wrapper = mount(DataTable, { props: { columns, data: rows(1), rowKey: 'id', scrollLabel: 'Keys' } })
+    await nextTick()
+    const box = wrapper.get('.table-wrapper').element as HTMLElement
+    const table = box.querySelector(':scope > table')!
+    // An 805px table laid out in an 800px box, drawn at 0.98: the box reads 784px, the table 789px.
+    Object.defineProperty(box, 'clientWidth', { configurable: true, get: () => 800 })
+    Object.defineProperty(box, 'offsetWidth', { configurable: true, get: () => 800 })
+    Object.defineProperty(box, 'scrollWidth', { configurable: true, get: () => 805 })
+    vi.spyOn(box, 'getBoundingClientRect').mockImplementation(() => ({ width: 784 }) as DOMRect)
+    vi.spyOn(table, 'getBoundingClientRect').mockImplementation(() => ({ width: 789 }) as DOMRect)
+    resized(table)
+    await nextTick()
+    expect(box.classList.contains('is-scrollable')).toBe(true)
+    expect(box.getAttribute('tabindex')).toBe('0')
+    wrapper.unmount()
+  })
+
   // 7g-4 measured the actions column on every resize of the wrapper (opening it and closing it again, two renders of
   // every row); nothing read the result, and round 11 F1 dropped it: neither resize looks the column up.
   it('does not measure the actions column on a resize of the table or the wrapper (7g-4, F1)', async () => {

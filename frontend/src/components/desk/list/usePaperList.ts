@@ -35,6 +35,19 @@ export function tableNeed(box: HTMLElement, table: HTMLTableElement): number {
   return table.getBoundingClientRect().width - gives
 }
 
+/** Columns told apart by their keys (usePaperList's `columns`): two sets whose headers read the same still differ. */
+export const columnKeys = (columns: readonly { key: string }[]) => JSON.stringify(columns.map((column) => column.key))
+
+/**
+ * The box is drawn scaled (a transform: a dialog's entrance at 0.98, say), so a drawn width is not its laid-out one
+ * (offsetWidth). Its widths are read from the layout then (scrollWidth), as before round 20. The paper lists are pages,
+ * never scaled today; DataTable's checkScrollable has the same guard.
+ */
+export const drawnScaled = (box: HTMLElement) => Math.abs(box.getBoundingClientRect().width - box.offsetWidth) > 1
+
+/** How long the page mode waits for DataTable to fit its gaps to wider columns that fit (see usePaperList). */
+export const GAP_FIT_WAIT_MS = 2000
+
 export function usePaperList(options: {
   /** The paper's table area (the element around DataTable) */
   area: Ref<HTMLElement | null>
@@ -42,6 +55,11 @@ export function usePaperList(options: {
   scrollBox: () => HTMLElement | null
   /** From 1024px */
   desktop: Ref<boolean>
+  /**
+   * The shown columns, told apart by their keys (columnKeys(columns)): another set measures again (hiding a column can
+   * change nothing any observer sees), and leaves the region if it fits the page mode. Without it, the header's text.
+   */
+  columns?: () => string
 }) {
   const fits = ref(true)
   const pageScroll = computed(() => options.desktop.value && fits.value)
@@ -53,37 +71,60 @@ export function usePaperList(options: {
    * only as wide as the rows it draws), so fitting the region does not prove fitting the page mode. And a table can be
    * wider for a moment while rows mount. Now:
    * - the page mode leaves for an overflow that lasts: still there once the browser is idle, the table no narrower; a
-   *   table wider only by DataTable's gaps (its columns fit) is DataTable's to fit, and is given 2 s to do it;
-   * - the region leaves for a paper wider than the one the table overflowed, by at least as much as it overflowed; for
-   *   another header (another set of columns); or once it draws every row (no windowing) and fits a box no wider than
-   *   the page mode's — the same table in a box at least as wide fits there too. Never because its first rows alone fit.
+   *   table wider only by DataTable's gaps (its columns fit) is DataTable's to fit, and is given 2 s from the first time
+   *   it was seen so (however its width moves meanwhile);
+   * - the region leaves only for a page mode whose box the columns of its drawn rows fit (the region's own box is
+   *   narrower or wider by the bars): once the paper is wider than the one the table overflowed by at least as much as
+   *   it overflowed; for another set of columns (by their keys); or once it draws every row (no windowing) — the same
+   *   table in a box at least as wide fits there too. Never because its first rows alone fit.
    * Each switch back is to a page mode the table fits, or follows a change from outside: the modes cannot alternate.
    * Whether the table fits is read on the table itself, not on its box's scrollWidth (which counts DataTable's edge
-   * shades sticking out past a table that fits): in the page mode on what its columns need at the least (tableNeed: a
-   * table wider only by gaps DataTable has not yet fitted to a wider value does not overflow), in the region on its
-   * width as drawn (it goes back only once that fits).
+   * shades sticking out past a table that fits), on what its columns need at the least (tableNeed: a table wider only
+   * by gaps DataTable has not yet fitted to a wider value does not overflow; a table that fits its box is stretched to
+   * it). The page mode leaves only while the table as drawn overflows too; the region stays while the page mode's box
+   * is narrower than that need.
    */
   let overflowed: { paper: number; box: number; by: number; head: string } | null = null
+  /** An overflow the page mode has seen whose columns need more than the box: the narrowest need since, and whether the browser has been idle since. */
+  let settling: { need: number; ready: boolean } | null = null
   /**
-   * An overflow the page mode has seen and not yet acted on: the narrowest need since (tableNeed), the table's width as
-   * drawn, whether its columns fit (only DataTable's gaps overflow: `owed`), and whether its wait is over.
+   * The same overflow seen with columns that fit (only DataTable's gaps overflow): one deadline, GAP_FIT_WAIT_MS from
+   * the first time it was seen so (`due` once over). The table's width moving meanwhile does not restart it; only a
+   * table that fits again ends it.
    */
-  let settling: { need: number; width: number; owed: boolean; ready: boolean } | null = null
+  let owing: { due: boolean } | null = null
   let cancelSettle = () => {}
-  /** Looks again once the browser is idle (ms 0), or after ms. */
-  const settleAfter = (ms: number) => {
+  let cancelOwing = () => {}
+  /** Looks again once the browser is idle (a 250 ms timer without requestIdleCallback). */
+  const settleWhenIdle = () => {
     cancelSettle()
     const done = () => {
       if (settling) settling.ready = true
       schedule()
     }
-    if (!ms && typeof requestIdleCallback === 'function') {
+    if (typeof requestIdleCallback === 'function') {
       const handle = requestIdleCallback(done, { timeout: 1000 })
       cancelSettle = () => cancelIdleCallback(handle)
     } else {
-      const handle = window.setTimeout(done, ms || 250)
+      const handle = window.setTimeout(done, 250)
       cancelSettle = () => clearTimeout(handle)
     }
+  }
+  const startOwing = () => {
+    cancelOwing()
+    owing = { due: false }
+    const handle = window.setTimeout(() => {
+      if (owing) owing.due = true
+      schedule()
+    }, GAP_FIT_WAIT_MS)
+    cancelOwing = () => clearTimeout(handle)
+  }
+  /** The overflow is over (the table fits, or the mode changed): no wait left. */
+  const clearWaits = () => {
+    settling = null
+    owing = null
+    cancelSettle()
+    cancelOwing()
   }
   /** The paper's width as the page mode has it, read the same in either mode: the table area plus the page's scrollbar. */
   const paper = () => (options.area.value?.getBoundingClientRect().width ?? 0) + window.innerWidth - document.documentElement.clientWidth
@@ -94,41 +135,61 @@ export function usePaperList(options: {
     const box = options.scrollBox()
     if (!box || !box.clientWidth) return
     const table = box.querySelector<HTMLTableElement>(':scope > table')
-    const head = table?.tHead?.rows[0]?.textContent ?? ''
+    const head = options.columns ? options.columns() : (table?.tHead?.rows[0]?.textContent ?? '')
     // The table's own width against the box: DataTable's edge shades (while it scrolls sideways) stick out past a table
-    // that fits, and the box's scrollWidth counts them; it also rounds a table a pixel over its box down to a fit.
-    const width = table ? table.getBoundingClientRect().width : box.scrollWidth
+    // that fits, and the box's scrollWidth counts them; it also rounds a table a pixel over its box down to a fit. A box
+    // drawn scaled is read from its layout instead (drawnScaled).
+    const drawn = !!table && !drawnScaled(box)
+    const width = drawn ? table.getBoundingClientRect().width : box.scrollWidth
     if (fits.value) {
       if (width - box.clientWidth <= 1) {
+        clearWaits()
+        return
+      }
+      const need = drawn ? tableNeed(box, table) : width
+      const owed = need - box.clientWidth <= 1
+      if (owed) {
+        // Columns that fit (only DataTable's gaps overflow): DataTable's fit, a moment later, ends it. One deadline from
+        // the first time this overflow was seen so; a width that keeps moving does not put it off. Columns that overflow
+        // again afterwards wait for the browser's idle again.
+        if (!owing) startOwing()
         settling = null
         cancelSettle()
-        return
-      }
-      const need = table ? tableNeed(box, table) : width
-      const owed = need - box.clientWidth <= 1
-      if (!settling || need < settling.need - 0.5 || owed !== settling.owed || (owed && Math.abs(width - settling.width) > 0.5)) {
+        if (!owing?.due) return
+      } else if (!settling || need < settling.need - 0.5) {
         // Seen now, or the table has narrowed since (it may be settling): looked at again once the browser is idle (the
-        // work in hand done). A table that only grows wider (more rows drawn in) overflows for real: no new wait. Columns
-        // that fit (only DataTable's gaps overflow) wait for DataTable's fit, a moment later: 2 s from its last change.
-        settling = { need, width, owed, ready: false }
-        settleAfter(owed ? 2000 : 0)
+        // work in hand done). A table that only grows wider (more rows drawn in) overflows for real: no new wait.
+        settling = { need, ready: false }
+        settleWhenIdle()
         return
-      }
-      if (!settling.ready) return
-      settling = null
-      // Overflowing still: for real, or DataTable has not fitted its gaps in 2 s (the region's box makes it fit them).
+      } else if (!settling.ready) return
+      clearWaits()
+      // Overflowing still: for real, or DataTable has not fitted its gaps in time (the region's box makes it fit them).
       overflowed = { paper: paper(), box: box.clientWidth, by: Math.max(1, Math.ceil((owed ? width : need) - box.clientWidth)), head }
       fits.value = false
       return
     }
-    if (width - box.clientWidth > 1) return
-    if (overflowed && overflowed.head === head) {
+    if (overflowed) {
       const now = paper()
-      // The page mode's box now: the one the table overflowed, as much wider as the paper is. Every row drawn, a table
-      // no wider than that needs no more there (tableNeed is at most the table's width).
+      // The page mode's box now: the one the table overflowed, as much wider as the paper is. The region's own box is
+      // narrower by its gutter, or wider where the page's scrollbar is wider than that gutter (bars not reserved).
       const pageBox = overflowed.box + now - overflowed.paper
-      if (now < overflowed.paper + overflowed.by && !(drawsAllRows(table) && width - pageBox <= 1)) return
-    }
+      // Back only to a page mode whose box the drawn rows' columns fit: what they need (tableNeed), not the drawn width
+      // (a table that fits the region's box is as wide as that box, DataTable's blank and gaps filling it).
+      const need = drawn ? tableNeed(box, table) : width
+      const fitsPage = need - pageBox <= 1
+      if (overflowed.head !== head) {
+        // Other columns: the page mode if they fit its box; else the region, now for these columns.
+        if (!fitsPage) {
+          overflowed = { paper: now, box: pageBox, by: Math.max(1, Math.ceil(need - pageBox)), head }
+          return
+        }
+      } else if (!fitsPage || (now < overflowed.paper + overflowed.by && !drawsAllRows(table))) {
+        // The same columns: back once the paper has grown by the overflow (whatever the region's narrower box shows), or
+        // once every row is drawn (the whole table is the drawn one; tableNeed is at most the table's width).
+        return
+      }
+    } else if (width - box.clientWidth > 1) return
     overflowed = null
     fits.value = true
   }
@@ -161,10 +222,15 @@ export function usePaperList(options: {
   }
   onMounted(() => void nextTick(observe))
   watch(options.scrollBox, () => void nextTick(observe))
+  // Another set of columns measures again: hiding one can leave the box and the table their sizes (the blank takes the
+  // room), so no observer reports it. Watched from the mount (stopped with the component): a page may declare its
+  // columns after this call, and the first measure comes after the mount anyway.
+  const columns = options.columns
+  if (columns) onMounted(() => watch(columns, () => void nextTick(schedule)))
   onBeforeUnmount(() => {
     observer?.disconnect()
     if (frame) cancelAnimationFrame(frame)
-    cancelSettle()
+    clearWaits()
   })
 
   /** The header is stuck under the bar (rows pass under it): it takes the paper's solid fill then. */
