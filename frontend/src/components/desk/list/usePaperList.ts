@@ -75,16 +75,27 @@ export function usePaperList(options: {
    *   it was seen so (however its width moves meanwhile);
    * - the region leaves only for a page mode whose box the columns of its drawn rows fit (the region's own box is
    *   narrower or wider by the bars): once the paper is wider than the one the table overflowed by at least as much as
-   *   it overflowed; for another set of columns (by their keys); or once it draws every row (no windowing) — the same
-   *   table in a box at least as wide fits there too. Never because its first rows alone fit.
+   *   it overflowed; for another set of columns (by their keys); or, when its columns overflowed, once it draws every
+   *   row (no windowing) — the same table in a box at least as wide fits there too. Never because its first rows alone
+   *   fit. A region taken at the 2 s deadline (the columns fitted all along, DataTable never fitted its gaps) does not
+   *   leave for every row drawn: those columns fitted the page mode's box before the switch too, so it proves nothing,
+   *   and the region still draws every row in its first frames (its window of rows comes a frame later), which took
+   *   the page mode back at once, to wait 2 s again (the follow-up of 2026-12-05). It leaves for the wider paper or
+   *   other columns; until then it stays the region.
    * Each switch back is to a page mode the table fits, or follows a change from outside: the modes cannot alternate.
+   * A region taken for columns that overflow cannot leave through those first frames either: every row drawn, its
+   * columns need what they needed a frame before, more than the page mode's box, unless the rows' content has changed.
    * Whether the table fits is read on the table itself, not on its box's scrollWidth (which counts DataTable's edge
    * shades sticking out past a table that fits), on what its columns need at the least (tableNeed: a table wider only
    * by gaps DataTable has not yet fitted to a wider value does not overflow; a table that fits its box is stretched to
    * it). The page mode leaves only while the table as drawn overflows too; the region stays while the page mode's box
    * is narrower than that need.
    */
-  let overflowed: { paper: number; box: number; by: number; head: string } | null = null
+  /**
+   * The page mode's lasting overflow: the paper and the box it had, by how much, with which columns, and whether it was
+   * owed (the columns fitted; only DataTable's gaps overflowed until the 2 s deadline).
+   */
+  let overflowed: { paper: number; box: number; by: number; head: string; owed: boolean } | null = null
   /** An overflow the page mode has seen whose columns need more than the box: the narrowest need since, and whether the browser has been idle since. */
   let settling: { need: number; ready: boolean } | null = null
   /**
@@ -165,7 +176,7 @@ export function usePaperList(options: {
       } else if (!settling.ready) return
       clearWaits()
       // Overflowing still: for real, or DataTable has not fitted its gaps in time (the region's box makes it fit them).
-      overflowed = { paper: paper(), box: box.clientWidth, by: Math.max(1, Math.ceil((owed ? width : need) - box.clientWidth)), head }
+      overflowed = { paper: paper(), box: box.clientWidth, by: Math.max(1, Math.ceil((owed ? width : need) - box.clientWidth)), head, owed }
       fits.value = false
       return
     }
@@ -181,12 +192,13 @@ export function usePaperList(options: {
       if (overflowed.head !== head) {
         // Other columns: the page mode if they fit its box; else the region, now for these columns.
         if (!fitsPage) {
-          overflowed = { paper: now, box: pageBox, by: Math.max(1, Math.ceil(need - pageBox)), head }
+          overflowed = { paper: now, box: pageBox, by: Math.max(1, Math.ceil(need - pageBox)), head, owed: false }
           return
         }
-      } else if (!fitsPage || (now < overflowed.paper + overflowed.by && !drawsAllRows(table))) {
-        // The same columns: back once the paper has grown by the overflow (whatever the region's narrower box shows), or
-        // once every row is drawn (the whole table is the drawn one; tableNeed is at most the table's width).
+      } else if (!fitsPage || (now < overflowed.paper + overflowed.by && (overflowed.owed || !drawsAllRows(table)))) {
+        // The same columns: back once the paper has grown by the overflow (whatever the region's narrower box shows), or,
+        // when the columns overflowed, once every row is drawn (the whole table is the drawn one; tableNeed is at most the
+        // table's width). An owed overflow's columns fitted all along: only the wider paper.
         return
       }
     } else if (width - box.clientWidth > 1) return

@@ -240,6 +240,78 @@ describe('usePaperList', () => {
       wrapper.unmount()
     })
 
+    // The follow-up (2026-12-05, accounts at 1920px): DataTable's fit left the page mode's table wider than its box by its
+    // gaps alone and never fitted again. The region taken at the deadline draws every row in its first frames (its window
+    // of rows comes a frame later), and their columns fit the page mode's box: it went straight back, and again 2 s later.
+    it('keeps a region taken at the gap deadline, though it draws every row and they fit, until the paper grows by the overflow', async () => {
+      const t = tableBox(1200, 1100)
+      const head = t.el.querySelector('thead tr') as HTMLTableRowElement
+      for (let i = 0; i < 10; i++) head.insertCell().classList.add('dt-gl', 'dt-gr')
+      const paper = { width: 1240 }
+      const { wrapper, api } = paperHost(t.el, paper)
+      await nextTick()
+      await frame()
+      // 100px over the box by gaps DataTable never fits again (20 sides × 6px): the columns need 1180px.
+      t.el.style.setProperty('--dt-gap-half', '6px')
+      t.setContent(1300)
+      api().remeasure()
+      await frame()
+      await new Promise<void>((resolve) => setTimeout(resolve, 2100))
+      await frame()
+      expect(api().pageScroll.value).toBe(false)
+      // The region's first frames: its box narrower by the gutter, every row still drawn, the columns within the page
+      // mode's 1200px box. Then its rows windowed, and every row drawn again (a filter): the region all along.
+      t.setBox(1188)
+      for (let i = 0; i < 3; i++) {
+        api().remeasure()
+        await frame()
+        expect(api().pageScroll.value).toBe(false)
+      }
+      t.setWindowed(true)
+      api().remeasure()
+      await frame()
+      t.setWindowed(false)
+      api().remeasure()
+      await frame()
+      await settle()
+      expect(api().pageScroll.value).toBe(false)
+      // The paper 99px wider: the region still.
+      paper.width = 1339
+      t.setBox(1287)
+      api().remeasure()
+      await frame()
+      expect(api().pageScroll.value).toBe(false)
+      // Wider by the overflow (100px): the page mode, and it stays there (the table as drawn fits its box).
+      paper.width = 1340
+      t.setBox(1288)
+      api().remeasure()
+      await frame()
+      expect(api().pageScroll.value).toBe(true)
+      t.setBox(1300)
+      api().remeasure()
+      await frame()
+      await settle()
+      expect(api().pageScroll.value).toBe(true)
+      wrapper.unmount()
+    })
+
+    it('keeps a region taken for columns that overflow through its first frames, every row still drawn', async () => {
+      const t = tableBox(1200, 1202)
+      const { wrapper, api } = paperHost(t.el, { width: 1240 })
+      await nextTick()
+      await frame()
+      await settle()
+      expect(api().pageScroll.value).toBe(false)
+      // The same rows, the same columns (2px over the page mode's box) in the region's narrower box: the region.
+      t.setBox(1188)
+      for (let i = 0; i < 3; i++) {
+        api().remeasure()
+        await frame()
+        expect(api().pageScroll.value).toBe(false)
+      }
+      wrapper.unmount()
+    })
+
     // Review #2: hiding the column that overflowed can leave the box and the table their sizes (the blank takes its room),
     // so no observer reports it; and two sets of columns whose headers read the same differ by their keys.
     it('measures again when the columns change, by their keys, and leaves the region for other columns that fit', async () => {
