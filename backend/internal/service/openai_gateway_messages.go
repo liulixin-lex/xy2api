@@ -533,8 +533,8 @@ retryMessagesResponsesWire:
 		// Prefer explicit decrypt errors; also strip once on any 400 when the
 		// outbound body still carries reasoning.encrypted_content (account
 		// switch often returns opaque "Upstream error: 400").
-		shouldStrip := isGrokInvalidEncryptedContentResponse(resp.StatusCode, respBody) ||
-			requestHasGrokEncryptedReasoning(responsesBody)
+		explicit := isGrokInvalidEncryptedContentResponse(resp.StatusCode, respBody)
+		shouldStrip := explicit || requestHasGrokEncryptedReasoning(responsesBody)
 		if !shouldStrip {
 			resp.Body = io.NopCloser(bytes.NewReader(respBody))
 			break
@@ -548,6 +548,9 @@ retryMessagesResponsesWire:
 			break
 		}
 		responsesBody = retryBody
+		if !explicit {
+			resilience.CountEncryptedCompatibility(resilience.EncryptedMessagesOrdinaryStrip)
+		}
 		logger.L().Info("openai messages: retrying after stripping invalid Grok encrypted_content",
 			zap.Int64("account_id", account.ID),
 			zap.Bool("cache_identity_present", strings.TrimSpace(grokCacheIdentity) != ""),

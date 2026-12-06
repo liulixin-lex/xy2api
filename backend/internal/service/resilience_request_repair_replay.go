@@ -259,7 +259,7 @@ func (s *OpenAIGatewayService) openAIRequestRepairAfterSignal(ctx context.Contex
 		r.noteHTTPEncryptedRepair(ctx, signal.encrypted)
 		r.rejectedFieldRetryState.remember(signal.next)
 		if lineage := s.beginOpenAIM3(c, r.body); lineage != nil {
-			s.markHTTPInvalidEncryptedContent(lineage.groupID, lineage.session, account.ID, r.credentialVersion, signal.encrypted.Digests)
+			s.markHTTPInvalidEncryptedContent(lineage.encryptedLineageGroup, lineage.session, account.ID, r.credentialVersion, signal.encrypted.Digests)
 		}
 	}
 	logger.FromContext(ctx).Info("resilience.request_repair_replay",

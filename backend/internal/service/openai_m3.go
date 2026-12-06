@@ -44,7 +44,7 @@ type openAIM3Account struct {
 	replayed bool
 }
 type openAIM3Request struct {
-	groupID  int64
+	encryptedLineageGroup
 	session  string
 	accounts map[int64]*openAIM3Account
 }
@@ -67,7 +67,7 @@ func (s *OpenAIGatewayService) beginOpenAIM3(c *gin.Context, body []byte) *openA
 		}
 	}
 	r := &openAIM3Request{session: s.openAIWSLineageSessionHashFromContext(c, body), accounts: make(map[int64]*openAIM3Account)}
-	r.groupID = getOpenAIGroupIDFromContext(c)
+	r.encryptedLineageGroup = encryptedLineageGroupFrom(c)
 	c.Set(openAIM3ContextKey, r)
 	return r
 }
@@ -214,8 +214,9 @@ func (a *openAIM3Attempt) persist(ctx context.Context, slots []openAIBadEncrypte
 		return
 	}
 	if store := a.service.getOpenAIWSStateStore(); store != nil {
-		n := store.MarkSessionBadEncryptedSlots(a.request.groupID, openAIEncryptedLineageVersionedSession(a.request.session, a.credentialVersion), a.account.ID, slots, a.service.openAIWSSessionStickyTTL())
+		n := store.MarkSessionBadEncryptedSlots(a.request.encryptedLineageGroup, openAIEncryptedLineageVersionedSession(a.request.session, a.credentialVersion), a.account.ID, slots, a.service.openAIWSSessionStickyTTL())
 		if n > 0 {
+			resilience.CountEncryptedCompatibility(resilience.EncryptedM3Learn)
 			a.event(ctx, "resilience.m3_learned", n)
 		}
 	}
@@ -231,13 +232,13 @@ func (a *openAIM3Attempt) derive(ctx context.Context, body []byte) ([]byte, erro
 	}
 	var bad map[openAIBadEncryptedSlot]struct{}
 	if store := a.service.getOpenAIWSStateStore(); store != nil && a.credentialVersion != "" {
-		bad = store.GetSessionBadEncryptedSlots(a.request.groupID, openAIEncryptedLineageVersionedSession(a.request.session, a.credentialVersion), a.account.ID)
+		bad = store.GetSessionBadEncryptedSlots(a.request.encryptedLineageGroup, openAIEncryptedLineageVersionedSession(a.request.session, a.credentialVersion), a.account.ID)
+	}
+	if len(bad) == 0 && len(a.state.replaced) == 0 {
+		return body, nil
 	}
 	slots, _, err := openAIM3Slots(body)
 	if err != nil {
-		if len(bad) == 0 && len(a.state.replaced) == 0 {
-			return body, nil
-		}
 		return nil, a.failure(resilience.StateNone, "", "shape")
 	}
 	count := 0

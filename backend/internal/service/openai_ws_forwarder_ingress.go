@@ -578,7 +578,8 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 	useHTTPBridge := forceHTTPBridge || s.shouldBridgeOpenAIWSHTTP(account, firstPayload.payloadBytes, firstPayload.previousResponseID)
 	turnState := strings.TrimSpace(c.GetHeader(openAIWSTurnStateHeader))
 	stateStore := s.getOpenAIWSStateStore()
-	groupID := getOpenAIGroupIDFromContext(c)
+	lineageGroup := encryptedLineageGroupFrom(c)
+	groupID := lineageGroup.groupID
 	apiKeyID := getAPIKeyIDFromContext(c)
 	var history openAIWSReplayHistory
 	transport := "websocket"
@@ -672,7 +673,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 			}
 			// 剥离本会话已知失效的加密项，阻断同一失效密文随历史反复触发上游拒绝。
 			// A rejected encrypted item invalidates its saved replay prefix.
-			if invalidDigests := s.sessionInvalidEncryptedContentDigests(groupID, sessionHash); len(invalidDigests) > 0 {
+			if invalidDigests := s.sessionInvalidEncryptedContentDigests(lineageGroup, sessionHash); len(invalidDigests) > 0 {
 				if _, removed := stripOpenAIInvalidEncryptedContentFromReplayItems(parent.items, invalidDigests); removed > 0 {
 					parent.items = nil
 				}
@@ -1169,7 +1170,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 				if fallbackReason == openAIWSFallbackReasonInvalidEncryptedContent {
 					// 记录被上游拒绝的密文摘要；错误照旧透传，下一轮进场时按摘要预剥离。
 					if digests := collectOpenAIEncryptedContentDigestsRaw(payload); len(digests) > 0 {
-						s.markOpenAIWSInvalidEncryptedContentLineage(groupID, sessionHash, digests)
+						s.markOpenAIWSInvalidEncryptedContentLineage(lineageGroup, sessionHash, digests)
 						logOpenAIWSModeInfo(
 							"ingress_ws_invalid_encrypted_lineage_mark account_id=%d turn=%d digests=%d",
 							account.ID,
@@ -1551,7 +1552,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 		skipBeforeTurn = false
 		// 剥离本会话已知失效的加密项，阻断同一失效密文随历史反复触发上游拒绝。
 		// A rejected encrypted item invalidates its saved replay prefix.
-		if invalidDigests := s.sessionInvalidEncryptedContentDigests(groupID, sessionHash); len(invalidDigests) > 0 {
+		if invalidDigests := s.sessionInvalidEncryptedContentDigests(lineageGroup, sessionHash); len(invalidDigests) > 0 {
 			if _, removed := stripOpenAIInvalidEncryptedContentFromReplayItems(parent.items, invalidDigests); removed > 0 {
 				parent.items = nil
 			}

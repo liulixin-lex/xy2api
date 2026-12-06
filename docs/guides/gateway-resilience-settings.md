@@ -317,6 +317,10 @@ Codex 客户端会发出不带 `call_id` 的具名 `function_call_output`（`nam
 - **旧写法 `holdout_percent`。** 早期测试版本用一个 `holdout_percent` 同时控制两项。现在不再读取它：库里保留的旧键按未知键忽略，该层级的两项改为照常继承（分组继承全局的新键，全局没有新键时为 0，即不留对照）；通过 `PUT` 提交会返回 400，错误信息会给出两个替代键。要保持原来的效果，在同一层级（全局或同一分组）把两个新键都写成原来的值。早期测试版本不认识这两个新键，所以不能在旧版本上先改写：先在旧版本把 `error_budget.window_seconds` 改为 604800（否则升级后整份设置校验失败，运行中的实例保留上一次有效值、冷启动回到出厂设置），升级后在新版本的管理页保存两个新键、刷新核对生效，再开始试验。
 - **已切换的分组不能改回旧行为。** 保存时比较每个分组改动前后的生效取值（直接写值、继承全局值、删除覆盖、整表替换都算）：某个分组的 `grok_compact_failed_status` 已经是 `as_upstream`，就不能再变回 `legacy_completed`（把失败写成完成不是可回退的取值，只能回退二进制）；某个分组的 `compaction_on_reject` 已离开 `legacy_omit`、或 `current_task_on_reject` 已离开 `legacy_marker`，就不能再选回旧值，需要有损继续时改用 `omit` / `marker` 并写入按组授权。违反时整次保存返回 400，设置不变。所有分组都还是默认值时不受影响。
 
+兼容修复的本地记忆按分组、原会话键和 API Key 所属用户隔离。无租户的直接调用使用独立容量。WebSocket 入站与桥接沿用会话记忆，握手凭据轮换后仍可命中。原生 HTTP、透传和 M3 继续使用各自原有的账号和凭据版本条件。补写会为该会话整组摘要续期，使用原 WS 粘连 TTL；下表的 `negative_*` 值尚未接入这条兼容路径。
+
+可用韧性指标观察兼容处理。进程内的 `legacy_encrypted_strip` 分别统计普通 400 后的 Messages→Grok 剥离（`messages_grok_ordinary_400`）和跨透传模式换号剥离（`cross_mode`）。`legacy_encrypted_learning` 分别统计顶层记忆提交（`top_level`）和 M3 新增槽的提交（`m3_slot`），每次提交计一次。
+
 | 字段 | 默认 | 范围 | 说明 |
 |---|---|---|---|
 | `group_overrides` | `{}` | 至多 4096 个分组 | 按组覆盖，见上 |

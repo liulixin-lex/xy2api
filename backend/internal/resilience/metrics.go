@@ -114,9 +114,41 @@ type MetricRow struct {
 	Count int64 `json:"count"`
 }
 
+// EncryptedCompatibilityEvent identifies a legacy decision at its commit point.
+// Each event has its own per-minute counter outside the bounded detail-key map.
+type EncryptedCompatibilityEvent uint8
+
+const (
+	EncryptedCrossModeStrip EncryptedCompatibilityEvent = iota
+	EncryptedMessagesOrdinaryStrip
+	EncryptedTopLevelLearn
+	EncryptedM3Learn
+)
+
+var encryptedCompatibilityKeys = [...]MetricKey{
+	EncryptedCrossModeStrip:        {Name: "legacy_encrypted_strip", Label: "cross_mode"},
+	EncryptedMessagesOrdinaryStrip: {Name: "legacy_encrypted_strip", Label: "messages_grok_ordinary_400"},
+	EncryptedTopLevelLearn:         {Name: "legacy_encrypted_learning", Label: "top_level"},
+	EncryptedM3Learn:               {Name: "legacy_encrypted_learning", Label: "m3_slot"},
+}
+
+func CountEncryptedCompatibility(event EncryptedCompatibilityEvent) {
+	metrics.countEncrypted(event, time.Now())
+}
+
+func (m *metricStore) countEncrypted(event EncryptedCompatibilityEvent, now time.Time) {
+	if int(event) >= len(encryptedCompatibilityKeys) {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.bucketLocked(now).encrypted[event]++
+}
+
 type metricBucket struct {
-	minute int64
-	counts map[MetricKey]int64
+	encrypted [len(encryptedCompatibilityKeys)]int64
+	minute    int64
+	counts    map[MetricKey]int64
 }
 
 type metricStore struct {
@@ -132,19 +164,9 @@ func Count(name string, groupID, accountID int64, label string) {
 }
 
 func (m *metricStore) add(key MetricKey, now time.Time) {
-	minute := now.Unix() / 60
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if n := len(m.buckets); n == 0 || m.buckets[n-1].minute != minute {
-		m.buckets = append(m.buckets, metricBucket{minute: minute, counts: map[MetricKey]int64{}})
-		cut := minute - int64(MetricsRetention/time.Minute)
-		i := 0
-		for i < len(m.buckets) && m.buckets[i].minute <= cut {
-			i++
-		}
-		m.buckets = append([]metricBucket(nil), m.buckets[i:]...)
-	}
-	b := &m.buckets[len(m.buckets)-1]
+	b := m.bucketLocked(now)
 	if _, ok := b.counts[key]; !ok && len(b.counts) >= maxMetricKeysPerBucket {
 		// Bounded memory: fold high-cardinality IDs into an instance total.
 		// G9 needs these four finite labels even if both Warn records are lost.
@@ -158,6 +180,21 @@ func (m *metricStore) add(key MetricKey, now time.Time) {
 		key = MetricKey{Name: key.Name, Label: label}
 	}
 	b.counts[key]++
+}
+
+func (m *metricStore) bucketLocked(now time.Time) *metricBucket {
+	minute := now.Unix() / 60
+
+	if n := len(m.buckets); n == 0 || m.buckets[n-1].minute != minute {
+		m.buckets = append(m.buckets, metricBucket{minute: minute, counts: map[MetricKey]int64{}})
+		cut := minute - int64(MetricsRetention/time.Minute)
+		i := 0
+		for i < len(m.buckets) && m.buckets[i].minute <= cut {
+			i++
+		}
+		m.buckets = append([]metricBucket(nil), m.buckets[i:]...)
+	}
+	return &m.buckets[len(m.buckets)-1]
 }
 
 // Snapshot sums the counters of the last window (at most MetricsRetention).
@@ -175,6 +212,11 @@ func (m *metricStore) snapshot(window time.Duration, now time.Time) []MetricRow 
 	for _, b := range m.buckets {
 		if b.minute < from {
 			continue
+		}
+		for event, count := range b.encrypted {
+			if count != 0 {
+				sum[encryptedCompatibilityKeys[event]] += count
+			}
 		}
 		for k, v := range b.counts {
 			sum[k] += v

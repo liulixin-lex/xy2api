@@ -41,7 +41,7 @@ func TestHTTPEncryptedLineageCredentialScopeNative(t *testing.T) {
 				version := svc.UpstreamCredentialVersion(account, account.GetCredential("api_key"))
 				session := svc.GenerateSessionHash(first.c, body)
 				if change != "missing_secret" {
-					known := svc.sessionInvalidEncryptedContentDigests(getOpenAIGroupIDFromContext(first.c), httpEncryptedLineageKey(session, account.ID, version))
+					known := svc.sessionInvalidEncryptedContentDigests(encryptedLineageGroupFrom(first.c), httpEncryptedLineageKey(session, account.ID, version))
 					require.Equal(t, map[string]struct{}{openAIEncryptedContentDigest("bad-A"): {}}, known)
 				}
 				switch change {
@@ -53,15 +53,15 @@ func TestHTTPEncryptedLineageCredentialScopeNative(t *testing.T) {
 					account.Credentials["base_url"] = "https://other.fixture.invalid/v1"
 				case "old_key":
 					svc.openaiWSStateStore = NewOpenAIWSStateStore(nil)
-					svc.markOpenAIWSInvalidEncryptedContentLineage(getOpenAIGroupIDFromContext(first.c), session, collectOpenAIEncryptedContentDigestsRaw(body))
+					svc.markOpenAIWSInvalidEncryptedContentLineage(encryptedLineageGroupFrom(first.c), session, collectOpenAIEncryptedContentDigestsRaw(body))
 				case "restart":
 					svc.openaiWSStateStore = NewOpenAIWSStateStore(nil)
 				case "ttl":
 					store := svc.getOpenAIWSStateStore().(*defaultOpenAIWSStateStore)
 					store.sessionInvalidEncryptedMu.Lock()
-					for key, binding := range store.sessionInvalidEncrypted {
+					for key, binding := range store.sessionInvalidEncrypted[1] {
 						binding.expiresAt = time.Now().Add(-time.Second)
-						store.sessionInvalidEncrypted[key] = binding
+						store.sessionInvalidEncrypted[1][key] = binding
 					}
 					store.sessionInvalidEncryptedMu.Unlock()
 				}
@@ -111,7 +111,7 @@ func TestHTTPEncryptedLineageCredentialScopeM3(t *testing.T) {
 			var signal *openAIRequestRepairSignal
 			require.ErrorAs(t, learnErr, &signal)
 			if version != "" {
-				require.Len(t, svc.getOpenAIWSStateStore().GetSessionBadEncryptedSlots(attempt.request.groupID, openAIEncryptedLineageVersionedSession(attempt.request.session, version), account.ID), 1)
+				require.Len(t, svc.getOpenAIWSStateStore().GetSessionBadEncryptedSlots(attempt.request.encryptedLineageGroup, openAIEncryptedLineageVersionedSession(attempt.request.session, version), account.ID), 1)
 			}
 			switch change {
 			case "key":
@@ -124,7 +124,7 @@ func TestHTTPEncryptedLineageCredentialScopeM3(t *testing.T) {
 				svc.openaiWSStateStore = NewOpenAIWSStateStore(nil)
 				slots, _, err := openAIM3Slots(body)
 				require.NoError(t, err)
-				svc.openaiWSStateStore.MarkSessionBadEncryptedSlots(attempt.request.groupID, attempt.request.session, account.ID, []openAIBadEncryptedSlot{slots[0].id.openAIBadEncryptedSlot}, svc.openAIWSSessionStickyTTL())
+				svc.openaiWSStateStore.MarkSessionBadEncryptedSlots(attempt.request.encryptedLineageGroup, attempt.request.session, account.ID, []openAIBadEncryptedSlot{slots[0].id.openAIBadEncryptedSlot}, svc.openAIWSSessionStickyTTL())
 			case "restart":
 				svc.openaiWSStateStore = NewOpenAIWSStateStore(nil)
 			}

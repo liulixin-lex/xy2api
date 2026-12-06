@@ -15,7 +15,7 @@ func (s *OpenAIGatewayService) stripHTTPEncryptedContentForAttempt(c *gin.Contex
 		return body
 	}
 	if lineage := s.beginOpenAIM3(c, body); lineage != nil && account != nil {
-		body, _ = s.stripHTTPInvalidEncryptedContent(body, lineage.groupID, lineage.session, account.ID, credentialVersion)
+		body, _ = s.stripHTTPInvalidEncryptedContent(body, lineage.encryptedLineageGroup, lineage.session, account.ID, credentialVersion)
 	}
 	return body
 }
