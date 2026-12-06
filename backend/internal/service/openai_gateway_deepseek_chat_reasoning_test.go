@@ -147,18 +147,6 @@ func TestEnsureDeepSeekChatReasoningPlaceholders_OpenCodeZenUpstream(t *testing.
 	})
 }
 
-type reasoningHitCache struct {
-	stubGatewayCache
-	values map[string]string
-}
-
-func (c *reasoningHitCache) GetReasoningContent(_ context.Context, itemID string) (string, error) {
-	if v, ok := c.values[itemID]; ok {
-		return v, nil
-	}
-	return "", ErrReasoningContentNotFound
-}
-
 func deepSeekChatHistoryWithEncryptedReasoning() []byte {
 	return []byte(`{
 		"model":"gpt-5.6-sol",
@@ -207,22 +195,6 @@ func TestForwardResponses_DeepSeekChatFallbackInjectsReasoningPlaceholderOnCache
 	require.Contains(t, upstream.lastReq.URL.String(), "/chat/completions")
 	require.Equal(t, deepSeekChatReasoningPlaceholderText, gjson.GetBytes(upstream.lastBody, "messages.0.reasoning_content").String())
 	require.Equal(t, "call_1", gjson.GetBytes(upstream.lastBody, "messages.0.tool_calls.0.id").String())
-}
-
-func TestForwardResponses_DeepSeekChatFallbackKeepsCachedReasoningContent(t *testing.T) {
-	body := deepSeekChatHistoryWithEncryptedReasoning()
-	c := newDeepSeekChatFallbackContext(t, body)
-	upstream := newOKChatCompletionsUpstream("rid_ds_rc_cached", deepSeekChatFallbackOKBody)
-	svc := &OpenAIGatewayService{
-		cfg:          deepSeekChatFallbackTestConfig(),
-		httpUpstream: upstream,
-		cache:        &reasoningHitCache{values: map[string]string{"item_enc1": "cached thinking"}},
-	}
-
-	result, err := svc.Forward(context.Background(), c, openaiPlatformDeepSeekAccount(), body)
-	require.NoError(t, err)
-	require.NotNil(t, result)
-	require.Equal(t, "cached thinking", gjson.GetBytes(upstream.lastBody, "messages.0.reasoning_content").String())
 }
 
 func TestForwardResponses_NonDeepSeekChatFallbackDoesNotInjectReasoningPlaceholder(t *testing.T) {

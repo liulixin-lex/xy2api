@@ -57,7 +57,7 @@ func TestM7ChatFallbackRequiresTerminal(t *testing.T) {
 				var result *OpenAIForwardResult
 				var err error
 				if target == "responses" {
-					result, err = svc.streamChatCompletionsAsResponses(c, resp, rawChatCompletionsTestAccount(), "fixture", nil, nil, false, nil, "fixture", "fixture", nil, nil, time.Now(), opts)
+					result, err = svc.streamChatCompletionsAsResponses(c, resp, rawChatCompletionsTestAccount(), "fixture", nil, nil, false, nil, "fixture", "fixture", nil, nil, time.Now(), nil, opts)
 				} else {
 					result, err = svc.streamChatCompletionsAsAnthropic(c, resp, rawChatCompletionsTestAccount(), "fixture", "fixture", "fixture", nil, nil, time.Now(), opts)
 				}

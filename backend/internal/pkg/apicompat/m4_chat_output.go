@@ -13,6 +13,54 @@ import (
 type ChatOutputPart struct {
 	Kind string
 	Text string
+	// thinkingParts retains the source boundaries of nested thinking text.
+	thinkingParts *reasoningCacheParts
+}
+
+const (
+	// Match the default request body limit so any single item that could fit
+	// in a replay fits the byte budget. Cap fragment bookkeeping separately,
+	// including empty deltas which do not count toward the byte limit.
+	ReasoningCacheMaxItemBytes = 256 << 20
+	ReasoningCacheMaxItemParts = 1 << 20
+)
+
+// ReasoningCachePartsFit reports whether an entire item is cacheable.
+func ReasoningCachePartsFit(parts []string) bool {
+	return len(parts) > 0 && reasoningCachePartsFit(parts, 0, 0)
+}
+
+func reasoningCachePartsFit(parts []string, count, size int) bool {
+	if len(parts) > ReasoningCacheMaxItemParts-count {
+		return false
+	}
+	for _, part := range parts {
+		if len(part) > ReasoningCacheMaxItemBytes-size {
+			return false
+		}
+		size += len(part)
+	}
+	return true
+}
+
+type reasoningCacheParts struct {
+	parts    []string
+	bytes    int
+	overflow bool
+}
+
+func (r *reasoningCacheParts) add(parts ...string) {
+	if r.overflow {
+		return
+	}
+	if !reasoningCachePartsFit(parts, len(r.parts), r.bytes) {
+		*r = reasoningCacheParts{overflow: true}
+		return
+	}
+	for _, part := range parts {
+		r.bytes += len(part)
+	}
+	r.parts = append(r.parts, parts...)
 }
 
 // DecodeChatOutputContent accepts the output dialects supported by the bridge.
@@ -42,6 +90,7 @@ func decodeChatOutputContent(raw json.RawMessage, record func(ConversionNotice),
 	out := make([]ChatOutputPart, 0, len(parts))
 	for i, part := range parts {
 		var kind, value string
+		var thinkingParts *reasoningCacheParts
 		if err := json.Unmarshal(part["type"], &kind); err != nil {
 			return nil, fmt.Errorf("content[%d].type: %w", i, err)
 		}
@@ -59,12 +108,14 @@ func decodeChatOutputContent(raw json.RawMessage, record func(ConversionNotice),
 				if err := json.Unmarshal(thinking, &nested); err != nil {
 					return nil, fmt.Errorf("content[%d].thinking: %w", i, err)
 				}
+				thinkingParts = &reasoningCacheParts{}
 				var joined strings.Builder
 				for j, raw := range nested {
 					text, err := bridgeChatThinkingText(raw)
 					if err != nil {
 						return nil, fmt.Errorf("content[%d].thinking[%d]: %w", i, j, err)
 					}
+					thinkingParts.add(text)
 					_, _ = joined.WriteString(text)
 				}
 				value = joined.String()
@@ -84,9 +135,20 @@ func decodeChatOutputContent(raw json.RawMessage, record func(ConversionNotice),
 			}
 			continue
 		}
-		out = append(out, ChatOutputPart{Kind: kind, Text: value})
+		out = append(out, ChatOutputPart{Kind: kind, Text: value, thinkingParts: thinkingParts})
 	}
 	return out, nil
+}
+
+func (p ChatOutputPart) captureThinkingParts(dst *reasoningCacheParts) {
+	switch {
+	case p.thinkingParts == nil:
+		dst.add(p.Text)
+	case p.thinkingParts.overflow:
+		*dst = reasoningCacheParts{overflow: true}
+	default:
+		dst.add(p.thinkingParts.parts...)
+	}
 }
 
 func bridgeChatOutputText(raw json.RawMessage) (string, error) {

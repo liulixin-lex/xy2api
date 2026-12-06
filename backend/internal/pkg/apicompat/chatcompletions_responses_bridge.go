@@ -16,6 +16,10 @@ const (
 	toolOutputMediaAttribution = "[Tool output media for call %s]"
 )
 
+// Even an ID-only item with a gateway-issued ID takes over 50 bytes of JSON.
+// A million such items already dwarf tool histories within the 256 MiB body limit.
+const maxReasoningLookupItems = 1 << 20
+
 type toolOutputMediaByCallID map[string][]ChatContentPart
 
 // ResponsesToChatOptions carries optional hooks for
@@ -25,16 +29,9 @@ type ResponsesToChatOptions struct {
 	Record                          func(ConversionNotice)
 	SupportsPlaintextReasoningInput bool
 	Bridge                          *BridgeOptions
-	// ReasoningContentByID looks up the cached reasoning text for a reasoning
-	// item id. Codex histories may carry reasoning items with no plaintext
-	// summary (empty summary + opaque encrypted_content, e.g. after remote
-	// compaction); DeepSeek's thinking mode rejects such histories with 400
-	// "The `reasoning_content` in the thinking mode must be passed back to the
-	// API". The gateway caches the reasoning text it streamed under the item
-	// id, so the lookup restores the reasoning_content the client can no
-	// longer provide. Return "" on a miss. A nil lookup keeps the original
-	// behavior.
-	ReasoningContentByID func(itemID string) string
+	// LoadReasoningContent resolves the unique item IDs that carry no readable
+	// plaintext. The gateway scopes the lookup to the authenticated request.
+	LoadReasoningContent func(itemIDs []string) map[string]string
 }
 
 // ResponsesToChatCompletionsRequest converts a Responses API request into a
@@ -453,6 +450,45 @@ func buildChatMessagesFromItems(messages []ChatMessage, rawItems []json.RawMessa
 		return lastTurnReasoning
 	}
 
+	var cachedReasoning map[string]string
+	// sameRequestReasoning holds the text this request itself gives for a
+	// reasoning ID, so another reference to that ID without text can reuse it.
+	// An ID given two different texts is ambiguous and is not reused. Nothing
+	// here is stored.
+	var sameRequestReasoning map[string]string
+	if opts != nil && opts.LoadReasoningContent != nil {
+		var ids []string
+		seen := make(map[string]struct{})
+		for _, raw := range rawItems {
+			id, text, ok := ExtractResponsesReasoningItem(raw)
+			id = strings.TrimSpace(id)
+			if !ok || id == "" {
+				continue
+			}
+			if text != "" {
+				if sameRequestReasoning == nil {
+					sameRequestReasoning = make(map[string]string)
+				}
+				if prev, given := sameRequestReasoning[id]; given && prev != text {
+					sameRequestReasoning[id] = ""
+				} else if !given {
+					sameRequestReasoning[id] = text
+				}
+				continue
+			}
+			if _, duplicate := seen[id]; !duplicate {
+				seen[id] = struct{}{}
+				ids = append(ids, id)
+				if len(ids) == maxReasoningLookupItems {
+					break
+				}
+			}
+		}
+		if len(ids) > 0 {
+			cachedReasoning = opts.LoadReasoningContent(ids)
+		}
+	}
+
 	for _, raw := range rawItems {
 		raw = bytesTrimSpace(raw)
 		if len(raw) == 0 || string(raw) == "null" {
@@ -478,15 +514,10 @@ func buildChatMessagesFromItems(messages []ChatMessage, rawItems []json.RawMessa
 		case "reasoning":
 			if txt := extractResponsesReasoningText(item); txt != "" {
 				pendingReasoning = txt
-			} else if opts != nil && opts.ReasoningContentByID != nil {
-				// No plaintext summary (encrypted-only reasoning, e.g. after codex
-				// remote compaction): fall back to the gateway-side cache keyed
-				// by the reasoning item id, which always round-trips in history.
-				if id := rawString(item["id"]); id != "" {
-					if cached := opts.ReasoningContentByID(id); cached != "" {
-						pendingReasoning = cached
-					}
-				}
+			} else if cached := cachedReasoning[strings.TrimSpace(rawString(item["id"]))]; cached != "" {
+				pendingReasoning = cached
+			} else if given := sameRequestReasoning[strings.TrimSpace(rawString(item["id"]))]; given != "" {
+				pendingReasoning = given
 			}
 			if pendingReasoning != "" {
 				lastTurnReasoning = pendingReasoning
@@ -994,9 +1025,7 @@ func extractResponsesReasoningText(item map[string]json.RawMessage) string {
 
 // ExtractResponsesReasoningItem parses a raw Responses input item and, when it
 // is a reasoning item, returns its id and extractable plaintext (summary
-// preferred, content fallback). ok is false for non-reasoning items. It exists
-// for the gateway-side reasoning cache: items with plaintext get (re)cached so
-// later encrypted-only replicas of the same item id can be restored.
+// preferred, content fallback). ok is false for non-reasoning items.
 func ExtractResponsesReasoningItem(raw json.RawMessage) (id string, text string, ok bool) {
 	raw = bytesTrimSpace(raw)
 	if len(raw) == 0 || string(raw) == "null" {
@@ -1445,8 +1474,9 @@ func chatMessageToResponsesOutput(message ChatMessage, customTools, functionTool
 	reasoning := message.reasoningText()
 	if reasoning != "" {
 		outputs = append(outputs, ResponsesOutput{
-			Type: "reasoning",
-			ID:   generateItemID(),
+			Type:               "reasoning",
+			ID:                 generateItemID(),
+			ChatReasoningParts: []string{reasoning},
 			Summary: []ResponsesSummary{{
 				Type: "summary_text",
 				Text: reasoning,
@@ -1629,6 +1659,7 @@ type ChatCompletionsToResponsesStreamState struct {
 	bridgeRecord          func(ConversionNotice)
 	bridgeParts           []bridgeChatPart
 	bridgePartOpen        bool
+	bridgeLeadingThinking reasoningCacheParts
 	bridgeMessageClosed   bool
 	bridgeSlots           chatToolSlots
 	bridgeErr             error
@@ -1652,10 +1683,12 @@ type ChatCompletionsToResponsesStreamState struct {
 	// reasoning_content before any content, so reasoning is modeled as its own
 	// "reasoning" output item that must be opened (output_item.added) before any
 	// reasoning delta and closed before the message/tool items open.
-	ReasoningItemID string
-	ReasoningIndex  int
-	ReasoningOpen   bool
-	ReasoningDone   bool
+	ReasoningItemID       string
+	ReasoningIndex        int
+	ReasoningOpen         bool
+	ReasoningDone         bool
+	CaptureReasoningParts bool
+	reasoningParts        reasoningCacheParts
 
 	// Message item + output_text content-part lifecycle.
 	MessageItemID string
@@ -1803,6 +1836,9 @@ func ChatCompletionsChunkToResponsesEvents(
 		// delta, otherwise a strict client discards the delta. The leading
 		// empty-string reasoning delta upstreams send is filtered out.
 		reasoning := choice.Delta.reasoningText()
+		if reasoning != nil && state.CaptureReasoningParts && !state.ReasoningDone {
+			state.reasoningParts.add(*reasoning)
+		}
 		if reasoning != nil && *reasoning != "" && bridgeEnabled(state.Bridge) && state.ReasoningDone {
 			_, _ = state.bridgeLateReasoning.WriteString(*reasoning)
 		} else if reasoning != nil && *reasoning != "" {
@@ -1948,6 +1984,7 @@ func FinalizeChatCompletionsResponsesStream(state *ChatCompletionsToResponsesStr
 	var events []ResponsesStreamEvent
 	events = append(events, ensureChatToResponsesCreated(state)...)
 	if bridgeEnabled(state.Bridge) {
+		state.bridgeLeadingThinking = reasoningCacheParts{}
 		events = append(events, closeBridgeChatPart(state)...)
 	}
 
@@ -2072,6 +2109,8 @@ func closeChatReasoningItem(state *ChatCompletionsToResponsesStreamState) []Resp
 	state.ReasoningOpen = false
 	state.ReasoningDone = true
 	reasoning := state.Reasoning.String()
+	parts := state.reasoningParts.parts
+	state.reasoningParts = reasoningCacheParts{}
 	return []ResponsesStreamEvent{
 		chatToResponsesEvent(state, "response.reasoning_summary_text.done", &ResponsesStreamEvent{
 			OutputIndex:  state.ReasoningIndex,
@@ -2088,10 +2127,11 @@ func closeChatReasoningItem(state *ChatCompletionsToResponsesStreamState) []Resp
 		chatToResponsesEvent(state, "response.output_item.done", &ResponsesStreamEvent{
 			OutputIndex: state.ReasoningIndex,
 			Item: &ResponsesOutput{
-				Type:    "reasoning",
-				ID:      state.ReasoningItemID,
-				Status:  "completed",
-				Summary: []ResponsesSummary{{Type: "summary_text", Text: reasoning}},
+				Type:               "reasoning",
+				ID:                 state.ReasoningItemID,
+				Status:             "completed",
+				ChatReasoningParts: parts,
+				Summary:            []ResponsesSummary{{Type: "summary_text", Text: reasoning}},
 			},
 		}),
 	}

@@ -88,32 +88,45 @@ func openAIRequestPayloadView(body []byte) gjson.Result {
 	return root
 }
 
-// explicitOpenAIRequestSessionID extends the common OpenAI session signals
-// with Grok's native conversation header only for requests authenticated to a
-// Grok group. This keeps an unrelated x-grok-conv-id header from changing
-// scheduling or upstream session behavior for non-Grok groups.
-//
-// For Grok groups only, previous_response_id is a last-resort sticky seed so
-// multi-turn Responses chains stay on the same OAuth account when no explicit
-// session/conversation/prompt_cache_key is present. Non-Grok groups omit this
-// so HTTP OpenAI paths that delete previous_response_id before upstream are
-// unchanged.
-func explicitOpenAIRequestSessionID(c *gin.Context, body []byte) string {
-	if c == nil {
-		return ""
-	}
+type openAISessionSource byte
 
-	sessionID := explicitOpenAIHeaderSessionID(c)
-	if sessionID == "" && isGrokRequestContext(c) {
-		sessionID = strings.TrimSpace(c.GetHeader(grokConversationIDHeader))
+const (
+	openAISessionNone       openAISessionSource = 'n'
+	openAISessionHeader     openAISessionSource = 'h'
+	openAISessionGrokHeader openAISessionSource = 'g'
+	openAISessionBody       openAISessionSource = 'b'
+)
+
+// explicitOpenAIRequestSession selects client-provided session evidence in
+// ingress priority order. Keep the body value as sent on the wire.
+func explicitOpenAIRequestSession(c *gin.Context, body []byte) (string, openAISessionSource) {
+	if c == nil {
+		return "", openAISessionNone
 	}
-	if sessionID == "" && len(body) > 0 {
-		sessionID = strings.TrimSpace(openAIRequestPayloadView(body).Get("prompt_cache_key").String())
+	if session := explicitOpenAIHeaderSessionID(c); session != "" {
+		return session, openAISessionHeader
 	}
-	if sessionID == "" && isGrokRequestContext(c) && len(body) > 0 {
-		sessionID = grokPreviousResponseSessionSeed(body)
+	if isGrokRequestContext(c) {
+		if session := strings.TrimSpace(c.GetHeader(grokConversationIDHeader)); session != "" {
+			return session, openAISessionGrokHeader
+		}
 	}
-	return sessionID
+	if session := openAIRequestPayloadView(body).Get("prompt_cache_key").String(); strings.TrimSpace(session) != "" {
+		return session, openAISessionBody
+	}
+	return "", openAISessionNone
+}
+
+// explicitOpenAIRequestSessionID uses the normalized sticky routing seed.
+// Grok also accepts previous_response_id as a last-resort routing hint.
+func explicitOpenAIRequestSessionID(c *gin.Context, body []byte) string {
+	if session, source := explicitOpenAIRequestSession(c, body); source != openAISessionNone {
+		return strings.TrimSpace(session)
+	}
+	if c != nil && isGrokRequestContext(c) && len(body) > 0 {
+		return grokPreviousResponseSessionSeed(body)
+	}
+	return ""
 }
 
 // grokPreviousResponseSessionSeed returns a stable sticky seed from a Responses
