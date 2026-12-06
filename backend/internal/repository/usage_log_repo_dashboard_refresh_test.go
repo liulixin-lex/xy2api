@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"database/sql/driver"
 	"fmt"
 	"strings"
 	"testing"
@@ -14,6 +15,14 @@ import (
 	"github.com/liulixin-lex/xy2api/internal/service"
 	"github.com/stretchr/testify/require"
 )
+
+// sameInstant matches a time argument by instant, whatever its location or monotonic reading.
+type sameInstant time.Time
+
+func (s sameInstant) Match(v driver.Value) bool {
+	t, ok := v.(time.Time)
+	return ok && t.Equal(time.Time(s))
+}
 
 // A lifetime aggregate would still return the right today numbers on a small fixture.
 // Match the source predicates and allow only the bounded queries on a tick.
@@ -35,7 +44,7 @@ func TestDashboardRefreshBounds(t *testing.T) {
 				WithArgs(42, tc.start).
 				WillReturnRows(sqlmock.NewRows([]string{"requests", "input", "output", "creation", "read", "cost", "actual", "duration", "n"}).AddRow(0, 0, 0, 0, 0, 0, 0, 0, 0))
 			mock.ExpectQuery(`FROM usage_logs WHERE created_at >= \$1 AND user_id = \$2$`).
-				WithArgs(sqlmock.AnyArg(), 42).
+				WithArgs(sameInstant(tc.at.Add(-5*time.Minute)), 42).
 				WillReturnRows(sqlmock.NewRows([]string{"requests", "tokens"}).AddRow(0, 0))
 			mock.ExpectQuery(`WHERE ul.user_id = \$1 AND ul.actual_cost > 0 AND ul.created_at >= \$2 GROUP BY`).
 				WithArgs(42, tc.start).WillReturnRows(sqlmock.NewRows([]string{"platform", "requests", "tokens", "cost"}))
