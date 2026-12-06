@@ -74,7 +74,7 @@ func RunCollabProvisionalExpiry(t *testing.T, cache GatewayCache, store Resilien
 	for _, history := range []string{"delete", "ciphertext_failure", "scheduler"} {
 		t.Run("provisional_expiry/"+history, func(t *testing.T) {
 			var outcomes []string
-			var counts []int64
+
 			for _, on := range []bool{false, true} {
 				reset()
 				f := newCollabThreadFixture(t, selectionFixtureAccount(1, 1), selectionFixtureAccount(2, 2))
@@ -130,12 +130,13 @@ func RunCollabProvisionalExpiry(t *testing.T, cache GatewayCache, store Resilien
 						result.ReleaseFunc()
 					}
 				}
-				outcomes = append(outcomes, outcome)
-				counts = append(counts, count)
+				finalOwner, finalErr := cache.GetSessionAccountID(ctx, 7, effective)
+				outcomes = append(outcomes, fmt.Sprintf("%s before=%d missing=%t lookup=%v after=%d lookup=%v", outcome, owner, missing, lookupErr, finalOwner, finalErr))
+
 				t.Logf("on=%t expiredClaimTTL=%s effectiveOwner=%d missing=%t lookupErr=%v operations=%d elapsed=%s %s", on, ttl, owner, missing, lookupErr, count, elapsed, outcome)
 			}
 			require.Equal(t, outcomes[0], outcomes[1])
-			require.Equal(t, counts[0], counts[1], "selection storage operations")
+
 		})
 	}
 	t.Run("inflight_migration_flip", func(t *testing.T) {

@@ -37,6 +37,7 @@ import (
 type replayMemory struct {
 	ownerFactsStore
 	service.GatewayCache
+	sticky              sessionAnchorHandlerCache
 	mu                  sync.Mutex
 	bindings            map[string]int64
 	responseGenerations map[string]string
@@ -66,21 +67,50 @@ func (m *replayMemory) GetSessionAccountID(_ context.Context, _ int64, key strin
 	}
 	return 0, service.ErrStickySessionNotFound
 }
-func (m *replayMemory) SetSessionAccountID(_ context.Context, _ int64, key string, id int64, _ time.Duration) error {
+func (m *replayMemory) SetSessionAccountID(ctx context.Context, group int64, key string, id int64, ttl time.Duration) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.bindings[key] = id
-	return nil
+	return m.sticky.SetSessionAccountID(ctx, group, key, id, ttl)
 }
 func (m *replayMemory) RefreshSessionTTL(context.Context, int64, string, time.Duration) error {
 	return nil
 }
-func (m *replayMemory) DeleteSessionAccountID(_ context.Context, _ int64, key string) error {
+func (m *replayMemory) DeleteSessionAccountID(ctx context.Context, group int64, key string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.bindings, key)
 	m.effects = append(m.effects, "unbind:"+replayDigest([]byte(key)))
-	return nil
+	return m.sticky.DeleteSessionAccountID(ctx, group, key)
+}
+func (m *replayMemory) GetSessionBinding(ctx context.Context, g int64, k string) (service.StickySessionBinding, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.sticky.GetSessionBinding(ctx, g, k)
+}
+func (m *replayMemory) CommitSessionBinding(ctx context.Context, g int64, k string, e service.StickySessionBinding, next int64, ttl time.Duration, o service.BindingCommitOptions) (service.BindingCommitResult, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	result, err := m.sticky.CommitSessionBinding(ctx, g, k, e, next, ttl, o)
+	if result.Status == service.BindingCommitted {
+		m.bindings[k] = next
+	}
+	return result, err
+}
+func (m *replayMemory) RefreshSessionBinding(ctx context.Context, g int64, k string, e service.StickySessionBinding, ttl time.Duration, alias bool) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.sticky.RefreshSessionBinding(ctx, g, k, e, ttl, alias)
+}
+func (m *replayMemory) DeleteSessionBinding(ctx context.Context, g int64, k string, e service.StickySessionBinding) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	ok, err := m.sticky.DeleteSessionBinding(ctx, g, k, e)
+	if ok {
+		delete(m.bindings, k)
+		m.effects = append(m.effects, "unbind:"+replayDigest([]byte(k)))
+	}
+	return ok, err
 }
 func (m *replayMemory) IncrSessionFailure(_ context.Context, _ int64, key string, id int64, _ time.Duration) (int64, error) {
 	m.mu.Lock()

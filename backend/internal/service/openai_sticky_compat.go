@@ -12,7 +12,6 @@ import (
 
 	"github.com/cespare/xxhash/v2"
 	"github.com/gin-gonic/gin"
-	"github.com/liulixin-lex/xy2api/internal/resilience"
 )
 
 type openAILegacySessionHashContextKey struct{}
@@ -110,15 +109,16 @@ func (s *OpenAIGatewayService) openAILegacySessionCacheKey(ctx context.Context, 
 	return legacyKey
 }
 
-func (s *OpenAIGatewayService) openAIStickyLegacyTTL(ttl time.Duration) time.Duration {
-	legacyTTL := ttl
-	if legacyTTL <= 0 {
-		legacyTTL = openaiStickySessionTTL
+func (s *OpenAIGatewayService) stickyKey(ctx context.Context, group *int64, session string) stickyBindingKey {
+	id := stickyBindingKey{group: derefGroupID(group), key: s.openAISessionCacheKey(session), legacy: s.openAILegacySessionCacheKey(ctx, session)}
+	if !s.openAISessionHashReadOldFallbackEnabled() && !s.openAISessionHashDualWriteOldEnabled() {
+		id.createGuard, id.legacy = id.legacy, ""
 	}
-	if legacyTTL > 10*time.Minute {
-		return 10 * time.Minute
-	}
-	return legacyTTL
+	return id
+}
+
+func (s *OpenAIGatewayService) stickyRead(ctx context.Context, group *int64, session string) *stickyBindingRead {
+	return observeStickyBinding(ctx, s.cache, s.stickyKey(ctx, group, session), s.openAISessionHashReadOldFallbackEnabled())
 }
 
 func (s *OpenAIGatewayService) getStickySessionAccountID(ctx context.Context, groupID *int64, sessionHash string) (int64, error) {
@@ -142,25 +142,9 @@ func (s *OpenAIGatewayService) lookupStickySessionAccount(ctx context.Context, g
 	if b := collabBindingFor(ctx, groupID, sessionHash); b != nil {
 		return b.effective(ctx)
 	}
-	fallback := s.openAISessionHashReadOldFallbackEnabled()
-	legacy := s.openAILegacySessionCacheKey(ctx, sessionHash)
-	if aliases, ok := s.cache.(OpenAIStickyAliasCache); ok && fallback && legacy != "" {
-		binding, err := aliases.ResolveSessionBinding(ctx, derefGroupID(groupID), primaryKey, legacy, true)
-		return binding.AccountID, stickyLookupMissing(binding.AccountID, err), err
-	}
-
-	accountID, err := s.cache.GetSessionAccountID(ctx, derefGroupID(groupID), primaryKey)
-	missing := stickyLookupMissing(accountID, err)
-	if err == nil && accountID > 0 || !fallback || legacy == "" {
-		return accountID, missing, err
-	}
-	openAIStickyLegacyReadFallbackTotal.Add(1)
-	legacyAccountID, legacyErr := s.cache.GetSessionAccountID(ctx, derefGroupID(groupID), legacy)
-	if legacyErr == nil && legacyAccountID > 0 {
-		openAIStickyLegacyReadFallbackHit.Add(1)
-		return legacyAccountID, false, nil
-	}
-	return accountID, missing && stickyLookupMissing(legacyAccountID, legacyErr), err
+	read := s.stickyRead(ctx, groupID, sessionHash)
+	b, err := read.snapshot()
+	return b.AccountID, stickyLookupMissing(b.AccountID, err) && (b.LegacyKey == "" || b.BothKeysMissing), err
 }
 
 func stickyLookupMissing(id int64, err error) bool {
@@ -190,36 +174,13 @@ func (s *OpenAIGatewayService) setStickySessionAccountID(ctx context.Context, gr
 		return b.set(ctx, accountID, ttl)
 	}
 
-	if cache, ok := s.cache.(OpenAIStickyAtomicCache); ok && openAIAtomicStickySession(sessionHash) {
-		promote, _ := ctx.Value(openAIStickyPromotionKey{}).(bool)
-		owner, err := cache.ClaimSessionAccountID(ctx, derefGroupID(groupID), primaryKey, accountID, ttl, promote)
-		if err != nil || owner != accountID {
-			return err
-		}
-	} else {
-		if err := s.cache.SetSessionAccountID(ctx, derefGroupID(groupID), primaryKey, accountID, ttl); err != nil {
-			return err
-		}
+	read := s.stickyRead(ctx, groupID, sessionHash)
+	atomic := openAIAtomicStickySession(sessionHash)
+	promote, _ := ctx.Value(openAIStickyPromotionKey{}).(bool)
+	if atomic && !promote {
+		ttl = min(ttl, 30*time.Second)
 	}
-
-	if !s.openAISessionHashDualWriteOldEnabled() {
-		return nil
-	}
-	legacyKey := s.openAILegacySessionCacheKey(ctx, sessionHash)
-	if legacyKey == "" {
-		return nil
-	}
-	var err error
-	if aliases, ok := s.cache.(OpenAIStickyAliasCache); ok {
-		err = aliases.SyncSessionBindingAlias(ctx, derefGroupID(groupID), primaryKey, legacyKey, accountID, s.openAIStickyLegacyTTL(ttl), true)
-	} else {
-		err = s.cache.SetSessionAccountID(ctx, derefGroupID(groupID), legacyKey, accountID, s.openAIStickyLegacyTTL(ttl))
-	}
-	if err != nil {
-		return err
-	}
-	openAIStickyLegacyDualWriteTotal.Add(1)
-	return nil
+	return read.bind(ctx, accountID, ttl, stickyWriteOptions{replace: !atomic && !gatewayProfitControlGateActive(ctx), provisional: atomic && !promote, promote: atomic && promote, createAlias: s.openAISessionHashDualWriteOldEnabled()})
 }
 
 func (s *OpenAIGatewayService) refreshStickySessionTTL(ctx context.Context, groupID *int64, sessionHash string, ttl time.Duration, expectedOwner ...int64) error {
@@ -240,67 +201,15 @@ func (s *OpenAIGatewayService) refreshStickySessionTTL(ctx context.Context, grou
 		return b.refresh(ctx, ttl, expectedOwner...)
 	}
 
-	var err error
-	if cache, ok := s.cache.(OpenAIStickyAtomicCache); ok && openAIAtomicStickySession(sessionHash) && len(expectedOwner) > 0 {
-		owner, claimErr := cache.ClaimSessionAccountID(ctx, derefGroupID(groupID), primaryKey, expectedOwner[0], ttl, true)
-		if claimErr != nil || owner != expectedOwner[0] {
-			return claimErr
-		}
-	} else {
-		err = s.cache.RefreshSessionTTL(ctx, derefGroupID(groupID), primaryKey, ttl)
+	read := s.stickyRead(ctx, groupID, sessionHash)
+	var owner int64
+	if len(expectedOwner) > 0 {
+		owner = expectedOwner[0]
 	}
-	if !s.openAISessionHashReadOldFallbackEnabled() && !s.openAISessionHashDualWriteOldEnabled() {
-		return err
+	if owner > 0 && openAIAtomicStickySession(sessionHash) {
+		// A v2 owner hit confirms its reservation, including an expired claim.
+		// Refresh never creates a previously absent compatibility alias.
+		return read.bind(ctx, owner, ttl, stickyWriteOptions{promote: true})
 	}
-
-	legacyKey := s.openAILegacySessionCacheKey(ctx, sessionHash)
-	if legacyKey != "" {
-		if aliases, ok := s.cache.(OpenAIStickyAliasCache); ok {
-			var owner int64
-			if len(expectedOwner) > 0 {
-				owner = expectedOwner[0]
-			}
-			_ = aliases.SyncSessionBindingAlias(ctx, derefGroupID(groupID), primaryKey, legacyKey, owner, s.openAIStickyLegacyTTL(ttl), false)
-		} else {
-			_ = s.cache.RefreshSessionTTL(ctx, derefGroupID(groupID), legacyKey, s.openAIStickyLegacyTTL(ttl))
-		}
-	}
-	return err
-}
-
-func (s *OpenAIGatewayService) deleteStickySessionAccountID(ctx context.Context, groupID *int64, sessionHash string) error {
-	if preservePendingOpenAIStickyBinding(ctx, groupID, sessionHash) {
-		return nil
-	}
-	if s.qualityOwnsSticky(ctx, groupID, sessionHash) {
-		return nil
-	}
-	if s == nil || s.cache == nil {
-		return nil
-	}
-	primaryKey := s.openAISessionCacheKey(sessionHash)
-	if primaryKey == "" {
-		return nil
-	}
-
-	if b := collabBindingFor(ctx, groupID, sessionHash); b != nil {
-		return b.deleteOwner(ctx, 0)
-	}
-	if handled, err := s.deleteOpenAIStickyAliases(ctx, groupID, sessionHash, 0); handled {
-		return err
-	}
-	deleted, err := s.deleteOpenAIStickyBinding(ctx, derefGroupID(groupID), primaryKey)
-	confirmed := err == nil
-	if s.openAISessionHashReadOldFallbackEnabled() || s.openAISessionHashDualWriteOldEnabled() {
-		legacyKey := s.openAILegacySessionCacheKey(ctx, sessionHash)
-		if legacyKey != "" {
-			legacyDeleted, legacyErr := s.deleteOpenAIStickyBinding(ctx, derefGroupID(groupID), legacyKey)
-			deleted = deleted || legacyDeleted
-			confirmed = confirmed && legacyErr == nil
-		}
-	}
-	if confirmed && deleted {
-		resilience.StateFrom(ctx).NoteStickyBypassBindingChange()
-	}
-	return err
+	return read.refresh(ctx, owner, ttl)
 }

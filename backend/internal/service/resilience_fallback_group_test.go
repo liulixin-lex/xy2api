@@ -470,3 +470,73 @@ func TestFallbackProfitControlPreview(t *testing.T) {
 		})
 	}
 }
+
+type unreadableFallbackStore struct {
+	*memResilienceStore
+	failKey, failStable bool
+}
+
+func (s unreadableFallbackStore) FallbackKey(ctx context.Context, g, k int64) (bool, error) {
+	if s.failKey {
+		return false, context.DeadlineExceeded
+	}
+	return s.memResilienceStore.FallbackKey(ctx, g, k)
+}
+
+func (s unreadableFallbackStore) GroupStableSince(ctx context.Context, g int64) (time.Time, error) {
+	if s.failStable {
+		return time.Time{}, context.DeadlineExceeded
+	}
+	return s.memResilienceStore.GroupStableSince(ctx, g)
+}
+
+func TestAvailabilityFallbackAcrossInstances(t *testing.T) {
+	ctx := context.Background()
+	original, store, accounts, key := newFallbackFixture(t)
+	require.NotNil(t, original.AvailabilityFallbackGroup(ctx, key))
+	fresh := NewResilienceService(nil, store)
+	fresh.ConfigureFallbackGroups(accounts, original.fallbackGroups)
+	accounts.byGroup[10] = []Account{healthyAccount(1)}
+	require.NotNil(t, fresh.AvailabilityFallbackGroup(ctx, key), "a new instance starts the shared recovery clock")
+	since, err := store.GroupStableSince(ctx, 10)
+	require.NoError(t, err)
+	require.False(t, since.IsZero())
+
+	store.stable[10] = time.Now().Add(-121 * time.Second)
+	for _, s := range []unreadableFallbackStore{{store, true, false}, {store, false, true}} {
+		fresh.store = s
+		require.NotNil(t, fresh.AvailabilityFallbackGroup(ctx, key), "unknown shared state keeps an available fallback")
+		remembered, err := store.FallbackKey(ctx, 10, key.ID)
+		require.NoError(t, err)
+		require.True(t, remembered)
+	}
+	accounts.byGroup[20] = []Account{softAccount(2)}
+	fresh.lastResortGroups.entries = nil
+	require.Nil(t, fresh.AvailabilityFallbackGroup(ctx, key), "serve the healthy primary when fallback is unavailable")
+	fresh.store = store
+	require.Nil(t, fresh.AvailabilityFallbackGroup(ctx, key))
+	remembered, err := store.FallbackKey(ctx, 10, key.ID)
+	require.NoError(t, err)
+	require.False(t, remembered)
+}
+
+func TestAvailabilityFallbackMembershipReadError(t *testing.T) {
+	r, store, accounts, moved := newFallbackFixture(t)
+	ctx := context.Background()
+	require.NotNil(t, r.AvailabilityFallbackGroup(ctx, moved))
+	accounts.byGroup[10] = []Account{healthyAccount(1)}
+	r.lastResortGroups.entries = nil
+	r.store = unreadableFallbackStore{store, true, false}
+	other := *moved
+	other.ID++
+	require.Nil(t, r.AvailabilityFallbackGroup(ctx, &other), "another key in the same group never moved")
+	require.NotNil(t, r.AvailabilityFallbackGroup(ctx, moved), "this instance served this key on fallback")
+	fresh := NewResilienceService(nil, r.store)
+	fresh.ConfigureFallbackGroups(accounts, r.fallbackGroups)
+	require.Nil(t, fresh.AvailabilityFallbackGroup(ctx, moved), "a fresh instance has no local evidence")
+	r.store = store
+	store.stable[10] = time.Now().Add(-121 * time.Second)
+	require.Nil(t, r.AvailabilityFallbackGroup(ctx, moved))
+	r.store = fresh.store
+	require.Nil(t, r.AvailabilityFallbackGroup(ctx, moved), "a completed return forgets local evidence")
+}

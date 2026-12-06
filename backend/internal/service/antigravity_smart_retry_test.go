@@ -13,23 +13,6 @@ import (
 	"testing"
 )
 
-// stubSmartRetryCache 用于 handleSmartRetry 测试的 GatewayCache mock
-// 仅关注 DeleteSessionAccountID 的调用记录
-type stubSmartRetryCache struct {
-	GatewayCache // 嵌入接口，未实现的方法 panic（确保只调用预期方法）
-	deleteCalls  []deleteSessionCall
-}
-
-type deleteSessionCall struct {
-	groupID     int64
-	sessionHash string
-}
-
-func (c *stubSmartRetryCache) DeleteSessionAccountID(_ context.Context, groupID int64, sessionHash string) error {
-	c.deleteCalls = append(c.deleteCalls, deleteSessionCall{groupID: groupID, sessionHash: sessionHash})
-	return nil
-}
-
 // mockSmartRetryUpstream 用于 handleSmartRetry 测试的 mock upstream
 type mockSmartRetryUpstream struct {
 	responses      []*http.Response
@@ -821,7 +804,7 @@ func TestHandleSmartRetry_ShortDelay_StickySession_FailedRetry_ClearsSession(t *
 	}
 
 	repo := &stubAntigravityAccountRepo{}
-	cache := &stubSmartRetryCache{}
+	cache := &stubSmartRetryCache{owner: 10}
 	account := &Account{
 		ID:       10,
 		Name:     "acc-10",
@@ -909,7 +892,7 @@ func TestHandleSmartRetry_ShortDelay_NonStickySession_FailedRetry_NoDeleteSessio
 	}
 
 	repo := &stubAntigravityAccountRepo{}
-	cache := &stubSmartRetryCache{}
+	cache := &stubSmartRetryCache{owner: 11}
 	account := &Account{
 		ID:       11,
 		Name:     "acc-11",
@@ -1051,7 +1034,7 @@ func TestHandleSmartRetry_ShortDelay_StickySession_SuccessRetry_NoDeleteSession(
 		errors:    []error{nil},
 	}
 
-	cache := &stubSmartRetryCache{}
+	cache := &stubSmartRetryCache{owner: 13}
 	account := &Account{
 		ID:       13,
 		Name:     "acc-13",
@@ -1109,7 +1092,7 @@ func TestHandleSmartRetry_ShortDelay_StickySession_SuccessRetry_NoDeleteSession(
 // 长延迟路径（情况1）应立即清除 sticky 绑定，避免下一次请求继续命中已限流账号。
 func TestHandleSmartRetry_LongDelay_StickySession_ClearsSession(t *testing.T) {
 	repo := &stubAntigravityAccountRepo{}
-	cache := &stubSmartRetryCache{}
+	cache := &stubSmartRetryCache{owner: 14}
 	account := &Account{
 		ID:       14,
 		Name:     "acc-14",
@@ -1173,7 +1156,7 @@ func TestHandleSmartRetry_ShortDelay_NetworkError_StickySession_ClearsSession(t 
 	}
 
 	repo := &stubAntigravityAccountRepo{}
-	cache := &stubSmartRetryCache{}
+	cache := &stubSmartRetryCache{owner: 15}
 	account := &Account{
 		ID:       15,
 		Name:     "acc-15",
@@ -1256,7 +1239,7 @@ func TestHandleSmartRetry_ShortDelay_503_StickySession_FailedRetry_ClearsSession
 	}
 
 	repo := &stubAntigravityAccountRepo{}
-	cache := &stubSmartRetryCache{}
+	cache := &stubSmartRetryCache{owner: 16}
 	account := &Account{
 		ID:       16,
 		Name:     "acc-16",
@@ -1359,7 +1342,7 @@ func TestAntigravityRetryLoop_SmartRetryFailed_StickySession_SwitchErrorPropagat
 	}
 
 	repo := &stubAntigravityAccountRepo{}
-	cache := &stubSmartRetryCache{}
+	cache := &stubSmartRetryCache{owner: 17}
 	account := &Account{
 		ID:          17,
 		Name:        "acc-17",

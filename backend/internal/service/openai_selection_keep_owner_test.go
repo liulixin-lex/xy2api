@@ -15,24 +15,6 @@ import (
 // test cache: selection only plans, and a successful delivery commits.
 type selectionVersionedCache struct{ *selectionTestCache }
 
-func (c selectionVersionedCache) GetSessionBinding(ctx context.Context, group int64, key string) (StickySessionBinding, error) {
-	id, err := c.GetSessionAccountID(ctx, group, key)
-	if err != nil {
-		return StickySessionBinding{}, err
-	}
-	return StickySessionBinding{AccountID: id, Generation: "g1"}, nil
-}
-
-func (c selectionVersionedCache) CommitSessionBinding(_ context.Context, _ int64, key string, expected StickySessionBinding, target int64, _ time.Duration, _ BindingCommitOptions) (BindingCommitResult, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.sessionBindings[key] != expected.AccountID {
-		return BindingCommitResult{Status: BindingChanged, ObservedGen: expected.Generation}, nil
-	}
-	c.sessionBindings[key] = target
-	return BindingCommitResult{Status: BindingCommitted, ObservedGen: expected.Generation, NewGen: expected.Generation + "-next"}, nil
-}
-
 func (c selectionVersionedCache) RecordSessionBindingFailure(context.Context, int64, string, string, StickySessionBinding, int64, time.Duration, ...time.Time) (int64, error) {
 	return 0, nil
 }

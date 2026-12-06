@@ -11,7 +11,7 @@ import (
 )
 
 type terminalCatalogFixture struct {
-	GatewayCache
+	stubGatewayCache
 	t                  *testing.T
 	binding            OpenAIParentBinding
 	owner              OpenAIHTTPParentOwner

@@ -563,7 +563,7 @@ func TestApplyErrorPolicy(t *testing.T) {
 
 func TestApplyErrorPolicy_GeminiRateLimitBypassesCustomSkip(t *testing.T) {
 	repo := &stubAntigravityAccountRepo{}
-	cache := &stubSmartRetryCache{}
+	cache := &stubSmartRetryCache{owner: 31}
 	rlSvc := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
 	svc := &AntigravityGatewayService{
 		rateLimitService: rlSvc,

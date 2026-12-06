@@ -143,7 +143,7 @@ func (s *modelsListAccountRepoStub) ListModelAvailabilityCandidates(ctx context.
 }
 
 type stickyGatewayCacheHotpathStub struct {
-	GatewayCache
+	stubGatewayCache
 
 	stickyID int64
 	getCalls atomic.Int64
@@ -155,6 +155,14 @@ func (s *stickyGatewayCacheHotpathStub) GetSessionAccountID(ctx context.Context,
 		return s.stickyID, nil
 	}
 	return 0, errors.New("not found")
+}
+
+func (s *stickyGatewayCacheHotpathStub) GetSessionBinding(ctx context.Context, g int64, k string) (StickySessionBinding, error) {
+	id, err := s.GetSessionAccountID(ctx, g, k)
+	return StickySessionBinding{AccountID: id, Generation: "pinned"}, err
+}
+func (s *stickyGatewayCacheHotpathStub) RefreshSessionBinding(_ context.Context, _ int64, _ string, expected StickySessionBinding, _ time.Duration, _ bool) (bool, error) {
+	return expected.AccountID == s.stickyID && expected.Generation == "pinned", nil
 }
 
 func (s *stickyGatewayCacheHotpathStub) SetSessionAccountID(ctx context.Context, groupID int64, sessionHash string, accountID int64, ttl time.Duration) error {
@@ -786,25 +794,32 @@ func TestGatewayHotpathHelpers_CacheTTLAndStickyContext(t *testing.T) {
 	})
 
 	t.Run("prefetched_sticky_account_id_from_context", func(t *testing.T) {
-		require.Equal(t, int64(0), prefetchedStickyAccountIDFromContext(context.TODO(), nil))
-		require.Equal(t, int64(0), prefetchedStickyAccountIDFromContext(context.Background(), nil))
+		require.Equal(t, int64(0), prefetchedStickyAccountIDFromContext(context.TODO(), nil, "session"))
+		require.Equal(t, int64(0), prefetchedStickyAccountIDFromContext(context.Background(), nil, "session"))
 
-		ctx := context.WithValue(context.Background(), ctxkey.PrefetchedStickyAccountID, int64(123))
+		cache := &stubGatewayCache{sessionBindings: map[string]int64{"session": 123}}
+		base := WithStickyBindingReads(context.Background())
+		gatewayStickyRead(base, cache, 0, "session")
+		ctx := context.WithValue(base, ctxkey.PrefetchedStickyAccountID, int64(123))
 		ctx = context.WithValue(ctx, ctxkey.PrefetchedStickyGroupID, int64(0))
-		require.Equal(t, int64(123), prefetchedStickyAccountIDFromContext(ctx, nil))
+		require.Equal(t, int64(123), prefetchedStickyAccountIDFromContext(ctx, nil, "session"))
 
 		groupID := int64(9)
-		ctx2 := context.WithValue(context.Background(), ctxkey.PrefetchedStickyAccountID, 456)
+		cache.sessionBindings["session"] = 456
+		gatewayStickyRead(base, cache, groupID, "session")
+		ctx2 := context.WithValue(base, ctxkey.PrefetchedStickyAccountID, 456)
 		ctx2 = context.WithValue(ctx2, ctxkey.PrefetchedStickyGroupID, groupID)
-		require.Equal(t, int64(456), prefetchedStickyAccountIDFromContext(ctx2, &groupID))
+		require.Equal(t, int64(456), prefetchedStickyAccountIDFromContext(ctx2, &groupID, "session"))
+		require.Zero(t, prefetchedStickyAccountIDFromContext(ctx2, &groupID, "other"))
+		require.Zero(t, prefetchedStickyAccountIDFromContext(WithFreshStickyBindingReads(ctx2), &groupID, "session"))
 
-		ctx3 := context.WithValue(context.Background(), ctxkey.PrefetchedStickyAccountID, "invalid")
+		ctx3 := context.WithValue(base, ctxkey.PrefetchedStickyAccountID, "invalid")
 		ctx3 = context.WithValue(ctx3, ctxkey.PrefetchedStickyGroupID, groupID)
-		require.Equal(t, int64(0), prefetchedStickyAccountIDFromContext(ctx3, &groupID))
+		require.Equal(t, int64(0), prefetchedStickyAccountIDFromContext(ctx3, &groupID, "session"))
 
-		ctx4 := context.WithValue(context.Background(), ctxkey.PrefetchedStickyAccountID, int64(789))
+		ctx4 := context.WithValue(base, ctxkey.PrefetchedStickyAccountID, int64(789))
 		ctx4 = context.WithValue(ctx4, ctxkey.PrefetchedStickyGroupID, int64(10))
-		require.Equal(t, int64(0), prefetchedStickyAccountIDFromContext(ctx4, &groupID))
+		require.Equal(t, int64(0), prefetchedStickyAccountIDFromContext(ctx4, &groupID, "session"))
 	})
 
 	t.Run("window_cost_from_prefetch_context", func(t *testing.T) {
@@ -934,7 +949,12 @@ func TestSelectAccountWithLoadAwareness_StickyReadReuse(t *testing.T) {
 			modelsListCacheTTL: time.Minute,
 		}
 
-		ctx := context.WithValue(baseCtx, ctxkey.PrefetchedStickyAccountID, account.ID)
+		ctx := WithStickyBindingReads(baseCtx)
+		owner, err := svc.GetCachedSessionAccountID(ctx, nil, "sess-hash")
+		require.NoError(t, err)
+		require.Equal(t, account.ID, owner)
+		cache.getCalls.Store(0)
+		ctx = context.WithValue(ctx, ctxkey.PrefetchedStickyAccountID, account.ID)
 		ctx = context.WithValue(ctx, ctxkey.PrefetchedStickyGroupID, int64(0))
 		result, err := svc.SelectAccountWithLoadAwareness(ctx, nil, "sess-hash", "", nil, "", int64(0))
 		require.NoError(t, err)

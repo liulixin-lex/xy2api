@@ -430,6 +430,7 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 		}
 		sessionHash = h.gatewayService.GenerateSessionHash(parsedReq)
 	}
+	c.Request = c.Request.WithContext(service.WithStickyBindingReads(c.Request.Context()))
 	sessionKey := sessionHash
 	if sessionHash != "" {
 		sessionKey = "gemini:" + sessionHash
@@ -489,7 +490,6 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 				)
 				if found {
 					matchedDigestChain = foundMatchedChain
-					sessionBoundAccountID = foundAccountID
 					geminiSessionUUID = foundUUID
 					reqLog.Info("gemini.digest_fallback_matched",
 						zap.String("session_uuid_prefix", safeShortPrefix(foundUUID, 8)),
@@ -503,6 +503,12 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 						sessionKey = service.GenerateGeminiDigestSessionKey(geminiPrefixHash, foundUUID)
 					}
 					_ = h.gatewayService.BindStickySession(c.Request.Context(), apiKey.GroupID, sessionKey, foundAccountID)
+					// A digest match is a candidate. Use the committed binding when a
+					// concurrent request already claimed this key.
+					sessionBoundAccountID = foundAccountID
+					if winner, err := h.gatewayService.GetCachedSessionAccountID(c.Request.Context(), apiKey.GroupID, sessionKey); err == nil && winner > 0 {
+						sessionBoundAccountID = winner
+					}
 				} else {
 					// 生成新的会话 UUID
 					geminiSessionUUID = uuid.New().String()
@@ -530,7 +536,7 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 	dispatchBody := body
 	var baselineSwitchBody []byte
 	for {
-		selection, err := h.gatewayService.SelectAccountWithLoadAwareness(c.Request.Context(), apiKey.GroupID, sessionKey, modelName, fs.FailedAccountIDs, "", int64(0)) // Gemini 不使用会话限制
+		selection, err := h.gatewayService.SelectAccountWithLoadAwareness(beginStickySelection(c), apiKey.GroupID, sessionKey, modelName, fs.FailedAccountIDs, "", int64(0)) // Gemini 不使用会话限制
 		var accountReleaseFunc func()
 		if selection != nil {
 			accountReleaseFunc = selection.ReleaseFunc

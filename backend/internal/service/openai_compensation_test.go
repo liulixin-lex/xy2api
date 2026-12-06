@@ -306,7 +306,11 @@ func TestOpenAICompensationOnlyCommittedOwnerChangesFreeze(t *testing.T) {
 			ctx := resilience.WithRequestState(context.Background(), st)
 			store := &compensationMemoryStore{ResilienceStore: newMemResilienceStore()}
 			svc := &OpenAIGatewayService{resilience: &ResilienceService{store: store}}
-			st.SetStickyChange(&openAIStickyChange{groupID: 7, session: "session", key: f.session.cacheKey("session"), recordCompensationAction: svc.recordOpenAICompensationAction})
+			st.SetStickyChange(&openAIStickyChange{
+				groupID: 7, session: "session", key: f.session.cacheKey("session"),
+				expected:                 StickySessionBinding{AccountID: f.binding.owner, Generation: f.binding.generation},
+				recordCompensationAction: svc.recordOpenAICompensationAction,
+			})
 			selected := f.session.selectOwner(ctx, 7, "session", "m", f.owner, f.candidates, selectionRequest{})
 			require.NotNil(t, selected)
 			defer selected.ReleaseFunc()

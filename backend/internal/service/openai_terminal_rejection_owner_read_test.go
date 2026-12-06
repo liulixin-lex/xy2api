@@ -39,17 +39,18 @@ type enc252XOwnerReadFailureCache struct {
 	unknown bool
 }
 
-func (c *enc252XOwnerReadFailureCache) GetSessionAccountID(ctx context.Context, g int64, k string) (int64, error) {
+func (c *enc252XOwnerReadFailureCache) GetSessionBinding(ctx context.Context, g int64, k string) (StickySessionBinding, error) {
 	c.calls++
-	if c.calls == 2 {
+	if c.calls == 1 {
 		c.failed = true
 		if c.unknown {
-			return 0, nil
+			return StickySessionBinding{}, nil
 		}
-		return 0, errors.New("synthetic one-shot cache read timeout")
+		return StickySessionBinding{}, errors.New("synthetic one-shot cache read timeout")
 	}
-	return c.selectionTestCache.GetSessionAccountID(ctx, g, k)
+	return c.selectionTestCache.GetSessionBinding(ctx, g, k)
 }
+
 func TestEnc252XChildAvoidanceSurvivesOwnerReadFailure(t *testing.T) {
 	for _, unknown := range []bool{false, true} {
 		t.Run("unknown_"+fmtBool(unknown), func(t *testing.T) {

@@ -17,29 +17,20 @@ import (
 
 type anthropicTestCache struct {
 	*mockGatewayCacheForPlatform
-	failDelete   bool
-	deletes      int
+	failRead bool
+
 	ownerChanged bool
 	newOwner     int64
 }
 
-func (c *anthropicTestCache) DeleteSessionAccountIDIfOwnerAndReport(_ context.Context, _ int64, session string, owner int64) (bool, error) {
-	c.deletes++
-	if c.failDelete {
-		return false, errors.New("delete failed")
+func (c *anthropicTestCache) GetSessionBinding(ctx context.Context, g int64, key string) (StickySessionBinding, error) {
+	if c.failRead {
+		return StickySessionBinding{}, errors.New("binding unavailable")
 	}
 	if c.ownerChanged {
-		delete(c.sessionBindings, session)
-		if c.newOwner > 0 {
-			c.sessionBindings[session] = c.newOwner
-		}
-		return false, nil
+		c.sessionBindings[key] = c.newOwner
 	}
-	if c.sessionBindings[session] != owner {
-		return false, nil
-	}
-	delete(c.sessionBindings, session)
-	return true, nil
+	return c.mockGatewayCacheForPlatform.GetSessionBinding(ctx, g, key)
 }
 
 func anthropicTestSamples(s *GatewayService, a *Account, model string, d time.Duration, n int, at time.Time) {
@@ -202,20 +193,21 @@ func TestAnthropicLatencyMigration(t *testing.T) {
 	old := *resilience.Current()
 	t.Cleanup(func() { resilience.Publish(old) })
 	for _, tc := range []struct {
-		name                                                                                                     string
-		targetHeld, full, priority, deleteFail, sessionOff, rejectEligible, routeMiss, cooldown, expiredCooldown bool
-		migrated                                                                                                 bool
-		reason                                                                                                   string
-		ownerChanged                                                                                             bool
-		newOwner                                                                                                 int64
+		name                                                                                                   string
+		targetHeld, full, priority, readFail, sessionOff, rejectEligible, routeMiss, cooldown, expiredCooldown bool
+		migrated                                                                                               bool
+		reason                                                                                                 string
+		ownerChanged, commitConflict                                                                           bool
+		newOwner                                                                                               int64
 	}{
 		{name: "healthy", migrated: true, reason: "latency_hold"},
+		{name: "binding changes during slot wait", migrated: true, commitConflict: true, reason: "binding_changed"},
 		{name: "held target", targetHeld: true, reason: "no_target"},
 		{name: "no free slot", full: true, reason: "no_free_slot"},
 		{name: "different priority", priority: true, reason: "no_target"},
-		{name: "delete failure", deleteFail: true, reason: "owner_changed"},
-		{name: "owner changed", ownerChanged: true, newOwner: 2, reason: "owner_changed"},
-		{name: "owner missing", ownerChanged: true, reason: "owner_changed"},
+		{name: "read failure", readFail: true},
+		{name: "owner changed", ownerChanged: true, newOwner: 2},
+		{name: "owner missing", ownerChanged: true},
 		{name: "session off", sessionOff: true, reason: "session_off"},
 		{name: "admission rejected", rejectEligible: true, reason: "no_target"},
 		{name: "outside routed set", routeMiss: true, reason: "no_target"},
@@ -236,7 +228,7 @@ func TestAnthropicLatencyMigration(t *testing.T) {
 				inFlight[2] = accounts[1].Concurrency
 			}
 			svc, _, base := newGatewayProbeTestService(accounts, inFlight, map[string]int64{"sess": 1}, nil)
-			cache := &anthropicTestCache{mockGatewayCacheForPlatform: base, failDelete: tc.deleteFail, ownerChanged: tc.ownerChanged, newOwner: tc.newOwner}
+			cache := &anthropicTestCache{mockGatewayCacheForPlatform: base, failRead: tc.readFail, ownerChanged: tc.ownerChanged, newOwner: tc.newOwner}
 			svc.cache = cache
 			now := time.Now()
 			anthropicTestSamples(svc, &accounts[0], "model", 11*time.Second, 6, now)
@@ -262,15 +254,30 @@ func TestAnthropicLatencyMigration(t *testing.T) {
 			}
 			eligible := func(*Account, bool) bool { return !tc.rejectEligible }
 			groupID := probeTestGroupID
-			id, migrated := svc.migrateAnthropicLatencyHeldOwner(context.Background(), &groupID, "sess", "model", 1, []*Account{&accounts[0], &accounts[1]}, routingIDs, nil, eligible, held)
+			ctx := WithStickyBindingReads(context.Background())
+			id, migrated := svc.migrateAnthropicLatencyHeldOwner(ctx, &groupID, "sess", "model", 1, []*Account{&accounts[0], &accounts[1]}, routingIDs, nil, eligible, held)
 			require.Equal(t, tc.migrated, migrated)
-			require.Contains(t, logs.String(), `"reason":"`+tc.reason+`"`)
+			if tc.reason == "" {
+				require.NotContains(t, logs.String(), "anthropic_account_latency_sticky_kept", "the initial snapshot does not establish a change")
+			} else if !tc.migrated {
+				require.Contains(t, logs.String(), `"reason":"`+tc.reason+`"`)
+			}
 			if tc.migrated {
 				require.Zero(t, id)
-				require.Equal(t, 1, cache.deletes)
+				require.EqualValues(t, 1, cache.sessionBindings["sess"], "the old owner remains until a replacement commits")
+				if tc.commitConflict {
+					require.NoError(t, cache.SetSessionAccountID(ctx, groupID, "sess", 3, time.Hour))
+					require.NoError(t, svc.BindStickySessionAfterProfitAdmission(ctx, &groupID, "sess", 2))
+					require.EqualValues(t, 3, cache.sessionBindings["sess"])
+					require.Contains(t, logs.String(), `"reason":"binding_changed"`)
+					require.NotContains(t, logs.String(), "anthropic_account_latency_sticky_migrated")
+					require.False(t, svc.anthropicStickyMigrationCoolingDown(groupID, "sess", now))
+					return
+				}
 				// Normal selection binds a new owner. If it also becomes held,
 				// the successful migration must suppress another deletion.
-				cache.sessionBindings["sess"] = 2
+				require.NoError(t, svc.BindStickySessionAfterProfitAdmission(ctx, &groupID, "sess", 2))
+				require.Contains(t, logs.String(), `"reason":"`+tc.reason+`"`)
 				anthropicTestSamples(svc, &accounts[1], "model", 11*time.Second, 6, now)
 				newHeld := svc.anthropicLatencyHoldSnapshot(&accounts[1], "model", now)
 				require.True(t, newHeld.Held)
@@ -280,16 +287,16 @@ func TestAnthropicLatencyMigration(t *testing.T) {
 				require.Equal(t, int64(2), id)
 				require.False(t, migrated)
 				require.Contains(t, logs.String(), `"reason":"cooldown"`)
-				require.Equal(t, 1, cache.deletes)
+				require.Zero(t, cache.deletedSessions["sess"])
 			} else if tc.ownerChanged {
 				require.Equal(t, tc.newOwner, id)
 				require.Equal(t, tc.newOwner, cache.sessionBindings["sess"])
-				require.Equal(t, 1, cache.deletes)
+				require.Zero(t, cache.deletedSessions["sess"])
 			} else {
 				require.Equal(t, int64(1), id)
 				require.Equal(t, int64(1), cache.sessionBindings["sess"])
 			}
-			if tc.deleteFail || tc.ownerChanged {
+			if tc.readFail || tc.ownerChanged {
 				require.False(t, svc.anthropicStickyMigrationCoolingDown(groupID, "sess", now), "failed deletions must not start a cooldown")
 			}
 		})
@@ -360,7 +367,7 @@ func TestAnthropicLatencySelectionMigratesAndRebinds(t *testing.T) {
 			require.Equal(t, tc.wantSticky, result.stickySessionHit)
 			if tc.bound == 1 && !tc.batchError && !tc.full {
 				require.Equal(t, int64(tc.want), cache.sessionBindings["sess"])
-				require.Equal(t, 1, cache.deletes)
+				require.Zero(t, cache.deletedSessions["sess"])
 				require.False(t, result.stickySessionHit)
 			}
 			if tc.full {

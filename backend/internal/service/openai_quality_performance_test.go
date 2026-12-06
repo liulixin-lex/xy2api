@@ -2,14 +2,11 @@ package service
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"sort"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -17,65 +14,17 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/liulixin-lex/xy2api/internal/config"
-	"github.com/redis/go-redis/v9" //nolint:depguard // Isolated performance fixture; production service uses the storage interface.
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
 )
 
-// This fixture exercises actual Redis round trips and a local mock upstream.
-// Repository tests separately verify the production Lua implementation.
-type qualityPerformanceCache struct {
-	stubGatewayCache
-	rdb    *redis.Client
-	prefix string
-}
-
-func (c *qualityPerformanceCache) GetSessionAccountID(ctx context.Context, g int64, k string) (int64, error) {
-	return c.rdb.Get(ctx, c.prefix+fmt.Sprint(g)+k).Int64()
-}
-func (c *qualityPerformanceCache) SetSessionAccountID(ctx context.Context, g int64, k string, id int64, ttl time.Duration) error {
-	return c.rdb.Set(ctx, c.prefix+fmt.Sprint(g)+k, id, ttl).Err()
-}
-func (c *qualityPerformanceCache) RefreshSessionTTL(ctx context.Context, g int64, k string, ttl time.Duration) error {
-	return c.rdb.Expire(ctx, c.prefix+fmt.Sprint(g)+k, ttl).Err()
-}
-func (c *qualityPerformanceCache) ReadOpenAIQualityRouting(ctx context.Context, scope string, g int64, sticky []string) (*OpenAIQualityState, []int64, error) {
-	keys := []string{c.prefix + scope}
-	for _, k := range sticky {
-		keys = append(keys, c.prefix+fmt.Sprint(g)+k)
-	}
-	values, err := c.rdb.MGet(ctx, keys...).Result()
-	if err != nil {
-		return nil, nil, err
-	}
-	var state *OpenAIQualityState
-	if raw, ok := values[0].(string); ok {
-		state = &OpenAIQualityState{}
-		if err := json.Unmarshal([]byte(raw), state); err != nil {
-			return nil, nil, err
-		}
-	}
-	ids := make([]int64, len(sticky))
-	for i, v := range values[1:] {
-		if raw, ok := v.(string); ok {
-			ids[i], _ = strconv.ParseInt(raw, 10, 64)
-		}
-	}
-	return state, ids, nil
-}
-func (*qualityPerformanceCache) UpdateOpenAIQualityRouting(context.Context, string, OpenAIQualityChange, time.Duration) (*OpenAIQualityState, error) {
-	panic("healthy performance fixture must not observe a downgrade")
-}
-
-func TestOpenAIQualityHealthyPerformance(t *testing.T) {
-	addr := os.Getenv("QUALITY_TEST_REDIS_ADDR")
-	if addr == "" {
-		t.Skip("set QUALITY_TEST_REDIS_ADDR for five-round Redis/mock-upstream comparison")
-	}
-	rdb := redis.NewClient(&redis.Options{Addr: addr})
-	defer func() { _ = rdb.Close() }()
+// RunOpenAIQualityHealthyPerformance exercises the scheduler and mock upstream
+// with the repository's Redis implementation supplied by the external test.
+func RunOpenAIQualityHealthyPerformance(t *testing.T, cache GatewayCache) {
+	t.Helper()
 	var calls atomic.Int64
-	body := []byte(`{"model":"gpt-6-astra","prompt_cache_key":"perf-session","input":"healthy request"}`)
+	seed := fmt.Sprintf("perf-session-%d", time.Now().UnixNano())
+	body := []byte(fmt.Sprintf(`{"model":"gpt-6-astra","prompt_cache_key":%q,"input":"healthy request"}`, seed))
 	var wireMismatch atomic.Bool
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
@@ -87,32 +36,39 @@ func TestOpenAIQualityHealthyPerformance(t *testing.T) {
 		_, _ = io.WriteString(w, `{"model":"gpt-6-astra","usage":{"input_tokens":1000,"input_tokens_details":{"cached_tokens":800}}}`)
 	}))
 	defer upstream.Close()
-	cache := &qualityPerformanceCache{rdb: rdb, prefix: fmt.Sprintf("quality-perf:%d:", time.Now().UnixNano())}
-	defer func() {
-		keys, _ := rdb.Keys(context.Background(), cache.prefix+"*").Result()
-		if len(keys) > 0 {
-			rdb.Del(context.Background(), keys...)
-		}
-	}()
 	a := qualityTestAccount(1, upstream.URL)
 	s := &OpenAIGatewayService{cache: cache, accountRepo: stubOpenAIAccountRepo{accounts: []Account{a}}, cfg: &config.Config{}}
 	s.cfg.Security.URLAllowlist.AllowInsecureHTTP = true
 	s.cfg.Gateway.OpenAIWS.SessionHashReadOldFallback = true
 	s.cfg.Gateway.OpenAIWS.SessionHashDualWriteOld = true
+	var primary, legacy, qualityScope string
 	request := func() time.Duration {
 		start := time.Now()
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())
 		c.Request = httptest.NewRequest("POST", "/v1/responses", nil)
-		c.Request = c.Request.WithContext(withOpenAIQualityRouting(c.Request.Context()))
+		c.Request = c.Request.WithContext(withOpenAIQualityRouting(WithStickyBindingReads(c.Request.Context())))
 		c.Set("api_key", &APIKey{ID: 909})
 		hash := s.GenerateSessionHash(c, body)
+		if q := qualityRequest(c.Request.Context()); q != nil {
+			qualityScope = q.scope
+		}
+		if primary == "" {
+			primary, legacy = s.openAISessionCacheKey(hash), s.openAILegacySessionCacheKey(c.Request.Context(), hash)
+			t.Cleanup(func() {
+				for _, key := range []string{primary, legacy} {
+					if key != "" {
+						require.NoError(t, cache.DeleteSessionAccountID(context.Background(), 0, key))
+					}
+				}
+			})
+		}
 		selected, _, err := s.SelectAccountWithScheduler(c.Request.Context(), nil, "", hash, "gpt-6-astra", nil, OpenAIUpstreamTransportHTTPSSE, false)
 		require.NoError(t, err)
 		if selected.ReleaseFunc != nil {
 			defer selected.ReleaseFunc()
 		}
 		beginUpstreamResponseModelObservation(c)
-		req, err := s.buildUpstreamRequest(c.Request.Context(), c, selected.Account, body, "fixture", false, "perf-session", false)
+		req, err := s.buildUpstreamRequest(c.Request.Context(), c, selected.Account, body, "fixture", false, seed, false)
 		require.NoError(t, err)
 		resp, err := upstream.Client().Do(req)
 		require.NoError(t, err)
@@ -125,6 +81,10 @@ func TestOpenAIQualityHealthyPerformance(t *testing.T) {
 	for i := 0; i < 30; i++ {
 		request()
 	}
+	binding, err := cache.GetSessionBinding(context.Background(), 0, primary)
+	require.NoError(t, err)
+	require.Equal(t, a.ID, binding.AccountID)
+	require.NotEmpty(t, binding.Generation)
 	const count = 300
 	for round := 1; round <= 5; round++ {
 		results := make(map[string]time.Duration)
@@ -145,6 +105,12 @@ func TestOpenAIQualityHealthyPerformance(t *testing.T) {
 		t.Logf("HEALTHY_PERF round=%d samples=%d off_p95_us=%d enforce_p95_us=%d added_p95_us=%d", round, count, results["off"].Microseconds(), results["enforce"].Microseconds(), delta.Microseconds())
 		require.LessOrEqual(t, delta, 2*time.Millisecond)
 	}
+	require.NotEmpty(t, qualityScope)
+	store, ok := cache.(OpenAIQualityRoutingStore)
+	require.True(t, ok)
+	quality, _, err := store.ReadOpenAIQualityRouting(context.Background(), qualityScope, 0, nil)
+	require.NoError(t, err)
+	require.Nil(t, quality, "healthy traffic must not record a downgrade")
 	require.False(t, wireMismatch.Load(), "normal cache identity and body must remain byte-identical")
 	require.Equal(t, int64(30+5*2*count), calls.Load(), "exactly one upstream call per request")
 	t.Logf("HEALTHY_PERF upstream_calls=%d expected=%d normal_wire_identical=true synthetic_cached_tokens=800/1000", calls.Load(), 30+5*2*count)

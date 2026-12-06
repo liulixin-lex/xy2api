@@ -10,7 +10,6 @@ import (
 )
 
 func TestGetStickySessionAccountID_FallbackToLegacyKey(t *testing.T) {
-	beforeFallbackTotal, beforeFallbackHit, _ := openAIStickyCompatStats()
 
 	cache := &stubGatewayCache{
 		sessionBindings: map[string]int64{
@@ -33,9 +32,8 @@ func TestGetStickySessionAccountID_FallbackToLegacyKey(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, int64(42), accountID)
 
-	afterFallbackTotal, afterFallbackHit, _ := openAIStickyCompatStats()
-	require.Equal(t, beforeFallbackTotal+1, afterFallbackTotal)
-	require.Equal(t, beforeFallbackHit+1, afterFallbackHit)
+	require.EqualValues(t, 42, cache.sessionBindings["openai:new-hash"])
+	require.Equal(t, cache.generations["openai:new-hash"], cache.generations["openai:legacy-hash"])
 }
 
 func TestSetStickySessionAccountID_DualWriteOldEnabled(t *testing.T) {

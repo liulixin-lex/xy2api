@@ -11,6 +11,7 @@ import (
 
 	q "github.com/liulixin-lex/xy2api/internal/domain/schedquality"
 	"github.com/liulixin-lex/xy2api/internal/service"
+	"github.com/liulixin-lex/xy2api/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -61,13 +62,20 @@ func (selectionTurnTrialView) StateOf(_ int64, _ int64, m string) q.StateView {
 }
 
 // A retained unavailable owner makes both connection turns borrow account9901.
-type selectionTurnOwnerCache struct{ *wsQualityPinnedGatewayCache }
+type selectionTurnOwnerCache struct{ service.GatewayCache }
 
 func (c *selectionTurnOwnerCache) GetSessionAccountID(ctx context.Context, g int64, key string) (int64, error) {
 	if strings.HasPrefix(key, "openai:") {
 		return 9902, nil
 	}
-	return c.wsQualityPinnedGatewayCache.GetSessionAccountID(ctx, g, key)
+	return c.GatewayCache.GetSessionAccountID(ctx, g, key)
+}
+
+func (c *selectionTurnOwnerCache) GetSessionBinding(ctx context.Context, g int64, k string) (service.StickySessionBinding, error) {
+	if strings.HasPrefix(k, "openai:") {
+		return service.StickySessionBinding{AccountID: 9902, Generation: "pinned"}, nil
+	}
+	return c.GatewayCache.GetSessionBinding(ctx, g, k)
 }
 
 func TestSelectionWebSocketTurnsLeaseResolvedModel(t *testing.T) {
@@ -75,9 +83,9 @@ func TestSelectionWebSocketTurnsLeaseResolvedModel(t *testing.T) {
 		for _, borrow := range []bool{false, true} {
 			t.Run(mode+map[bool]string{false: "/owner", true: "/borrow"}[borrow], func(t *testing.T) {
 				leases := &selectionTurnLeases{}
-				var cache service.GatewayCache = &wsQualityPinnedGatewayCache{bindings: map[string]int64{}}
+				cache := testutil.NewRedisGatewayCache(t)
 				if borrow {
-					cache = &selectionTurnOwnerCache{&wsQualityPinnedGatewayCache{bindings: map[string]int64{}}}
+					cache = &selectionTurnOwnerCache{testutil.NewRedisGatewayCache(t)}
 				}
 				got := runOpenAIResponsesWebSocketUsageLogCase(t, openAIResponsesWSUsageLogCase{
 					firstPayload:  `{"type":"response.create","model":"public-alias","input":"one"}`,

@@ -38,6 +38,22 @@ func (c *collabEffectsCache) CommitSessionBinding(ctx context.Context, group int
 	return BindingCommitResult{Status: BindingCommitted, NewGen: strconv.FormatInt(next, 10)}, err
 }
 
+func (c *collabEffectsCache) RefreshSessionBinding(ctx context.Context, g int64, k string, e StickySessionBinding, ttl time.Duration, _ bool) (bool, error) {
+	b, err := c.GetSessionBinding(ctx, g, k)
+	if err != nil || b.AccountID != e.AccountID || b.Generation != e.Generation {
+		return false, nil
+	}
+	return true, c.RefreshSessionTTL(ctx, g, k, ttl)
+}
+
+func (c *collabEffectsCache) DeleteSessionBinding(ctx context.Context, g int64, k string, e StickySessionBinding) (bool, error) {
+	b, err := c.GetSessionBinding(ctx, g, k)
+	if err != nil || b.AccountID != e.AccountID || b.Generation != e.Generation {
+		return false, nil
+	}
+	return true, c.DeleteSessionAccountID(ctx, g, k)
+}
+
 func (c *collabEffectsCache) RecordSessionBindingFailure(ctx context.Context, group int64, key, scope string, expected StickySessionBinding, target int64, ttl time.Duration, reset ...time.Time) (int64, error) {
 	if binding, ok := StickyThreadBindingFrom(ctx); ok {
 		var finish func()

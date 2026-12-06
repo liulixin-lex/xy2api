@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -317,10 +318,6 @@ func (s *GatewayService) partitionAnthropicLatencyHeldLoad(items []accountWithLo
 	})
 }
 
-type anthropicStickyOwnerDelete interface {
-	DeleteSessionAccountIDIfOwnerAndReport(context.Context, int64, string, int64) (bool, error)
-}
-
 func (s *GatewayService) migrateAnthropicLatencyHeldOwner(ctx context.Context, groupID *int64, sessionHash, requestedModel string, stickyID int64,
 	accounts []*Account, routingIDs []int64, excluded map[int64]struct{}, eligible func(*Account, bool) bool, stickySnapshot anthropicLatencyHoldSnapshot) (int64, bool) {
 	if stickyID <= 0 || sessionHash == "" || s == nil || !resilience.Current().AnthropicLatencyHoldOn() || !stickySnapshot.Held {
@@ -336,8 +333,7 @@ func (s *GatewayService) migrateAnthropicLatencyHeldOwner(ctx context.Context, g
 	if owner == nil {
 		return stickyID, false
 	}
-	var alternativeID int64
-	keep := func(reason string) (int64, bool) {
+	keep := func(reason string, alternativeID int64) (int64, bool) {
 		model, _ := resolveAnthropicOutboundModel(owner, requestedModel)
 		slog.Info("anthropic_account_latency_sticky_kept", "platform", PlatformAnthropic, "group_id", derefGroupID(groupID),
 			"model", model, "from_account_id", owner.ID, "alternative_account_id", alternativeID,
@@ -345,7 +341,7 @@ func (s *GatewayService) migrateAnthropicLatencyHeldOwner(ctx context.Context, g
 		return stickyID, false
 	}
 	if !resilience.Current().SessionOn() {
-		return keep("session_off")
+		return keep("session_off", 0)
 	}
 	if _, blocked := excluded[stickyID]; blocked {
 		return stickyID, false
@@ -354,7 +350,7 @@ func (s *GatewayService) migrateAnthropicLatencyHeldOwner(ctx context.Context, g
 		return stickyID, false
 	}
 	if s.anthropicStickyMigrationCoolingDown(derefGroupID(groupID), sessionHash, time.Now()) {
-		return keep("cooldown")
+		return keep("cooldown", 0)
 	}
 	var targets []*Account
 	for _, candidate := range accounts {
@@ -366,10 +362,10 @@ func (s *GatewayService) migrateAnthropicLatencyHeldOwner(ctx context.Context, g
 		targets = append(targets, candidate)
 	}
 	if len(targets) == 0 {
-		return keep("no_target")
+		return keep("no_target", 0)
 	}
 	if s.concurrencyService == nil {
-		return keep("no_free_slot")
+		return keep("no_free_slot", 0)
 	}
 	loadRequests := make([]AccountWithConcurrency, 0, len(targets))
 	for _, candidate := range targets {
@@ -377,7 +373,7 @@ func (s *GatewayService) migrateAnthropicLatencyHeldOwner(ctx context.Context, g
 	}
 	loads, err := s.concurrencyService.GetAccountsLoadBatchFresh(ctx, loadRequests)
 	if err != nil {
-		return keep("no_free_slot")
+		return keep("no_free_slot", 0)
 	}
 	var target *Account
 	for _, candidate := range targets {
@@ -388,32 +384,35 @@ func (s *GatewayService) migrateAnthropicLatencyHeldOwner(ctx context.Context, g
 		}
 	}
 	if target == nil {
-		return keep("no_free_slot")
+		return keep("no_free_slot", 0)
 	}
-	alternativeID = target.ID
-	cache, ok := s.cache.(anthropicStickyOwnerDelete)
-	if !ok {
-		return keep("owner_changed")
+	// Leave the observed owner in Redis until the scheduler actually selects
+	// a replacement. Its eventual CAS covers the whole transition, including
+	// any slot wait, without exposing an empty key to other requests.
+	read := gatewayStickyRead(ctx, s.cache, derefGroupID(groupID), sessionHash)
+	if read == nil {
+		return stickyID, false
 	}
-	deleted, err := cache.DeleteSessionAccountIDIfOwnerAndReport(ctx, derefGroupID(groupID), sessionHash, stickyID)
-	if err != nil {
-		return keep("owner_changed")
+	read.mu.Lock()
+	defer read.mu.Unlock()
+	if read.conflicted || read.err != nil && !errors.Is(read.err, ErrStickySessionNotFound) {
+		return stickyID, false
 	}
-	if !deleted {
-		keep("owner_changed")
+	if read.expected.AccountID != stickyID {
 		resilience.StateFrom(ctx).ClearKeptStickyIfOwner(stickyID)
-		currentOwner, readErr := s.cache.GetSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
-		if readErr == nil && currentOwner > 0 && currentOwner != stickyID {
-			return currentOwner, false
-		}
-		return 0, false
+		return read.expected.AccountID, false
 	}
-	s.noteAnthropicStickyMigration(derefGroupID(groupID), sessionHash, time.Now())
-	resilience.StateFrom(ctx).ClearKeptStickyIfOwner(stickyID)
 	model, _ := resolveAnthropicOutboundModel(owner, requestedModel)
-	slog.Warn("anthropic_account_latency_sticky_migrated", "platform", PlatformAnthropic, "group_id", derefGroupID(groupID),
-		"model", model, "from_account_id", stickyID, "alternative_account_id", target.ID,
-		"reason", "latency_hold", "session", shortSessionHash(sessionHash))
+	read.afterMigration = func(next int64, status BindingCommitStatus) {
+		if status == BindingChanged {
+			keep("binding_changed", next)
+			return
+		}
+		s.noteAnthropicStickyMigration(derefGroupID(groupID), sessionHash, time.Now())
+		slog.Warn("anthropic_account_latency_sticky_migrated", "platform", PlatformAnthropic, "group_id", derefGroupID(groupID),
+			"model", model, "from_account_id", stickyID, "alternative_account_id", next, "reason", "latency_hold", "session", shortSessionHash(sessionHash))
+	}
+	resilience.StateFrom(ctx).ClearKeptStickyIfOwner(stickyID)
 	return 0, true
 }
 

@@ -5,33 +5,13 @@ package service
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/stretchr/testify/require"
 )
 
-// Match the production first-writer Claim operation for an absent primary key.
-// The regression is about which key the service uses, not Redis CAS internals.
-type atomicAliasCache struct{ *selectionRuntimeCache }
-
-func (c *atomicAliasCache) ClaimSessionAccountID(_ context.Context, _ int64, key string, owner int64, _ time.Duration, _ bool) (int64, error) {
-	if c.sessionBindings[key] == 0 {
-		c.sessionBindings[key] = owner
-	}
-	return c.sessionBindings[key], nil
-}
-
-func (c *atomicAliasCache) DeleteSessionAccountIDIfOwner(_ context.Context, _ int64, key string, owner int64) error {
-	if c.sessionBindings[key] == owner {
-		delete(c.sessionBindings, key)
-	}
-	return nil
-}
-
 func TestStickyLegacyCompletionCannotBeHiddenByPrimaryRefresh(t *testing.T) {
 	f := newSelectionRuntimeFixture(t, selectionFixtureAccount(10, 5), selectionFixtureAccount(1, 1))
-	f.svc.cache = &atomicAliasCache{selectionRuntimeCache: f.cache}
 	f.cache.sessionBindings["openai:legacy"] = 10
 	group := int64(7)
 	newContext := func() context.Context {

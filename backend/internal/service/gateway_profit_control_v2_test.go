@@ -445,8 +445,7 @@ func TestGatewayProfitControlAfterAdmissionBindSemantics(t *testing.T) {
 	})
 
 	t.Run("gated read failure is conservative", func(t *testing.T) {
-		// mock 的 miss 返回非 sentinel 错误，等价于 Redis 读失败：门下保守不写。
-		cache := &mockGatewayCacheForPlatform{sessionBindings: map[string]int64{}}
+		cache := &mockGatewayCacheForPlatform{readFailure: errors.New("read failed")}
 		svc := &GatewayService{cache: cache}
 		gate := &openAIProfitControlGate{ceilingOn: true, groupID: groupID, platform: PlatformAnthropic, threshold: 0.5}
 		gateCtx := context.WithValue(context.Background(), openAIProfitControlGateCtxKey{}, gate)

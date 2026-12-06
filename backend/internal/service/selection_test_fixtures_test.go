@@ -32,6 +32,7 @@ func newSelectionTestCache() *selectionTestCache {
 }
 
 func (c *selectionTestCache) bind(key string, accountID int64, remaining time.Duration) {
+	delete(c.generation, key)
 	c.sessionBindings[key] = accountID
 	c.remaining[key] = remaining
 }
@@ -58,6 +59,7 @@ func (c *selectionTestCache) GetSessionAccountIDWithTTL(_ context.Context, _ int
 func (c *selectionTestCache) SetSessionAccountID(_ context.Context, _ int64, key string, accountID int64, ttl time.Duration) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	delete(c.generation, key)
 	c.sessionBindings[key], c.ttls[key] = accountID, ttl
 	c.replaced = append(c.replaced, key)
 	return nil
@@ -69,6 +71,7 @@ func (c *selectionTestCache) SetSessionAccountIDIfAbsent(_ context.Context, _ in
 	if _, ok := c.sessionBindings[key]; ok {
 		return false, nil
 	}
+	delete(c.generation, key)
 	c.sessionBindings[key], c.ttls[key] = accountID, ttl
 	c.created = append(c.created, key)
 	return true, nil
@@ -80,6 +83,44 @@ func (c *selectionTestCache) RefreshSessionTTL(_ context.Context, _ int64, key s
 	c.ttls[key] = ttl
 	c.refreshed = append(c.refreshed, key)
 	return nil
+}
+
+func (c *selectionTestCache) GetSessionBinding(ctx context.Context, group int64, key string) (StickySessionBinding, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.mockGatewayCacheForPlatform.GetSessionBinding(ctx, group, key)
+}
+
+func (c *selectionTestCache) CommitSessionBinding(ctx context.Context, group int64, key string, expected StickySessionBinding, target int64, ttl time.Duration, options BindingCommitOptions) (BindingCommitResult, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	result, err := c.mockGatewayCacheForPlatform.CommitSessionBinding(ctx, group, key, expected, target, ttl, options)
+	if err == nil && result.Status == BindingCommitted {
+		c.ttls[key] = ttl
+		if expected.AccountID == 0 {
+			c.created = append(c.created, key)
+		} else {
+			c.replaced = append(c.replaced, key)
+		}
+	}
+	return result, err
+}
+
+func (c *selectionTestCache) RefreshSessionBinding(ctx context.Context, group int64, key string, expected StickySessionBinding, ttl time.Duration, alias bool) (bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	ok, err := c.mockGatewayCacheForPlatform.RefreshSessionBinding(ctx, group, key, expected, ttl, alias)
+	if ok {
+		c.ttls[key] = ttl
+		c.refreshed = append(c.refreshed, key)
+	}
+	return ok, err
+}
+
+func (c *selectionTestCache) DeleteSessionBinding(ctx context.Context, group int64, key string, expected StickySessionBinding) (bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.mockGatewayCacheForPlatform.DeleteSessionBinding(ctx, group, key, expected)
 }
 
 // selectionTestConcurrency rejects the first busy[id] slot requests of an

@@ -44,18 +44,3 @@ func (s *stubAntigravityAccountRepo) UpdateExtra(_ context.Context, id int64, up
 	s.extraUpdateCalls = append(s.extraUpdateCalls, defaultExtraUpdateCall{accountID: id, updates: updates})
 	return nil
 }
-
-type defaultDeleteSessionCall struct {
-	groupID     int64
-	sessionHash string
-}
-
-type stubSmartRetryCache struct {
-	GatewayCache
-	deleteCalls []defaultDeleteSessionCall
-}
-
-func (c *stubSmartRetryCache) DeleteSessionAccountID(_ context.Context, groupID int64, sessionHash string) error {
-	c.deleteCalls = append(c.deleteCalls, defaultDeleteSessionCall{groupID: groupID, sessionHash: sessionHash})
-	return nil
-}

@@ -4,6 +4,7 @@ package handler
 
 import (
 	"context"
+	"github.com/liulixin-lex/xy2api/internal/testutil"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -23,7 +24,7 @@ import (
 	"github.com/tidwall/gjson"
 )
 
-type handlerCompatStore struct{ service.GatewayCache }
+type handlerCompatStore struct{ testutil.StubGatewayCache }
 
 func (*handlerCompatStore) GetSessionAccountID(context.Context, int64, string) (int64, error) {
 	return 0, service.ErrStickySessionNotFound

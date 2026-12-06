@@ -20,13 +20,12 @@ type StickySessionBinding struct {
 // alias outlive it. Resolution adopts a legacy-only owner without changing it.
 type OpenAIStickyAliasCache interface {
 	ResolveSessionBinding(context.Context, int64, string, string, bool) (StickySessionBinding, error)
-	SyncSessionBindingAlias(context.Context, int64, string, string, int64, time.Duration, bool) error
-	DeleteSessionBindingAliases(context.Context, int64, string, string, int64) (bool, error)
 }
 
 // FailureScope is cleared on success. RejectScope, when set, fences a target
 // against live avoidances written at or after its most recent account reset.
 type BindingCommitOptions struct {
+	CreateAlias   bool // create a missing legacy alias in the same successful commit
 	FailureScope  string
 	RejectScope   string
 	TargetResetAt time.Time
@@ -45,6 +44,14 @@ type BindingCommitResult struct {
 	Status      BindingCommitStatus
 	ObservedGen string
 	NewGen      string
+}
+
+// StickyBindingCache applies mutations against the binding observed during selection.
+type StickyBindingCache interface {
+	GetSessionBinding(context.Context, int64, string) (StickySessionBinding, error)
+	CommitSessionBinding(context.Context, int64, string, StickySessionBinding, int64, time.Duration, BindingCommitOptions) (BindingCommitResult, error)
+	RefreshSessionBinding(context.Context, int64, string, StickySessionBinding, time.Duration, bool) (bool, error)
+	DeleteSessionBinding(context.Context, int64, string, StickySessionBinding) (bool, error)
 }
 
 type OpenAIStickyVersionedCache interface {

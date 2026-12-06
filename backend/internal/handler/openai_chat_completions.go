@@ -259,7 +259,7 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 			)
 		}
 		resilience.StateFrom(c.Request.Context()).BeginDispatchPhase("account_selection_ms", time.Now())
-		selection, scheduleDecision, err := selectNext(c.Request.Context(), failedAccountIDs)
+		selection, scheduleDecision, err := selectNext(beginStickySelection(c), failedAccountIDs)
 		if err != nil {
 			if conversionFailure != nil {
 				service.WriteOpenAIConversionRetryFailure(c, conversionFailure, "no_candidate")

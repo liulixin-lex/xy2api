@@ -754,6 +754,11 @@ func (s *OpenAIGatewayService) qualitySticky(ctx context.Context, group *int64, 
 		}
 		return q.state.Binding, true
 	}
+	// Ordinary sticky selection and its writers must use the same versioned
+	// read. The batched quality lookup carries only a scalar account ID.
+	if _, ok := s.cache.(StickyBindingCache); ok {
+		return 0, false
+	}
 	_, batched := s.cache.(OpenAIQualityRoutingStore)
 	return q.sticky, batched
 }

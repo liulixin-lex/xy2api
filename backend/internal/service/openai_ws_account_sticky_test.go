@@ -392,15 +392,31 @@ func TestOpenAIGatewayService_SelectAccountByPreviousResponseID_CapabilityMismat
 	require.Equal(t, account.ID, boundAccountID)
 }
 
-// wsStickyRenewCache records TTL refreshes; a refresh never creates a key.
 type wsStickyRenewCache struct {
 	stubGatewayCache
-	refreshed map[string]time.Duration
+	readErr    error
+	generation string
+	refreshed  time.Duration
 }
 
-func (c *wsStickyRenewCache) RefreshSessionTTL(_ context.Context, _ int64, key string, ttl time.Duration) error {
-	c.refreshed[key] = ttl
-	return nil
+func (c *wsStickyRenewCache) GetSessionBinding(ctx context.Context, group int64, key string) (StickySessionBinding, error) {
+	if c.readErr != nil {
+		return StickySessionBinding{}, c.readErr
+	}
+	id, err := c.GetSessionAccountID(ctx, group, key)
+	if err != nil {
+		return StickySessionBinding{}, err
+	}
+	return StickySessionBinding{AccountID: id, Generation: c.generation}, nil
+}
+
+func (c *wsStickyRenewCache) RefreshSessionBinding(ctx context.Context, group int64, key string, expected StickySessionBinding, ttl time.Duration, _ bool) (bool, error) {
+	now, err := c.GetSessionBinding(ctx, group, key)
+	if err != nil || now != expected {
+		return false, err
+	}
+	c.refreshed = ttl
+	return true, nil
 }
 
 func TestOpenAIWSStickyRenewalExtendsOnlyItsOwnBinding(t *testing.T) {
@@ -410,10 +426,12 @@ func TestOpenAIWSStickyRenewalExtendsOnlyItsOwnBinding(t *testing.T) {
 		name      string
 		owner     int64 // 0: no binding
 		spillover bool
+		rebound   bool
 		want      time.Duration // 0: not renewed
 	}{
 		{name: "still owned", owner: 7, want: 2 * time.Hour},
 		{name: "rebound elsewhere", owner: 8},
+		{name: "A to B to A after admission", owner: 7, rebound: true},
 		{name: "expired binding is not recreated"},
 		{name: "spillover connection", owner: 7, spillover: true},
 	} {
@@ -423,25 +441,106 @@ func TestOpenAIWSStickyRenewalExtendsOnlyItsOwnBinding(t *testing.T) {
 				bindings[key] = row.owner
 			}
 			before := maps.Clone(bindings)
-			cache := &wsStickyRenewCache{stubGatewayCache: stubGatewayCache{sessionBindings: bindings}, refreshed: map[string]time.Duration{}}
+			cache := &wsStickyRenewCache{stubGatewayCache: stubGatewayCache{sessionBindings: bindings}, generation: "first"}
 			cfg := &config.Config{}
 			cfg.Gateway.OpenAIWS.StickySessionTTLSeconds = 7200
 			svc := &OpenAIGatewayService{cache: cache, cfg: cfg}
-			renewal := svc.NewOpenAIWSStickyRenewal(&groupID, session, 7, row.spillover)
-			require.NoError(t, renewal.TurnSucceeded(context.Background()))
+			ctx := WithStickyBindingReads(context.Background())
+			svc.stickyRead(ctx, &groupID, session)
+			renewal := svc.NewOpenAIWSStickyRenewal(ctx, &groupID, session, 7, row.spillover)
+			require.NoError(t, renewal.TurnSucceeded(context.Background(), 1))
 			require.Empty(t, cache.refreshed, "renewal is throttled right after the admission bind")
+			if row.rebound {
+				require.NoError(t, cache.SetSessionAccountID(context.Background(), groupID, key, 8, time.Hour))
+				require.NoError(t, cache.SetSessionAccountID(context.Background(), groupID, key, 7, time.Hour))
+				cache.generation = "third"
+			}
 			if renewal != nil {
 				renewal.renewedAt.Store(time.Now().Add(-openAIWSStickyRenewInterval).UnixNano())
 			}
-			require.NoError(t, renewal.TurnSucceeded(context.Background()))
+			require.NoError(t, renewal.TurnSucceeded(context.Background(), 1))
 			if row.want > 0 {
-				require.Equal(t, map[string]time.Duration{key: row.want}, cache.refreshed)
+				require.Equal(t, row.want, cache.refreshed)
 			} else {
 				require.Empty(t, cache.refreshed)
 			}
 			require.Equal(t, before, cache.sessionBindings, "renewal never writes a binding")
 		})
 	}
+}
+
+func TestOpenAIWSStickyRenewalRecoveryTiming(t *testing.T) {
+	const key = "openai:v2:ws"
+	ctx := WithStickyBindingReads(context.Background())
+	cache := &wsStickyRenewCache{stubGatewayCache: stubGatewayCache{sessionBindings: map[string]int64{key: 7}}, generation: "one", readErr: context.DeadlineExceeded}
+	svc := &OpenAIGatewayService{cache: cache}
+	svc.stickyRead(ctx, nil, "v2:ws")
+	r := svc.NewOpenAIWSStickyRenewal(ctx, nil, "v2:ws", 7, false)
+	r.renewedAt.Store(0)
+	succeed := func(turn int) {
+		require.NoError(t, r.TurnSucceeded(ctx, turn))
+	}
+	cache.readErr = nil
+	succeed(1)
+	require.Zero(t, cache.refreshed)
+	r.BeginTurn(2)
+	succeed(2)
+	require.Zero(t, cache.refreshed, "unknown admission waits for the next interval")
+	r.renewedAt.Store(0)
+	r.BeginTurn(3)
+	succeed(3)
+	require.Positive(t, cache.refreshed)
+	cache.refreshed = 0
+	r.renewedAt.Store(0)
+	r.BeginTurn(4)
+	cache.generation = "rebound"
+	succeed(4)
+	require.Zero(t, cache.refreshed)
+	r.BeginTurn(5)
+	succeed(4)
+	require.Zero(t, cache.refreshed, "late completion cannot borrow the next turn's read")
+	succeed(5)
+	require.Positive(t, cache.refreshed)
+
+	cache.refreshed = 0
+	r.renewedAt.Store(0)
+	r.BeginTurn(6)
+	cache.readErr = context.DeadlineExceeded
+	require.ErrorIs(t, r.TurnSucceeded(ctx, 6), context.DeadlineExceeded)
+	require.Zero(t, cache.refreshed)
+	cache.readErr = nil
+	r.BeginTurn(7)
+	succeed(7)
+	require.Zero(t, cache.refreshed, "a transient read error keeps the normal interval")
+	r.renewedAt.Store(0)
+	r.BeginTurn(8)
+	succeed(8)
+	require.Positive(t, cache.refreshed)
+}
+
+func TestOpenAIWSStickyFailureNeedsDispatchedObservation(t *testing.T) {
+	ctx := WithStickyBindingReads(context.Background())
+	const session, key = "v2:cleanup", "openai:v2:cleanup"
+	cache := &stubGatewayCache{}
+	svc := &OpenAIGatewayService{cache: cache}
+	r := svc.NewOpenAIWSStickyRenewal(ctx, nil, session, 7, false)
+	hooks := &OpenAIWSIngressHooks{StickyRenewal: r}
+	require.NoError(t, cache.SetSessionAccountID(ctx, 0, key, 7, time.Hour))
+	assertPreserved := func(turn int) {
+		t.Helper()
+		require.NoError(t, svc.deleteStickySessionAccountIDIfOwner(hooks.stickyTurnContext(ctx, turn), nil, session, 7))
+		owner, err := cache.GetSessionAccountID(ctx, 0, key)
+		require.NoError(t, err)
+		require.EqualValues(t, 7, owner)
+	}
+	assertPreserved(1)
+	r.renewedAt.Store(0)
+	require.NoError(t, r.TurnSucceeded(ctx, 1))
+	r.BeginTurn(2)
+	assertPreserved(1)
+	require.NoError(t, svc.deleteStickySessionAccountIDIfOwner(hooks.stickyTurnContext(ctx, 2), nil, session, 7))
+	_, err := cache.GetSessionAccountID(ctx, 0, key)
+	require.ErrorIs(t, err, ErrStickySessionNotFound)
 }
 
 func TestWaitOpenAIStickyCapacityStopsWithTheContext(t *testing.T) {

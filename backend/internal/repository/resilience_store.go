@@ -22,9 +22,9 @@ const (
 	resilienceCacheRatioPrefix          = "xy:resil:cache_ratio:"
 	resilienceFallbackKeyPrefix         = "xy:resil:fb_key:"
 
-	// resilienceGroupStableTTL bounds a stale stability marker; the marker is
-	// refreshed whenever the group is evaluated healthy.
-	resilienceGroupStableTTL = time.Hour
+	// Reads do not extend the marker. Cover the maximum stability interval
+	// plus the lifetime of a remembered key (one day each).
+	resilienceGroupStableTTL = 48 * time.Hour
 )
 
 // resilienceSessionFailureScript counts a failure of one account of a
@@ -289,6 +289,18 @@ func (s *resilienceStore) MarkGroupStable(ctx context.Context, groupID int64, no
 	return time.UnixMilli(ms), nil
 }
 
+// A missing marker means that no instance has started the stability interval.
+func (s *resilienceStore) GroupStableSince(ctx context.Context, groupID int64) (time.Time, error) {
+	ms, err := s.rdb.Get(ctx, resilienceGroupStablePrefix+strconv.FormatInt(groupID, 10)).Int64()
+	if err == redis.Nil {
+		return time.Time{}, nil
+	}
+	if err != nil {
+		return time.Time{}, err
+	}
+	return time.UnixMilli(ms), nil
+}
+
 func (s *resilienceStore) ClearGroupStable(ctx context.Context, groupID int64) error {
 	return s.rdb.Del(ctx, resilienceGroupStablePrefix+strconv.FormatInt(groupID, 10)).Err()
 }
@@ -321,8 +333,21 @@ func resilienceFallbackKey(groupID, apiKeyID int64) string {
 	return resilienceFallbackKeyPrefix + strconv.FormatInt(groupID, 10) + ":" + strconv.FormatInt(apiKeyID, 10)
 }
 
+// A new move invalidates any recovery observed by another instance since
+// this request first found the primary unhealthy.
+var markFallbackKey = redis.NewScript(`
+redis.call('SET', KEYS[2], '1', 'PX', ARGV[1])
+redis.call('DEL', KEYS[1])
+return 1
+`)
+
 func (s *resilienceStore) MarkFallbackKey(ctx context.Context, groupID, apiKeyID int64, ttl time.Duration) error {
-	return s.rdb.Set(ctx, resilienceFallbackKey(groupID, apiKeyID), "1", ttl).Err()
+	keys := []string{resilienceGroupStablePrefix + strconv.FormatInt(groupID, 10), resilienceFallbackKey(groupID, apiKeyID)}
+	return markFallbackKey.Run(ctx, s.rdb, keys, ttl.Milliseconds()).Err()
+}
+
+func (s *resilienceStore) RefreshFallbackKey(ctx context.Context, groupID, apiKeyID int64, ttl time.Duration) error {
+	return s.rdb.PExpire(ctx, resilienceFallbackKey(groupID, apiKeyID), ttl).Err()
 }
 
 func (s *resilienceStore) FallbackKey(ctx context.Context, groupID, apiKeyID int64) (bool, error) {
@@ -330,6 +355,16 @@ func (s *resilienceStore) FallbackKey(ctx context.Context, groupID, apiKeyID int
 	return n > 0, err
 }
 
+var clearFallbackKeyIfStable = redis.NewScript(`
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+return redis.call('DEL', KEYS[2])
+`)
+
 func (s *resilienceStore) ClearFallbackKey(ctx context.Context, groupID, apiKeyID int64) error {
 	return s.rdb.Del(ctx, resilienceFallbackKey(groupID, apiKeyID)).Err()
+}
+func (s *resilienceStore) ClearFallbackKeyIfStable(ctx context.Context, groupID, apiKeyID int64, since time.Time) (bool, error) {
+	keys := []string{resilienceGroupStablePrefix + strconv.FormatInt(groupID, 10), resilienceFallbackKey(groupID, apiKeyID)}
+	n, err := clearFallbackKeyIfStable.Run(ctx, s.rdb, keys, since.UnixMilli()).Int()
+	return n == 1, err
 }

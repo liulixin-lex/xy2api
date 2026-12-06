@@ -52,7 +52,7 @@ func (c *selectionRuntimeCache) GetSessionAccountIDWithTTL(ctx context.Context, 
 	id, err := c.GetSessionAccountID(ctx, group, key)
 	return id, c.remaining, err
 }
-func (c *selectionRuntimeCache) CommitSessionBinding(ctx context.Context, group int64, key string, expected StickySessionBinding, next int64, ttl time.Duration, _ BindingCommitOptions) (BindingCommitResult, error) {
+func (c *selectionRuntimeCache) CommitSessionBinding(ctx context.Context, group int64, key string, expected StickySessionBinding, next int64, ttl time.Duration, options BindingCommitOptions) (BindingCommitResult, error) {
 	if binding, ok := StickyThreadBindingFrom(ctx); ok {
 		var finish func()
 		ctx, finish = collabFakeThreadOperation(ctx, binding, c, group, c.sessionBindings, nil, "commit", next, ttl)
@@ -60,54 +60,7 @@ func (c *selectionRuntimeCache) CommitSessionBinding(ctx context.Context, group 
 	}
 
 	c.casKeys = append(c.casKeys, key)
-	if c.sessionBindings[key] != expected.AccountID || expected.AccountID == 0 && expected.LegacyKey != "" && c.sessionBindings[expected.LegacyKey] != 0 {
-		return BindingCommitResult{Status: BindingChanged, ObservedGen: expected.Generation}, nil
-	}
-	c.sessionBindings[key] = next
-	if expected.LegacyKey != "" && c.sessionBindings[expected.LegacyKey] != 0 {
-		c.sessionBindings[expected.LegacyKey] = next
-	}
-	return BindingCommitResult{Status: BindingCommitted, ObservedGen: expected.Generation, NewGen: expected.Generation + "-next"}, nil
-}
-
-func (c *selectionRuntimeCache) ResolveSessionBinding(ctx context.Context, group int64, primary, legacy string, fallback bool) (StickySessionBinding, error) {
-	if c.sessionBindings[primary] == 0 && fallback {
-		c.sessionBindings[primary] = c.sessionBindings[legacy]
-	}
-	binding, err := c.GetSessionBinding(ctx, group, primary)
-	binding.BothKeysMissing = err == ErrStickySessionNotFound && c.sessionBindings[legacy] == 0
-	binding.LegacyKey = legacy
-	if c.sessionBindings[legacy] != 0 && binding.AccountID != 0 {
-		c.sessionBindings[legacy] = binding.AccountID
-	}
-	return binding, err
-}
-
-func (c *selectionRuntimeCache) SyncSessionBindingAlias(ctx context.Context, _ int64, primary, legacy string, owner int64, _ time.Duration, create bool) error {
-	current := c.sessionBindings[primary]
-	if current > 0 && (owner == 0 || current == owner) && (create || c.sessionBindings[legacy] != 0) {
-		c.sessionBindings[legacy] = current
-	}
-	return nil
-}
-
-func (c *selectionRuntimeCache) DeleteSessionBindingAliases(ctx context.Context, group int64, primary, legacy string, owner int64) (bool, error) {
-	if binding, ok := StickyThreadBindingFrom(ctx); ok {
-		var finish func()
-		ctx, finish = collabFakeThreadOperation(ctx, binding, c, group, c.sessionBindings, nil, "delete", owner, 0)
-		defer finish()
-	}
-
-	current := c.sessionBindings[primary]
-	if current == 0 {
-		current = c.sessionBindings[legacy]
-	}
-	if owner != 0 && current != owner {
-		return false, nil
-	}
-	delete(c.sessionBindings, primary)
-	delete(c.sessionBindings, legacy)
-	return current != 0, nil
+	return c.schedulerTestGatewayCache.CommitSessionBinding(ctx, group, key, expected, next, ttl, options)
 }
 
 func (c *selectionRuntimeCache) GetSessionBinding(ctx context.Context, group int64, key string) (StickySessionBinding, error) {
@@ -117,8 +70,7 @@ func (c *selectionRuntimeCache) GetSessionBinding(ctx context.Context, group int
 		defer finish()
 	}
 
-	id, err := c.GetSessionAccountID(ctx, group, key)
-	return StickySessionBinding{AccountID: id, Generation: "g1"}, err
+	return c.schedulerTestGatewayCache.GetSessionBinding(ctx, group, key)
 }
 
 type selectionRuntimeLoads struct {

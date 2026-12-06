@@ -142,6 +142,10 @@ func (c *ordinaryStickyReadCounter) GetSessionAccountID(ctx context.Context, gro
 	c.reads++
 	return c.GatewayCache.GetSessionAccountID(ctx, group, hash)
 }
+func (c *ordinaryStickyReadCounter) GetSessionBinding(ctx context.Context, group int64, hash string) (service.StickySessionBinding, error) {
+	c.reads++
+	return c.GatewayCache.GetSessionBinding(ctx, group, hash)
+}
 func TestLegacyOrdinarySchedulingDoesNotReadCompatStickyOwner(t *testing.T) {
 	for _, forcePlatform := range []bool{false, true} {
 		for _, bound := range []bool{false, true} {

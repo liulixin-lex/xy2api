@@ -112,7 +112,8 @@ func (s *selectionSession) selectOwner(ctx context.Context, groupID int64, sessi
 	if owner == nil || s.cache == nil || s.store == nil || s.cacheKey == nil || resilience.StateFrom(ctx) == nil || openAINoStickyMigration(ctx) || openAICollabLeaseSuppressesMigration(ctx) || openAISelectionExempt(ctx) || req.ManualOnly {
 		return nil
 	}
-	if pending := pendingOpenAIStickyChange(ctx); pending != nil {
+	pending := pendingOpenAIStickyChange(ctx)
+	if pending != nil {
 		pending.mu.Lock()
 		blocked := pending.target != 0 && (!pending.done || pending.kind != "migrate")
 		pending.mu.Unlock()
@@ -121,7 +122,10 @@ func (s *selectionSession) selectOwner(ctx context.Context, groupID int64, sessi
 		}
 	}
 	key := s.cacheKey(sessionHash)
-	if pending := pendingOpenAIStickyChange(ctx); pending != nil && pending.groupID == groupID && pending.session == strings.TrimSpace(sessionHash) {
+	if !pending.matchesSession(&groupID, sessionHash) {
+		pending = nil
+	}
+	if pending != nil {
 		key = pending.key
 	}
 	if key == "" {
@@ -139,7 +143,10 @@ func (s *selectionSession) selectOwner(ctx context.Context, groupID int64, sessi
 	if err != nil || expected.AccountID != owner.ID {
 		return nil
 	}
-	if pending := pendingOpenAIStickyChange(ctx); pending != nil && pending.key == key {
+	if pending != nil {
+		if pending.skipCommit || expected.Generation != pending.expected.Generation || expected.AccountID != pending.expected.AccountID {
+			return nil
+		}
 		expected.LegacyKey = pending.expected.LegacyKey
 	}
 	kind := "takeover"
@@ -148,7 +155,9 @@ func (s *selectionSession) selectOwner(ctx context.Context, groupID int64, sessi
 	}
 	change := &openAIStickyChange{groupID: groupID, session: strings.TrimSpace(sessionHash), key: key, model: model, expected: expected,
 		fromPriority: new(owner.Priority), fromModel: OpenAIAttemptModel(owner, model), kind: kind, voluntary: facts, ttl: s.bindingTTL, cache: s.cache, resetAt: s.resetAt, leases: s.leases, trialSession: sessionHash}
-	if pending := pendingOpenAIStickyChange(ctx); pending != nil {
+	if pending != nil {
+		change.read = pending.read
+		change.dualWriteLegacy = pending.dualWriteLegacy
 		change.recordCompensationAction = pending.recordCompensationAction
 	}
 	soft, veto := s.voluntaryAvoid(ctx, groupID, sessionHash, facts)

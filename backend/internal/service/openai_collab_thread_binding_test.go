@@ -69,6 +69,10 @@ func (c collabOracleAtomicCache) ClaimSessionAccountID(ctx context.Context, grou
 	return c.sessionBindings[key], nil
 }
 func (c collabOracleAtomicCache) DeleteSessionAccountIDIfOwner(ctx context.Context, group int64, key string, account int64) error {
+	_, err := c.DeleteSessionAccountIDIfOwnerAndReport(ctx, group, key, account)
+	return err
+}
+func (c collabOracleAtomicCache) DeleteSessionAccountIDIfOwnerAndReport(ctx context.Context, group int64, key string, account int64) (bool, error) {
 	if binding, ok := StickyThreadBindingFrom(ctx); ok {
 		var finish func()
 		ctx, finish = collabFakeThreadOperation(ctx, binding, c, group, c.sessionBindings, nil, "delete", account, 0)
@@ -77,8 +81,9 @@ func (c collabOracleAtomicCache) DeleteSessionAccountIDIfOwner(ctx context.Conte
 
 	if c.sessionBindings[key] == account {
 		delete(c.sessionBindings, key)
+		return true, nil
 	}
-	return nil
+	return false, nil
 }
 
 func (c collabOracleLoads) AcquireAccountSlot(ctx context.Context, id int64, limit int, key string) (bool, error) {
@@ -117,7 +122,7 @@ func collabOracleOutcome(t *testing.T, c collabOracleCase, on bool) string {
 		f.cache.sessionBindings["openai:"+legacy] = owner
 		ctx = withOpenAILegacySessionHash(ctx, legacy)
 	}
-	if c.plain {
+	if c.plain && !c.production {
 		f.svc.cache = &f.cache.schedulerTestGatewayCache
 	} else if c.alias || c.production {
 		f.svc.cache = &collabOracleAtomicCache{f.cache}

@@ -52,7 +52,13 @@ func TestCollabThreadBindingStoreFailureParity(t *testing.T) {
 		f.svc.cache = collabUnavailableBindingCache{f.cache}
 		_, _, err := f.svc.lookupStickySessionAccount(ctx, ptrInt64Selection(7), session)
 		require.ErrorIs(t, err, errCollabTestStore)
-		require.ErrorIs(t, f.svc.setStickySessionAccountID(ctx, ptrInt64Selection(7), session, 1, time.Hour), errCollabTestStore)
+		writeErr := f.svc.setStickySessionAccountID(ctx, ptrInt64Selection(7), session, 1, time.Hour)
+		if on {
+			require.ErrorIs(t, writeErr, errCollabTestStore)
+		} else {
+			require.NoError(t, writeErr, "an uncertain ordinary read suppresses the write")
+		}
+		require.EqualValues(t, 2, f.cache.sessionBindings["openai:"+session])
 		result := selectTrialRuntime(t, f, ctx, session)
 		change := pendingOpenAIStickyChange(ctx)
 		require.NotNil(t, change)

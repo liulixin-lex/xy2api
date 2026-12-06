@@ -868,7 +868,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 			)
 		}
 		resilience.StateFrom(c.Request.Context()).BeginDispatchPhase("account_selection_ms", time.Now())
-		selection, scheduleDecision, err := selectNext(c.Request.Context(), failedAccountIDs)
+		selection, scheduleDecision, err := selectNext(beginStickySelection(c), failedAccountIDs)
 		if err != nil {
 			recordSelectionExhausted(c.Request.Context())
 			if failoverClientGone(c) {
@@ -1602,7 +1602,7 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 			)
 		}
 		resilience.StateFrom(c.Request.Context()).BeginDispatchPhase("account_selection_ms", time.Now())
-		selection, scheduleDecision, err := selectNext(c.Request.Context(), failedAccountIDs)
+		selection, scheduleDecision, err := selectNext(beginStickySelection(c), failedAccountIDs)
 		if err != nil {
 			recordSelectionExhausted(c.Request.Context())
 			if failoverClientGone(c) {
@@ -3192,6 +3192,10 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		if ctx.Err() != nil {
 			return
 		}
+		ctx = service.WithFreshStickyBindingReads(ctx)
+		// WebSocket failover selects a new upstream attempt. Its admission
+		// must not inherit a completed or failed account's binding plan.
+		resilience.StateFrom(ctx).SetStickyChange(nil)
 		reqLog.Debug("openai.websocket_account_selecting", zap.Int("excluded_account_count", len(failedAccountIDs)))
 		selection, scheduleDecision, err := h.gatewayService.SelectAccountWithSchedulerForCapability(
 			service.WithOpenAITierInput(service.WithOpenAIEncryptedContentMigrationGuard(ctx, wsAttemptMessage), wsAttemptMessage, service.APIProtocolResponses, ""),
@@ -3316,7 +3320,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		initialSchedWarm := service.OpenAIAttemptWarm(scheduleDecision, selection, switchCount > 0 || sameAccountRetryCount[account.ID] > 0)
 		resilience.StateFrom(ctx).SetSchedSelection(resilience.SchedSelection{AccountID: account.ID, Model: service.OpenAIAttemptModel(account, wsForwardModel), StickyWarm: initialSchedWarm})
 		// Successful turns renew the binding the connection still owns.
-		stickyRenewal := h.gatewayService.NewOpenAIWSStickyRenewal(apiKey.GroupID, sessionHash, account.ID, selection.StickyCapacitySpillover)
+		stickyRenewal := h.gatewayService.NewOpenAIWSStickyRenewal(ctx, apiKey.GroupID, sessionHash, account.ID, selection.StickyCapacitySpillover)
 
 		token, _, err := h.gatewayService.GetRequestCredential(ctx, c, account)
 		if err != nil {
@@ -3394,6 +3398,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 			return policyTurnCtx
 		}
 		hooks := &service.OpenAIWSIngressHooks{
+			StickyRenewal:               stickyRenewal,
 			PolicyContext:               turnContext,
 			ClientLifecycleContext:      clientLifecycleCtx,
 			InitialRequestModel:         reqModel,
@@ -3496,6 +3501,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				if turn == 1 {
 					return nil
 				}
+				stickyRenewal.BeginTurn(turn)
 				// 防御式清理：避免异常路径下旧槽位覆盖导致泄漏。
 				releaseTurnSlots()
 				// 非首轮 turn 需要重新抢占并发槽位，避免长连接空闲占槽。
@@ -3696,7 +3702,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 					}
 				})
 				if turnErr == nil {
-					if err := stickyRenewal.TurnSucceeded(ctx); err != nil {
+					if err := stickyRenewal.TurnSucceeded(ctx, turn); err != nil {
 						reqLog.Debug("openai.websocket_sticky_session_renew_failed", zap.Int64("account_id", account.ID), zap.Error(err))
 					}
 				}
