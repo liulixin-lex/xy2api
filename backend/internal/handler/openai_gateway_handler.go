@@ -482,6 +482,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 		writeRequestBodyReadFailure(c, reqLog, err, service.PreOutputProtocolResponses)
 		return
 	}
+	service.RememberOpaqueMarkerIngress(c, body)
 	// The fco_compat snapshot is taken from the bytes the handler read, before
 	// lenient normalization and every rewrite below; audit and Forward both read
 	// it. Before this point only the composite model mapping may have changed
@@ -1449,7 +1450,13 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 		return
 	}
 
-	body, err := readLenientJSONRequestBodyWithPrealloc(c.Request, h.cfg)
+	rawBody, err := pkghttputil.ReadRequestBodyWithPrealloc(c.Request)
+	if err != nil {
+		writeRequestBodyReadFailure(c, reqLog, err, service.PreOutputProtocolAnthropic)
+		return
+	}
+	service.RememberOpaqueMarkerIngress(c, rawBody)
+	body, err := normalizeLenientJSONRequestBodyForRequest(c.Request, h.cfg, rawBody)
 	if err != nil {
 		writeRequestBodyReadFailure(c, reqLog, err, service.PreOutputProtocolAnthropic)
 		return

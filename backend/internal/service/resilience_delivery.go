@@ -47,8 +47,10 @@ type deliveryWriter struct {
 	state *resilience.RequestState
 
 	// stream tells the opening events of an SSE response from its content.
-	stream   sseDeliveryState
-	semantic semanticDeliveryState
+	stream        sseDeliveryState
+	semantic      semanticDeliveryState
+	markers       atomic.Pointer[opaqueMarkerHTTP]
+	markerInbound func() opaqueMarkerInbound
 }
 
 // WriteHeader answers 503 instead of 502/504 to a request that came through
@@ -126,6 +128,9 @@ func (w *deliveryWriter) Write(data []byte) (int, error) {
 		w.observeStream(data[:n])
 		w.observeSemanticOutput(data[:n], at)
 		w.noteFirstOutput(len(bytes.TrimSpace(data[:n])) > 0)
+		if w.Status() < 300 {
+			appendOpaqueMarkerHTTP(w.markers.Load(), data[:n])
+		}
 	}
 	return n, err
 }
@@ -148,6 +153,9 @@ func (w *deliveryWriter) WriteString(s string) (int, error) {
 	if n > 0 {
 		w.observeSemanticOutput([]byte(s[:n]), at)
 		w.noteFirstOutput(strings.TrimSpace(s[:n]) != "")
+		if w.Status() < 300 {
+			appendOpaqueMarkerHTTP(w.markers.Load(), s[:n])
+		}
 	}
 	return n, err
 }
@@ -199,6 +207,9 @@ func (w *deliveryWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 func (w *deliveryWriter) Flush() {
 	w.ResponseWriter.Flush()
 	w.state.NoteWireStatus(w.Status())
+	if scan := w.markers.Load(); scan != nil {
+		scan.drain(w.Header().Get("Content-Type"), false)
+	}
 }
 
 func (w *deliveryWriter) WriteHeaderNow() {

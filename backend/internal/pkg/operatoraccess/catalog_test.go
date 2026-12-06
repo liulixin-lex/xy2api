@@ -14,7 +14,7 @@ import (
 
 func TestCatalogKeysAreWellFormed(t *testing.T) {
 	keys := Keys()
-	require.Len(t, keys, 553)
+	require.Len(t, keys, 555)
 	require.True(t, sort.StringsAreSorted(keys))
 	seen := map[string]bool{}
 	for _, key := range keys {
@@ -78,7 +78,7 @@ func TestCatalogEntriesAreConsistent(t *testing.T) {
 	}
 }
 func TestCatalogHasPRAAndPRBRows(t *testing.T) {
-	for _, key := range []string{MeAccessKey, "GET /users/:id/operator-permissions", "PUT /users/:id/operator-permissions", "GET /accounts/upstream-balances", DownloadTicketKey, "POST /accounts/iq-check/run"} {
+	for _, key := range []string{MeAccessKey, "GET /users/:id/operator-permissions", "PUT /users/:id/operator-permissions", "GET /accounts/upstream-balances", "GET /accounts/upstream-fingerprints", "POST /accounts/upstream-fingerprints/refresh", DownloadTicketKey, "POST /accounts/iq-check/run"} {
 		_, ok := Lookup(key)
 		require.True(t, ok, key)
 	}
@@ -109,7 +109,7 @@ func TestCatalogMatchesApprovedTable(t *testing.T) {
 	raw, err := os.ReadFile("testdata/pra_catalog.json")
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal(raw, &rows))
-	require.Len(t, rows, 553)
+	require.Len(t, rows, 555)
 	keys := []string{}
 	used := map[FieldRule]bool{}
 	for _, row := range rows {

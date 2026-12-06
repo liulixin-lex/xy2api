@@ -1043,6 +1043,32 @@ export async function createSparkShadow(parentId: number, payload: SparkShadowCr
   return data
 }
 
+export interface UpstreamFingerprintInventory {
+  enabled: boolean
+  hosts: Array<{
+    host?: string
+    account_ids?: number[]
+    probe_status?: 'invalid_hostname'
+    snapshot: {
+      family: 'direct' | 'wei' | 'ranxi' | 'other' | 'unknown'
+      version?: string
+      features?: string[]
+      history_range?: 'before_history_omit' | 'history_omit' | 'history_omit_display_cleanup'
+      probe_status?: 'proxy_configured'
+      checked_at: string
+    } | null
+  }>
+}
+
+export async function getUpstreamFingerprints(signal?: AbortSignal) {
+  const { data } = await apiClient.get<UpstreamFingerprintInventory>('/admin/accounts/upstream-fingerprints', { signal })
+  return data
+}
+
+export async function refreshUpstreamFingerprints() {
+  await apiClient.post('/admin/accounts/upstream-fingerprints/refresh')
+}
+
 export async function getUpstreamBillingProbeSettings(): Promise<UpstreamBillingProbeSettings> {
   const { data } = await apiClient.get<UpstreamBillingProbeSettings>('/admin/accounts/upstream-billing-probe/settings')
   return data

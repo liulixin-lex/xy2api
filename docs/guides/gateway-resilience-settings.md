@@ -323,7 +323,7 @@ Codex 客户端会发出不带 `call_id` 的具名 `function_call_output`（`nam
 | `rollout_percent` | 100 | 0–100 | 实验开关的启用比例，可按组覆盖 |
 | `compaction_holdout_percent` | 0 | 0–10 | `compaction_on_reject=inform_then_omit` 的同期对照比例，为 0 即固定，可按组覆盖 |
 | `current_task_holdout_percent` | 0 | 0–10 | `current_task_on_reject=fail` 的同期对照比例，为 0 即固定，可按组覆盖 |
-| `marker_detection` | true | 布尔 | 在模型输出与入站历史中检测已知的上游改写标记，只计数与告警 |
+| `marker_detection` | true | 布尔 | 检测模型输出与入站历史里的已知改写标记，支持按组覆盖，见[上游指纹和标记检测](#上游指纹和标记检测) |
 | `classifier` | `legacy` | `legacy`、`shadow` | `shadow` 让统一的拒绝分类与现有判断并行运行并记录差异，不改变结果；`legacy` 不运行 |
 | `negative_ttl_seconds` | 3600 | 60–86400 | “某项内容对某账号无效”记录的逐项有效期 |
 | `negative_tenant_max_items` | 4096 | 1–1048576，且不超过全局上限 | 每个租户的上述记录条目上限 |
@@ -350,3 +350,22 @@ Codex 客户端会发出不带 `call_id` 的具名 `function_call_output`（`nam
 - `PUT` 时本节字段“未提交即保留当前值”；`group_overrides` 或 `lossy_grants` 一旦出现在请求体里就整体替换（用来删除分组或授权），写 `null` 即清空；某个分组的覆盖整体替换，不与原有覆盖合并。未知字段拒绝；只能按组设置的取值写在全局时返回 400。
 - 两位管理员同时编辑时，后保存的一方会覆盖先保存的改动（保存以各自打开页面时的内容为底稿）。授权与分组的改动请一个人串行保存，保存后刷新确认。
 - 回滚到不含本节的旧版本后，如果在旧版本的管理页再保存一次韧性设置，本节内容会丢失，升级回来后按默认值生效。蓝绿两个版本同时在线期间，不要通过旧版本的管理页保存。
+
+
+## 上游指纹和标记检测
+
+**账号管理 → 更多操作 → 上游软件指纹**显示授权主机数。拥有“上游地址”权限时可看到主机名、账号归属、完整版本和公开设置特征，同时拥有账号管理权限时可手动排队探测。其他账号查看者只看到软件档位、数字主版本、截断到分钟的探测时间和固定状态。已有有效指纹时，连续三次普通探测失败才显示“未知”，缓存保留 7 天。官方直连按公开厂商域名识别，跳过网络探测。
+
+部署配置 `upstream_fingerprint.account_ids` 默认为空。启用后，自动探测和手动触发以规范化主机名共用 Redis 预约，每主机每 24 小时最多探测一次。专用客户端直接连接通过公网校验的 IP，并使用原主机名完成 TLS 校验。配置了代理的账号跳过探测。含下划线的主机也跳过探测，拥有“上游地址”权限时可在列表查看原因。若同一主机另有获准直连的账号，可通过该直连账号探测。任务只读取 HTTPS 公开设置接口。DNS 解析、全部拨号尝试、TLS 握手和读取共用 5 秒总时限，正文最多 64 KiB，拒绝重定向和压缩响应。将 `upstream_fingerprint.enabled` 设为 `false` 并重启可停用探测。
+
+软件家族和版本区间来自公开设置的响应形态，可用于核对站点版本。Ranxi 系从 2.21.3 起包含历史省略功能，从 2.27.0 起包含回程显示清理。功能的实际开关状态由站点运营人员确认。系统日志 `opaque_state.fingerprint` 在两个有效快照的软件家族、版本或特征字段集合变化时告警。
+
+`marker_detection` 覆盖 Responses HTTP JSON、SSE 和 WebSocket，以及 OpenAI 网关的 Chat 与 Messages 兼容响应。仅在输出命中标记时同步扫描原始请求。HTTP 转发提前中断且终止事件仍可能由入口补写时，以及 WebSocket 轮次中途中断时，已交付片段的命中记为 `indeterminate`。入站扫描预算按每 MiB 12 毫秒计算，最少 5 毫秒，绝对上限 150 毫秒。只有输出命中时，扫描才会推迟 HTTP 响应结束、并发槽释放和用量记录，响应结束最多因此延后 150 毫秒。WebSocket 正常轮次命中时，扫描也可能推迟下一轮准入，采用相同上限。超出扫描预算时记为 `indeterminate`（无法判定）。
+
+匹配在单个 JSON 字符串内进行，识别一层 JSON 转义，工具参数作为字符串扫描。只有携带完整可见历史且入站没有同文的输出命中才计为 `first_output`。服务端续接、存储的提示词、WebSocket 会话级输入、按文件 ID 或 URL 引入的文档和图片、Chat 助手消息中按 `audio.id` 引用的音频、`tool_search_output` 与 `additional_tools` 输入项、托管工具调用后的输出、扫描未完成，均计为 `indeterminate`。托管工具包括服务端工具搜索及 Anthropic 代码执行结果。协议转换合并文本且无法保留托管工具的原始位置时，整次输出命中均计为 `indeterminate`。没有输出命中、入站超出 256 KiB 或扫描未完成时，助手历史 `in_history` 与用户引用 `user_quoted` 计为 `null`。
+
+入站扫描只匹配 JSON 字符串里的文字。附件和内联图片不做额外解码，双层序列化后二次转义的标记、跨字符串拆分的标记可能无法识别。历史压缩项或加密推理项中携带的旧标记也不可见，模型复述时可能再次计为 `first_output`。
+
+每次 HTTP 转发尝试或 WebSocket 轮次最多扫描 256 KiB 已交付输出。超出输出预算或没有可扫描文本时，`output_scannable` 为 `false`，计数为 `null`。SSE 按输出项和文本块跨分片匹配，复用完成事件中的项标识去重。
+
+`first_output` 命中触发 `opaque_state.marker`，包含账号 ID、上游主机摘要、指纹家族和固定标记类别 `gateway_m3`、`ranxi`、`riteldevs` 或 `cpa_bps`。每实例同一账号和标记类别每五分钟最多排队一条告警。`marker_alert_queue_dropped_total` 和 `marker_alert_dedup_dropped_total` 分别记录队列和去重表满时本进程累计丢弃的告警。检测只用于观测，记录和告警使用计数、枚举与摘要。

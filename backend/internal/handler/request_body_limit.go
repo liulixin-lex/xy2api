@@ -31,7 +31,15 @@ func buildBodyTooLargeMessage(limit int64) string {
 }
 
 func readLenientJSONRequestBodyWithPrealloc(req *http.Request, cfg *config.Config) ([]byte, error) {
-	body, err := pkghttputil.ReadLenientJSONRequestBodyWithPrealloc(req, gatewayMaxBodySize(cfg))
+	body, err := pkghttputil.ReadRequestBodyWithPrealloc(req)
+	if err != nil {
+		return nil, err
+	}
+	return normalizeLenientJSONRequestBodyForRequest(req, cfg, body)
+}
+
+func normalizeLenientJSONRequestBodyForRequest(req *http.Request, cfg *config.Config, body []byte) ([]byte, error) {
+	body, err := pkghttputil.NormalizeLenientJSONRequestBody(body, gatewayMaxBodySize(cfg))
 	if err != nil || req == nil || req.URL == nil {
 		return body, err
 	}

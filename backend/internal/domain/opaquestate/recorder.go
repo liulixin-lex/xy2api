@@ -872,11 +872,12 @@ func (r *Recorder) RecordMarkers(m Markers) {
 		return
 	}
 	defer r.mu.Unlock()
-	if m.InHistory < 0 || m.FirstOutput < 0 || m.UserQuoted < 0 {
+	if m.InHistory < 0 || m.FirstOutput < 0 || m.UserQuoted < 0 || m.Indeterminate < 0 {
 		r.noteInvalid()
 		return
 	}
 	m.InHistory, m.FirstOutput, m.UserQuoted = r.capped(m.InHistory), r.capped(m.FirstOutput), r.capped(m.UserQuoted)
+	m.Indeterminate = r.capped(m.Indeterminate)
 	r.markers = &m
 }
 

@@ -198,6 +198,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 	isCodexCLI := openai.IsCodexOfficialClientByHeaders(c.GetHeader("User-Agent"), c.GetHeader("originator")) || (s.cfg != nil && s.cfg.Gateway.ForceCodexCLI)
 
 	type openAIWSClientPayload struct {
+		turnCtx                  context.Context
 		tier                     *openAITierAttempt
 		payloadRaw               []byte
 		accountIdentitySourceRaw []byte
@@ -508,6 +509,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 		}
 
 		return openAIWSClientPayload{
+			turnCtx:                  turnCtx,
 			tier:                     tier,
 			payloadRaw:               normalized,
 			accountIdentitySourceRaw: accountIdentitySourceRaw,
@@ -524,6 +526,10 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 		}, nil
 	}
 
+	var markers *opaqueMarkerMatch
+	var markerWriteFailed bool
+	defer func() { markers.finish(true) }()
+
 	writeClientMessage := func(message []byte) error {
 		writeCtx, cancel := newOpenAIWSDownstreamWriteContext(ctx, hooks, s.openAIWSWriteTimeout())
 		defer cancel()
@@ -531,6 +537,9 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 		err := clientConn.Write(writeCtx, coderws.MessageText, message)
 		if err == nil {
 			noteGatewayWSOutput(ctx, message)
+			markers.observeWS(message)
+		} else if markers != nil {
+			markerWriteFailed = true
 		}
 		return err
 	}
@@ -709,6 +718,9 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 					return fmt.Errorf("resolve Grok websocket cache identity: %w", err)
 				}
 			}
+			markerCtx := currentBridgePayload.turnCtx
+			markers = startOpaqueMarkerWSMatch(markerCtx, currentBridgePayload.rawForHash, inferParent, s.opaqueMarkerAlert(markerCtx, account))
+			markerWriteFailed = false
 			acceptedReplayBody := bridgePayloadRaw
 			result, bridgeErr := s.proxyOpenAIWSHTTPBridgeTurn(
 				postOutputCtx,
@@ -726,6 +738,8 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 				writeClientMessage,
 				&acceptedReplayBody,
 			)
+			markers.finish(bridgeErr != nil || markerWriteFailed)
+			markers = nil
 			currentBridgePayload.tier.finish(result)
 			if bridgeErr != nil && isOpenAIWSSessionPreempted(ctx) {
 				return errOpenAIWSSessionPreempted
@@ -1367,6 +1381,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 	}
 
 	currentTier := firstPayload.tier
+	currentMarkerCtx := firstPayload.turnCtx
 	currentPayload := firstPayload.payloadRaw
 	// Admission hooks must see client model candidates before upstream mapping.
 	currentClientPayload := firstPayload.rawForHash
@@ -1527,6 +1542,8 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 			}
 		}
 		if !skipBeforeTurn {
+			markers = startOpaqueMarkerWSMatch(currentMarkerCtx, currentClientPayload, false, s.opaqueMarkerAlert(currentMarkerCtx, account))
+			markerWriteFailed = false
 			// Internal retries may strip previous_response_id; retain the flag
 			// resolved from this turn's original client frame across those retries.
 			turnHasEncryptedContent = openAIEncryptedContentForWSTurn(currentClientPayload, turnHasEncryptedContent)
@@ -1589,6 +1606,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 				currentPayload = updatedPayload
 				currentPayloadBytes = len(updatedPayload)
 				currentPreviousResponseID = expectedPrev
+				markers.markPartialHistory()
 				parent = history
 				logOpenAIWSModeInfo(
 					"ingress_ws_function_call_output_prev_infer account_id=%d turn=%d conn_id=%s action=set_previous_response_id previous_response_id=%s",
@@ -1768,6 +1786,8 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 			// decide the binding and lease, before AfterTurn releases slots.
 			FinishOpenAIStickyForward(ctx, account.ID, result, finalErr)
 			stickyTurnSent = false
+			markers.finish(true)
+			markers = nil
 			if hooks != nil && hooks.AfterTurn != nil {
 				hooks.AfterTurn(turn, nil, finalErr)
 			}
@@ -1780,6 +1800,8 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 		lastTurnClean = true
 		FinishOpenAIStickyForward(ctx, account.ID, result, nil)
 		stickyTurnSent = false
+		markers.finish(markerWriteFailed)
+		markers = nil
 		if hooks != nil && hooks.AfterTurn != nil {
 			hooks.AfterTurn(turn, result, nil)
 		}
@@ -1916,6 +1938,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 		}
 
 		currentTier = nextPayload.tier
+		currentMarkerCtx = nextPayload.turnCtx
 		currentPayload = nextPayload.payloadRaw
 		currentClientPayload = nextPayload.rawForHash
 		currentOriginalModel = nextPayload.originalModel

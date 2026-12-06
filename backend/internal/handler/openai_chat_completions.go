@@ -57,6 +57,7 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 		writeRequestBodyReadFailure(c, reqLog, err, service.PreOutputProtocolChat)
 		return
 	}
+	service.RememberOpaqueMarkerIngress(c, rawBody)
 	// Chat can forward a native Responses input, so it takes the fco_compat
 	// snapshot from the bytes the handler read, before lenient normalization,
 	// too. Before this point only the composite model mapping may have changed

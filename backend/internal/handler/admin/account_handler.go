@@ -74,6 +74,7 @@ type AccountHandler struct {
 	codexAccountTickets     codexAccountTicketManager
 	cfg                     *config.Config
 	opencodeGoUsage         *service.OpenCodeGoUsageService
+	upstreamFingerprint     *service.UpstreamFingerprintService
 	upstreamBalance         *service.UpstreamBalanceService
 }
 

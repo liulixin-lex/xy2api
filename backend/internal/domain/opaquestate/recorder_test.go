@@ -476,3 +476,21 @@ func TestOpaqueStateRecorderConcurrentUse(t *testing.T) {
 	require.Equal(t, RecordTruncated, s.Record)
 	require.Zero(t, s.Invalid)
 }
+
+func TestOpaqueStateMarkerIndeterminateRespectsSealAndCap(t *testing.T) {
+	r := NewRecorder()
+	r.RecordMarkers(Markers{Indeterminate: -1})
+	require.Nil(t, r.Snapshot().Markers)
+	require.Equal(t, 1, r.Snapshot().Invalid)
+
+	r.RecordMarkers(Markers{OutputScannable: true, Indeterminate: MaxCount + 1})
+	require.Equal(t, MaxCount, r.Snapshot().Markers.Indeterminate)
+	require.Equal(t, RecordTruncated, r.Snapshot().Record)
+
+	r.Seal()
+	before := WritesAfterSeal()
+	r.RecordMarkers(Markers{Indeterminate: -1})
+	require.Equal(t, before+1, WritesAfterSeal())
+	require.Equal(t, MaxCount, r.Snapshot().Markers.Indeterminate)
+	require.Equal(t, 1, r.Snapshot().Invalid)
+}
