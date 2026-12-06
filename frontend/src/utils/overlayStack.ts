@@ -2,7 +2,8 @@
 // - A newly opened (or reused) layer is drawn above every open one, so the layer on top on screen is the one that
 //   owns focus and Escape.
 // - Below the topmost modal layer, the page (#app) and every lower layer are inert (the page once the layer's entrance
-//   has played, see setPageInert); the body is scroll-locked while a modal layer is open. Non-modal layers (popovers) neither lock nor make anything inert.
+//   has played, see setPageInert); the body is scroll-locked while a modal layer is open, the page keeping its width
+//   (utils/scrollLock.ts). Non-modal layers (popovers) neither lock nor make anything inert.
 // - When the top layer closes, focus goes to: its opener if still usable in the new top layer (or in the page when
 //   no layer is left); else the element with the same data-* attributes there; else the new top layer's panel;
 //   with no layer left, the element that opened the first layer from the page. A layer reused from inside itself
@@ -13,6 +14,8 @@
 // - A sub-layer (modal: false) is a menu or popover opened from the page or a layer, possibly teleported out of
 //   it (a Select menu in a dialog). While open it is the top layer, so the layer below neither answers Escape nor
 //   pulls focus back with holdFocus; it makes nothing inert.
+import { setScrollLock } from './scrollLock'
+
 const OVERLAY_BASE_Z = 50
 
 interface FocusRef {
@@ -184,7 +187,7 @@ export function syncOverlays() {
     if (root) root.inert = index < topModal
   })
   setPageInert(topModal >= 0)
-  document.body.classList.toggle('modal-open', topModal >= 0)
+  setScrollLock(topModal >= 0)
 }
 
 /*

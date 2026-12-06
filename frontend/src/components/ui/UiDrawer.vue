@@ -24,11 +24,11 @@
           </div>
           <div class="drawer__nav">
             <template v-if="navigable">
-              <button type="button" class="icon-btn" :disabled="!hasPrev" :aria-label="t('nav.prevItem')" :title="`${t('nav.prevItem')} · K`" @click="emit('prev')">
+              <button ref="prevBtn" type="button" class="icon-btn" :disabled="!hasPrev" :aria-label="t('nav.prevItem')" :title="`${t('nav.prevItem')} · K`" @click="emit('prev')">
                 <Icon name="chevronUp" size="sm" />
               </button>
               <span v-if="positionText" class="drawer__pos num" aria-live="polite">{{ positionText }}</span>
-              <button type="button" class="icon-btn" :disabled="!hasNext" :aria-label="t('nav.nextItem')" :title="`${t('nav.nextItem')} · J`" @click="emit('next')">
+              <button ref="nextBtn" type="button" class="icon-btn" :disabled="!hasNext" :aria-label="t('nav.nextItem')" :title="`${t('nav.nextItem')} · J`" @click="emit('next')">
                 <Icon name="chevronDown" size="sm" />
               </button>
               <span class="drawer__sep"></span>
@@ -100,6 +100,16 @@ const panel = ref<HTMLElement | null>(null)
 const shade = ref<HTMLElement | null>(null)
 const head = ref<HTMLElement | null>(null)
 const body = ref<HTMLElement | null>(null)
+const prevBtn = ref<HTMLButtonElement | null>(null)
+const nextBtn = ref<HTMLButtonElement | null>(null)
+// Round 21: stepping to either end of the list disables the button just pressed. A focused button that turns disabled
+// drops focus to the body, out of the panel, where K / J (onKeydown) and the Tab trap no longer reach (round 19's
+// drawer-top). Before the button is disabled, focus goes to the panel, as on opening (it shows no ring).
+watch([() => props.hasPrev, () => props.hasNext], ([prev, next]) => {
+  const active = document.activeElement
+  const disabling = (!prev && active === prevBtn.value) || (!next && active === nextBtn.value)
+  if (active && disabling) panel.value?.focus({ preventScroll: true })
+})
 // A new view (tab) of an open drawer comes in once its content is patched (post flush): see `swapKey`.
 watch(
   () => props.swapKey,
