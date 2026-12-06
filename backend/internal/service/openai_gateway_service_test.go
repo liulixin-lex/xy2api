@@ -745,6 +745,7 @@ func (c stubConcurrencyCache) GetAccountWaitingCount(ctx context.Context, accoun
 }
 
 type stubGatewayCache struct {
+	generations     map[string]string
 	sessionBindings map[string]int64
 	deletedSessions map[string]int
 }
@@ -777,6 +778,7 @@ func (c *stubGatewayCache) SetSessionAccountID(ctx context.Context, groupID int6
 	if c.sessionBindings == nil {
 		c.sessionBindings = make(map[string]int64)
 	}
+	delete(c.generations, sessionHash)
 	c.sessionBindings[sessionHash] = accountID
 	return nil
 }

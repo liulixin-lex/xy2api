@@ -178,6 +178,7 @@ func TestEnsureBindingCapacity_DoesNotEvictWhenUpdatingExistingKey(t *testing.T)
 }
 
 type openAIWSStateStoreTimeoutProbeCache struct {
+	stubGatewayCache
 	setHasDeadline    bool
 	getHasDeadline    bool
 	deleteHasDeadline bool

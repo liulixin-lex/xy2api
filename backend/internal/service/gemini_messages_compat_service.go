@@ -120,6 +120,7 @@ func (s *GeminiMessagesCompatService) SelectAccountForModelWithExclusions(ctx co
 		return nil, err
 	}
 
+	ctx = WithStickyBindingReads(ctx)
 	cacheKey := "gemini:" + sessionHash
 
 	// 2. 尝试粘性会话命中
@@ -156,7 +157,9 @@ func (s *GeminiMessagesCompatService) SelectAccountForModelWithExclusions(ctx co
 	// 5. 设置粘性会话绑定
 	// Set sticky session binding
 	if sessionHash != "" {
-		_ = s.cache.SetSessionAccountID(ctx, derefGroupID(groupID), cacheKey, selected.ID, geminiStickySessionTTL)
+		if read := gatewayStickyRead(ctx, s.cache, derefGroupID(groupID), cacheKey); read != nil {
+			_ = read.bind(ctx, selected.ID, geminiStickySessionTTL, stickyWriteOptions{replace: true})
+		}
 	}
 
 	return s.hydrateSelectedAccount(ctx, selected)
@@ -210,7 +213,7 @@ func (s *GeminiMessagesCompatService) tryStickySessionHit(
 		return nil
 	}
 
-	accountID, err := s.cache.GetSessionAccountID(ctx, derefGroupID(groupID), cacheKey)
+	accountID, err := gatewayStickyOwner(ctx, s.cache, derefGroupID(groupID), cacheKey)
 	if err != nil || accountID <= 0 {
 		return nil
 	}
@@ -227,7 +230,7 @@ func (s *GeminiMessagesCompatService) tryStickySessionHit(
 	// 检查账号是否需要清理粘性会话
 	// Check if sticky session should be cleared
 	if shouldClearStickySession(account, requestedModel) {
-		_ = s.cache.DeleteSessionAccountID(ctx, derefGroupID(groupID), cacheKey)
+		_, _ = deleteGatewayStickyOwner(ctx, s.cache, derefGroupID(groupID), cacheKey, accountID)
 		return nil
 	}
 
@@ -239,7 +242,9 @@ func (s *GeminiMessagesCompatService) tryStickySessionHit(
 
 	// 刷新会话 TTL 并返回账号
 	// Refresh session TTL and return account
-	_ = s.cache.RefreshSessionTTL(ctx, derefGroupID(groupID), cacheKey, geminiStickySessionTTL)
+	if read := gatewayStickyRead(ctx, s.cache, derefGroupID(groupID), cacheKey); read != nil {
+		_ = read.refresh(ctx, accountID, geminiStickySessionTTL)
+	}
 	return account
 }
 

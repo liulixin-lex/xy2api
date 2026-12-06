@@ -108,7 +108,7 @@ func TestOpenAISelectionManualOnlyFirstBindingKeepsExistingBehavior(t *testing.T
 			require.Nil(t, pendingOpenAIStickyChange(ctx), "ManualOnly does not await a capture terminal")
 			require.NoError(t, f.svc.BindStickySessionAfterProfitAdmission(ctx, ptrInt64Selection(7), "session", selected.ID))
 			require.Equal(t, selected.ID, f.cache.sessionBindings["openai:session"], "the existing initial binding is visible without a Forward completion")
-			require.Empty(t, f.cache.casKeys)
+			require.Equal(t, []string{"openai:session"}, f.cache.casKeys, "initial placement uses one conditional create")
 		})
 	}
 }

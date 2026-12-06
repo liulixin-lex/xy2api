@@ -84,7 +84,7 @@ func TestCollabThreadBindingStorageOracle(t *testing.T) {
 		random := rand.New(rand.NewSource(23))
 		for i := range 300 {
 			owner, target := int64(random.Intn(3)), int64(1+random.Intn(2))
-			atomicCache, inherited := random.Intn(2) == 0, random.Intn(2) == 0
+			inherited := random.Intn(2) == 0
 			action := i % 4
 			ttl := []time.Duration{10 * time.Second, time.Hour}[random.Intn(2)]
 			synctest.Test(t, func(t *testing.T) {
@@ -96,9 +96,6 @@ func TestCollabThreadBindingStorageOracle(t *testing.T) {
 					NewOpenAISelectionBoard(f.svc, func() schedquality.View { return f.view }, newSelectionTrialLeaseFake())
 					cache := &collabEffectsCache{GatewayCache: f.svc.cache, values: map[string]int64{}, until: map[string]time.Time{}}
 					f.svc.cache = cache
-					if !atomicCache {
-						f.svc.cache = struct{ GatewayCache }{cache}
-					}
 					session := "v2:shared-session"
 					ctx := selectionReviewContext()
 					var binding *openAICollabThreadBinding
@@ -141,7 +138,11 @@ func TestCollabThreadBindingStorageOracle(t *testing.T) {
 					}
 					return fmt.Sprintf("owner=%d ttl=%v err=%v read=%v", id, remaining, err, readErr)
 				}
-				require.Equal(t, outcome(false), outcome(true), "case=%d owner=%d target=%d atomic=%v inherited=%v action=%d ttl=%v", i, owner, target, atomicCache, inherited, action, ttl)
+				ordinary, thread := outcome(false), outcome(true)
+				if owner == 0 && action == 2 {
+					require.Equal(t, fmt.Sprintf("owner=%d ttl=%v err=<nil> read=<nil>", target, ttl), ordinary)
+				}
+				require.Equal(t, ordinary, thread, "case=%d owner=%d target=%d inherited=%v action=%d ttl=%v", i, owner, target, inherited, action, ttl)
 			})
 		}
 	}
@@ -197,35 +198,30 @@ func TestCollabThreadBindingLookupPreservesCacheGuard(t *testing.T) {
 }
 
 func TestCollabThreadBindingDeleteBookkeepingOracle(t *testing.T) {
-	for _, capability := range []string{"plain", "atomic", "reporting"} {
-		for _, ownerChecked := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/owner=%t", capability, ownerChecked), func(t *testing.T) {
-				outcome := func(on bool) bool {
-					f := newCollabThreadFixture(t, selectionFixtureAccount(1, 1))
-					NewOpenAISelectionBoard(f.svc, func() schedquality.View { return f.view }, newSelectionTrialLeaseFake())
-					cache := &collabEffectsCache{GatewayCache: f.svc.cache, values: map[string]int64{}, until: map[string]time.Time{}}
-					f.svc.cache = struct{ GatewayCache }{cache}
-					if capability == "atomic" {
-						f.svc.cache = cache
-					} else if capability == "reporting" {
-						f.svc.cache = f.cache
-					}
-					session := "v2:shared-session"
-					ctx := selectionReviewContext()
-					require.NoError(t, f.svc.cache.SetSessionAccountID(ctx, 7, "openai:"+session, 1, time.Hour))
-					if on {
-						ctx = prepareAffinityTest(f, collabAffinityContext(resilience.NewCollabTreeAffinity(32, time.Hour), collabAffinitySettings(), "child", "root"), session)
-					}
-					if ownerChecked {
-						require.NoError(t, f.svc.deleteStickySessionAccountIDIfOwner(ctx, ptrInt64Selection(7), session, 1))
-					} else {
-						require.NoError(t, f.svc.deleteStickySessionAccountID(ctx, ptrInt64Selection(7), session))
-					}
-					return resilience.StateFrom(ctx).StickyBypassChangesBinding()
+
+	for _, ownerChecked := range []bool{false, true} {
+		t.Run(fmt.Sprintf("owner=%t", ownerChecked), func(t *testing.T) {
+			outcome := func(on bool) bool {
+				f := newCollabThreadFixture(t, selectionFixtureAccount(1, 1))
+				NewOpenAISelectionBoard(f.svc, func() schedquality.View { return f.view }, newSelectionTrialLeaseFake())
+				cache := &collabEffectsCache{GatewayCache: f.svc.cache, values: map[string]int64{}, until: map[string]time.Time{}}
+				f.svc.cache = cache
+				session := "v2:shared-session"
+				ctx := selectionReviewContext()
+				require.NoError(t, f.svc.cache.SetSessionAccountID(ctx, 7, "openai:"+session, 1, time.Hour))
+				if on {
+					ctx = prepareAffinityTest(f, collabAffinityContext(resilience.NewCollabTreeAffinity(32, time.Hour), collabAffinitySettings(), "child", "root"), session)
 				}
-				require.Equal(t, outcome(false), outcome(true))
-			})
-		}
+				if ownerChecked {
+					require.NoError(t, f.svc.deleteStickySessionAccountIDIfOwner(ctx, ptrInt64Selection(7), session, 1))
+				} else {
+					require.NoError(t, f.svc.deleteStickySessionAccountID(ctx, ptrInt64Selection(7), session))
+				}
+				return resilience.StateFrom(ctx).StickyBypassChangesBinding()
+			}
+			require.True(t, outcome(false))
+			require.True(t, outcome(true))
+		})
 	}
 }
 

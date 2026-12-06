@@ -438,6 +438,7 @@ var ErrStickySessionNotFound = errors.New("sticky session not found")
 // GatewayCache defines cache operations for gateway service.
 // Provides sticky session storage, retrieval, refresh and deletion capabilities.
 type GatewayCache interface {
+	StickyBindingCache
 	// GetSessionAccountID 获取粘性会话绑定的账号 ID；无绑定时返回
 	// ErrStickySessionNotFound，使 service 层无需依赖具体缓存实现即可
 	// 区分"未绑定"与真实读取失败。
@@ -498,17 +499,22 @@ func compositeModelOwnershipCacheKey(groupID int64, model string) string {
 	return fmt.Sprintf("%s%d|%s", compositeModelOwnershipCachePrefix, groupID, strings.TrimSpace(model))
 }
 
-func prefetchedStickyGroupIDFromContext(ctx context.Context) (int64, bool) {
-	return PrefetchedStickyGroupIDFromContext(ctx)
-}
-
-func prefetchedStickyAccountIDFromContext(ctx context.Context, groupID *int64) int64 {
-	prefetchedGroupID, ok := prefetchedStickyGroupIDFromContext(ctx)
-	if !ok || prefetchedGroupID != derefGroupID(groupID) {
+func prefetchedStickyAccountIDFromContext(ctx context.Context, groupID *int64, session string) int64 {
+	group, ok := PrefetchedStickyGroupIDFromContext(ctx)
+	if !ok || group != derefGroupID(groupID) {
 		return 0
 	}
-	if accountID, ok := PrefetchedStickyAccountIDFromContext(ctx); ok && accountID > 0 {
-		return accountID
+	hint, ok := PrefetchedStickyAccountIDFromContext(ctx)
+	if !ok || hint <= 0 {
+		return 0
+	}
+	// Handler metadata survives a retry. Only reuse a hint backed by this
+	// attempt's observation of the exact session and group.
+	scope, _ := ctx.Value(stickyBindingReadsKey{}).(*stickyBindingReads)
+	if read := scope.cached(stickyBindingKey{group: group, key: session}); read != nil {
+		if binding, err := read.snapshot(); err == nil && binding.AccountID == hint {
+			return hint
+		}
 	}
 	return 0
 }
@@ -554,6 +560,7 @@ type AccountSelectionResult struct {
 	WaitPlan                *AccountWaitPlan // nil means no wait allowed
 	// stickySessionHit 标记账号来自会话粘性绑定命中，供非高级调度路径回填决策标签。
 	stickySessionHit bool
+	stickyReads      *stickyBindingReads
 	admissionWaited  bool
 	// profitGate 携带本次选号真实生效的利润门（无门为 nil）。门安装在调度栈的
 	// 局部 ctx 上，handler 必须经 ContextWithSelectionProfitGate 重放后才能在
@@ -988,9 +995,10 @@ func (s *GatewayService) GenerateSessionHash(parsed *ParsedRequest) string {
 	return ""
 }
 
-// BindStickySession sets session -> account binding with standard TTL.
+// BindStickySession creates an absent binding or renews the observed owner.
+// A successful response or a digest hint cannot replace a different owner.
 func (s *GatewayService) BindStickySession(ctx context.Context, groupID *int64, sessionHash string, accountID int64) error {
-	return s.bindGatewayStickySession(ctx, groupID, sessionHash, accountID, resilience.StateFrom(ctx).Model())
+	return s.bindGatewayStickySession(ctx, groupID, sessionHash, accountID, resilience.StateFrom(ctx).Model(), false)
 }
 
 // bindGatewayStickySessionDuringSelection preserves the normal eager sticky
@@ -1001,7 +1009,7 @@ func (s *GatewayService) bindGatewayStickySessionDuringSelection(ctx context.Con
 	if gatewayProfitControlGateActive(ctx) {
 		return nil
 	}
-	return s.bindGatewayStickySession(ctx, groupID, sessionHash, accountID, requestedModel)
+	return s.bindGatewayStickySession(ctx, groupID, sessionHash, accountID, requestedModel, true)
 }
 
 // BindStickySessionAfterProfitAdmission records a terminally admitted
@@ -1015,19 +1023,7 @@ func (s *GatewayService) BindStickySessionAfterProfitAdmission(ctx context.Conte
 	if sessionHash == "" || accountID <= 0 || s.cache == nil {
 		return nil
 	}
-	if !gatewayProfitControlGateActive(ctx) {
-		return s.BindStickySession(ctx, groupID, sessionHash, accountID)
-	}
-	existingAccountID, err := s.cache.GetSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
-	if err != nil && !errors.Is(err, ErrStickySessionNotFound) {
-		// 读失败时无法判断既有绑定，保守跳过而不是冒着覆盖健康绑定的风险写入。
-		slog.Warn("profit_control_sticky_binding_read_failed", "group_id", derefGroupID(groupID), "account_id", accountID, "error", err)
-		return nil
-	}
-	if existingAccountID > 0 && existingAccountID != accountID {
-		return nil
-	}
-	return s.BindStickySession(ctx, groupID, sessionHash, accountID)
+	return s.bindGatewayStickySession(ctx, groupID, sessionHash, accountID, resilience.StateFrom(ctx).Model(), !gatewayProfitControlGateActive(ctx))
 }
 
 // GetCachedSessionAccountID retrieves the account ID bound to a sticky session.
@@ -1037,7 +1033,7 @@ func (s *GatewayService) GetCachedSessionAccountID(ctx context.Context, groupID 
 	if sessionHash == "" || s.cache == nil {
 		return 0, nil
 	}
-	accountID, err := s.cache.GetSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
+	accountID, err := gatewayStickyOwner(ctx, s.cache, derefGroupID(groupID), sessionHash)
 	if err != nil {
 		return 0, err
 	}

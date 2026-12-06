@@ -164,7 +164,6 @@ func (h *OpenAIGatewayHandler) Images(c *gin.Context) {
 	defer beginGatewayRequestWithScope(c, func() *service.APIKey { return apiKey }, requestModel, parsed.Stream, h.gatewayService, resilience.GatewayRequestScopeImage)()
 
 	sessionHash := h.gatewayService.GenerateExplicitSessionHash(c, body)
-	requestCtx := service.WithOpenAIImagesEndpoint(service.WithOpenAIImageGenerationIntent(c.Request.Context()))
 
 	maxAccountSwitches := h.maxAccountSwitches
 	switchCount := 0
@@ -179,6 +178,7 @@ func (h *OpenAIGatewayHandler) Images(c *gin.Context) {
 
 	for {
 		reqLog.Debug("openai.images.account_selecting", zap.Int("excluded_account_count", len(failedAccountIDs)))
+		requestCtx := service.WithOpenAIImagesEndpoint(service.WithOpenAIImageGenerationIntent(beginStickySelection(c)))
 		selection, scheduleDecision, err := h.gatewayService.SelectAccountWithSchedulerForImages(
 			requestCtx,
 			apiKey.GroupID,

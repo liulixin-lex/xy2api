@@ -261,7 +261,7 @@ func (s *OpenAIGatewayService) selectAccountWithScheduler(
 	previousResponseCanMove bool,
 	useUpstreamTokenCost bool,
 ) (selection *AccountSelectionResult, decision OpenAIAccountScheduleDecision, err error) {
-	ctx, handoff := beginSelectionHandoff(ctx)
+	ctx, handoff := beginSelectionHandoff(WithStickyBindingReads(ctx))
 	defer handoff.finish(&selection)
 	// A new selection must not inherit the previous account's rescue pass.
 	ctx = context.WithValue(ctx, resilienceLastResortGateKey{}, false)

@@ -65,7 +65,7 @@ func collabRequest(t *testing.T, f *selectionRuntimeFixture, local *resilience.C
 
 // RunCollabAtomicStorage is shared with the repository-backed external test so
 // the scheduler and detached writers exercise the actual binding scripts.
-func RunCollabAtomicStorage(t *testing.T, cache GatewayCache, store ResilienceStore, leases SchedTrialLeases, advance func(time.Duration), members func(int64) []string, operations func() int64) {
+func RunCollabAtomicStorage(t *testing.T, cache GatewayCache, store ResilienceStore, leases SchedTrialLeases, advance func(time.Duration), members func(int64) []string) {
 	withResilienceSettings(t, nil)
 	fixture := func(t *testing.T, name string) (*selectionRuntimeFixture, context.Context, context.Context) {
 		f := newCollabThreadFixture(t, selectionFixtureAccount(1, 1), selectionFixtureAccount(2, 2), selectionFixtureAccount(3, 3))
@@ -151,7 +151,6 @@ func RunCollabAtomicStorage(t *testing.T, cache GatewayCache, store ResilienceSt
 	t.Run("storage_operations", func(t *testing.T) {
 		for _, alias := range []bool{false, true} {
 			for _, action := range []string{"lookup", "claim", "refresh", "delete", "plan"} {
-				var counts []int64
 				for _, on := range []bool{false, true} {
 					f := newCollabThreadFixture(t, selectionFixtureAccount(1, 1))
 					f.svc.cache, f.svc.selectionBoard.leases = cache, leases
@@ -169,10 +168,13 @@ func RunCollabAtomicStorage(t *testing.T, cache GatewayCache, store ResilienceSt
 					if binding := openAICollabBindingFrom(a); binding != nil {
 						require.NoError(t, binding.write(a, 1, time.Hour))
 					}
-					before := operations()
+
 					switch action {
 					case "lookup":
-						_, _, _ = f.svc.lookupStickySessionAccount(a, ptrInt64Selection(7), session)
+						owner, missing, err := f.svc.lookupStickySessionAccount(a, ptrInt64Selection(7), session)
+						require.NoError(t, err)
+						require.False(t, missing)
+						require.EqualValues(t, 1, owner)
 					case "claim":
 						require.NoError(t, f.svc.setStickySessionAccountID(a, ptrInt64Selection(7), session, 1, time.Hour))
 					case "refresh":
@@ -182,10 +184,18 @@ func RunCollabAtomicStorage(t *testing.T, cache GatewayCache, store ResilienceSt
 					case "plan":
 						f.svc.prepareOpenAIStickyChange(a, ptrInt64Selection(7), session)
 					}
-					counts = append(counts, operations()-before)
+					probe, _ := collabAtomicRequest(t, f, resilience.NewCollabTreeAffinity(32, time.Hour), fmt.Sprintf("operation-%s-%t-%t", action, alias, on), on, false, legacy)
+					owner, missing, err := f.svc.lookupStickySessionAccount(probe, ptrInt64Selection(7), session)
+					if action == "delete" {
+						require.ErrorIs(t, err, ErrStickySessionNotFound)
+						require.True(t, missing)
+						require.Zero(t, owner)
+					} else {
+						require.NoError(t, err)
+						require.False(t, missing)
+						require.EqualValues(t, 1, owner)
+					}
 				}
-				require.Equal(t, counts[0], counts[1], "alias=%t operation=%s", alias, action)
-				t.Logf("alias=%t operation=%s tree=%d thread=%d", alias, action, counts[0], counts[1])
 			}
 		}
 	})

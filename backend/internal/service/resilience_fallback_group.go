@@ -86,10 +86,6 @@ func (r *ResilienceService) ConfigureFallbackGroups(accounts AccountRepository, 
 //   - the group has been healthy for return_stable_seconds: the key returns;
 //   - the group recovered only recently: remembered keys stay in the
 //     fallback group, so a flapping group does not move them back and forth.
-//
-// A healthy group from which this instance moved no key within the binding
-// TTL has nothing to return and costs no store round trip; keys moved before
-// a restart then return at once.
 func (r *ResilienceService) AvailabilityFallbackGroup(ctx context.Context, apiKey *APIKey) *Group {
 	cfg := resilience.Current()
 	if r == nil || r.store == nil || r.fallbackAccounts == nil || r.fallbackGroups == nil || !cfg.FallbackGroupOn() ||
@@ -101,32 +97,72 @@ func (r *ResilienceService) AvailabilityFallbackGroup(ctx context.Context, apiKe
 	now := time.Now()
 	ttl := time.Duration(cfg.FallbackGroup.BindingTTLSeconds) * time.Second
 	healthy := r.groupHasHealthyAccount(ctx, primary.ID, now, primary)
-	if healthy && !r.fallbackMovedWithin(primary.ID, ttl, now) {
-		return nil
+	remembered, readErr := r.store.FallbackKey(ctx, primary.ID, apiKey.ID)
+	localKey := [2]int64{primary.ID, apiKey.ID}
+	if healthy && readErr != nil {
+		value, _ := r.fallbackMovedKeys.Load(localKey)
+		until, _ := value.(time.Time)
+		if !now.Before(until) {
+			return nil
+		}
 	}
-	remembered, _ := r.store.FallbackKey(ctx, primary.ID, apiKey.ID)
-	if healthy {
-		since, err := r.store.MarkGroupStable(ctx, primary.ID, now)
+	if healthy && readErr == nil {
+		if !remembered {
+			r.fallbackMovedKeys.Delete(localKey)
+		}
+		if !remembered && !r.fallbackMovedWithin(primary.ID, ttl, now) {
+			return nil
+		}
+		since, err := r.store.GroupStableSince(ctx, primary.ID)
+		if err == nil && since.IsZero() {
+			since, err = r.store.MarkGroupStable(ctx, primary.ID, time.Now())
+		}
 		if !remembered {
 			return nil
 		}
-		if err == nil && now.Sub(since) >= time.Duration(cfg.FallbackGroup.ReturnStableSeconds)*time.Second {
-			_ = r.store.ClearFallbackKey(ctx, primary.ID, apiKey.ID)
-			resilience.Count(resilience.MetricFallbackReturn, primary.ID, 0, "")
-			slog.Warn("resilience.fallback_return", "group_id", primary.ID, "api_key_id", apiKey.ID, "reason", "fallback_return")
-			return nil
+		if err == nil && !since.IsZero() && now.Sub(since) >= time.Duration(cfg.FallbackGroup.ReturnStableSeconds)*time.Second {
+			cleared, clearErr := r.store.ClearFallbackKeyIfStable(ctx, primary.ID, apiKey.ID, since)
+			if cleared {
+				resilience.Count(resilience.MetricFallbackReturn, primary.ID, 0, "")
+				slog.Warn("resilience.fallback_return", "group_id", primary.ID, "api_key_id", apiKey.ID, "reason", "fallback_return")
+				r.fallbackMovedKeys.Delete(localKey)
+				return nil
+			}
+			// A transport error at the end of a confirmed stable window has
+			// the baseline route. A lost CAS may also mean another return won.
+			if clearErr != nil {
+				r.fallbackMovedKeys.Delete(localKey)
+				return nil
+			}
+			if stillMoved, err := r.store.FallbackKey(ctx, primary.ID, apiKey.ID); err == nil && !stillMoved {
+				r.fallbackMovedKeys.Delete(localKey)
+				return nil
+			}
 		}
-	} else {
+	} else if !healthy {
 		_ = r.store.ClearGroupStable(ctx, primary.ID)
 	}
+
 	fallback := r.loadFallbackGroup(ctx, *primary.AvailabilityFallbackGroupID, now)
 	if fallback == nil || fallback.Status != StatusActive || fallback.Platform != primary.Platform ||
 		fallback.SubscriptionType == SubscriptionTypeSubscription || !r.groupHasHealthyAccount(ctx, fallback.ID, now, fallback) {
 		return nil
 	}
+	// An unknown membership is not evidence of a new move.
+	if healthy && readErr != nil {
+		return fallback
+	}
 	r.fallbackMoves.Store(primary.ID, now)
-	if err := r.store.MarkFallbackKey(ctx, primary.ID, apiKey.ID, ttl); err != nil {
-		slog.Warn("resilience.fallback_mark_failed", "group_id", primary.ID, "error", err)
+	r.fallbackMovedKeys.Store(localKey, now.Add(ttl))
+	var markErr error
+	if healthy {
+		// A late request must not recreate a key another instance just returned.
+		markErr = r.store.RefreshFallbackKey(ctx, primary.ID, apiKey.ID, ttl)
+	} else {
+		markErr = r.store.MarkFallbackKey(ctx, primary.ID, apiKey.ID, ttl)
+	}
+	if markErr != nil {
+		slog.Warn("resilience.fallback_mark_failed", "group_id", primary.ID, "error", markErr)
 	}
 	resilience.Count(resilience.MetricFallbackGroup, primary.ID, 0, strconv.FormatInt(fallback.ID, 10))
 	if !remembered {

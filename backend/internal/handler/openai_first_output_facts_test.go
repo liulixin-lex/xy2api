@@ -24,7 +24,6 @@ import (
 
 type ownerFactsCache struct {
 	capturePinnedCache
-	service.OpenAIStickyVersionedCache
 }
 
 func (c *ownerFactsCache) GetSessionAccountID(ctx context.Context, group int64, key string) (int64, error) {
@@ -69,6 +68,9 @@ func (ownerFactsStore) SessionAvoid(context.Context, int64, string) (map[int64]s
 func (ownerFactsStore) MarkGroupStable(_ context.Context, _ int64, now time.Time) (time.Time, error) {
 	return now, nil
 }
+func (ownerFactsStore) GroupStableSince(context.Context, int64) (time.Time, error) {
+	return time.Time{}, nil
+}
 func (ownerFactsStore) ClearGroupStable(context.Context, int64) error { return nil }
 func (ownerFactsStore) IncrUndelivered(context.Context, int64, string) (int64, error) {
 	return 1, nil
@@ -76,10 +78,16 @@ func (ownerFactsStore) IncrUndelivered(context.Context, int64, string) (int64, e
 func (ownerFactsStore) MarkFallbackKey(context.Context, int64, int64, time.Duration) error {
 	return nil
 }
+func (ownerFactsStore) RefreshFallbackKey(context.Context, int64, int64, time.Duration) error {
+	return nil
+}
 func (ownerFactsStore) FallbackKey(context.Context, int64, int64) (bool, error) {
 	return false, nil
 }
 func (ownerFactsStore) ClearFallbackKey(context.Context, int64, int64) error { return nil }
+func (ownerFactsStore) ClearFallbackKeyIfStable(context.Context, int64, int64, time.Time) (bool, error) {
+	return true, nil
+}
 
 func TestOwnerCutoffFromHTTPIngress(t *testing.T) {
 	withHandlerResilience(t, func(s *resilience.Settings) {

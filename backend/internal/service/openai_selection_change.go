@@ -122,6 +122,7 @@ func (c *openAIStickyChange) writeFirstOutputAvoid(ctx context.Context, fact res
 
 // A selection only plans a change. Admission and billing must never commit it.
 type openAIStickyChange struct {
+	read             *stickyBindingRead
 	aliasPairMissing bool // Immutable evidence from the existing pre-selection alias resolution.
 	mu               sync.Mutex
 	done             bool
@@ -261,43 +262,57 @@ func (s *OpenAIGatewayService) prepareOpenAIStickyChange(ctx context.Context, gr
 	if resilience.StateFrom(ctx) == nil || s == nil || s.resilience == nil || s.resilience.store == nil || session == "" || s.qualityOwnsSticky(ctx, groupID, session) {
 		return
 	}
-	if existing := pendingOpenAIStickyChange(ctx); existing != nil && existing.groupID == derefGroupID(groupID) && existing.session == strings.TrimSpace(session) {
-		return
+	if existing := pendingOpenAIStickyChange(ctx); existing.matchesSession(groupID, session) {
+		// Keep live transfer evidence across HTTP attempts. An unreadable or
+		// conflicted observation can only be retried by a new selection.
+		if existing.read == nil {
+			return
+		}
+		existing.read.mu.Lock()
+		retry := existing.skipCommit || existing.read.conflicted
+		existing.read.mu.Unlock()
+		if !retry || s.stickyRead(ctx, groupID, session) == existing.read {
+			return
+		}
 	}
 	cache, ok := s.cache.(OpenAIStickyVersionedCache)
 	if !ok {
 		return
 	}
+	key := s.openAISessionCacheKey(session)
+	if key == "" {
+		return
+	}
+	legacy := s.openAILegacySessionCacheKey(ctx, session)
+	var expected StickySessionBinding
+	var err error
+	var read *stickyBindingRead
+	var conflict bool
 	if b := collabBindingFor(ctx, groupID, session); b != nil {
 		cache = collabThreadVersionedCache{b: b}
-	}
-	key := s.openAISessionCacheKey(session)
-	expected, err := cache.GetSessionBinding(ctx, derefGroupID(groupID), key)
-	legacy := s.openAILegacySessionCacheKey(ctx, session)
-	fallback := s.openAISessionHashReadOldFallbackEnabled()
-	if aliases, ok := cache.(OpenAIStickyAliasCache); ok {
-		if legacy != "" && (fallback || s.openAISessionHashDualWriteOldEnabled()) {
-			expected, err = aliases.ResolveSessionBinding(ctx, derefGroupID(groupID), key, legacy, fallback)
-		}
-	} else if (err == nil && expected.AccountID <= 0 || errors.Is(err, ErrStickySessionNotFound)) && fallback && legacy != "" {
-		key = legacy
 		expected, err = cache.GetSessionBinding(ctx, derefGroupID(groupID), key)
+	} else {
+		read = s.stickyRead(ctx, groupID, session)
+		read.mu.Lock()
+		expected, err, conflict = read.expected, read.err, read.conflicted
+		read.mu.Unlock()
 	}
 	pairMissing := expected.BothKeysMissing && errors.Is(err, ErrStickySessionNotFound)
-	unreadable := err != nil && !errors.Is(err, ErrStickySessionNotFound)
+	missing := errors.Is(err, ErrStickySessionNotFound)
+	unreadable := (err != nil && !missing) || (expected.AccountID <= 0 && !missing)
 	kind := "migrate"
 	if expected.AccountID <= 0 {
 		kind = "create"
 		key = s.openAISessionCacheKey(session)
-		expected = StickySessionBinding{LegacyKey: s.openAILegacySessionCacheKey(ctx, session)}
+		expected = StickySessionBinding{LegacyKey: legacy, BothKeysMissing: pairMissing}
 	} else if openAINoStickyMigration(ctx) {
 		return
 	}
 	resilience.StateFrom(ctx).SetStickyChange(&openAIStickyChange{
 		groupID: derefGroupID(groupID), session: strings.TrimSpace(session), key: key,
 		kind: kind, expected: expected, ttl: s.openAIStickyBindingTTL(groupID), cache: cache,
-		dualWriteLegacy: s.openAISessionHashDualWriteOldEnabled(),
-		skipCommit:      unreadable, aliasPairMissing: pairMissing,
+		read: read, dualWriteLegacy: s.openAISessionHashDualWriteOldEnabled(),
+		skipCommit: conflict || unreadable || (legacy != "" && expected.AccountID == 0 && !pairMissing), aliasPairMissing: pairMissing,
 		resetAt:                  s.resilience.sessionAccountResetAt,
 		recordCompensationAction: s.recordOpenAICompensationAction,
 		leases:                   s.selectionTrialLeases(), trialSession: session, ownerLookup: s.selectionTrialOwner,
@@ -361,7 +376,7 @@ func (change *openAIStickyChange) replacement(kind, model string, target int64, 
 		groupID: change.groupID, session: change.session, key: change.key, model: model,
 		fromPriority: change.fromPriority,
 		kind:         kind, expected: change.expected, target: target, ttl: change.ttl, cache: change.cache,
-		dualWriteLegacy: change.dualWriteLegacy, skipCommit: change.skipCommit, ownerReleased: change.ownerReleased,
+		read: change.read, dualWriteLegacy: change.dualWriteLegacy, skipCommit: change.skipCommit, ownerReleased: change.ownerReleased,
 		recordCompensationAction: change.recordCompensationAction,
 		resetAt:                  change.resetAt, leases: change.leases, fromModel: change.fromModel,
 		ownerLookup: change.ownerLookup, trialSession: change.trialSession, reason: reason,
@@ -654,8 +669,13 @@ func (change *openAIStickyChange) finish(ctx context.Context, success, canceled,
 			options.TargetResetAt = change.resetAt(change.target)
 		}
 	}
+	options.CreateAlias = change.dualWriteLegacy
 	var err error
-	result, err = change.cache.CommitSessionBinding(stateCtx, change.groupID, change.key, change.expected, change.target, change.ttl, options)
+	if change.read != nil {
+		result, err = change.read.commitPlanned(stateCtx, change.expected, change.target, change.ttl, options)
+	} else {
+		result, err = change.cache.CommitSessionBinding(stateCtx, change.groupID, change.key, change.expected, change.target, change.ttl, options)
+	}
 	if err != nil {
 		result = BindingCommitResult{Status: BindingCommitError}
 		if change.kind == stickyFollow {
@@ -691,13 +711,7 @@ func (change *openAIStickyChange) finish(ctx context.Context, success, canceled,
 			releaseSelectionTrial(ctx, change.leases, change.expected.AccountID, model, change.groupID, member)
 		}
 	}
-	if change.dualWriteLegacy && change.expected.LegacyKey != "" {
-		if aliases, ok := change.cache.(OpenAIStickyAliasCache); ok {
-			if err := aliases.SyncSessionBindingAlias(stateCtx, change.groupID, change.key, change.expected.LegacyKey, change.target, min(change.ttl, 10*time.Minute), true); err != nil {
-				slog.WarnContext(ctx, "sched_quality.binding_alias_failed", "account_id", change.target, "error_class", fmt.Sprintf("%T", err))
-			}
-		}
-	}
+
 	st := resilience.StateFrom(ctx)
 	st.ClearKeptStickyIfOwner(change.expected.AccountID)
 	st.NoteStickyBypassBindingChange()

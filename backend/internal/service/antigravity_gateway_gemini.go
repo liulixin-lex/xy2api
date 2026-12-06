@@ -151,6 +151,10 @@ func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Co
 	upstreamAction := "streamGenerateContent"
 
 	// 执行带重试的请求
+	if forwardOpts.sessionHash != "" && s.cache != nil {
+		ctx = WithStickyBindingReads(ctx)
+		gatewayStickyRead(ctx, s.cache, forwardOpts.groupID, forwardOpts.sessionHash)
+	}
 	result, err := s.antigravityRetryLoop(antigravityRetryLoopParams{
 		ctx:             ctx,
 		prefix:          prefix,

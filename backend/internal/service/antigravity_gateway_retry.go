@@ -157,7 +157,7 @@ func (s *AntigravityGatewayService) handleSmartRetry(p antigravityRetryLoopParam
 			p.handleError(p.ctx, p.prefix, p.account, resp.StatusCode, resp.Header, respBody, p.requestedModel, p.groupID, p.sessionHash, p.isStickySession)
 			logger.LegacyPrintf("service.antigravity_gateway", "%s status=%d rate_limited account=%d (no model mapping)", p.prefix, resp.StatusCode, p.account.ID)
 		}
-		s.clearStickySession(p.ctx, p.groupID, p.sessionHash)
+		s.clearStickySession(p.ctx, p.groupID, p.sessionHash, p.account.ID)
 
 		// 返回账号切换信号，让上层切换账号重试
 		return &smartRetryResult{
@@ -325,7 +325,7 @@ func (s *AntigravityGatewayService) handleSmartRetry(p antigravityRetryLoopParam
 		s.setAntigravityModelRateLimits(p.ctx, p.accountRepo, p.account, modelName, p.prefix, resp.StatusCode, resetAt, true)
 
 		// 清除粘性会话绑定，避免下次请求仍命中限流账号
-		s.clearStickySession(p.ctx, p.groupID, p.sessionHash)
+		s.clearStickySession(p.ctx, p.groupID, p.sessionHash, p.account.ID)
 
 		// 返回账号切换信号，让上层切换账号重试
 		return &smartRetryResult{
@@ -908,11 +908,11 @@ func (s *AntigravityGatewayService) setAntigravityModelRateLimits(ctx context.Co
 	return success
 }
 
-func (s *AntigravityGatewayService) clearStickySession(ctx context.Context, groupID int64, sessionHash string) {
+func (s *AntigravityGatewayService) clearStickySession(ctx context.Context, groupID int64, sessionHash string, owner int64) {
 	if s == nil || s.cache == nil || strings.TrimSpace(sessionHash) == "" {
 		return
 	}
-	if err := s.cache.DeleteSessionAccountID(ctx, groupID, sessionHash); err != nil {
+	if _, err := deleteGatewayStickyOwner(ctx, s.cache, groupID, sessionHash, owner); err != nil {
 		logger.LegacyPrintf("service.antigravity_gateway", "[antigravity-Forward] sticky_session_clear_failed group_id=%d session=%s err=%v", groupID, shortSessionHash(sessionHash), err)
 	}
 }
@@ -1173,7 +1173,7 @@ func (s *AntigravityGatewayService) setModelRateLimitAndClearSession(p *handleMo
 
 	// 清除粘性会话绑定
 	if p.cache != nil && p.sessionHash != "" {
-		_ = p.cache.DeleteSessionAccountID(p.ctx, p.groupID, p.sessionHash)
+		_, _ = deleteGatewayStickyOwner(p.ctx, p.cache, p.groupID, p.sessionHash, p.account.ID)
 	}
 }
 

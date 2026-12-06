@@ -153,10 +153,7 @@ func (c schedulerTestConcurrencyCache) GetAccountWaitingCount(ctx context.Contex
 	return 0, nil
 }
 
-type schedulerTestGatewayCache struct {
-	sessionBindings map[string]int64
-	deletedSessions map[string]int
-}
+type schedulerTestGatewayCache stubGatewayCache
 
 func (c *schedulerTestGatewayCache) GetSessionAccountID(ctx context.Context, groupID int64, sessionHash string) (int64, error) {
 	if binding, ok := StickyThreadBindingFrom(ctx); ok {

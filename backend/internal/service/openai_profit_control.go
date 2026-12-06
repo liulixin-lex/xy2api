@@ -302,6 +302,7 @@ func attachSelectionProfitGate(ctx context.Context, sel *AccountSelectionResult)
 	if sel == nil {
 		return nil
 	}
+	sel.stickyReads, _ = ctx.Value(stickyBindingReadsKey{}).(*stickyBindingReads)
 	attachSelectionContext(ctx, sel)
 	policy := resilience.StateFrom(ctx).CompensationProfitPolicy()
 	sel.compensationProfitPolicy = &policy
@@ -317,6 +318,9 @@ func attachSelectionProfitGate(ctx context.Context, sel *AccountSelectionResult)
 // （SelectionAdmissionForResult / GatewayProfitControlVetoLatest）与准入后粘性
 // 绑定，否则这两步会因为看不到调度栈内安装的门而退化为空操作。
 func ContextWithSelectionProfitGate(ctx context.Context, sel *AccountSelectionResult) context.Context {
+	if sel != nil && sel.stickyReads != nil && ctx.Value(stickyBindingReadsKey{}) != sel.stickyReads {
+		ctx = context.WithValue(ctx, stickyBindingReadsKey{}, sel.stickyReads)
+	}
 	ctx = contextWithSelectionContext(ctx, sel)
 	if sel != nil {
 		if sel.profitGate != nil {
@@ -411,6 +415,7 @@ func (s *OpenAIGatewayService) BindStickySessionAfterProfitAdmission(ctx context
 	if !openAIAtomicStickySession(sessionHash) && !gatewayProfitControlGateActive(ctx) {
 		return s.BindStickySession(ctx, groupID, sessionHash, accountID)
 	}
+	ctx = WithStickyBindingReads(ctx)
 	existingAccountID, err := s.getStickySessionAccountID(ctx, groupID, sessionHash)
 	if err != nil && !errors.Is(err, ErrStickySessionNotFound) {
 		slog.Warn("profit_control_sticky_binding_read_failed", "group_id", derefGroupID(groupID), "account_id", accountID, "error", err)

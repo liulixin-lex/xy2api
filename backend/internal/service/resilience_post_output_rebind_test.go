@@ -256,3 +256,41 @@ func TestPostOutputRebindQualityOwnedStickyAvoidAndLastResort(t *testing.T) {
 		})
 	}
 }
+
+func TestPostOutputWSLateFailurePreservesTrialLease(t *testing.T) {
+	withResilienceSettings(t, nil)
+	account := Account{ID: 7, Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
+	group := int64(25)
+	const session = "sess"
+	leases := newSelectionTrialLeaseFake()
+	cache := &stubGatewayCache{}
+	svc := &OpenAIGatewayService{
+		cache: cache, accountRepo: stubOpenAIAccountRepo{accounts: []Account{account}},
+		selectionBoard: &OpenAISelectionBoard{leases: leases},
+		resilience:     NewResilienceService(nil, newMemResilienceStore()),
+	}
+	ctx := WithStickyBindingReads(postOutputRequest(svc.openAISessionRecorder()))
+	ctx = context.WithValue(ctx, openAISelectionRequestKey{}, OpenAIAccountScheduleRequest{RequestedModel: "m"})
+	require.NoError(t, svc.BindStickySessionAfterProfitAdmission(ctx, &group, session, account.ID))
+	member := TrialLeaseSessionMember(session)
+	held, _, err := leases.Acquire(ctx, account.ID, "m", group, member, time.Now())
+	require.NoError(t, err)
+	require.True(t, held)
+	lease := trialTestKey(account.ID, "m", group, member)
+	renewal := svc.NewOpenAIWSStickyRenewal(ctx, &group, session, account.ID, false)
+	hooks := &OpenAIWSIngressHooks{StickyRenewal: renewal}
+	renewal.BeginTurn(2)
+	fail := func(turn int) {
+		payload := []byte(`{"type":"response.failed","response":{"error":{"code":"server_error","message":"upstream failed"}}}`)
+		svc.resilienceOpenAIWSFailedAfterOutput(hooks.stickyTurnContext(ctx, turn), &account, turn, "response.failed", payload, true, true)
+	}
+	fail(1)
+	owner, err := cache.GetSessionAccountID(ctx, group, "openai:"+session)
+	require.NoError(t, err)
+	require.Equal(t, account.ID, owner)
+	require.Contains(t, leases.held, lease, "late failure kept the binding and must keep its seat")
+	fail(2)
+	_, err = cache.GetSessionAccountID(ctx, group, "openai:"+session)
+	require.ErrorIs(t, err, ErrStickySessionNotFound)
+	require.NotContains(t, leases.held, lease, "confirmed deletion releases the same seat")
+}

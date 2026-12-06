@@ -357,7 +357,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 		// xy2api resilience: the pre-output heartbeat ends with the request (design §7.2).
 		defer stopPreOutputKeepalive(c)
 		for {
-			selection, err := h.gatewayService.SelectAccountWithLoadAwareness(c.Request.Context(), apiKey.GroupID, sessionKey, reqModel, fs.FailedAccountIDs, "", int64(0)) // Gemini 不使用会话限制
+			selection, err := h.gatewayService.SelectAccountWithLoadAwareness(beginStickySelection(c), apiKey.GroupID, sessionKey, reqModel, fs.FailedAccountIDs, "", int64(0)) // Gemini 不使用会话限制
 			var accountReleaseFunc func()
 			if selection != nil {
 				accountReleaseFunc = selection.ReleaseFunc
@@ -722,7 +722,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				zap.Bool("has_bound_session", hasBoundSession),
 				zap.Int("failed_account_count", len(fs.FailedAccountIDs)),
 			)
-			selectionCtx := c.Request.Context()
+			selectionCtx := beginStickySelection(c)
 			if channelMapping.Mapped {
 				selectionCtx = service.WithAnthropicLatencyModel(selectionCtx, channelMapping.MappedModel)
 			}
@@ -2330,7 +2330,7 @@ func (h *GatewayHandler) CountTokens(c *gin.Context) {
 	// selected. Exclude that candidate and rebuild from the logical input.
 	excluded := make(map[int64]struct{})
 	for {
-		account, err := h.gatewayService.SelectAccountForModelWithExclusions(c.Request.Context(), apiKey.GroupID, sessionKey, parsedReq.Model, excluded)
+		account, err := h.gatewayService.SelectAccountForModelWithExclusions(beginStickySelection(c), apiKey.GroupID, sessionKey, parsedReq.Model, excluded)
 		if err != nil {
 			reqLog.Warn("gateway.count_tokens_select_account_failed", zap.Error(err))
 			cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, parsedReq.Model, parsedReq.Model, platform, err)

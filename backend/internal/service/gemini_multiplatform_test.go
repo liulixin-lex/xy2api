@@ -261,55 +261,7 @@ func (m *mockGroupRepoForGemini) UpdateSortOrders(ctx context.Context, updates [
 var _ GroupRepository = (*mockGroupRepoForGemini)(nil)
 
 // mockGatewayCacheForGemini Gemini 测试用的 cache mock
-type mockGatewayCacheForGemini struct {
-	sessionBindings map[string]int64
-	deletedSessions map[string]int
-}
-
-func (m *mockGatewayCacheForGemini) GetSessionAccountID(ctx context.Context, groupID int64, sessionHash string) (int64, error) {
-	if id, ok := m.sessionBindings[sessionHash]; ok {
-		return id, nil
-	}
-	return 0, errors.New("not found")
-}
-
-func (m *mockGatewayCacheForGemini) SetSessionAccountID(ctx context.Context, groupID int64, sessionHash string, accountID int64, ttl time.Duration) error {
-	if m.sessionBindings == nil {
-		m.sessionBindings = make(map[string]int64)
-	}
-	m.sessionBindings[sessionHash] = accountID
-	return nil
-}
-
-func (m *mockGatewayCacheForGemini) RefreshSessionTTL(ctx context.Context, groupID int64, sessionHash string, ttl time.Duration) error {
-	return nil
-}
-
-func (m *mockGatewayCacheForGemini) DeleteSessionAccountID(ctx context.Context, groupID int64, sessionHash string) error {
-	if m.sessionBindings == nil {
-		return nil
-	}
-	if m.deletedSessions == nil {
-		m.deletedSessions = make(map[string]int)
-	}
-	m.deletedSessions[sessionHash]++
-	delete(m.sessionBindings, sessionHash)
-	return nil
-}
-
-func (m *mockGatewayCacheForGemini) SetGrokVideoPendingBilling(_ context.Context, _ string, _ []byte, _ time.Duration) error {
-	return nil
-}
-func (m *mockGatewayCacheForGemini) GetGrokVideoPendingBilling(_ context.Context, _ string) ([]byte, error) {
-	return nil, nil
-}
-func (m *mockGatewayCacheForGemini) ClaimGrokVideoBilled(_ context.Context, _ string, _ time.Duration) (bool, error) {
-	return true, nil
-}
-
-func (m *mockGatewayCacheForGemini) ReleaseGrokVideoBilled(_ context.Context, _ string) error {
-	return nil
-}
+type mockGatewayCacheForGemini = mockGatewayCacheForPlatform
 
 // TestGeminiMessagesCompatService_SelectAccountForModelWithExclusions_GeminiPlatform 测试 Gemini 单平台选择
 func TestGeminiMessagesCompatService_SelectAccountForModelWithExclusions_GeminiPlatform(t *testing.T) {
@@ -538,6 +490,14 @@ func TestGeminiMessagesCompatService_SelectAccountForModelWithExclusions_StickyS
 		require.NoError(t, err)
 		require.NotNil(t, acc)
 		require.Equal(t, int64(1), acc.ID, "应返回粘性会话绑定的账户")
+		prior, err := cache.GetSessionBinding(ctx, 0, "gemini:session-123")
+		require.NoError(t, err)
+		_, err = svc.SelectAccountForModelWithExclusions(ctx, nil, "session-123", "gemini-2.5-flash", nil)
+		require.NoError(t, err)
+		require.Equal(t, geminiStickySessionTTL, cache.refreshed)
+		committed, err := cache.CommitSessionBinding(ctx, 0, "gemini:session-123", prior, 2, time.Hour, BindingCommitOptions{})
+		require.NoError(t, err)
+		require.Equal(t, BindingCommitted, committed.Status, "Gemini same-owner refresh preserves another request's generation")
 	})
 
 	t.Run("粘性会话平台不匹配-降级选择", func(t *testing.T) {

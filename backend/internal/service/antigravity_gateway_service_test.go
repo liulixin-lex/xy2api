@@ -780,6 +780,11 @@ func TestAntigravityGatewayService_ForwardGemini_StickySessionForceCacheBilling(
 }
 
 func TestAntigravityGatewayService_ForwardGemini_ClearsStickySessionOnGeminiRateLimit(t *testing.T) {
+	t.Run("observed owner", func(t *testing.T) { testGeminiRateLimitCleanup(t, false) })
+	t.Run("same account rebound during forward", func(t *testing.T) { testGeminiRateLimitCleanup(t, true) })
+}
+
+func testGeminiRateLimitCleanup(t *testing.T, rebound bool) {
 	gin.SetMode(gin.TestMode)
 	writer := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(writer)
@@ -803,13 +808,17 @@ func TestAntigravityGatewayService_ForwardGemini_ClearsStickySessionOnGeminiRate
 			]
 		}
 	}`)
-	upstream := &httpUpstreamStub{resp: &http.Response{
+	cache := &stubSmartRetryCache{owner: 44}
+	upstream := &queuedHTTPUpstreamStub{responses: []*http.Response{{
 		StatusCode: http.StatusTooManyRequests,
 		Header:     http.Header{},
 		Body:       io.NopCloser(bytes.NewReader(respBody)),
+	}}, onCall: func(*http.Request, *queuedHTTPUpstreamStub) {
+		if rebound {
+			cache.regenerated = true
+		}
 	}}
 	repo := &stubAntigravityAccountRepo{}
-	cache := &stubSmartRetryCache{}
 	svc := &AntigravityGatewayService{
 		tokenProvider: &AntigravityTokenProvider{},
 		httpUpstream:  upstream,
@@ -854,6 +863,11 @@ func TestAntigravityGatewayService_ForwardGemini_ClearsStickySessionOnGeminiRate
 	require.Len(t, repo.modelRateLimitCalls, 2)
 	require.Equal(t, "gemini-3-flash", repo.modelRateLimitCalls[0].modelKey)
 	require.Equal(t, antigravityGeminiModelRateLimitKey, repo.modelRateLimitCalls[1].modelKey)
+	if rebound {
+		require.Empty(t, cache.deleteCalls)
+		require.EqualValues(t, 44, cache.owner)
+		return
+	}
 	require.Len(t, cache.deleteCalls, 1)
 	require.Equal(t, int64(77), cache.deleteCalls[0].groupID)
 	require.Equal(t, "gemini:sticky-runtime", cache.deleteCalls[0].sessionHash)

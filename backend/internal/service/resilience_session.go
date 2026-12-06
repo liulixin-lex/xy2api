@@ -528,7 +528,7 @@ func (s *GatewayService) resilienceGatewaySelectionEpilogue(ctx context.Context,
 
 // bindGatewayStickySession receives the selection model explicitly because
 // eager bindings precede the selection epilogue's NoteTurn.
-func (s *GatewayService) bindGatewayStickySession(ctx context.Context, groupID *int64, sessionHash string, accountID int64, requestedModel string) error {
+func (s *GatewayService) bindGatewayStickySession(ctx context.Context, groupID *int64, sessionHash string, accountID int64, requestedModel string, replace bool) error {
 	sessionHash = monitorProbeSessionHash(ctx, sessionHash)
 	if sessionHash == "" || accountID <= 0 || s.cache == nil {
 		return nil
@@ -536,8 +536,8 @@ func (s *GatewayService) bindGatewayStickySession(ctx context.Context, groupID *
 	if !s.resilienceGatewayBindAllowed(ctx, accountID, requestedModel) {
 		return nil
 	}
-	ttl := stickySessionTTL
-	return s.cache.SetSessionAccountID(ctx, derefGroupID(groupID), sessionHash, accountID, ttl)
+	read := gatewayStickyRead(ctx, s.cache, derefGroupID(groupID), sessionHash)
+	return read.bind(ctx, accountID, stickySessionTTL, stickyWriteOptions{replace: replace})
 }
 
 // resilienceGatewayBindAllowed reports whether the session may be bound to
@@ -739,6 +739,12 @@ func (r *ResilienceService) sessionMarkLoop(ctx context.Context) {
 func (r *ResilienceService) sweepSessionMarks(now time.Time) {
 	r.postOutput.sweep(now)
 	r.lastResortGroups.sweep(now)
+	r.fallbackMovedKeys.Range(func(key, value any) bool {
+		if until, ok := value.(time.Time); ok && !now.Before(until) {
+			r.fallbackMovedKeys.CompareAndDelete(key, value)
+		}
+		return true
+	})
 }
 
 // gatewaySessionRecorder returns the recorder of the gateway scheduler.
@@ -747,14 +753,8 @@ func (s *GatewayService) gatewaySessionRecorder() resilience.SessionRecorder {
 		return nil
 	}
 	return &sessionFailureRecorder{r: s.resilience, deleteIfOwner: func(ctx context.Context, groupID int64, sessionHash string, accountID int64) error {
-		if atomic, ok := s.cache.(OpenAIStickyAtomicCache); ok {
-			return atomic.DeleteSessionAccountIDIfOwner(ctx, groupID, sessionHash, accountID)
-		}
-		current, err := s.cache.GetSessionAccountID(ctx, groupID, sessionHash)
-		if err != nil || current != accountID {
-			return err
-		}
-		return s.cache.DeleteSessionAccountID(ctx, groupID, sessionHash)
+		_, err := deleteGatewayStickyOwner(ctx, s.cache, groupID, sessionHash, accountID)
+		return err
 	}}
 }
 

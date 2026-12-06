@@ -652,7 +652,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 			}
 			// Resolve from the client frame before bridge replay or sanitization.
 			turnHasEncryptedContent = openAIEncryptedContentForWSTurn(currentBridgePayload.rawForHash, turnHasEncryptedContent)
-			postOutputCtx := withOpenAIEncryptedContentTurnGuard(ctx, turnHasEncryptedContent)
+			postOutputCtx := withOpenAIEncryptedContentTurnGuard(hooks.stickyTurnContext(ctx, turn), turnHasEncryptedContent)
 			// The HTTP send of this turn uses the snapshot its frame was audited with.
 			postOutputCtx = WithOpenAIFCOCompatSnapshot(postOutputCtx, currentBridgePayload.fcoSnapshot)
 			if turnState != "" && c != nil && c.Request != nil {
@@ -1014,7 +1014,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 			}
 			schedCapture.finish(schedResult, schedErr)
 		}()
-		postOutputCtx := withOpenAIEncryptedContentTurnGuard(ctx, turnHasEncryptedContent)
+		postOutputCtx := withOpenAIEncryptedContentTurnGuard(hooks.stickyTurnContext(ctx, turn), turnHasEncryptedContent)
 		responseModelObserver := s.qualityObserver(ctx, account, gjson.GetBytes(payload, "model").String())
 		s.bindOpenAITierRefusal(ctx, responseModelObserver, account, gjson.GetBytes(payload, "model").String(), gjson.GetBytes(payload, "service_tier").String(), APIProtocolResponses)
 		defer responseModelObserver.finishTierRefusal()

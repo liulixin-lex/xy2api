@@ -1606,8 +1606,9 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 					if markOpenAIWSV2PassthroughCyberPolicy(c, payload) {
 						return nil
 					}
-					postOutputCtx := withOpenAIEncryptedContentTurnGuard(ctx, turnHasEncryptedContent.Load())
-					s.resilienceOpenAIWSFailedAfterOutput(postOutputCtx, account, int(completedTurns.Load())+1, eventType, payload, wroteDownstream, true)
+					turn := int(completedTurns.Load()) + 1
+					postOutputCtx := withOpenAIEncryptedContentTurnGuard(hooks.stickyTurnContext(ctx, turn), turnHasEncryptedContent.Load())
+					s.resilienceOpenAIWSFailedAfterOutput(postOutputCtx, account, turn, eventType, payload, wroteDownstream, true)
 				}
 				errCodeRaw, errTypeRaw, errMsgRaw := parseOpenAIWSErrorEventFields(payload)
 				isPreOutputRateLimit := eventType == "error" && !wroteDownstream && isOpenAIWSRateLimitError(errCodeRaw, errTypeRaw, errMsgRaw)

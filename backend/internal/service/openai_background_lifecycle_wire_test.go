@@ -15,7 +15,7 @@ import (
 )
 
 type backgroundTestStore struct {
-	GatewayCache
+	stubGatewayCache
 	binding BackgroundBinding
 	status  string
 }

@@ -87,11 +87,11 @@ func TestCollabThreadAtomicRedis(t *testing.T) {
 		srv.FastForward(d)
 		elapsed += d
 		srv.SetTime(at.Add(elapsed))
-	}, members, operations.count.Load)
+	}, members)
 	t.Run("selection_interleavings", func(t *testing.T) {
 		service.RunCollabInterleavedSelection(t, repository.NewGatewayCache(rdb), repository.NewSchedTrialLeaseCache(rdb), func() {
 			require.NoError(t, rdb.FlushDB(context.Background()).Err())
-		}, operations.arm, members, operations.count.Load)
+		}, operations.arm, members)
 	})
 }
 

@@ -13,7 +13,7 @@ import (
 )
 
 type collabConstructionFaultCache struct {
-	GatewayCache
+	stubGatewayCache
 	calls int
 }
 
@@ -36,7 +36,7 @@ func TestCollabWiringAffinityConstructionFailure(t *testing.T) {
 }
 
 type collabContinuationTestCache struct {
-	GatewayCache
+	stubGatewayCache
 	store             CollabContinuationStore
 	panicConstruction bool
 }
@@ -52,7 +52,7 @@ func TestCollabWiringContinuationAssembly(t *testing.T) {
 	for _, fault := range []bool{false, true} {
 		t.Run(map[bool]string{false: "shared", true: "construction_fault"}[fault], func(t *testing.T) {
 			shared := &collabMemoryAliases{}
-			cache := collabContinuationTestCache{store: shared, panicConstruction: fault}
+			cache := &collabContinuationTestCache{store: shared, panicConstruction: fault}
 			s := NewOpenAIGatewayService(nil, nil, nil, nil, nil, nil, cache, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 			t.Cleanup(s.StopOpenAICodexTicketHarvester)
 			t.Cleanup(s.CloseCollabRecords)

@@ -109,7 +109,7 @@ func (r *liveTestAccountRepo) GetByID(context.Context, int64) (*Account, error) 
 }
 
 type liveTestStore struct {
-	GatewayCache
+	stubGatewayCache
 	mu     sync.Mutex
 	record *LiveCallRecord
 	// 注入 store 故障（模拟 Redis 抖动），区别于 ErrLiveCallNotFound。

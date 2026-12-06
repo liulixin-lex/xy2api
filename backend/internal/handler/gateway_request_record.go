@@ -18,11 +18,26 @@ type gatewayRequestWriter interface {
 
 // Admission excludes authentication, malformed bodies and local policy rejects.
 // The closure reads the final API key because failover may change its group.
+// The first selection shares any ingress prefetch. Each explicit reselection
+// starts a new observation and publishes it for this attempt's completion.
+func beginStickySelection(c *gin.Context) context.Context {
+	ctx := c.Request.Context()
+	if c.GetBool("sticky_selection_started") {
+		ctx = service.WithFreshStickyBindingReads(ctx)
+	} else {
+		c.Set("sticky_selection_started", true)
+		ctx = service.WithStickyBindingReads(ctx)
+	}
+	c.Request = c.Request.WithContext(ctx)
+	return ctx
+}
+
 func beginGatewayRequest(c *gin.Context, key func() *service.APIKey, model string, stream bool, writer gatewayRequestWriter) func() {
 	return beginGatewayRequestWithScope(c, key, model, stream, writer, resilience.GatewayRequestScopeText)
 }
 
 func beginGatewayRequestWithScope(c *gin.Context, key func() *service.APIKey, model string, stream bool, writer gatewayRequestWriter, scope resilience.GatewayRequestScope) func() {
+	c.Request = c.Request.WithContext(service.WithStickyBindingReads(c.Request.Context()))
 	st := resilience.StateFrom(c.Request.Context())
 	if st == nil {
 		st = resilience.NewRequestState()
