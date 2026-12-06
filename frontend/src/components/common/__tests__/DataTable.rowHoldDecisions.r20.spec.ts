@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils'
 import { computed, defineComponent, h, nextTick, ref, type PropType } from 'vue'
 
 import { useRowHold } from '../dataTable/useRowHold'
+import { holdScrollIdle, userScrolling } from '../dataTable/scrollIdle'
 
 // Round 20 (decisions 2 and 3): the reading place of a document-windowed table while it renders every row (the usage
 // tables before the switch, and in print). jsdom has no layout: a row is 40 px tall (a key from 100 up: 50 px, a new
@@ -219,6 +220,48 @@ describe('useRowHold, decision 3: new records at the top of the list', () => {
     expect(scroll).toBe(90)
     expect(topOf('100')).toBe(10)
     w.unmount()
+  })
+
+  // Round 20 triage 2 (operations probe "band", WebKit, a 20-row page): WebKit's anchoring sends a scroll event for its
+  // move before the table corrects it, the shared tracker reads it as the reader's scroll, and the hold used to end
+  // there: the page stayed 189 px down and the new records were above the view. The page moved while row 1 kept its
+  // place on screen: that is the anchoring, and the page goes back.
+  it('puts the page back after the browser’s anchoring also when its scroll event came first', async () => {
+    const release = holdScrollIdle()
+    bar = 40
+    listTop = 100
+    const w = mount(Harness, { props: { keys: range(1, 30) }, attachTo: document.body })
+    scroll = 90
+    await w.setProps({ keys: [...range(100, 105), ...range(1, 24)] })
+    await nextTick()
+    scroll += 300
+    window.dispatchEvent(new Event('scroll'))
+    expect(userScrolling()).toBe(true)
+    reportBody()
+    expect(scrollBy).toHaveBeenCalledWith(0, -300)
+    expect(scroll).toBe(90)
+    expect(topOf('100')).toBe(10)
+    w.unmount()
+    window.dispatchEvent(new Event('scrollend'))
+    release()
+  })
+
+  it('leaves a real scroll of the reader alone (the first row moved with the page)', async () => {
+    const release = holdScrollIdle()
+    bar = 40
+    listTop = 100
+    const w = mount(Harness, { props: { keys: range(1, 30) }, attachTo: document.body })
+    scroll = 90
+    await w.setProps({ keys: [...range(100, 105), ...range(1, 24)] })
+    await nextTick()
+    // The reader scrolled 120 px down as the records came: row 1 moved on screen with the page.
+    scroll += 120
+    window.dispatchEvent(new Event('scroll'))
+    reportBody()
+    expect(scrollBy).not.toHaveBeenCalled()
+    w.unmount()
+    window.dispatchEvent(new Event('scrollend'))
+    release()
   })
 
   it('writes nothing where the browser left the page alone', async () => {

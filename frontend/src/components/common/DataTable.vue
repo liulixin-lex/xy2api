@@ -383,6 +383,11 @@ interface Props {
   /** Round 20 phase 2 (Gd): no growth slice for now (the page is about to switch between page and box mode). */
   growHold?: boolean
   /**
+   * Round 20 (triage 2, Gd): the page is still completing the rows it loaded (values that other requests bring after
+   * the load): no drawn row is paused for being out of view until it lets go (dataTable/useRowGrowth).
+   */
+  pauseHold?: boolean
+  /**
    * Round 20: a page table (the document scrolls it, not a bounded region) windows its rows against the document once
    * the page has more rows than virtualizeThreshold. Its columns, row heights and reading place stay those of the fully
    * rendered page (dataTable/useDocumentWindow). Read once, at setup.
@@ -1084,6 +1089,7 @@ const windowOptions = computed(() => {
 const growth = useRowGrowth({
   growRows: () => props.growRows,
   hold: () => !!props.growHold,
+  pauseHold: () => !!props.pauseHold,
   threshold,
   pausable: rowsPausable(getCurrentInstance()),
   docWindow,

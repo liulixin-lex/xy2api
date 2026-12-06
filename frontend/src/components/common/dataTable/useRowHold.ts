@@ -37,6 +37,8 @@ type Session = {
   /** The row or edge held once the patch is laid out (null until then). */
   held: { el: HTMLElement | null; top: number } | null
   until: number
+  /** 'top': the list's first row before the patch, by key, and its top on screen (triage 2: the browser's anchoring). */
+  first?: { key: string; top: number }
 }
 
 /** How long the hold follows the refresh's later layouts (the fit's writes, a late font) after the patch. */
@@ -107,11 +109,23 @@ export function useRowHold(o: RowHoldOptions) {
     if (o.decisions) s.held = { el: null, top: listEnd(s.bottom, s.viewBottom) }
   }
 
+  /**
+   * Round 20 triage 2 (decision 3, WebKit): the browser's own scroll anchoring scrolls the page to keep the half-hidden
+   * first row where it was, and the scroll event it sends reads as the reader's (userScrolling), so the hold ended
+   * without putting the page back. A page that moved while that row kept its place on screen was moved by the anchoring,
+   * not by the reader.
+   */
+  function anchoredOnFirst(s: Session) {
+    if (s.mode !== 'top' || !s.first || Math.abs(scrollOf(s) - s.y) < 0.5) return false
+    const el = o.body.value?.querySelector<HTMLElement>(`:scope > tr[data-row-id="${CSS.escape(s.first.key)}"]`)
+    return !!el && Math.abs(el.getBoundingClientRect().top - s.first.top) < 0.5
+  }
+
   /** Puts the held row (or edge, or the page) back where it was. */
   function correct() {
     const s = session
     if (!s) return
-    if (performance.now() > s.until || userScrolling()) return end()
+    if (performance.now() > s.until || (userScrolling() && !anchoredOnFirst(s))) return end()
     if (s.mode === 'top') {
       const shift = scrollOf(s) - s.y
       if (Math.abs(shift) >= 0.5) {
@@ -190,10 +204,14 @@ export function useRowHold(o: RowHoldOptions) {
       const top = Math.max(0, clip ? clip.top : view.top())
       const bottom = Math.min(window.innerHeight, clip?.bottom ?? Infinity)
       const until = performance.now() + SETTLE_MS
-      if (first.getBoundingClientRect().bottom > top) {
+      const firstRect = first.getBoundingClientRect()
+      if (firstRect.bottom > top) {
         // The top of the list in view: new records show there (round 19's rule; decision 3 also against the browser's
         // anchoring of a first row half under the page's top bar).
-        if (o.decisions && isPrepend(current, previous)) start({ mode: 'top', scroller, y, rows: [], bottom: 0, viewBottom: bottom, held: null, until })
+        const key = (first as HTMLElement).dataset.rowId
+        if (o.decisions && isPrepend(current, previous)) {
+          start({ mode: 'top', scroller, y, rows: [], bottom: 0, viewBottom: bottom, held: null, until, first: key === undefined ? undefined : { key, top: firstRect.top } })
+        }
         return
       }
       if (o.decisions) {

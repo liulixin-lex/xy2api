@@ -128,6 +128,7 @@
             :virtualize-threshold="virtualizeThreshold"
             :grow-rows="growRows"
             :grow-hold="growHold"
+            :pause-hold="rowsCompleting"
             @sort="handleSort"
           >
             <template #empty><p class="tbl-empty" data-test="table-empty">{{ t('admin.accounts.tableEmpty') }}</p></template>
@@ -788,6 +789,8 @@ const live = useAccountsLiveTable({
   tasks: [...schedLayers.tasks, statusCounts.task]
 })
 const table = live.table
+/** Round 20 triage 2: the rows just loaded are still taking the values their follow-up requests bring (Gd pauses none). */
+const rowsCompleting = live.completing
 schedLayers.bind(table)
 const { rows, loading, total, pending, status: liveStatus, transitioning } = table
 // A ticked account reads in the shared table's selected background (12.1-3), at every width.

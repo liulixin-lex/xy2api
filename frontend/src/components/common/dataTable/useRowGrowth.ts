@@ -123,6 +123,14 @@ export type RowGrowthOptions = {
   sortedData: ComputedRef<any[] | undefined>
   body: Ref<HTMLElement | null>
   wrapper: Ref<HTMLElement | null>
+  /**
+   * Round 20 triage 2: the page is still completing the rows it just loaded (the values other requests bring after a
+   * load of another result set: the accounts' recent status, groups, today's figures). Meanwhile no row is paused for
+   * being out of view, so every drawn row takes those values as the full page does; once released, the rows out of view
+   * pause. Without it the rows below the fold were paused before the values came, showed none of them until scrolled
+   * to, and the columns moved when they caught up (spacing probe: 87 of 100 rows, the today column 4.85 px narrower).
+   */
+  pauseHold?: () => boolean
 }
 
 export function useRowGrowth(options: RowGrowthOptions) {
@@ -245,6 +253,9 @@ export function useRowGrowth(options: RowGrowthOptions) {
   /** The drawn rows in view. */
   const inZone = new Set<Element>()
   const pausedRows = new Set<Element>()
+  /** Triage 2: the drawn rows the observer last reported out of view (not paused while the page holds them). */
+  const outOfView = new Set<Element>()
+  const held = () => options.pauseHold?.() === true
   /** A scroll is under way: no row resumes until the page is still again. */
   let frozen = false
   let cancelThaw: (() => void) | null = null
@@ -264,12 +275,15 @@ export function useRowGrowth(options: RowGrowthOptions) {
       if (!rowOfEl.has(entry.target)) continue
       if (entry.isIntersecting) {
         inZone.add(entry.target)
+        outOfView.delete(entry.target)
         // Review 4 (#7): a row that comes into view during a scroll (mounted by it) is paused until the page is still.
         if (!frozen) resumeRow(entry.target)
         else pauseRow(entry.target)
       } else {
         inZone.delete(entry.target)
-        pauseRow(entry.target)
+        outOfView.add(entry.target)
+        // Triage 2: not while the page completes its rows (pauseHold); they pause when it lets go.
+        if (!held()) pauseRow(entry.target)
       }
     }
   }
@@ -339,6 +353,7 @@ export function useRowGrowth(options: RowGrowthOptions) {
       if (el.isConnected) continue
       rowOfEl.delete(el)
       inZone.delete(el)
+      outOfView.delete(el)
       pausedRows.delete(el)
       pauseObserver?.unobserve(el)
     }
@@ -353,6 +368,7 @@ export function useRowGrowth(options: RowGrowthOptions) {
     pauseObserver?.disconnect()
     pauseObserver = null
     inZone.clear()
+    outOfView.clear()
     frozen = false
     cancelThaw?.()
     cancelThaw = null
@@ -445,6 +461,12 @@ export function useRowGrowth(options: RowGrowthOptions) {
       { flush: 'post', immediate: true }
     )
   })
+  // Triage 2: the page has completed its rows: those reported out of view pause now (a row not reported yet pauses or
+  // stays live with its first report).
+  watch(held, (on) => {
+    if (on || !pauseObserver) return
+    outOfView.forEach(pauseRow)
+  }, { flush: 'post' })
   onUnmounted(() => {
     alive = false
     stopGrow()

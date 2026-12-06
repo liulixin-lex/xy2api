@@ -13,7 +13,7 @@
  * - Usage windows: after each load only, from a 5-minute cache (a manual refresh skips the cache).
  * - Membership check: every 30 s (the engine's default); rows that no longer match the filters are dimmed in place.
  */
-import { onScopeDispose } from 'vue'
+import { nextTick, onScopeDispose, ref, watch, type Ref } from 'vue'
 import { adminAPI } from '@/api/admin'
 import { backendSummary } from '@/api/admin/schedQuality'
 import type { BackendAccountSummary } from '@/api/admin/schedQualityTypes'
@@ -52,6 +52,13 @@ export const ROW_BEAT_MS = 3000
 export const QUALITY_BEAT_MS = 5000
 export const STATS_BEAT_MS = 30_000
 export const USAGE_CACHE_MS = 5 * 60_000
+/**
+ * Round 20 triage 2: how long the rows of a load wait at most for the sources that complete them before the table
+ * pauses the rows out of view anyway (a source that hangs, or fails without an answer).
+ */
+export const COMPLETE_CAP_MS = 5000
+/** The sources that complete a loaded page's rows: each runs after every load. */
+const FOLLOW_UPS = ['quality', 'today', 'balance', 'usage']
 const QUALITY_MAX_IDS = 1000
 const BALANCE_MAX_IDS = 200
 
@@ -103,6 +110,49 @@ export function useAccountsLiveTable(options: AccountsLiveOptions) {
   }
   const usageCache = new Map<number, { usage: AccountUsageInfo | null; error: string | null; at: number }>()
 
+  /*
+   * Round 20 triage 2: the rows of a load that shows another result set (the first, another page, filter or order; not
+   * the same rows read again) are complete once each follow-up source has landed after it, written or failed, or after
+   * COMPLETE_CAP_MS. Until then `completing` holds the table's pausing (DataTable's pauseHold, Gd), so the rows below
+   * the fold show the recent status, groups and today's figures as the full page does, not the values of before they
+   * came (paused at once, they showed none until scrolled to, and the columns moved when they caught up).
+   */
+  const completing = ref(false)
+  let loadGen = 0
+  const owed = new Set<string>()
+  /** The load each follow-up's current run started after. */
+  const startedIn = new Map<string, number>()
+  let capTimer: ReturnType<typeof setTimeout> | null = null
+  const clearCap = () => {
+    if (capTimer !== null) clearTimeout(capTimer)
+    capTimer = null
+  }
+  const release = () => {
+    clearCap()
+    owed.clear()
+    if (!completing.value) return
+    // After the flush that renders what the last source wrote: the rows take it before any is paused.
+    const gen = loadGen
+    void nextTick(() => {
+      if (gen === loadGen && !owed.size) completing.value = false
+    })
+  }
+  /** A follow-up's run ended, written or failed: it is no longer owed when that run came after the last load. */
+  const landed = (name: string) => {
+    if (startedIn.get(name) !== loadGen || !owed.delete(name)) return
+    if (!owed.size) release()
+  }
+  const follow = <F extends (ids: LiveRowId[], signal: AbortSignal) => Promise<unknown>>(name: string, fetch: F): F =>
+    (async (ids: LiveRowId[], signal: AbortSignal) => {
+      startedIn.set(name, loadGen)
+      try {
+        return await fetch(ids, signal)
+      } catch (error) {
+        if (!signal.aborted) landed(name)
+        throw error
+      }
+    }) as F
+
   const table: LiveTable<LiveAccount> = useLiveTable<LiveAccount>({
     getId: (row) => row.id,
     fetchPage: async (signal) => {
@@ -133,7 +183,7 @@ export function useAccountsLiveTable(options: AccountsLiveOptions) {
       {
         name: 'quality',
         intervalMs: QUALITY_BEAT_MS,
-        fetch: async (ids, signal) => {
+        fetch: follow('quality', async (ids: LiveRowId[], signal: AbortSignal) => {
           const run = ++qualityRuns
           if (!options.wants.quality()) {
             landing = { run, meta: null }
@@ -154,10 +204,11 @@ export function useAccountsLiveTable(options: AccountsLiveOptions) {
           }
           landing = { run, meta }
           return ids.map((id) => [id, { quality: byId.get(Number(id)) ?? null }] as const)
-        },
+        }),
         // Round 19: the answer may wait for a scroll to stop; the flags and the waiters follow the rows, not the
         // response (an aborted run never gets here: the engine runs it again).
         applied: () => {
+          landed('quality')
           const done = landing
           landing = null
           if (!done) return
@@ -171,17 +222,18 @@ export function useAccountsLiveTable(options: AccountsLiveOptions) {
       {
         name: 'today',
         intervalMs: STATS_BEAT_MS,
-        fetch: async (ids, signal) => {
+        fetch: follow('today', async (ids: LiveRowId[], signal: AbortSignal) => {
           if (!options.wants.today()) return []
           const result = await adminAPI.accounts.getBatchTodayStats(numericIds(ids), { signal })
           const stats = result.stats ?? {}
           return ids.map((id) => [id, { today_stats: stats[String(id)] ?? emptyTodayStats() }] as const)
-        }
+        }),
+        applied: () => landed('today')
       },
       {
         name: 'balance',
         intervalMs: STATS_BEAT_MS,
-        fetch: async (ids, signal) => {
+        fetch: follow('balance', async (ids: LiveRowId[], signal: AbortSignal) => {
           if (balanceForbidden || !options.wants.balance()) return []
           const parts = chunk(numericIds(ids), BALANCE_MAX_IDS)
           const results = await Promise.allSettled(parts.map((part) => adminAPI.accounts.getUpstreamBalances(part, { signal })))
@@ -197,12 +249,13 @@ export function useAccountsLiveTable(options: AccountsLiveOptions) {
           })
           if (results.every((result) => result.status === 'rejected') && !balanceForbidden) throw (results[0] as PromiseRejectedResult).reason
           return patches
-        }
+        }),
+        applied: () => landed('balance')
       },
       {
         name: 'usage',
         intervalMs: 0,
-        fetch: async (ids, signal) => {
+        fetch: follow('usage', async (ids: LiveRowId[], signal: AbortSignal) => {
           if (!options.wants.usage()) return []
           const force = forceUsage
           forceUsage = false
@@ -227,13 +280,38 @@ export function useAccountsLiveTable(options: AccountsLiveOptions) {
             const cached = usageCache.get(id)
             return [id, { usage_info: cached?.usage ?? null, usage_error: cached?.error ?? null }] as const
           })
-        }
+        }),
+        applied: () => landed('usage')
       }
     ]
   })
 
+  // Triage 2: a load starts (another result set: its rows are completing until its follow-ups land) or ends (what it
+  // owes is counted from here: the engine starts the follow-ups right after). Synchronous, so the count is in place
+  // before the first follow-up starts; a load left behind by a newer one never ends.
+  watch(
+    table.loading,
+    (on) => {
+      if (on) {
+        loadGen++
+        clearCap()
+        owed.clear()
+        if (table.transitioning.value || !table.rows.value.length) completing.value = true
+        return
+      }
+      if (!completing.value) return
+      if (!table.rows.value.length || table.loadFailed.value) return release()
+      for (const name of FOLLOW_UPS) owed.add(name)
+      capTimer = setTimeout(release, COMPLETE_CAP_MS)
+    },
+    { flush: 'sync' }
+  )
+  onScopeDispose(clearCap)
+
   return {
     table,
+    /** Round 20 triage 2: the rows of the last load are still completing (DataTable's pauseHold). */
+    completing: completing as Readonly<Ref<boolean>>,
     /** The server's page count from the last page answer. */
     pages: () => pages,
     /** The next usage run skips the cache (manual refresh). */
