@@ -312,7 +312,7 @@ Codex 客户端会发出不带 `call_id` 的具名 `function_call_output`（`nam
 
 - **不受总开关控制。** 本节的部分取值修正的是不应再回到旧状态的行为（例如把失败的压缩写成完成），所以每个键单独回退，总开关 `enabled` 不改变本节的任何取值。
 - **按组覆盖。** `group_overrides` 的键是分组 ID（JSON 字符串形式的正整数），值是本节键的子集，未写的键继承全局值。`negative_global_max_items`、`error_budget.mode`、`error_budget.window_seconds` 与 `lossy_grants` 只有全局值。请求按其所属分组取值；被可用性兜底移到备用分组的请求仍按原分组取值。
-- **实验分桶。** `claude_signature_clock`、`origin_retry`、`collab_lossless_send` 是实验开关：取值不等于旧行为时，只有按会话哈希落在 `rollout_percent` 以内的会话使用该取值（同一会话始终落在同一桶，各键独立分桶），其余会话作为同期对照桶保持旧行为（`origin_retry` 的对照桶为 `shadow`）。`rollout_percent` 为 100 时不需要会话标识；没有会话标识的请求在部分灰度时一律按对照桶处理。
+- **实验分桶。** `claude_signature_clock`、`origin_retry`、`collab_lossless_send` 是实验开关：取值不等于旧行为时，只有按会话哈希落在 `rollout_percent` 以内的会话使用该取值（同一会话始终落在同一桶，各键独立分桶），其余会话作为同期对照桶保持旧行为（`origin_retry` 的对照桶为 `shadow`；它唯一分桶的取值 `on` 此版本尚未提供，库里已存的 `on` 按 `shadow` 运行，所以目前不分桶）。`rollout_percent` 为 100 时不需要会话标识；没有会话标识的请求在部分灰度时一律按对照桶处理。
 - **保护性默认的同期对照桶（每个行为各自设置）。** 两项保护各有自己的对照比例：`compaction_holdout_percent` 只作用于 `compaction_on_reject=inform_then_omit`，`current_task_holdout_percent` 只作用于 `current_task_on_reject=fail`（各自至多 10）。某项保护的取值是保护性默认、且它自己的比例大于 0 时，该项才参加同期对照：按会话哈希落在比例以内的会话保持旧行为，其余执行保护；没有会话标识的请求不进入对照桶。比例为 0 就是“固定”：该项对全部会话执行所选取值，不参加对照。两项互不影响，同一分组可以一项试验、另一项固定，例如 `{"compaction_on_reject":"inform_then_omit","compaction_holdout_percent":10,"current_task_on_reject":"fail","current_task_holdout_percent":0}`。全局比例由分组逐项继承，分组里写 0 即在该组固定这一项。管理员固定的 `compaction_on_reject=fail`，以及需要授权的 `omit`、`marker`，在任何比例下都不参加对照；`omit`、`marker` 没有有效授权或授权到期时回到保护（`inform_then_omit`、`fail`），不会回到旧行为。
 - **旧写法 `holdout_percent`。** 早期测试版本用一个 `holdout_percent` 同时控制两项。现在不再读取它：库里保留的旧键按未知键忽略，该层级的两项改为照常继承（分组继承全局的新键，全局没有新键时为 0，即不留对照）；通过 `PUT` 提交会返回 400，错误信息会给出两个替代键。要保持原来的效果，在同一层级（全局或同一分组）把两个新键都写成原来的值。早期测试版本不认识这两个新键，所以不能在旧版本上先改写：先在旧版本把 `error_budget.window_seconds` 改为 604800（否则升级后整份设置校验失败，运行中的实例保留上一次有效值、冷启动回到出厂设置），升级后在新版本的管理页保存两个新键、刷新核对生效，再开始试验。
 - **已切换的分组不能改回旧行为。** 保存时比较每个分组改动前后的生效取值（直接写值、继承全局值、删除覆盖、整表替换都算）：某个分组的 `grok_compact_failed_status` 已经是 `as_upstream`，就不能再变回 `legacy_completed`（把失败写成完成不是可回退的取值，只能回退二进制）；某个分组的 `compaction_on_reject` 已离开 `legacy_omit`、或 `current_task_on_reject` 已离开 `legacy_marker`，就不能再选回旧值，需要有损继续时改用 `omit` / `marker` 并写入按组授权。违反时整次保存返回 400，设置不变。所有分组都还是默认值时不受影响。
@@ -335,8 +335,8 @@ Codex 客户端会发出不带 `call_id` 的具名 `function_call_output`（`nam
 | `gemini_native_missing_signature` | `sentinel` | `preserve`、`sentinel` | Gemini 原生入站、来源不明的缺签调用：`sentinel` 保持现行补位（过渡值，全部分组改为 `preserve` 后删除）；`preserve` 保持原件并记录缺失 |
 | `grok_compact_failed_status` | `legacy_completed` | `as_upstream`、`legacy_completed` | Grok 压缩上游失败或未完成时：`legacy_completed` 保持现行（过渡值）；`as_upstream` 如实返回上游终态 |
 | `claude_signature_clock` | `fixed_10s` | `request_budget`、`fixed_10s` | Claude 思考签名拒绝晚于 10 秒到达时：`fixed_10s` 保持现行；`request_budget` 在请求预算内至多再恢复一次。实验开关 |
-| `origin_retry` | `shadow` | `off`、`shadow`、`on` | 不可替代内容被拒时先回到经核验的原出口、再换一个尚未试过的合格账号原样重试：`shadow` 只记录会怎样做。实验开关 |
-| `issuer_wait_seconds` | 5 | 0–30 | 上述原出口排队等待的上限 |
+| `origin_retry` | `shadow` | `off`、`shadow` | 不可替代内容被上游拒绝时的处理线索：`shadow` 只记录（不改变请求），`off` 不记录。`on`（把原样的请求先换一个账号发送一次）此版本尚未提供：保存时返回 400，库里已存的 `on` 照常加载、按 `shadow` 运行。见下 |
+| `issuer_wait_seconds` | 5 | 0–30 | 为“回到原出口”预留的等待上限；该步骤尚未提供，目前不起作用 |
 | `collab_lossless_send` | `off` | `off`、`on` | 协作消息被拒时一次带完整原件的原样重发。实验开关 |
 | `error_budget.mode` | `observe` | `observe`、`enforce` | 会新增可见错误的保护性行为的试验止损线：`observe` 只计数；`enforce` 越线后锁住该保护、暂停向更多分组扩大并告警，不改写任何分组的取值 |
 | `error_budget.window_seconds` | 604800 | 只能是 604800 | 止损线统计最近 7 天的滚动窗口（168 个小时计数，保存 8 天）；保留此键只为显示窗口，其它取值返回 400 |
@@ -345,6 +345,7 @@ Codex 客户端会发出不带 `call_id` 的具名 `function_call_output`（`nam
 | `error_budget.max_child_terminal_per_group` | 20 | 0–1000000 | 每个分组子代理专用终止的上限，可按组覆盖 |
 | `lossy_grants` | `[]` | 至多 256 条 | 有损继续的按组授权，见下 |
 
+- **不可替代内容被拒时的处理线索（`origin_retry`）。** 不可替代内容指请求里唯一的压缩检查点和子代理的当前任务。上游拒绝这类内容、现行做法已经决定删除或替换它重发、或以这次拒绝结束请求时，`shadow` 在现行做法写出任何内容之前记录一条线索：被拒的是哪一类内容，以及“若将来提供原样换号发送，这次会不会尝试”。判断只用手上已有的事实（拒绝是否点名了这项内容、是否已向客户端输出、请求的入口与传输方式、账号类型、是否续接已存储的响应、是否带可能由上游执行的工具等），不查询账号、不等待、不占名额、不写任何账号、会话或负证据状态，请求的发送、修复与返回与 `off` 完全相同。“会尝试”只是上限：是否真有可用的未试账号、剩余的尝试次数与时间是否够用，此版本不评估。记录写在请求的不透明状态记录里，记录器接入之前没有任何输出。早期测试版本允许保存 `on`。库里仍存着 `on`（全局或分组覆盖）时，整份设置照常加载，`on` 按 `shadow` 运行：记录与分桶都与 `shadow` 相同，这些请求不算参加了试验。在管理页保存含 `on` 的设置会返回 400，错误信息指明可用取值 `off`、`shadow`；管理页保存的是整份设置，所以要先把 `on` 改掉，其他改动才能保存。
 - `lossy_grants` 每条授权的字段：`group_id`（正整数，至多 9007199254740991）、`category`（`compaction_omit` 或 `m3_marker_current_task`）、`max_count`（1–1000000）、`expires_at`（RFC 3339 时间，必填）、`reviewer`（复核人，1–64 字符）、`end_condition`（结束条件，1–256 字符）、`version`（正整数，至多 9007199254740991）。组号与版本的上限是浏览器能精确往返的最大整数，更大的值会被管理页舍入，所以直接拒绝。同一分组、类别与版本不能重复。到期的授权保留在文档里但不再生效；次数用尽或计数存储不可用时同样回到保护。
 - `PUT` 时本节字段“未提交即保留当前值”；`group_overrides` 或 `lossy_grants` 一旦出现在请求体里就整体替换（用来删除分组或授权），写 `null` 即清空；某个分组的覆盖整体替换，不与原有覆盖合并。未知字段拒绝；只能按组设置的取值写在全局时返回 400。
 - 两位管理员同时编辑时，后保存的一方会覆盖先保存的改动（保存以各自打开页面时的内容为底稿）。授权与分组的改动请一个人串行保存，保存后刷新确认。

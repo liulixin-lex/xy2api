@@ -1357,6 +1357,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			if (resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusBadGateway) && isHTTPReasoningEncryptedRejection(body, encryptedErrorPayload, upstreamMsg) {
 				plan, ok := planHTTPEncryptedContentRepair(ctx, c, account, requestRepair, body, encryptedErrorPayload)
 				if ok {
+					openAICheckpointAtRepair(ctx, c, account, body, encryptedErrorPayload, plan, openAIRouteNativeHTTP)
 					markEncryptedLineage(plan.Digests)
 					body, requestView, reqBody = plan.Next, newOpenAIRequestView(plan.Next), nil
 					requestRepair.noteHTTPEncryptedRepair(ctx, plan)
@@ -1365,6 +1366,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 						zap.Int64("account_id", account.ID), zap.String("kind", resilience.ReasonEncryptedContent), zap.String("form", "http"))
 					continue
 				}
+				openAICheckpointAtTerminal(ctx, c, account, body, encryptedErrorPayload, plan.Selected, false, openAIRouteNativeHTTP)
 				rejection := newOpenAIEncryptedContentRejection(ctx, c, account, body, encryptedErrorPayload, plan.Selected)
 				captureOpenAIStateRejection(c, account, encryptedErrorPayload, upstreamMsg, "native_http", false, body)
 				writeOpenAIEncryptedContentRejection(c, openAIHTTPErrorProtocol(c), rejection)

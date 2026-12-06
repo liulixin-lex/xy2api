@@ -313,6 +313,7 @@ func (a *openAIM3Attempt) learn(ctx context.Context, body, payload []byte, messa
 	if ctx.Err() != nil || !resilience.StateFrom(ctx).Budget().ConsumeM3StateRepairRetry(a.account.ID, time.Now()) {
 		return a.failure(family, itemID, "budget")
 	}
+	openAICurrentTaskAtRepair(ctx, a.account, body, selected)
 	next := body
 	for _, slot := range selected {
 		next, err = sjson.SetRawBytes(next, slot.path, []byte(openAIM3Placeholder))

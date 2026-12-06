@@ -70,7 +70,7 @@ func TestOpaqueTurnConcurrentBeginFirstTurn(t *testing.T) {
 func TestOpaqueTurnSelectionLandsInOneTurn(t *testing.T) {
 	t.Cleanup(func() { Publish(Defaults()) })
 	s := Defaults()
-	s.EncryptedState.OriginRetry = OriginRetryOn
+	s.EncryptedState.CollabLosslessSend = CollabLosslessSendOn
 	s.EncryptedState.RolloutPercent = 50
 	Publish(s)
 	rounds := 1000
