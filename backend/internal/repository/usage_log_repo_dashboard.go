@@ -471,7 +471,7 @@ func (r *usageLogRepository) userDashboardPlatforms(ctx context.Context, userID 
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var platforms []PlatformDashboardStats
 	for rows.Next() {
 		var p PlatformDashboardStats
