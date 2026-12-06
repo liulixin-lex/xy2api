@@ -303,7 +303,7 @@ describe('finding 6: every right-anchored fixed box takes --lock-gap', () => {
   // Stylesheets come in empty through the test build: read from disk.
   const phoneCss = readFileSync(resolvePath(dirname(fileURLToPath(import.meta.url)), '../../styles/theme/phone.css'), 'utf8')
   const src = (name: string) => (name === 'phone.css' ? phoneCss : Object.entries(sources).find(([path]) => path.endsWith(name))![1])
-  const rule = (css: string, selector: string) => new RegExp(`(^|\\n)\\s*${selector.replace(/[.*]/g, '\\$&')} \\{([^}]*)\\}`).exec(css)?.[2] ?? ''
+  const rule = (css: string, selector: string) => new RegExp(`(^|\\n)\\s*${selector.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')} \\{([^}]*)\\}`).exec(css)?.[2] ?? ''
 
   it('the support bubble: its lane ends at the page, and so does the width the bubble is placed in', () => {
     expect(src('SupportBubble.vue')).toMatch(/<div v-lock-gap class="support-bubble-lane"/)
