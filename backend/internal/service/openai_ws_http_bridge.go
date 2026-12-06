@@ -7,8 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
-	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"io"
 	"net/http"
@@ -18,7 +16,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/liulixin-lex/xy2api/internal/config"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/apicompat"
+	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/tidwall/gjson"
 )
 
@@ -429,6 +429,7 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 	writeClientMessage func([]byte) error,
 	acceptedReplayBody ...*[]byte,
 ) (schedResult *OpenAIForwardResult, schedErr error) {
+	shadow := opaqueClassifierTurnForWS(ctx, resilience.StateFrom(ctx))
 	fcoCompat := armOpenAIFCOCompat(ctx, c, account, payload, true, turn)
 	defer func() { fcoCompat.completed(ctx, schedResult, schedErr) }()
 	var schedCapture *schedAttemptCapture
@@ -605,18 +606,24 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 		schedCapture.finishHTTP(resp, respBody)
 		_ = resp.Body.Close()
 		if next, unsupported := fcoCompat.afterHTTP(ctx, c, account, body, respBody, resp); unsupported {
+			observeOpaqueRejection(shadow, account, opaquestate.DispatchRootRequest, opaquestate.CarrierBridge, opaquestate.StreamStatus{},
+				resp.StatusCode, 0, false, PreOutputProtocolResponses, resp, upstreamReq, respBody, openAIRejectionLegacyVersion, false)
 			clientError := buildOpenAIWSHTTPBridgeErrorEvent(http.StatusBadRequest, openAIFCOUnsupportedMessage, openAIFCOUnsupportedCode)
 			if writeErr := writeClientMessage(clientError); writeErr == nil {
 				markOpenAIWSClientVisibleFailure(c, "error", clientError)
 			}
 			return nil, &OpenAIRequestRejectionError{error: errors.New(openAIFCOUnsupportedCode)}
 		} else if next != nil {
+			observeOpaqueRejection(shadow, account, opaquestate.DispatchRootRequest, opaquestate.CarrierBridge, opaquestate.StreamStatus{},
+				resp.StatusCode, 0, false, PreOutputProtocolResponses, resp, upstreamReq, respBody, openAIRejectionLegacyVersion, false)
 			body = next
 			continue
 		}
 		markOpenAICyberPolicyEvent(c, respBody, resp.StatusCode, nil)
-		if resp.StatusCode == http.StatusBadRequest &&
-			extractUpstreamErrorCode(respBody) == openAIWSFallbackReasonInvalidEncryptedContent {
+		legacyOpaque := resp.StatusCode == http.StatusBadRequest &&
+			extractUpstreamErrorCode(respBody) == openAIWSFallbackReasonInvalidEncryptedContent
+		observeOpaqueRejection(shadow, account, opaquestate.DispatchRootRequest, opaquestate.CarrierBridge, opaquestate.StreamStatus{}, resp.StatusCode, 0, false, PreOutputProtocolResponses, resp, upstreamReq, respBody, openAIRejectionLegacyVersion, legacyOpaque)
+		if legacyOpaque {
 			s.markOpenAIWSInvalidEncryptedContentLineageFromPayload(
 				c, body, "ingress_ws_http_bridge_invalid_encrypted_lineage_mark", account.ID, turn,
 			)
@@ -692,6 +699,17 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 	officialOpenAIResponses := account != nil && account.Platform == PlatformOpenAI
 	bareErrorPending := false
 	var bareErrorPayload []byte
+	var shadowBare, shadowBareLegacy, shadowBareOutput bool
+	var shadowBareEvent string
+	if shadow != nil && officialOpenAIResponses {
+		defer func() {
+			if shadowBare && bareErrorPending {
+				observeOpaqueRejection(shadow, account, opaquestate.DispatchRootRequest, opaquestate.CarrierBridge, opaquestate.StreamError,
+					0, 0, shadowBareOutput, PreOutputProtocolResponses, resp, nil, bareErrorPayload,
+					openAIRejectionLegacyVersion, shadowBareLegacy, shadowBareEvent)
+			}
+		}()
+	}
 	bareErrorMessage := ""
 	failureAccountSideEffectsApplied := false
 	mappedModel := actualModel
@@ -879,13 +897,15 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 			}
 			statusCode := openAIStreamFailureStatus(upstreamMessage, errMessage)
 			shouldFailover := openAIStreamFailedEventShouldFailover(upstreamMessage, errMessage)
+			var reason string
 			if eventType == "error" {
 				errCodeRaw, errTypeRaw, _ := parseOpenAIWSErrorEventFields(upstreamMessage)
 				shouldFailover = openAIStreamErrorEventShouldFailover(upstreamMessage, errMessage)
 				if account.Platform == PlatformGrok {
 					statusCode = openAIWSErrorHTTPStatusFromRaw(errCodeRaw, errTypeRaw)
 				}
-				if reason, _ := classifyOpenAIWSErrorEventFromRaw(errCodeRaw, errTypeRaw, errMessage); reason == openAIWSFallbackReasonInvalidEncryptedContent {
+				reason, _ = classifyOpenAIWSErrorEventFromRaw(errCodeRaw, errTypeRaw, errMessage)
+				if reason == openAIWSFallbackReasonInvalidEncryptedContent {
 					s.markOpenAIWSInvalidEncryptedContentLineageFromPayload(
 						c, body, "ingress_ws_http_bridge_invalid_encrypted_lineage_mark", account.ID, turn,
 					)
@@ -906,7 +926,24 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 			}
 			// A disconnected client needs this attempt drained for usage, not replayed,
 			// even when only non-semantic heartbeats were delivered.
-			if !clientDisconnected && !wroteDownstream && shouldFailover && (turn == 1 || statusCode == http.StatusTooManyRequests) {
+			failover := !clientDisconnected && !wroteDownstream && shouldFailover && (turn == 1 || statusCode == http.StatusTooManyRequests)
+			if shadow != nil {
+				streamStatus := opaquestate.StreamFailed
+				legacyOpaque := account.Platform != PlatformGrok && !failureAccountSideEffectsApplied &&
+					!failover && eventType == "response.failed" && openAIStateRejection(upstreamMessage, "").RequestScoped()
+				if eventType == "error" {
+					streamStatus = opaquestate.StreamError
+					legacyOpaque = reason == openAIWSFallbackReasonInvalidEncryptedContent
+				}
+				if !failover && officialOpenAIResponses && eventType == "error" {
+					shadowBare, shadowBareLegacy, shadowBareOutput, shadowBareEvent = true, legacyOpaque, wroteDownstream, pendingSSEEventType
+				} else {
+					observeOpaqueRejection(shadow, account, opaquestate.DispatchRootRequest, opaquestate.CarrierBridge, streamStatus, 0, 0, wroteDownstream,
+						PreOutputProtocolResponses, resp, nil, upstreamMessage, openAIRejectionLegacyVersion, legacyOpaque, pendingSSEEventType)
+					shadowBare = false
+				}
+			}
+			if failover {
 				if account.Platform == PlatformGrok {
 					return nil, annotateUpstreamFailoverAccount(newOpenAIUpstreamFailoverError(statusCode, resp.Header, upstreamMessage, errMessage, false), account)
 				}
@@ -932,6 +969,10 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 			} else {
 				bareErrorPending = false
 			}
+		}
+
+		if shadow != nil && eventType == "proxy.upstream_error" && pendingSSEEventType == "error" {
+			observeOpaqueRejection(shadow, account, opaquestate.DispatchRootRequest, opaquestate.CarrierBridge, opaquestate.StreamError, 0, 0, wroteDownstream, PreOutputProtocolResponses, resp, nil, upstreamMessage, openAIRejectionLegacyVersion, false, pendingSSEEventType)
 		}
 
 		// 客户端写出副本改写容量降载码：Codex 对 error/response.failed 中的

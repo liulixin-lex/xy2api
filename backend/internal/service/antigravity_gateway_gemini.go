@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"io"
 	"log"
 	"net/http"
@@ -13,8 +12,10 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/antigravity"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
+	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 )
 
@@ -44,6 +45,7 @@ func WithForwardGeminiSession(groupID int64, sessionHash string) ForwardGeminiOp
 }
 
 func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Context, account *Account, originalModel string, action string, stream bool, body []byte, isStickySession bool, options ...ForwardGeminiOption) (*ForwardResult, error) {
+	shadow := resilience.OpaqueClassifierTurnFrom(ctx)
 	beginUpstreamResponseModelObservation(c)
 	startTime := time.Now()
 	forwardOpts := forwardGeminiOptions{}
@@ -198,6 +200,10 @@ func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Co
 
 	// 处理错误响应
 	if resp.StatusCode >= 400 {
+		var rejectedResp *http.Response
+		if shadow != nil {
+			rejectedResp = resp
+		}
 		respBody := s.readUpstreamErrorBody(resp)
 		// 尽早关闭原始响应体，释放连接；后续逻辑仍可能需要读取 body，因此用内存副本重新包装。
 		_ = resp.Body.Close()
@@ -220,6 +226,12 @@ func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Co
 							resp = fallbackResp
 							forwardedModel = fallbackModel
 						} else if fallbackResp != nil {
+							if shadow != nil && fallbackResp.StatusCode >= 400 {
+								// This response is discarded by the legacy path. Sample its
+								// status without waiting to read the body.
+								observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootGeminiRequest, fallbackResp, fallbackReq, nil,
+									PreOutputProtocolGemini, antigravitySignatureLegacyVersion, false)
+							}
 							_ = fallbackResp.Body.Close()
 						}
 					}
@@ -234,10 +246,11 @@ func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Co
 		}
 		var cleanedInjectedBody []byte
 		var needsSignatureRepair bool
-		if resp.StatusCode == http.StatusBadRequest &&
+		signatureRelated := resp.StatusCode == http.StatusBadRequest &&
 			s.settingService != nil &&
 			s.settingService.IsSignatureRectifierEnabled(ctx) &&
-			isSignatureRelatedError(signatureCheckBody) {
+			isSignatureRelatedError(signatureCheckBody)
+		if signatureRelated {
 			baselineBody := injectedBody
 			if switched := geminiSignatureSwitchBaseline(ctx); switched != nil {
 				// Both inputs have the same structure. Preprocessing the baseline
@@ -247,6 +260,10 @@ func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Co
 				}
 			}
 			cleanedInjectedBody, _, needsSignatureRepair = repairGeminiPartSignaturesAfterRejection(injectedBody, baselineBody)
+		}
+		if shadow != nil {
+			observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootGeminiRequest, rejectedResp, nil, respBody,
+				PreOutputProtocolGemini, antigravitySignatureLegacyVersion, needsSignatureRepair)
 		}
 		if needsSignatureRepair {
 			upstreamMsg := sanitizeUpstreamErrorMessage(strings.TrimSpace(extractAntigravityErrorMessage(signatureCheckBody)))
@@ -294,6 +311,7 @@ func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Co
 					} else {
 						retryRespBody := s.readUpstreamErrorBody(retryResp)
 						_ = retryResp.Body.Close()
+						observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootGeminiRequest, retryResp, nil, retryRespBody, PreOutputProtocolGemini, antigravitySignatureLegacyVersion, false)
 						retryOpsBody := retryRespBody
 						if retryUnwrapped, unwrapErr := s.unwrapV1InternalResponse(retryRespBody); unwrapErr == nil && len(retryUnwrapped) > 0 {
 							retryOpsBody = retryUnwrapped

@@ -32,10 +32,11 @@ import (
 // never through the request state: a context keeps the turn it was pinned
 // with even after the connection begins another turn.
 type OpaqueTurn struct {
-	owner    *opaqueOwner // identifies the root request the turn belongs to
-	recorder *opaquestate.Recorder
-	digester opaquestate.TenantDigester
-	settings *Settings
+	owner             *opaqueOwner // identifies the root request the turn belongs to
+	recorder          *opaquestate.Recorder
+	digester          opaquestate.TenantDigester
+	settings          *Settings
+	classifierEnabled atomic.Bool
 
 	mu           sync.Mutex
 	group        atomic.Int64
@@ -117,6 +118,7 @@ func (s *RequestState) BeginOpaqueTurn(rec *opaquestate.Recorder, tenant opaques
 	}
 	turn = &OpaqueTurn{owner: s.opaqueOwnerToken(), recorder: rec, digester: tenant, settings: settings}
 	turn.group.Store(s.EncryptedStateGroup())
+	turn.updateClassifierMode()
 	previous = s.opaqueTurn.Swap(turn)
 	previous.seal()
 	return turn, previous
@@ -209,8 +211,25 @@ func (t *OpaqueTurn) noteGroup(group int64) {
 	t.mu.Lock()
 	if t.frozen.Load() == nil {
 		t.group.Store(group)
+		t.updateClassifierMode()
 	}
 	t.mu.Unlock()
+}
+
+// updateClassifierMode follows the turn's group until it freezes.
+// Classifier mode has no session bucket and can be read without locking.
+func (t *OpaqueTurn) updateClassifierMode() {
+	if t.recorder == nil {
+		return
+	}
+	settings := t.settings.EncryptedState
+	mode := settings.Classifier
+	if group := t.group.Load(); group > 0 {
+		if override := settings.GroupOverrides[group].Classifier; override != nil {
+			mode = *override
+		}
+	}
+	t.classifierEnabled.Store(mode == EncryptedClassifierShadow)
 }
 
 func (t *OpaqueTurn) noteSession(session string) {
@@ -270,6 +289,7 @@ func (t *OpaqueTurn) Export() ([]byte, error) {
 	if t.recorder == nil {
 		return nil, nil
 	}
+	t.recorder.CloseClassifierObservations()
 	t.recorder.Seal()
 	if t.recorder.Empty() {
 		return nil, nil

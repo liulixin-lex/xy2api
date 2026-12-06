@@ -1018,7 +1018,8 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 	turnHasEncryptedContent := false
 	var replayPayload []byte
 	var sentTurnPayload []byte
-	sendAndRelay := func(turn int, lease *openAIWSConnLease, payload []byte, payloadBytes int, originalModel string, imageBillingModel string, imageSizeTier string, imageInputSize string, requestedReasoningEffort *string) (schedResult *OpenAIForwardResult, schedErr error) {
+	sendAndRelay := func(shadow *resilience.OpaqueTurn, turn int, lease *openAIWSConnLease, payload []byte, payloadBytes int, originalModel string, imageBillingModel string, imageSizeTier string, imageInputSize string, requestedReasoningEffort *string) (schedResult *OpenAIForwardResult, schedErr error) {
+		shadowCompared := false
 		var schedCapture *schedAttemptCapture
 		var learnCapability *capabilityStreamFailure
 		learningFinal := capabilityStreamFinish{}
@@ -1137,6 +1138,9 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 				parseOpenAIWSResponseUsageFromCompletedEvent(upstreamMessage, &usage)
 			}
 			if eventType == "error" || eventType == "response.failed" {
+				if shadow != nil && !shadowCompared && eventType == "response.failed" {
+					observeOpenAIWSRejection(shadow, account, eventType, upstreamMessage, wroteDownstream, openAIStateRejection(upstreamMessage, "").RequestScoped())
+				}
 				markOpenAICyberPolicyEvent(c, upstreamMessage, http.StatusOK, &usage)
 			}
 			s.resilienceOpenAIWSFailedAfterOutput(postOutputCtx, account, turn, eventType, upstreamMessage, wroteDownstream, account.IsOpenAIOAuthLike())
@@ -1151,9 +1155,15 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 						upstreamMessage,
 					)
 					if retryErr != nil {
+						if shadow != nil && !shadowCompared {
+							observeOpenAIWSRejection(shadow, account, eventType, upstreamMessage, wroteDownstream, false)
+						}
 						return nil, fmt.Errorf("normalize websocket rejected field retry: %w", retryErr)
 					}
 					if changed && rejectedFieldRetryState.Allow(retryBody) {
+						if shadow != nil && !shadowCompared {
+							observeOpenAIWSRejection(shadow, account, eventType, upstreamMessage, wroteDownstream, false)
+						}
 						logOpenAIWSModeInfo(
 							"ingress_ws_rejected_field_retry account_id=%d turn=%d conn_id=%s reason=%s",
 							account.ID,
@@ -1169,6 +1179,10 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 				}
 				s.persistOpenAIWSRateLimitSignal(ctx, account, lease.HandshakeHeaders(), upstreamMessage, errCodeRaw, errTypeRaw, errMsgRaw, mappedModel)
 				fallbackReason, _ := classifyOpenAIWSErrorEventFromRaw(errCodeRaw, errTypeRaw, errMsgRaw)
+				if shadow != nil && !shadowCompared {
+					observeOpenAIWSRejection(shadow, account, eventType, upstreamMessage, wroteDownstream, opaqueWSLegacyReason(fallbackReason))
+					shadowCompared = true
+				}
 				if fallbackReason == openAIWSFallbackReasonInvalidEncryptedContent {
 					// 记录被上游拒绝的密文摘要；错误照旧透传，下一轮进场时按摘要预剥离。
 					if digests := collectOpenAIEncryptedContentDigestsRaw(payload); len(digests) > 0 {
@@ -1461,6 +1475,8 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 	lastTurnPayload := []byte(nil)
 	var lastTurnStrictState *openAIWSIngressPreviousTurnStrictState
 	skipBeforeTurn := false
+	state := resilience.StateFrom(ctx)
+	var shadow *resilience.OpaqueTurn
 	resetSessionLease := func(markBroken bool) {
 		if sessionLease == nil {
 			return
@@ -1547,6 +1563,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 		if !skipBeforeTurn {
 			markers = startOpaqueMarkerWSMatch(currentMarkerCtx, currentClientPayload, false, s.opaqueMarkerAlert(currentMarkerCtx, account))
 			markerWriteFailed = false
+			shadow = opaqueClassifierTurnForWS(ctx, state)
 			// Internal retries may strip previous_response_id; retain the flag
 			// resolved from this turn's original client frame across those retries.
 			turnHasEncryptedContent = openAIEncryptedContentForWSTurn(currentClientPayload, turnHasEncryptedContent)
@@ -1758,7 +1775,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 			)
 		}
 
-		result, relayErr := sendAndRelay(turn, sessionLease, currentPayload, currentPayloadBytes, currentOriginalModel, currentImageBillingModel, currentImageSizeTier, currentImageInputSize, currentRequestedReasoningEffort)
+		result, relayErr := sendAndRelay(shadow, turn, sessionLease, currentPayload, currentPayloadBytes, currentOriginalModel, currentImageBillingModel, currentImageSizeTier, currentImageInputSize, currentRequestedReasoningEffort)
 		currentTier.finish(result)
 		if relayErr != nil {
 			lastTurnClean = false

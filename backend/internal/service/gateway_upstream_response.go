@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"io"
 	"net"
 	"net/http"
@@ -17,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/liulixin-lex/xy2api/internal/util/logredact"
@@ -787,6 +787,7 @@ func partialStreamUsageResult(c *gin.Context, resp *http.Response, streamResult 
 }
 
 func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http.Response, c *gin.Context, account *Account, startTime time.Time, originalModel, mappedModel string, mimicClaudeCode bool, lateRetry ...*claudeLateSignatureRetry) (*streamingResult, error) {
+	shadow := resilience.OpaqueClassifierTurnFrom(ctx)
 	// xy2api resilience: upstream headers arrived (design §8.2 stages).
 	resilience.StateFrom(ctx).SetStage(resilience.StagePreOutput)
 	observer := upstreamResponseModelObserverFromContext(c)
@@ -970,6 +971,10 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 		eventName, dataLine := anthropicSSEEvent(strings.Join(lines, "\n"))
 
 		if dataLine == "" {
+			if shadow != nil && eventName == "error" {
+				observeOpaqueRejection(shadow, account, opaquestate.DispatchRootRequest, opaquestate.CarrierSSEError, opaquestate.StreamError,
+					0, 0, !clientDisconnected && firstTokenMs != nil, PreOutputProtocolAnthropic, resp, nil, nil, claudeSignatureLegacyVersion, false)
+			}
 			return []string{strings.Join(lines, "\n") + "\n\n"}, "", nil, nil
 		}
 
@@ -983,8 +988,13 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 			return []string{block}, dataLine, nil, nil
 		}
 
+		dataBytes := []byte(dataLine)
 		var event map[string]any
-		if err := json.Unmarshal([]byte(dataLine), &event); err != nil {
+		if err := json.Unmarshal(dataBytes, &event); err != nil {
+			if shadow != nil && eventName == "error" {
+				observeOpaqueRejection(shadow, account, opaquestate.DispatchRootRequest, opaquestate.CarrierSSEError, opaquestate.StreamError,
+					0, 0, !clientDisconnected && firstTokenMs != nil, PreOutputProtocolAnthropic, resp, nil, dataBytes, claudeSignatureLegacyVersion, false)
+			}
 			// JSON 解析失败，直接透传原始数据
 			block := ""
 			if eventName != "" {
@@ -995,7 +1005,10 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 		}
 
 		eventType, _ := event["type"].(string)
-		observer.ObserveAnthropic([]byte(dataLine))
+		if shadow != nil && (eventName == "error" || eventType == "error") {
+			observeOpaqueRejection(shadow, account, opaquestate.DispatchRootRequest, opaquestate.CarrierSSEError, opaquestate.StreamError, 0, 0, !clientDisconnected && firstTokenMs != nil, PreOutputProtocolAnthropic, resp, nil, dataBytes, claudeSignatureLegacyVersion, false)
+		}
+		observer.ObserveAnthropic(dataBytes)
 		if eventName == "" {
 			eventName = eventType
 		}

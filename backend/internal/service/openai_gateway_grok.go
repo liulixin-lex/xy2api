@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 
 	"io"
 	"log/slog"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/liulixin-lex/xy2api/internal/config"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/apicompat"
 	"github.com/liulixin-lex/xy2api/internal/pkg/xai"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
@@ -44,6 +44,7 @@ func (s *OpenAIGatewayService) forwardGrokResponses(
 	reqStream bool,
 	startTime time.Time,
 ) (*OpenAIForwardResult, error) {
+	shadow := resilience.OpaqueClassifierTurnFrom(ctx)
 	if account.Type != AccountTypeOAuth && account.Type != AccountTypeAPIKey {
 		return nil, fmt.Errorf("grok account type %s is not supported by Responses forwarding", account.Type)
 	}
@@ -126,7 +127,7 @@ func (s *OpenAIGatewayService) forwardGrokResponses(
 	}
 
 	upstreamStart := time.Now()
-	var resp *http.Response
+	var resp, comparedDecodeResponse *http.Response
 	var reasoningEffort *string
 	for attempt := 0; ; attempt++ {
 		upstreamReq, buildErr := buildGrokResponsesRequest(upstreamCtx, c, account, patchedBody, token, cacheIdentity, s.cfg, s.settingService)
@@ -163,7 +164,12 @@ func (s *OpenAIGatewayService) forwardGrokResponses(
 			_ = resp.Body.Close()
 		}
 		invalidEncryptedContent := isGrokInvalidEncryptedContentResponse(resp.StatusCode, respBody)
-		if !invalidEncryptedContent && !isGrokCompactionReplayDecodeError(resp.StatusCode, respBody) {
+		repair := invalidEncryptedContent || isGrokCompactionReplayDecodeError(resp.StatusCode, respBody)
+		if shadow != nil {
+			observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, resp, upstreamReq, respBody, PreOutputProtocolResponses, grokRejectionLegacyVersion, repair)
+			comparedDecodeResponse = resp
+		}
+		if !repair {
 			resp.Body = io.NopCloser(bytes.NewReader(respBody))
 			break
 		}
@@ -191,6 +197,9 @@ func (s *OpenAIGatewayService) forwardGrokResponses(
 
 	if resp.StatusCode >= 400 {
 		respBody := s.readUpstreamErrorBody(resp)
+		if shadow != nil && comparedDecodeResponse != resp {
+			observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, resp, nil, respBody, PreOutputProtocolResponses, grokRejectionLegacyVersion, false)
+		}
 		resp.Body = io.NopCloser(bytes.NewReader(respBody))
 		if !isOpenAIResponsesCompactPath(c) {
 			if failure := s.LearnStreamOnlyFailure(ctx, account, resilience.CapabilityProtocolResponses, gjson.GetBytes(patchedBody, "stream").Bool(), resp.StatusCode, respBody, patchedBody); failure != nil {

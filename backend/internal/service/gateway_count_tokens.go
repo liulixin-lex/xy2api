@@ -5,13 +5,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"net/http"
 	"net/url"
 	"strings"
 
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/claude"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
+	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"github.com/tidwall/gjson"
 
@@ -191,7 +192,13 @@ func (s *GatewayService) ForwardCountTokens(ctx context.Context, c *gin.Context,
 	}
 
 	// 检测 thinking block 签名错误（400）并重试一次（过滤 thinking blocks）
-	if resp.StatusCode == 400 && s.shouldRectifySignatureError(ctx, account, respBody, reqModel) {
+	rectify := resp.StatusCode == 400 && s.shouldRectifySignatureError(ctx, account, respBody, reqModel)
+	var shadow *resilience.OpaqueTurn
+	if resp.StatusCode >= 400 {
+		shadow = resilience.OpaqueClassifierTurnFrom(ctx)
+		observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, resp, upstreamReq, respBody, PreOutputProtocolAnthropic, claudeSignatureLegacyVersion, rectify)
+	}
+	if rectify {
 		logger.LegacyPrintf("service.gateway", "Account %d: detected thinking block signature error on count_tokens, retrying with filtered thinking blocks", account.ID)
 
 		filteredBody := FilterThinkingBlocksForRetry(body, reqModel)
@@ -211,6 +218,9 @@ func (s *GatewayService) ForwardCountTokens(ctx context.Context, c *gin.Context,
 						s.countTokensError(c, http.StatusBadGateway, "upstream_error", "Failed to read response")
 					}
 					return err
+				}
+				if resp.StatusCode >= 400 {
+					observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, resp, retryReq, respBody, PreOutputProtocolAnthropic, claudeSignatureLegacyVersion, false)
 				}
 			}
 		}
@@ -269,6 +279,7 @@ func (s *GatewayService) ForwardCountTokens(ctx context.Context, c *gin.Context,
 }
 
 func (s *GatewayService) forwardCountTokensAnthropicAPIKeyPassthrough(ctx context.Context, c *gin.Context, account *Account, body []byte) error {
+	shadow := resilience.OpaqueClassifierTurnFrom(ctx)
 	token, tokenType, err := s.GetAccessToken(ctx, account)
 	if err != nil {
 		s.countTokensError(c, http.StatusBadGateway, "upstream_error", "Failed to get access token")
@@ -322,6 +333,7 @@ func (s *GatewayService) forwardCountTokensAnthropicAPIKeyPassthrough(ctx contex
 	}
 
 	if resp.StatusCode >= 400 {
+		observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, resp, upstreamReq, respBody, PreOutputProtocolAnthropic, claudeSignatureLegacyVersion, false)
 		if s.rateLimitService != nil {
 			s.rateLimitService.HandleUpstreamError(ctx, account, resp.StatusCode, resp.Header, respBody)
 		}

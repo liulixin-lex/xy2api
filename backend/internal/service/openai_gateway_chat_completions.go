@@ -100,6 +100,7 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 	compatPromptCacheTenantIsolated bool,
 	rejectedFieldRetryState *openAIResponsesRejectedFieldRetryState,
 ) (schedResult *OpenAIForwardResult, schedErr error) {
+	shadow := resilience.OpaqueClassifierTurnFrom(ctx)
 	if c != nil {
 		c.Set(openAIFCOAttemptKey, (*openAIFCOCompatAttempt)(nil))
 	}
@@ -604,6 +605,7 @@ retryChatResponsesWire:
 	if resp.StatusCode >= 400 {
 		_ = firstEvent.disarm()
 		respBody, upstreamMsg := s.readOpenAIUpstreamError(resp)
+
 		observeOpenAIFCOHTTPError(ctx, c, send.wire, respBody, resp.StatusCode, fcoCompat.rules(ctx))
 		schedCapture.finishHTTP(resp, respBody)
 		if next, unsupported := fcoCompat.afterHTTP(ctx, c, account, send.wire, respBody, resp); unsupported {
@@ -615,7 +617,9 @@ retryChatResponsesWire:
 			ResumeCommittedPreOutputKeepalive(c, time.Duration(resilience.Current().Keepalive.IntervalSeconds)*time.Second)
 			goto retryChatResponsesWire
 		}
-		if rejection := s.handleM7EncryptedFailure(ctx, c, account, respBody, resp.StatusCode, false, false); rejection != nil {
+		rejection := s.handleM7EncryptedFailure(ctx, c, account, respBody, resp.StatusCode, false, false)
+		observeOpenAIHTTPRejection(shadow, account, resp, nil, respBody, rejection != nil)
+		if rejection != nil {
 			if next, _, ok := s.openAIRequestRepairAfterSignal(ctx, c, account, resp, rejection); ok {
 				responsesBody = next
 				closeAttempt()
@@ -818,6 +822,7 @@ func (s *OpenAIGatewayService) handleChatBufferedStreamingResponse(
 	upstreamModel string,
 	startTime time.Time,
 ) (result *OpenAIForwardResult, retErr error) {
+	shadow := opaqueClassifierTurnForRequest(c)
 	beginResponsesSourceObservation(c)
 	requestID := resp.Header.Get("x-request-id")
 	outcome := openAICompatBufferedOutcome{}
@@ -860,6 +865,7 @@ func (s *OpenAIGatewayService) handleChatBufferedStreamingResponse(
 	observer.observeOpenAITier(finalResponse.ServiceTier, true)
 	if strings.TrimSpace(finalResponse.Status) == "failed" {
 		payload := outcome.payload
+
 		code := openAIStreamErrorField(payload, "code").String()
 		param := openAIStreamErrorField(payload, "param").String()
 		// cyber_policy 致命不可重试：不 failover，以 Chat Completions 错误格式回写（F4），
@@ -881,7 +887,8 @@ func (s *OpenAIGatewayService) handleChatBufferedStreamingResponse(
 			return nil, newUpstreamError("openai cyber_policy: ", msg, opaqueDiagnosticTenant(c))
 		}
 		message := openAICompatFailedResponseMessage(finalResponse)
-		captureOpenAIStateRejection(c, account, payload, message, "chat", false, nil)
+		legacyOpaque := captureOpenAIStateRejection(c, account, payload, message, "chat", false, nil)
+		observeOpenAISSETerminalRejection(shadow, account, resp, "response.failed", 0, payload, false, legacyOpaque)
 		if openAIStreamFailedEventShouldFailover(payload, message) {
 			return nil, s.newOpenAIStreamFailoverErrorWithModel(c, account, false, requestID, payload, message, upstreamModel, resp.Header)
 		}
@@ -1020,6 +1027,7 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 	startTime time.Time,
 	requestBodyLen int,
 ) (result *OpenAIForwardResult, retErr error) {
+	shadow := opaqueClassifierTurnForRequest(c)
 	beginResponsesSourceObservation(c)
 	facts := OpenAIForwardResult{ResponseFactsKnown: true, UsageSource: "missing", ResponseBodyKind: "sse"}
 	var conversionErr error
@@ -1257,8 +1265,10 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 		}
 		if terminal.Failure {
 			payloadBytes := []byte(payload)
+
 			message := extractOpenAISSEErrorMessage(payloadBytes)
 			if rejection := s.handleM7EncryptedFailure(c.Request.Context(), c, account, payloadBytes, terminal.WrappedStatus, openAIStreamClientOutputStarted(c, clientOutputStarted), true); rejection != nil {
+				observeOpenAISSETerminalRejection(shadow, account, resp, event.Type, terminal.WrappedStatus, payloadBytes, clientOutputStarted, true)
 				streamNonFailoverErr = rejection
 				return true
 			}
@@ -1305,7 +1315,8 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 					}
 				}
 			}
-			captureOpenAIStateRejection(c, account, payloadBytes, message, "chat", clientOutputStarted, nil)
+			legacyOpaque := captureOpenAIStateRejection(c, account, payloadBytes, message, "chat", clientOutputStarted, nil)
+			observeOpenAISSETerminalRejection(shadow, account, resp, event.Type, terminal.WrappedStatus, payloadBytes, clientOutputStarted, legacyOpaque)
 			wrappedStatus, malformed := terminal.WrappedStatus, !terminal.Valid
 			if !malformed && !clientDisconnected && !openAIStreamClientOutputStarted(c, clientOutputStarted) && c.Request.Context().Err() == nil {
 				if failure := s.failoverOpenAIStreamModelAvailability(c.Request.Context(), c, account, payloadBytes, message, resp.Header, upstreamModel, false, wrappedStatus); failure != nil {

@@ -37,6 +37,10 @@ import (
 // evidence for VerifyNamedID only; it is never stored. Even a clean name
 // shows only what the upstream claims it rejected.
 func NamedItemFromError(body []byte) NamedItem {
+	return namedItemFromError(body, maxTemplateInput)
+}
+
+func namedItemFromError(body []byte, maxText int) NamedItem {
 	if len(body) > MaxProjectedInput {
 		return NamedItem{}
 	}
@@ -44,7 +48,7 @@ func NamedItemFromError(body []byte) NamedItem {
 	if len(trimmed) == 0 {
 		return NamedItem{}
 	}
-	var c nameCollector
+	c := nameCollector{maxText: maxText}
 	switch trimmed[0] {
 	case '{':
 		root, ok := decodeStrict(trimmed)
@@ -65,8 +69,9 @@ func NamedItemFromError(body []byte) NamedItem {
 
 // nameCollector gathers every designation of a body; they must agree.
 type nameCollector struct {
-	id  string
-	bad bool
+	maxText int
+	id      string
+	bad     bool
 }
 
 func (c *nameCollector) note(id string) {
@@ -122,7 +127,7 @@ func (c *nameCollector) layer(o *jnode, depth int) {
 
 // text notes the item a sentence names.
 func (c *nameCollector) text(t string) {
-	switch id, st := learnableTextID(t); st {
+	switch id, st := learnableTextID(t, c.maxText); st {
 	case textNameOne:
 		c.note(id)
 	case textNameBad:
@@ -146,8 +151,8 @@ const (
 // learnableTextID reads the item a sentence names: none, exactly one, or an
 // anomaly (a "for item" that is not one clean token in an anchored
 // sentence, or that appears more than once).
-func learnableTextID(t string) (string, int) {
-	if len(t) > maxTemplateInput {
+func learnableTextID(t string, maxText int) (string, int) {
+	if len(t) > maxText {
 		return "", textNameBad
 	}
 	lower := asciiLower(t)

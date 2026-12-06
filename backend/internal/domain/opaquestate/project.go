@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strconv"
 	"strings"
+
+	"github.com/liulixin-lex/xy2api/internal/pkg/jsonutil"
 )
 
 // MaxProjectedInput is the prefix of an error body or text a projection
@@ -57,15 +59,19 @@ var (
 	CodeIPBlocked              = ErrorCode{enum: enum{"ip_blocked"}}
 )
 
-var errorCodes = newRegistry(CodeInvalidEncryptedContent, CodeEncryptedContextInvalid,
+// Evidence recognizes the classifier vocabulary. Persistence also recognizes
+// diagnostic codes and types used by the gateway.
+var classifierErrorCodes = newRegistry(CodeInvalidEncryptedContent, CodeEncryptedContextInvalid,
 	CodeEncryptedContentRejected, CodeEncryptedContentDecryptionFailed, CodeThinkingSignatureInvalid,
 	CodeInvalidCompaction, CodeCompactionDecodeError, CodePreviousResponseNotFound,
 	CodeResponseItemNotFound, CodeItemNotFound, CodeResponseItemResourceMismatch,
 	CodeRelayOwnerRateLimited, CodeRelayOwnerOverloaded, CodeRelayOwnerOther,
 	CodeContextLengthExceeded, CodeInsufficientQuota, CodeRateLimitExceeded, CodeInvalidAPIKey,
 	CodeModelNotFound, CodeContentPolicyViolation, CodeServerError, CodeUnsupportedParameter,
-	CodeUnknownParameter, CodeInvalidValue, CodeOther,
-	CodeInvalidToolArguments, CodePermissionDenied, CodeServiceUnavailable, CodeUpstreamCapacityShed, CodeCyberPolicy, CodeIPBlocked)
+	CodeUnknownParameter, CodeInvalidValue, CodeOther)
+
+var errorCodes = newRegistry(append(classifierErrorCodes.list(),
+	CodeInvalidToolArguments, CodePermissionDenied, CodeServiceUnavailable, CodeUpstreamCapacityShed, CodeCyberPolicy, CodeIPBlocked)...)
 
 func ErrorCodes() []ErrorCode { return errorCodes.list() }
 
@@ -75,11 +81,15 @@ const relayRecoveryPrefix = "encrypted_agent_recovery_"
 // normalization. It returns the zero value for an empty code, a table entry
 // with known=true, or CodeOther with known=false.
 func ParseErrorCode(raw string) (code ErrorCode, known bool) {
+	return parseErrorCode(raw, errorCodes)
+}
+
+func parseErrorCode(raw string, codes registry[ErrorCode]) (ErrorCode, bool) {
 	norm := strings.ToLower(strings.Join(strings.Fields(raw), " "))
 	if norm == "" {
 		return ErrorCode{}, false
 	}
-	if c, ok := errorCodes.parse(norm); ok && c != CodeOther && c != CodeRelayOwnerOther {
+	if c, ok := codes.parse(norm); ok && c != CodeOther && c != CodeRelayOwnerOther {
 		return c, true
 	}
 	if strings.HasPrefix(norm, relayRecoveryPrefix) && len(norm) > len(relayRecoveryPrefix) {
@@ -162,21 +172,27 @@ var (
 	TypeAccessDenied        = ErrorType{enum: enum{"access_denied"}}
 )
 
-var errorTypes = newRegistry(TypeInvalidRequestError, TypeAuthenticationError, TypePermissionError,
+var classifierErrorTypes = newRegistry(TypeInvalidRequestError, TypeAuthenticationError, TypePermissionError,
 	TypeNotFoundError, TypeRateLimitError, TypeOverloadedError, TypeAPIError, TypeServerError,
 	TypeUpstreamError, TypeTimeoutError, TypeRequestTooLarge, TypeBillingError, TypeInsufficientQuota,
-	TypeErrorFrame, TypeResponseFailed, TypeProxyUpstreamError, TypeOther, TypeAccessDenied)
+	TypeErrorFrame, TypeResponseFailed, TypeProxyUpstreamError, TypeOther)
+
+var errorTypes = newRegistry(append(classifierErrorTypes.list(), TypeAccessDenied)...)
 
 func ErrorTypes() []ErrorType { return errorTypes.list() }
 
 // ParseErrorType returns the allow-listed type, TypeOther for any other
 // non-empty value, or the zero value.
 func ParseErrorType(raw string) ErrorType {
+	return parseErrorType(raw, errorTypes)
+}
+
+func parseErrorType(raw string, types registry[ErrorType]) ErrorType {
 	norm := strings.ToLower(strings.TrimSpace(raw))
 	if norm == "" {
 		return ErrorType{}
 	}
-	if t, ok := errorTypes.parse(norm); ok {
+	if t, ok := types.parse(norm); ok {
 		return t
 	}
 	return TypeOther
@@ -768,7 +784,7 @@ func (p *ErrorProjection) projectErrorObject(e rawObject, d TenantDigester, dept
 	// error: the innermost object describes the real rejection.
 	if depth < maxUnwrapDepth {
 		if inner, ok := e.obj("error"); ok {
-			p.noteOuter(e)
+			p.noteOuter(e, errorTypes)
 			p.projectErrorObject(inner, d, depth+1, remainingKeys)
 			return
 		}
@@ -782,40 +798,20 @@ func (p *ErrorProjection) projectErrorObject(e rawObject, d TenantDigester, dept
 				return
 			}
 			if inner, ok := decodeRawObject([]byte(trimmed)); ok {
-				p.noteOuter(e)
+				p.noteOuter(e, errorTypes)
 				p.projectErrorObject(locateErrorObject(inner), d, depth+1, remainingKeys)
 				return
 			}
 		}
 	}
 
-	if v, ok := e.str("code"); ok {
-		code, known := ParseErrorCode(v)
-		p.Code = code
-		if !known && !code.IsZero() {
-			p.CodeLength = len(v)
-			p.CodeDigest = d.Sum(DomainUnknownCode, StringPart(strings.ToLower(strings.TrimSpace(v))))
-		}
-	} else if n, ok := e.num("code"); ok {
-		p.NumericCode = n
-	}
+	p.projectErrorFields(e, d, errorCodes, errorTypes)
 	if details, ok := e.obj("details"); ok {
 		if reason, ok := details.str("reason"); ok {
 			if code, known := ParseErrorCode(reason); known {
 				p.ReasonCode = code
 			}
 		}
-	}
-	if t, ok := e.str("type"); ok {
-		p.Type = ParseErrorType(t)
-	}
-	if v, ok := e.str("status"); ok {
-		p.Status = ParseRPCStatus(v)
-	} else if n, ok := e.num("status"); ok && p.HTTPStatus == 0 {
-		p.HTTPStatus = n
-	}
-	if param, ok := e.str("param"); ok {
-		p.Param = ProjectParam(param)
 	}
 	if hasMessage {
 		p.Message = ProjectText(message, d)
@@ -836,13 +832,380 @@ func (p *ErrorProjection) projectErrorObject(e rawObject, d TenantDigester, dept
 
 // noteOuter keeps the outer wrapper's type and numeric status when the inner
 // object lacks them.
-func (p *ErrorProjection) noteOuter(e rawObject) {
+func (p *ErrorProjection) noteOuter(e rawObject, types registry[ErrorType]) {
 	if t, ok := e.str("type"); ok && p.Type.IsZero() {
-		p.Type = ParseErrorType(t)
+		p.Type = parseErrorType(t, types)
 	}
 	for _, key := range []string{"status_code", "status"} {
 		if n, ok := e.num(key); ok && p.HTTPStatus == 0 {
 			p.HTTPStatus = n
+		}
+	}
+}
+
+func (p *ErrorProjection) projectErrorFields(e rawObject, d TenantDigester, codes registry[ErrorCode], types registry[ErrorType]) {
+	if v, ok := e.str("code"); ok {
+		code, known := parseErrorCode(v, codes)
+		p.Code = code
+		if !known && !code.IsZero() {
+			p.CodeLength = len(v)
+			p.CodeDigest = d.Sum(DomainUnknownCode, StringPart(strings.ToLower(strings.TrimSpace(v))))
+		}
+	} else if n, ok := e.num("code"); ok {
+		p.NumericCode = n
+	}
+	if t, ok := e.str("type"); ok {
+		p.Type = parseErrorType(t, types)
+	}
+	if v, ok := e.str("status"); ok {
+		p.Status = ParseRPCStatus(v)
+	} else if n, ok := e.num("status"); ok && p.HTTPStatus == 0 {
+		p.HTTPStatus = n
+	}
+	if param, ok := e.str("param"); ok {
+		p.Param = ProjectParam(param)
+	}
+}
+
+// ErrorEvidence is the transient input to rejection matching. Its raw fields
+// are deliberately excluded from JSON and must never enter a record or log.
+type ErrorEvidence struct {
+	Code              string       `json:"-"`
+	Type              string       `json:"-"`
+	Status            string       `json:"-"`
+	Message           string       `json:"-"`
+	Param             string       `json:"-"`
+	ItemID            string       `json:"-"`
+	AmbiguousEnvelope bool         `json:"-"`
+	AmbiguousLocation bool         `json:"-"`
+	ConflictingItemID bool         `json:"-"`
+	Outer             []ErrorLayer `json:"-"`
+	named             NamedItem
+}
+
+// ErrorLayer carries exclusion evidence from an envelope outside the selected error.
+type ErrorLayer struct {
+	Code    string `json:"-"`
+	Type    string `json:"-"`
+	Status  string `json:"-"`
+	Message string `json:"-"`
+}
+
+// InspectUpstreamError checks the bounded upstream envelope and returns the
+// transient evidence needed to classify the current dispatch.
+func InspectUpstreamError(body []byte, d TenantDigester, wrappedStatus int, rawEvent string) (ErrorProjection, ErrorEvidence) {
+	var e ErrorEvidence
+	p := inspectUpstreamError(body, d, wrappedStatus, rawEvent, &e)
+	if !e.AmbiguousEnvelope && !e.AmbiguousLocation && !e.ConflictingItemID && e.ItemID != "" {
+		named := namedItemFromError(body, MaxProjectedInput)
+		if e.ItemID == named.id {
+			e.named = named
+		} else {
+			e.AmbiguousLocation = true
+			e.ItemID = ""
+		}
+	}
+	return p, e
+}
+
+func inspectUpstreamError(body []byte, d TenantDigester, wrappedStatus int, rawEvent string, evidence *ErrorEvidence) ErrorProjection {
+	p := ErrorProjection{Length: len(body)}
+	// The raw length decides oversize before anything reads the body, so the
+	// work is bounded by MaxProjectedInput whatever the body holds.
+	if len(body) > MaxProjectedInput {
+		p.Parse = TextOversize
+		prefix := body[:MaxProjectedInput]
+		p.Keywords = ScanKeywords(prefix)
+		p.Digest = d.Sum(DomainUnknownText, BytesPart(prefix))
+		return p
+	}
+	p.Keywords = ScanKeywords(body)
+	trimmed := bytes.TrimSpace(body)
+	if len(trimmed) == 0 {
+		p.Parse = TextEmpty
+		return p
+	}
+	if trimmed[0] == '{' && !uniqueErrorObject(trimmed) {
+		p.Parse = TextUnparsed
+		p.Digest = d.Sum(DomainUnknownText, BytesPart(body))
+		return p
+	}
+	root, ok := decodeRawObject(trimmed)
+	if !ok {
+		p.Parse = TextUnparsed
+		p.Digest = d.Sum(DomainUnknownText, BytesPart(body))
+		if trimmed[0] == '{' || trimmed[0] == '[' {
+			return p
+		}
+		p.projectMessage(string(body), d, evidence)
+		return p
+	}
+	p.Parse = TextStructured
+	if t, ok := root.str("type"); ok {
+		p.Frame = parseErrorType(t, classifierErrorTypes)
+	}
+	if n, ok := root.num("status"); ok {
+		p.HTTPStatus = n
+	}
+	if p.Frame == TypeResponseFailed {
+		response, _ := root.obj("response")
+		outerError, _ := response.obj("error")
+		if len(root["upstream_body"]) > 0 && len(outerError["upstream_body"]) > 0 {
+			evidence.AmbiguousEnvelope = true
+		}
+	}
+	if inner, ok := relayErrorBody(root, wrappedStatus, rawEvent); ok {
+		checkErrorEnvelope(root, evidence)
+		p.inspectOuter(root, evidence)
+		p.noteOuterEnvelope(root, evidence)
+		p.inspectErrorObject(p.locateErrorObject(inner, evidence), d, 1, evidence)
+	} else {
+		p.inspectErrorObject(p.locateErrorObject(root, evidence), d, 0, evidence)
+	}
+	if p.Message.IsZero() {
+		p.Digest = d.Sum(DomainUnknownText, BytesPart(body))
+	}
+	return p
+}
+
+// NamedItem returns the name selected by the same validated error projection.
+func (e ErrorEvidence) NamedItem() NamedItem { return e.named }
+
+func uniqueErrorObject(raw []byte) bool {
+	return jsonutil.HasUniqueJSONMembersWithin(raw, 8192)
+}
+
+func checkErrorEnvelope(m rawObject, evidence *ErrorEvidence) {
+	response, _ := m.obj("response")
+	if len(m["error"]) > 0 && len(response["error"]) > 0 {
+		evidence.AmbiguousEnvelope = true
+	}
+}
+
+func (p *ErrorProjection) locateErrorObject(m rawObject, evidence *ErrorEvidence) rawObject {
+	checkErrorEnvelope(m, evidence)
+	if e, ok := m.obj("error"); ok {
+		evidence.AmbiguousEnvelope = evidence.AmbiguousEnvelope || len(m["code"]) > 0
+		p.inspectOuter(m, evidence)
+		return e
+	}
+	if resp, ok := m.obj("response"); ok {
+		if e, ok := resp.obj("error"); ok {
+			evidence.AmbiguousEnvelope = evidence.AmbiguousEnvelope || len(m["code"]) > 0 || len(resp["code"]) > 0
+			p.inspectOuter(m, evidence)
+			p.inspectOuter(resp, evidence)
+			return e
+		}
+	}
+	return m // the frame itself carries code and message (WebSocket error frames)
+}
+
+func (p *ErrorProjection) inspectErrorObject(e rawObject, d TenantDigester, depth int, evidence *ErrorEvidence) {
+	p.Depth = depth
+	// A nested error object or a JSON-encoded message is a wrapped upstream
+	// error: the innermost object describes the real rejection.
+	if depth < maxUnwrapDepth {
+		if inner, ok := e.obj("error"); ok {
+			if len(e["code"]) > 0 || len(e["message"]) > 0 || len(e["detail"]) > 0 {
+				evidence.AmbiguousEnvelope = true
+			}
+			p.inspectOuter(e, evidence)
+			p.inspectErrorObject(inner, d, depth+1, evidence)
+			return
+		}
+		for _, key := range []string{"message", "error", "detail"} {
+			msg, ok := e.str(key)
+			if !ok || !strings.HasPrefix(strings.TrimSpace(msg), "{") {
+				continue
+			}
+			inner, decoded := decodeWrappedObject(msg)
+			for _, sibling := range []string{"message", "error", "detail"} {
+				if sibling != key && len(e[sibling]) > 0 {
+					evidence.AmbiguousEnvelope = true
+				}
+			}
+			// A coded business error's text can echo arbitrary JSON.
+			// Only an uncoded wrapper or an explicit upstream wrapper
+			// can select another error from a string member.
+			t, _ := e.str("type")
+			wrapperType := parseErrorType(t, classifierErrorTypes)
+			if !decoded || len(e["code"]) > 0 || (t != "" && wrapperType != TypeUpstreamError && wrapperType != TypeErrorFrame) {
+				evidence.AmbiguousEnvelope = true
+				continue
+			}
+			p.inspectOuter(e, evidence)
+			p.inspectErrorObject(p.locateErrorObject(inner, evidence), d, depth+1, evidence)
+			return
+		}
+	}
+
+	evidence.Code, _ = e.str("code")
+	evidence.Type, _ = e.str("type")
+	evidence.Status, _ = e.str("status")
+	var validParam bool
+	evidence.Param, validParam = e.str("param")
+	if len(e["param"]) > 0 && !validParam {
+		evidence.AmbiguousLocation = true
+	}
+	p.projectErrorFields(e, d, classifierErrorCodes, classifierErrorTypes)
+	if v, ok := e.str("message"); ok {
+		// An unparsed JSON string here is an incomplete envelope, not a
+		// standalone upstream sentence.
+		p.projectMessage(v, d, evidence)
+	} else if raw := e["message"]; len(raw) > 0 && string(raw) != "null" {
+		p.Message = TextProjection{Reason: TextUnknownTemplate, Length: len(raw)}
+	}
+	for _, key := range []string{"error", "detail"} {
+		if s, ok := e.str(key); ok && strings.TrimSpace(s) != "" {
+			if p.Message.IsZero() {
+				p.projectMessage(s, d, evidence)
+			} else if s != evidence.Message {
+				evidence.AmbiguousEnvelope = true
+			}
+		}
+	}
+	kind := p.Message.Template.Kind()
+	if coded := p.Code.Kind(false); !coded.IsZero() && !kind.IsZero() && kind != coded && kind != p.Code.Kind(true) {
+		evidence.AmbiguousEnvelope = true
+	}
+	for _, key := range []string{"item_id", "itemId"} {
+		id, ok := e.str(key)
+		if len(e[key]) > 0 && (!ok || !validItemID(id)) {
+			evidence.AmbiguousLocation = true
+		}
+		if ok && id != "" {
+			p.Item = d.Sum(DomainItemID, StringPart(id))
+			p.ItemLength = len(id)
+			if !evidence.ConflictingItemID && (evidence.ItemID == "" || evidence.ItemID == id) {
+				evidence.ItemID = id
+			} else {
+				evidence.ItemID = ""
+				evidence.ConflictingItemID = true
+			}
+		}
+	}
+}
+
+func decodeWrappedObject(message string) (rawObject, bool) {
+	message = strings.TrimSpace(message)
+	if !strings.HasPrefix(message, "{") {
+		return nil, false
+	}
+	body := []byte(message)
+	if !uniqueErrorObject(body) {
+		return nil, false
+	}
+	return decodeRawObject(body)
+}
+
+func projectClassifierText(text string, d TenantDigester) (TextProjection, string) {
+	p := TextProjection{Length: len(text)}
+	if len(text) > MaxProjectedInput {
+		p.Reason = TextOversize
+		p.Digest = d.Sum(DomainUnknownText, StringPart(text[:MaxProjectedInput]))
+		return p, ""
+	}
+	if strings.TrimSpace(text) == "" {
+		p.Reason = TextEmpty
+		return p, ""
+	}
+	if id, item := matchClassifierTemplate(text); !id.IsZero() {
+		p.Reason, p.Template = TextMatched, id
+		if item != "" {
+			p.Item = d.Sum(DomainItemID, StringPart(item))
+		}
+		return p, item
+	}
+	p.Reason = TextUnknownTemplate
+	p.Digest = d.Sum(DomainUnknownText, StringPart(text))
+	return p, ""
+}
+
+func (p *ErrorProjection) projectMessage(message string, d TenantDigester, evidence *ErrorEvidence) {
+	trimmed := strings.TrimSpace(message)
+	if strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[") {
+		// A partial or depth-limited envelope is never a text assertion.
+		return
+	}
+	messageProjection, item := projectClassifierText(message, d)
+	p.Message = messageProjection
+	p.Keywords.bits |= ScanKeywords([]byte(message)).bits
+	if !messageProjection.IsZero() && messageProjection.Reason != TextEmpty && messageProjection.Digest.IsZero() {
+		p.Message.Digest = d.Sum(DomainUnknownText, StringPart(message))
+	}
+	evidence.Message = message
+	evidence.ItemID = item
+	if item == "" && strings.Contains(asciiLower(message), "for item") {
+		evidence.AmbiguousLocation = true
+	}
+}
+
+func (p *ErrorProjection) inspectOuter(e rawObject, evidence *ErrorEvidence) {
+	if len(e["param"]) > 0 || len(e["item_id"]) > 0 || len(e["itemId"]) > 0 {
+		evidence.AmbiguousLocation = true
+	}
+	var raw ErrorLayer
+	raw.Code, _ = e.str("code")
+	raw.Type, _ = e.str("type")
+	raw.Status, _ = e.str("status")
+	raw.Message, _ = e.str("message")
+	if raw != (ErrorLayer{}) {
+		evidence.Outer = append(evidence.Outer, raw)
+	}
+	p.noteOuter(e, classifierErrorTypes)
+}
+
+// The carrier supplies the validated status. E1 also requires the raw SSE
+// event name at that boundary. Here the envelope must agree with that status.
+func relayErrorBody(root rawObject, status int, rawEvent string) (rawObject, bool) {
+	frame, _ := root.str("type")
+	switch parseErrorType(frame, classifierErrorTypes) {
+	case TypeProxyUpstreamError:
+		actual, _ := root.num("status")
+		if status == 0 && rawEvent == "error" {
+			status = actual
+		}
+		if actual != status {
+			return nil, false
+		}
+	case TypeResponseFailed:
+		response, _ := root.obj("response")
+		e, _ := response.obj("error")
+		kind, _ := e.str("type")
+		actual, _ := e.num("status_code")
+		code, _ := e.str("code")
+		if status == 0 {
+			status = actual
+		}
+		if parseErrorType(kind, classifierErrorTypes) != TypeUpstreamError || actual != status || code != strconv.Itoa(status) {
+			return nil, false
+		}
+		if len(root["upstream_body"]) == 0 {
+			root = e
+		}
+	default:
+		return nil, false
+	}
+	if status < 400 || status > 599 {
+		return nil, false
+	}
+	if inner, ok := root.obj("upstream_body"); ok {
+		return inner, true
+	}
+	if inner, ok := root.str("upstream_body"); ok {
+		return decodeWrappedObject(inner)
+	}
+	return nil, false
+}
+
+func (p *ErrorProjection) noteOuterEnvelope(root rawObject, evidence *ErrorEvidence) {
+	if e, ok := root.obj("error"); ok {
+		p.inspectOuter(e, evidence)
+	}
+	if response, ok := root.obj("response"); ok {
+		p.inspectOuter(response, evidence)
+		if e, ok := response.obj("error"); ok {
+			p.inspectOuter(e, evidence)
 		}
 	}
 }
