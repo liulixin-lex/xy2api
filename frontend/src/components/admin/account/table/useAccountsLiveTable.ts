@@ -120,6 +120,15 @@ export function useAccountsLiveTable(options: AccountsLiveOptions) {
   const completing = ref(false)
   let loadGen = 0
   const owed = new Set<string>()
+  /**
+   * Round 21 (G1, review RF #1): the same follow-ups, until each has actually landed (written or failed). The deadline
+   * that lets `completing` go does not clear these: the accounts page's remembered region holds until they are in.
+   */
+  const outstanding = new Set<string>()
+  const valuesPending = ref(false)
+  const syncPending = () => {
+    if (valuesPending.value !== outstanding.size > 0) valuesPending.value = outstanding.size > 0
+  }
   /** The load each follow-up's current run started after. */
   const startedIn = new Map<string, number>()
   let capTimer: ReturnType<typeof setTimeout> | null = null
@@ -139,7 +148,9 @@ export function useAccountsLiveTable(options: AccountsLiveOptions) {
   }
   /** A follow-up's run ended, written or failed: it is no longer owed when that run came after the last load. */
   const landed = (name: string) => {
-    if (startedIn.get(name) !== loadGen || !owed.delete(name)) return
+    if (startedIn.get(name) !== loadGen) return
+    if (outstanding.delete(name)) syncPending()
+    if (!owed.delete(name)) return
     if (!owed.size) release()
   }
   const follow = <F extends (ids: LiveRowId[], signal: AbortSignal) => Promise<unknown>>(name: string, fetch: F): F =>
@@ -296,12 +307,18 @@ export function useAccountsLiveTable(options: AccountsLiveOptions) {
         loadGen++
         clearCap()
         owed.clear()
+        outstanding.clear()
+        syncPending()
         if (table.transitioning.value || !table.rows.value.length) completing.value = true
         return
       }
       if (!completing.value) return
       if (!table.rows.value.length || table.loadFailed.value) return release()
-      for (const name of FOLLOW_UPS) owed.add(name)
+      for (const name of FOLLOW_UPS) {
+        owed.add(name)
+        outstanding.add(name)
+      }
+      syncPending()
       capTimer = setTimeout(release, COMPLETE_CAP_MS)
     },
     { flush: 'sync' }
@@ -312,6 +329,11 @@ export function useAccountsLiveTable(options: AccountsLiveOptions) {
     table,
     /** Round 20 triage 2: the rows of the last load are still completing (DataTable's pauseHold). */
     completing: completing as Readonly<Ref<boolean>>,
+    /**
+     * Round 21 (G1): a follow-up of that load has not landed yet (written or failed), past COMPLETE_CAP_MS too. An aborted
+     * run stays owed (the engine runs it again; a new load starts another count).
+     */
+    valuesPending: valuesPending as Readonly<Ref<boolean>>,
     /** The server's page count from the last page answer. */
     pages: () => pages,
     /** The next usage run skips the cache (manual refresh). */
