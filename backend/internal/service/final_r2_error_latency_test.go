@@ -57,7 +57,7 @@ func TestFinalR3ChatFallbackErrorBeforeUsageDrain(t *testing.T) {
 					var result *OpenAIForwardResult
 					var err error
 					if target == "responses" {
-						result, err = svc.streamChatCompletionsAsResponses(c, resp, account, "fixture", nil, nil, false, nil, "fixture", "fixture", nil, nil, time.Now())
+						result, err = svc.streamChatCompletionsAsResponses(c, resp, account, "fixture", nil, nil, false, nil, "fixture", "fixture", nil, nil, time.Now(), nil)
 					} else {
 						result, err = svc.streamChatCompletionsAsAnthropic(c, resp, account, "fixture", "fixture", "fixture", nil, nil, time.Now())
 					}

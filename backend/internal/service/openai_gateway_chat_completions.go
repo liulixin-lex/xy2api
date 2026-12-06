@@ -149,7 +149,7 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 			}
 		}
 		if isResponsesShape && account.Type == AccountTypeAPIKey {
-			converted, err := s.convertResponsesShapedChatBody(body, m7ConversionOptions(ctx))
+			converted, err := s.convertResponsesShapedChatBody(ctx, c, body, m7ConversionOptions(ctx))
 			if err != nil {
 				writeM7RequestConversionError(c, PreOutputProtocolChat, err)
 				return nil, err
@@ -213,7 +213,7 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 		return s.forwardChatCompletionsViaNativeAnthropic(ctx, c, account, body, defaultMappedModel)
 	case APIProtocolChatCompletions:
 		if convertResponsesShape {
-			chatBody, err := s.convertResponsesShapedChatBody(body, m7ConversionOptions(ctx))
+			chatBody, err := s.convertResponsesShapedChatBody(ctx, c, body, m7ConversionOptions(ctx))
 			if err != nil {
 				writeM7RequestConversionError(c, PreOutputProtocolChat, err)
 				return nil, err
@@ -662,7 +662,7 @@ retryChatResponsesWire:
 				zap.String("upstream_message", upstreamMsg),
 			)
 			if isResponsesShape {
-				converted, err := s.convertResponsesShapedChatBody(chatBodyForRawFallback, m7ConversionOptions(ctx))
+				converted, err := s.convertResponsesShapedChatBody(ctx, c, chatBodyForRawFallback, m7ConversionOptions(ctx))
 				if err != nil {
 					writeM7RequestConversionError(c, PreOutputProtocolChat, err)
 					return nil, err

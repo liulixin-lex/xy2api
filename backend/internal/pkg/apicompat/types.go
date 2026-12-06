@@ -470,6 +470,8 @@ type ResponsesOutput struct {
 	// type=reasoning
 	EncryptedContent string             `json:"encrypted_content,omitempty"`
 	Summary          []ResponsesSummary `json:"summary,omitempty"`
+	// ChatReasoningParts holds original native Chat reasoning fragments for scoped caching.
+	ChatReasoningParts []string `json:"-"`
 
 	// type=function_call
 	CallID    string `json:"call_id,omitempty"`

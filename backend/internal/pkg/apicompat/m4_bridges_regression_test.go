@@ -93,9 +93,9 @@ func TestM4TypedChatOutputDecoder(t *testing.T) {
 		want []ChatOutputPart
 		bad  bool
 	}{
-		{`"answer"`, []ChatOutputPart{{"text", "answer"}}, false},
+		{`"answer"`, []ChatOutputPart{{Kind: "text", Text: "answer"}}, false},
 		{`null`, nil, false},
-		{`[{"type":"thinking","thinking":"THINK"},{"type":"text","text":"ANSWER"},{"type":"thinking","thinking":{"text":"NEXT"}}]`, []ChatOutputPart{{"thinking", "THINK"}, {"text", "ANSWER"}, {"thinking", "NEXT"}}, false},
+		{`[{"type":"thinking","thinking":"THINK"},{"type":"text","text":"ANSWER"},{"type":"thinking","thinking":{"text":"NEXT"}}]`, []ChatOutputPart{{Kind: "thinking", Text: "THINK"}, {Kind: "text", Text: "ANSWER"}, {Kind: "thinking", Text: "NEXT"}}, false},
 		{`[{"type":"text","text":1}]`, nil, true},
 	}
 	for _, tc := range cases {
@@ -717,7 +717,7 @@ func TestM4LateReasoningSealed(t *testing.T) {
 }
 
 func TestM4TypedChatOutput(t *testing.T) {
-	content := json.RawMessage(`[{"type":"thinking","thinking":"THINK"},{"type":"text","text":"ANSWER"},{"type":"thinking","thinking":{"text":"NEXT"}}]`)
+	content := json.RawMessage(`[{"type":"thinking","thinking":["TH",{"text":"INK"}]},{"type":"text","text":"ANSWER"},{"type":"thinking","thinking":{"text":"NEXT"}}]`)
 	opts := ConversionOptions{Bridge: &BridgeOptions{Enabled: true}}
 	resp := &ChatCompletionsResponse{Choices: []ChatChoice{{Message: ChatMessage{Content: content, ReasoningContent: "DUPLICATE"}, FinishReason: "stop"}}}
 	out, err := ChatCompletionsResponseToResponsesWithBridgeOptions(resp, "m", nil, nil, false, nil, opts)
@@ -726,6 +726,9 @@ func TestM4TypedChatOutput(t *testing.T) {
 	}
 	if len(out.Output) != 3 || out.Output[0].Summary[0].Text != "THINK" || out.Output[1].Content[0].Text != "ANSWER" || out.Output[2].Summary[0].Text != "NEXT" {
 		t.Fatalf("output=%+v", out.Output)
+	}
+	if !reflect.DeepEqual(out.Output[0].ChatReasoningParts, []string{"TH", "INK"}) {
+		t.Fatalf("buffered reasoning parts=%#v", out.Output[0].ChatReasoningParts)
 	}
 	anth, err := ChatCompletionsResponseToAnthropicWithBridgeOptions(resp, "m", opts)
 	if err != nil {
@@ -737,6 +740,7 @@ func TestM4TypedChatOutput(t *testing.T) {
 	raw := []byte(`{"choices":[{"index":0,"delta":{"reasoning_content":"DUPLICATE","content":` + string(content) + `},"finish_reason":"stop"}]}`)
 	state := NewChatCompletionsToResponsesStreamState("m")
 	state.Bridge = opts.Bridge
+	state.CaptureReasoningParts = true
 	events := ChatCompletionsChunkToResponsesEventsWithBridgeOptions(raw, state)
 	events = append(events, FinalizeChatCompletionsResponsesStream(state)...)
 	if state.Err() != nil {
@@ -745,6 +749,9 @@ func TestM4TypedChatOutput(t *testing.T) {
 	terminal := events[len(events)-1].Response
 	if len(terminal.Output) != 3 {
 		t.Fatalf("terminal=%+v", terminal.Output)
+	}
+	if !reflect.DeepEqual(terminal.Output[0].ChatReasoningParts, []string{"TH", "INK"}) {
+		t.Fatalf("streamed reasoning parts=%#v", terminal.Output[0].ChatReasoningParts)
 	}
 	added := map[int]string{}
 	texts := map[string]string{}
@@ -886,7 +893,13 @@ func TestM4ReasoningHistoryFallback(t *testing.T) {
 				t.Fatalf("id=%s text=%q ok=%v", id, text, ok)
 			}
 			input := json.RawMessage("[" + tc.raw + `,{"role":"assistant","content":"answer"}]`)
-			out, err := ResponsesToChatCompletionsRequestWithOptions(&ResponsesRequest{Model: "m", Input: input}, &ResponsesToChatOptions{Bridge: opts.Bridge, ReasoningContentByID: func(string) string { return "CACHE" }})
+			out, err := ResponsesToChatCompletionsRequestWithOptions(&ResponsesRequest{Model: "m", Input: input}, &ResponsesToChatOptions{Bridge: opts.Bridge, LoadReasoningContent: func(ids []string) map[string]string {
+				out := make(map[string]string, len(ids))
+				for _, id := range ids {
+					out[id] = "CACHE"
+				}
+				return out
+			}})
 			if err != nil {
 				t.Fatal(err)
 			}

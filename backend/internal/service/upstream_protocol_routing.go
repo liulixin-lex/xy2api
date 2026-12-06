@@ -1,10 +1,12 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"slices"
 
+	"github.com/gin-gonic/gin"
 	"github.com/liulixin-lex/xy2api/internal/pkg/apicompat"
 )
 
@@ -119,19 +121,16 @@ func upstreamRoutingModel(account *Account, body []byte, defaultMappedModel stri
 
 // convertResponsesShapedChatBody 把发到 /v1/chat/completions 的 Responses 形状
 // 请求体（Cursor 兼容）转换为 Chat Completions 请求体。
-func (s *OpenAIGatewayService) convertResponsesShapedChatBody(body []byte, options ...apicompat.ConversionOptions) ([]byte, error) {
-	var opts apicompat.ConversionOptions
-	if len(options) > 0 {
-		opts = options[0]
-	}
+func (s *OpenAIGatewayService) convertResponsesShapedChatBody(ctx context.Context, c *gin.Context, body []byte, opts apicompat.ConversionOptions) ([]byte, error) {
 	var responsesReq apicompat.ResponsesRequest
 	if err := json.Unmarshal(body, &responsesReq); err != nil {
 		return nil, fmt.Errorf("parse responses-shaped chat completions request: %w", err)
 	}
-	chatReq, err := apicompat.ResponsesToChatCompletionsRequestWithOptions(
-		&responsesReq,
-		&apicompat.ResponsesToChatOptions{ReasoningContentByID: s.reasoningContentByID, Record: opts.Record, SupportsPlaintextReasoningInput: opts.SupportsPlaintextReasoningInput},
-	)
+	chatOpts := &apicompat.ResponsesToChatOptions{Record: opts.Record, SupportsPlaintextReasoningInput: opts.SupportsPlaintextReasoningInput}
+	if cache := s.responsesReasoningCache(ctx, c, body); cache != nil {
+		chatOpts.LoadReasoningContent = func(ids []string) map[string]string { return cache.lookup(ctx, c, ids) }
+	}
+	chatReq, err := apicompat.ResponsesToChatCompletionsRequestWithOptions(&responsesReq, chatOpts)
 	if err != nil {
 		return nil, fmt.Errorf("convert responses-shaped chat completions request: %w", err)
 	}
