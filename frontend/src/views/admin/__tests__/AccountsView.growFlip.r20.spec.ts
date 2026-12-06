@@ -92,7 +92,10 @@ function setTable(next: { box?: number; width?: number; windowed?: boolean }) {
   tableEl.getBoundingClientRect = () => new DOMRect(0, 0, Math.max(table.box, table.width), 600)
   if (next.windowed !== undefined) {
     const body = tableEl.tBodies[0]
-    body.replaceChildren(document.createElement('tr'))
+    // A record row (DataTable's data-row-id): a header with no record under it is a lasting overflow (triage).
+    const row = document.createElement('tr')
+    row.setAttribute('data-row-id', '1')
+    body.replaceChildren(row)
     if (next.windowed) {
       const spacer = document.createElement('tr')
       spacer.setAttribute('aria-hidden', 'true')

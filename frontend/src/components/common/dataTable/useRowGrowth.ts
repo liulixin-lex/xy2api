@@ -39,6 +39,22 @@ export const GROW_BUDGET_MS = 30
 /** A refresh that brings more new records than this is another page, filter or order: its window is drawn alone first. */
 const NEW_RESULT_KEYS = 20
 
+/**
+ * The next growth slice's rows, from the last one: `rows` drawn in it at `cost` ms, `drawnRows` drawn now. Most of a
+ * slice's cost is the table's own (its layout and paint again over every drawn row), so the next slice is sized in
+ * proportion and settles where a slice costs about the budget.
+ *
+ * Round 20 triage (2026-12-06): a table whose own layout alone is far over the budget (a slice of one or two rows
+ * costs 100 ms or more) gains nothing from small slices, and pays that layout again for each: 31 columns at 4x CPU grew
+ * one row at a time, 82 slices of 140-690 ms, 35 s to draw a page. Such a table is `layoutBound` until a slice costs
+ * less than a long task (50 ms): meanwhile each slice doubles the drawn rows (four slices from a window of 17 to 100).
+ */
+export function nextGrowSlice(rows: number, cost: number, drawnRows: number, layoutBound: boolean): { rows: number; layoutBound: boolean } {
+  const bound = cost >= 50 && (layoutBound || (rows <= 2 && cost >= 100))
+  if (bound) return { rows: Math.max(1, drawnRows), layoutBound: true }
+  return { rows: Math.max(1, Math.min(16, Math.floor((rows * GROW_BUDGET_MS) / Math.max(1, cost)))), layoutBound: false }
+}
+
 /** Runs `run` once nothing has scrolled for `ms` (and no scroll is under way); returns its cancel. */
 export function whenSettled(run: () => void, ms = SETTLE_MS): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -144,6 +160,8 @@ export function useRowGrowth(options: RowGrowthOptions) {
   })
 
   let growPerSlice = 2
+  /** The table's own layout is far over the budget (nextGrowSlice): slices double the drawn rows. */
+  let layoutBound = false
   /**
    * What is pending of the growth, as its own cancel: the idle request for the next slice, or the drawn slice's animation
    * frame or timer (review 4: #3, each handle cancelled by its own API only; #11, a slice's timing is cancelled too).
@@ -210,9 +228,9 @@ export function useRowGrowth(options: RowGrowthOptions) {
         cancelGrow = null
         sliceOut = false
         const cost = rendered + performance.now() - painted
-        // Most of a slice's cost is the table's own (its layout and paint again), whatever the rows: the next slice is
-        // sized in proportion, so it settles where a slice costs about the budget.
-        growPerSlice = Math.max(1, Math.min(16, Math.floor(((down + up) * GROW_BUDGET_MS) / Math.max(1, cost))))
+        const next = nextGrowSlice(down + up, cost, drawn ? drawn.hi - drawn.lo + 1 : 1, layoutBound)
+        growPerSlice = next.rows
+        layoutBound = next.layoutBound
         scheduleGrow()
       })
       cancelGrow = () => clearTimeout(timer)
