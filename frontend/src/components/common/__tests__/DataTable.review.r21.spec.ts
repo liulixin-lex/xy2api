@@ -173,6 +173,32 @@ describe('#2: a refresh measured while the switch is held', () => {
   })
 })
 
+describe('Review RF #2: a refresh waiting to be measured when the page’s own version of its record is edited', () => {
+  it('is shown with the sizing rows of its own record (the edit did not take its place in the queue)', async () => {
+    const data = reactive(rows(1, 100))
+    data[0].name = 'wide-'.repeat(8)
+    const w = mountWindow({ data })
+    await until(() => noted('window'))
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(sizerText()).toContain('wide-')
+    // The sizing rows as the refresh is shown (its 'shown' note follows the patch).
+    const atShown: string[] = []
+    const log = probes.__dtStageLog!
+    log.push = (...entries: Array<{ what: string }>) => {
+      for (const entry of entries) if (entry.what === 'shown') atShown.push(sizerText())
+      return Array.prototype.push.apply(log, entries)
+    }
+    // The refresh brings offscreen row 91 as a new object, the widest; before its batch starts, the page's own row 91
+    // (still shown) is edited, and that check queues the old object under the same key.
+    const next = [...data]
+    next[90] = rec(91, 'widest-'.repeat(12))
+    await w.setProps({ data: next })
+    data[90].name = 'edited'
+    await until(() => atShown.length > 0)
+    expect(atShown[0]).toContain('widest-')
+  })
+})
+
 describe('#3: a record spliced into the same array after the sizing step', () => {
   it('is measured and the switch completes (it threw at the height write)', async () => {
     const errors: unknown[] = []

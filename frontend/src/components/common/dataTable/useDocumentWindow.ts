@@ -310,9 +310,13 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
   let staged: Map<string, any> | null = null
   /** Each key's place on the page shown, by the page's array (checked on use: an array changed in place is indexed again). */
   const pagePlaces = new WeakMap<readonly any[], Map<string, number>>()
-  /** Keeps a batch's reads; returns the keys whose height changed. */
-  function storeRead(read: SandboxRead): string[] {
+  /**
+   * Keeps a batch's reads; returns the keys whose height changed, and the keys whose read was not kept, each with the
+   * record a measure under it must describe (that record is not measured yet: its key is still to be answered).
+   */
+  function storeRead(read: SandboxRead): { changed: string[]; unanswered: Map<string, any> } {
     const changed: string[] = []
+    const unanswered = new Map<string, any>()
     const data = sortedData.value ?? []
     let places = pagePlaces.get(data)
     let indexed = false
@@ -335,13 +339,17 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
       // under a key a refresh brings anew, queued by a check of the old page), is not kept: it overwrote the refresh's
       // own measure after it was shown, and nothing measured that record again.
       const owner = staged?.get(key) ?? pageRow(key)
-      if (owner !== undefined && toRaw(owner) !== toRaw(read.rows[i]) && recordSig(owner) !== read.sigs[i]) return
+      if (owner !== undefined && toRaw(owner) !== toRaw(read.rows[i]) && recordSig(owner) !== read.sigs[i]) {
+        // Review RF #2: nor does it answer that key; its record is measured (unless it already is).
+        if (!isCurrent(owner, measures.get(key))) unanswered.set(key, owner)
+        return
+      }
       const before = measures.get(key)
       if (before && Math.abs(before.h - read.heights[i]) > 0.01) changed.push(key)
       measures.set(key, { sig: read.sigs[i], gen: read.gen, hsig: read.hsig, h: read.heights[i], min: read.mins[i], max: read.maxs[i], wraps: read.wraps[i], idTall: read.tall[i] })
       fit.setRecordWraps(key, read.wraps[i])
     })
-    return changed
+    return { changed, unanswered }
   }
 
   const measureQueue = new Map<string, any>()
@@ -362,12 +370,16 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
    * records waiting to be shown go ahead of a background re-measure. Resolves with the keys whose height changed.
    */
   function requestMeasure(items: Array<{ key: string; row: any }>, first: boolean): Promise<string[] | null> {
+    // Round 21 (review RF #2): a key a waiting refresh brings is measured for the refresh's record. A check of the
+    // page's own record under that key (an edit of the row still shown) took its place in the queue; that read was not
+    // kept, and the refresh was shown as measured, with the sizing rows of the previous widest record.
+    const queue = (key: string, row: any) => measureQueue.set(key, staged?.has(key) ? staged.get(key) : row)
     if (first && measureQueue.size) {
       const rest = [...measureQueue]
       measureQueue.clear()
-      for (const { key, row } of items) measureQueue.set(key, row)
+      for (const { key, row } of items) queue(key, row)
       for (const [key, row] of rest) if (!measureQueue.has(key)) measureQueue.set(key, row)
-    } else for (const { key, row } of items) measureQueue.set(key, row)
+    } else for (const { key, row } of items) queue(key, row)
     return new Promise((resolve) => {
       const keys = new Set(items.map((item) => item.key))
       measureRequests.add({ keys, asked: new Set(keys), after: batchSeq, changed: [], resolve })
@@ -438,11 +450,13 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
           continue
         }
         misses = 0
-        const changed = storeRead(read)
+        const { changed, unanswered } = storeRead(read)
+        // Review RF #2: a key is answered by a read that was kept; one that was not is measured again, for its record.
+        for (const [key, owner] of unanswered) measureQueue.set(key, owner)
         state.typicalHeight = medianHeight([...measures.values()].map((m) => m.h))
         for (const request of measureRequests) {
           if (seq <= request.after) continue
-          for (const [key] of batch) request.keys.delete(key)
+          for (const [key] of batch) if (!unanswered.has(key)) request.keys.delete(key)
           for (const key of changed) if (request.asked.has(key)) request.changed.push(key)
           if (!request.keys.size) {
             measureRequests.delete(request)

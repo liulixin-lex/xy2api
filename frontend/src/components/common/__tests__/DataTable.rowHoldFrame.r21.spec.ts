@@ -158,7 +158,13 @@ describe('useRowHold puts the row being read back before the first frame after t
     scroll = 400
     await w.setProps({ keys: ['100', ...range(1, 19)] })
     await nextTick()
-    reportBody()
+    expect(scrollBy).not.toHaveBeenCalled()
+    // Review RF #5: the report makes the correction itself (with body observation off, nothing would be written here).
+    expect(reportBody()).toBe(true)
+    expect(scrollBy).toHaveBeenCalledTimes(1)
+    expect(scrollBy).toHaveBeenCalledWith(0, 65)
+    expect(topOf('11')).toBe(0)
+    // The frame that follows finds the row in place and adds no second correction.
     runFrame()
     expect(scrollBy).toHaveBeenCalledTimes(1)
     expect(topOf('11')).toBe(0)
