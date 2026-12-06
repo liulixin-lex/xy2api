@@ -478,38 +478,13 @@ func summarizeOpenAIWSInput(input any) string {
 	)
 }
 
-func dropOpenAIWSPayloadKey(payload map[string]any, key string, removed *[]string) {
-	if len(payload) == 0 || strings.TrimSpace(key) == "" {
-		return
-	}
-	if _, exists := payload[key]; !exists {
-		return
-	}
-	delete(payload, key)
-	*removed = append(*removed, key)
-}
-
-// applyOpenAIWSRetryPayloadStrategy 在 WS 连续失败时仅移除无语义字段，
-// 避免重试成功却改变原始请求语义。
-// 注意：prompt_cache_key 不应在重试中移除；它常用于会话稳定标识（session_id 兜底）。
-func applyOpenAIWSRetryPayloadStrategy(payload map[string]any, attempt int) (strategy string, removedKeys []string) {
+// applyOpenAIWSRetryPayloadStrategy 在每次 WS 尝试中保留完整请求。
+// include 决定上游返回的内容（如加密推理），prompt_cache_key 用于维持会话标识。
+func applyOpenAIWSRetryPayloadStrategy(payload map[string]any, _ int) (strategy string, removedKeys []string) {
 	if len(payload) == 0 {
 		return "empty", nil
 	}
-	if attempt <= 1 {
-		return "full", nil
-	}
-
-	removed := make([]string, 0, 2)
-	if attempt >= 2 {
-		dropOpenAIWSPayloadKey(payload, "include", &removed)
-	}
-
-	if len(removed) == 0 {
-		return "full", nil
-	}
-	sort.Strings(removed)
-	return "trim_optional_fields", removed
+	return "full", nil
 }
 
 func logOpenAIWSModeInfo(format string, args ...any) {
