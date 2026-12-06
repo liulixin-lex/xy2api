@@ -1241,10 +1241,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 		return nil, s.writeGoogleError(c, http.StatusBadRequest, "Request body is empty")
 	}
 
-	// 过滤掉 parts 为空的消息（Gemini API 不接受空 parts）
-	if filteredBody, err := filterEmptyPartsFromGeminiRequest(body); err == nil {
-		body = filteredBody
-	}
+	body = filterGeminiNativeEmptyParts(body)
 
 	switch action {
 	case "generateContent", "streamGenerateContent", "countTokens":
@@ -1255,6 +1252,10 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 
 	// Keep the existing native migration path for the first call of each step.
 	body = ensureGeminiFunctionCallThoughtSignatures(body)
+	baselineBody := body
+	if switched := geminiSignatureSwitchBaseline(ctx); switched != nil {
+		baselineBody = ensureGeminiFunctionCallThoughtSignatures(filterGeminiNativeEmptyParts(switched))
+	}
 	countBody := body
 	if action == "countTokens" {
 		var err error
@@ -1421,7 +1422,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 		return nil, s.writeGoogleError(c, http.StatusBadGateway, "Unsupported account type: "+account.Type)
 	}
 
-	attemptGuard := newGeminiAttempt(ctx, account, mappedModel, action, body, stream, "gemini", startTime)
+	attemptGuard := newGeminiAttempt(ctx, account, mappedModel, action, baselineBody, stream, "gemini", startTime)
 	attemptGuard.keepalive = StartGeminiUniqueCandidateKeepalive(c, account, stream, attemptGuard.unique, attemptGuard.protocol)
 	defer func() {
 		retErr = attemptGuard.finish(c, s.rateLimitService, account, retErr, result)
@@ -1448,7 +1449,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 		attemptGuard.headerWait()
 		attemptStart := time.Now()
 		resilience.StateFrom(ctx).SetAttemptProfile(resilience.AttemptProfile{
-			AccountID: account.ID, Model: originalModel, AttemptStart: attemptStart, Stream: stream, BodyBytes: len(body),
+			AccountID: account.ID, Model: originalModel, AttemptStart: attemptStart, Stream: stream, BodyBytes: len(baselineBody),
 		})
 		attemptGuard.observeDispatch(attemptStart)
 		resp, err = s.httpUpstream.Do(upstreamReq, proxyURL, account.ID, account.Concurrency)
@@ -1487,10 +1488,11 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 		if action != "countTokens" && resp.StatusCode == http.StatusBadRequest && !signatureRepaired {
 			respBody := s.readUpstreamErrorBody(resp)
 			_ = resp.Body.Close()
-			next, changed := rejectedGeminiNativeSignatureRepair(body, respBody)
-			if changed && attempt < geminiMaxRetries && !openAIStreamClientOutputStarted(c, false) &&
+			next, baselineNext, needsRepair := rejectedGeminiNativeSignatureRepair(body, baselineBody, respBody)
+			if needsRepair && attempt < geminiMaxRetries && !openAIStreamClientOutputStarted(c, false) &&
 				attemptGuard.ctx.Err() == nil && geminiInPlaceRetryAllowed(attemptGuard.ctx, &inPlaceRetries) {
 				body = next
+				baselineBody = baselineNext
 				signatureRepaired = true
 				resilience.RecordConversionNotices(ctx, apicompat.ConversionNotice{Field: "contents.parts.thoughtSignature", Action: "map"})
 				continue

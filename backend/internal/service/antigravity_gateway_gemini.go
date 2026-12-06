@@ -129,23 +129,15 @@ func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Co
 		proxyURL = account.Proxy.URL()
 	}
 
-	// Antigravity 上游要求必须包含身份提示词，注入到请求中
-	injectedBody, err := injectIdentityPatchToGeminiRequest(body)
+	injectedBody, err := prepareAntigravityGeminiBody(body, func(schemaErr error) {
+		if schemaErr == nil {
+			logger.LegacyPrintf("service.antigravity_gateway", "[Antigravity] Cleaned request schema in forwarded request for account %s", account.Name)
+		} else {
+			logger.LegacyPrintf("service.antigravity_gateway", "[Antigravity] Failed to clean schema: %v", schemaErr)
+		}
+	})
 	if err != nil {
 		return nil, s.writeGoogleError(c, http.StatusBadRequest, "Invalid request body")
-	}
-
-	// 清理 Schema
-	if cleanedBody, err := cleanGeminiRequest(injectedBody); err == nil {
-		injectedBody = cleanedBody
-		logger.LegacyPrintf("service.antigravity_gateway", "[Antigravity] Cleaned request schema in forwarded request for account %s", account.Name)
-	} else {
-		logger.LegacyPrintf("service.antigravity_gateway", "[Antigravity] Failed to clean schema: %v", err)
-	}
-
-	// Antigravity v1internal rejects built-in + functionDeclarations mixes (#6464).
-	if reconciled, err := enableMixedGeminiToolInvocations(injectedBody); err == nil {
-		injectedBody = reconciled
 	}
 
 	// 包装请求
@@ -229,20 +221,28 @@ func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Co
 			}
 		}
 
-		// Gemini 原生请求中的 thoughtSignature 可能来自旧上下文/旧账号，触发上游严格校验后返回
-		// "Corrupted thought signature."。检测到此类 400 时，将 thoughtSignature 清理为 dummy 值后重试一次。
+		// 签名类拒绝沿用原有修复时机，只替换畸形的 thoughtSignature。
 		signatureCheckBody := respBody
 		if unwrapped, unwrapErr := s.unwrapV1InternalResponse(respBody); unwrapErr == nil && len(unwrapped) > 0 {
 			signatureCheckBody = unwrapped
 		}
 		var cleanedInjectedBody []byte
+		var needsSignatureRepair bool
 		if resp.StatusCode == http.StatusBadRequest &&
 			s.settingService != nil &&
 			s.settingService.IsSignatureRectifierEnabled(ctx) &&
 			isSignatureRelatedError(signatureCheckBody) {
-			cleanedInjectedBody = CleanGeminiNativeThoughtSignatures(injectedBody)
+			baselineBody := injectedBody
+			if switched := geminiSignatureSwitchBaseline(ctx); switched != nil {
+				// Both inputs have the same structure. Preprocessing the baseline
+				// again accounts for any duplicate members collapsed during encoding.
+				if prepared, err := prepareAntigravityGeminiBody(switched, nil); err == nil {
+					baselineBody = prepared
+				}
+			}
+			cleanedInjectedBody, _, needsSignatureRepair = repairGeminiPartSignaturesAfterRejection(injectedBody, baselineBody)
 		}
-		if cleanedInjectedBody != nil && !bytes.Equal(cleanedInjectedBody, injectedBody) {
+		if needsSignatureRepair {
 			upstreamMsg := sanitizeUpstreamErrorMessage(strings.TrimSpace(extractAntigravityErrorMessage(signatureCheckBody)))
 			upstreamDetail := s.getUpstreamErrorDetail(signatureCheckBody)
 			appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
@@ -478,6 +478,27 @@ handleSuccess:
 		ImageSize:                     imageSize,
 		ImageInputSize:                imageInputSize,
 	}, nil
+}
+
+func prepareAntigravityGeminiBody(body []byte, observeSchemaCleanup func(error)) ([]byte, error) {
+	// Antigravity 上游要求必须包含身份提示词，注入到请求中
+	injectedBody, err := injectIdentityPatchToGeminiRequest(body)
+	if err != nil {
+		return nil, err
+	}
+	cleanedBody, err := cleanGeminiRequest(injectedBody)
+	if observeSchemaCleanup != nil {
+		observeSchemaCleanup(err)
+	}
+	if err == nil {
+		injectedBody = cleanedBody
+	}
+
+	// Antigravity v1internal rejects built-in + functionDeclarations mixes (#6464).
+	if reconciled, err := enableMixedGeminiToolInvocations(injectedBody); err == nil {
+		injectedBody = reconciled
+	}
+	return injectedBody, nil
 }
 
 // cleanGeminiRequest 清理 Gemini 请求体中的 Schema
