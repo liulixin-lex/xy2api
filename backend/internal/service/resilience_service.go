@@ -276,6 +276,11 @@ func (s *ResilienceService) UpdateSettings(ctx context.Context, next resilience.
 	}
 	s.settingsWriteMu.Lock()
 	defer s.settingsWriteMu.Unlock()
+	// A group that already left a legacy encrypted_state value cannot be
+	// moved back by a save; the live settings are the "before" side.
+	if err := resilience.CheckEncryptedStateTransition(*resilience.Current(), next); err != nil {
+		return resilience.Settings{}, infraerrors.BadRequest("GATEWAY_RESILIENCE_SETTINGS_INVALID", err.Error())
+	}
 	if s.settingRepo != nil {
 		if err := s.settingRepo.Set(ctx, resilience.SettingKey, string(raw)); err != nil {
 			return resilience.Settings{}, err

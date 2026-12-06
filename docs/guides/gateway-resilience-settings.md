@@ -15,9 +15,9 @@
 
 - `PUT` 的规则：
   - 只需提交要改的字段，未提交的字段保留当前值。
-  - 数组整体替换；`budget.model_overrides` 只要出现在请求体里，就整体替换原有映射（用来删除键）。
+  - 数组整体替换；`budget.model_overrides` 与 `encrypted_state.group_overrides` 只要出现在请求体里，就整体替换原有映射（用来删除键）。
   - 未知字段拒绝。全部范围由服务端校验，任一字段不合法时返回 400，错误码 `GATEWAY_RESILIENCE_SETTINGS_INVALID`，消息列出全部问题，设置不生效。
-- 生效：保存的实例立即生效，其他实例每 10 秒从数据库刷新一次。读取失败或库中文档不合法时，实例保留最后一次有效值；冷启动读不到时使用默认值。
+- 生效：保存的实例立即生效，其他实例在正常情况下的刷新周期（10 秒）内从数据库读到新值。读取失败、超时或库中文档不合法时，实例保留最后一次有效值（这时可能比一个周期更旧）；冷启动读不到时使用默认值。
 - 库中文档缺少的字段按默认值补齐，所以新版本新增的字段不需要手工写入。
 - 保存没有版本校验：两位管理员基于旧页面先后保存时，后保存的覆盖先保存的。多人维护时，保存前先刷新页面。
 
@@ -97,11 +97,34 @@
   "reservation": { "cache_aware_estimate": true, "output_p99_cap": true },
   "stream": { "prelude_staging": true, "native_prelude_whitelist": true, "strict_terminal": true },
   "capability": { "stream_only_learning": true, "learn_ttl_seconds": 21600 },
-  "fco_compat": { "mode": "reactive", "admin_names": [] }
+  "fco_compat": { "mode": "reactive", "admin_names": [] },
+  "encrypted_state": {
+    "group_overrides": {},
+    "rollout_percent": 100,
+    "compaction_holdout_percent": 0,
+    "current_task_holdout_percent": 0,
+    "marker_detection": true,
+    "classifier": "legacy",
+    "negative_ttl_seconds": 3600,
+    "negative_tenant_max_items": 4096,
+    "negative_global_max_items": 65536,
+    "compaction_on_reject": "legacy_omit",
+    "compaction_notice_ttl_seconds": 3600,
+    "current_task_on_reject": "legacy_marker",
+    "gemini_bridge_sentinel": "off",
+    "gemini_native_missing_signature": "sentinel",
+    "grok_compact_failed_status": "legacy_completed",
+    "claude_signature_clock": "fixed_10s",
+    "origin_retry": "shadow",
+    "issuer_wait_seconds": 5,
+    "collab_lossless_send": "off",
+    "error_budget": { "mode": "observe", "window_seconds": 604800, "max_new_visible_per_group": 5, "max_group_share_of_baseline": 0.1, "max_child_terminal_per_group": 20 },
+    "lossy_grants": []
+  }
 }
 ```
 
-所有开关都要求总开关 `enabled` 同时开启；关闭总开关时，下表的开关一律视为关闭。
+所有开关都要求总开关 `enabled` 同时开启；关闭总开关时，下表的开关一律视为关闭。`encrypted_state` 一节例外，见该节说明。
 
 ## 字段
 
@@ -282,3 +305,47 @@ Codex 客户端会发出不带 `call_id` 的具名 `function_call_output`（`nam
   - 检查发生在选择账号之前，只看全局 `mode`：无论请求最终发往哪类账号、账号是否单独覆盖、是否真的被改写，都会检查。
   - 这些条目是客户端自动附带的上下文（浏览器、终端、IDE 等），命中时按站点现有的关键词规则处理（拦截或仅记录）；只要条目之后还没有模型输出，带着它再发的请求仍会命中。`mode` 设为 `off` 可撤回这项检查。安全审计的提示词检查（prompt guard）不读取这些条目。
 - 回滚到不含本节的旧版本后，如果在旧版本的管理页再保存一次韧性设置，本节内容会丢失，升级回来后需要重新填写。
+
+### 加密内容处理 `encrypted_state`
+
+这一节配置网关怎样处理上游签发、需要原样回传的不透明状态：OpenAI 的加密推理与压缩检查点、Codex 协作消息中的密文、Claude 的思考签名、Gemini 的思考签名和 Grok 的加密推理。本版本只定义配置结构与校验，各键在对应功能上线之前不改变任何行为；所有默认值都保持本节出现之前的行为，新行为按分组逐步启用，全部分组启用之后再改全局值。
+
+- **不受总开关控制。** 本节的部分取值修正的是不应再回到旧状态的行为（例如把失败的压缩写成完成），所以每个键单独回退，总开关 `enabled` 不改变本节的任何取值。
+- **按组覆盖。** `group_overrides` 的键是分组 ID（JSON 字符串形式的正整数），值是本节键的子集，未写的键继承全局值。`negative_global_max_items`、`error_budget.mode`、`error_budget.window_seconds` 与 `lossy_grants` 只有全局值。请求按其所属分组取值；被可用性兜底移到备用分组的请求仍按原分组取值。
+- **实验分桶。** `claude_signature_clock`、`origin_retry`、`collab_lossless_send` 是实验开关：取值不等于旧行为时，只有按会话哈希落在 `rollout_percent` 以内的会话使用该取值（同一会话始终落在同一桶，各键独立分桶），其余会话作为同期对照桶保持旧行为（`origin_retry` 的对照桶为 `shadow`）。`rollout_percent` 为 100 时不需要会话标识；没有会话标识的请求在部分灰度时一律按对照桶处理。
+- **保护性默认的同期对照桶（每个行为各自设置）。** 两项保护各有自己的对照比例：`compaction_holdout_percent` 只作用于 `compaction_on_reject=inform_then_omit`，`current_task_holdout_percent` 只作用于 `current_task_on_reject=fail`（各自至多 10）。某项保护的取值是保护性默认、且它自己的比例大于 0 时，该项才参加同期对照：按会话哈希落在比例以内的会话保持旧行为，其余执行保护；没有会话标识的请求不进入对照桶。比例为 0 就是“固定”：该项对全部会话执行所选取值，不参加对照。两项互不影响，同一分组可以一项试验、另一项固定，例如 `{"compaction_on_reject":"inform_then_omit","compaction_holdout_percent":10,"current_task_on_reject":"fail","current_task_holdout_percent":0}`。全局比例由分组逐项继承，分组里写 0 即在该组固定这一项。管理员固定的 `compaction_on_reject=fail`，以及需要授权的 `omit`、`marker`，在任何比例下都不参加对照；`omit`、`marker` 没有有效授权或授权到期时回到保护（`inform_then_omit`、`fail`），不会回到旧行为。
+- **旧写法 `holdout_percent`。** 早期测试版本用一个 `holdout_percent` 同时控制两项。现在不再读取它：库里保留的旧键按未知键忽略，该层级的两项改为照常继承（分组继承全局的新键，全局没有新键时为 0，即不留对照）；通过 `PUT` 提交会返回 400，错误信息会给出两个替代键。要保持原来的效果，在同一层级（全局或同一分组）把两个新键都写成原来的值。早期测试版本不认识这两个新键，所以不能在旧版本上先改写：先在旧版本把 `error_budget.window_seconds` 改为 604800（否则升级后整份设置校验失败，运行中的实例保留上一次有效值、冷启动回到出厂设置），升级后在新版本的管理页保存两个新键、刷新核对生效，再开始试验。
+- **已切换的分组不能改回旧行为。** 保存时比较每个分组改动前后的生效取值（直接写值、继承全局值、删除覆盖、整表替换都算）：某个分组的 `grok_compact_failed_status` 已经是 `as_upstream`，就不能再变回 `legacy_completed`（把失败写成完成不是可回退的取值，只能回退二进制）；某个分组的 `compaction_on_reject` 已离开 `legacy_omit`、或 `current_task_on_reject` 已离开 `legacy_marker`，就不能再选回旧值，需要有损继续时改用 `omit` / `marker` 并写入按组授权。违反时整次保存返回 400，设置不变。所有分组都还是默认值时不受影响。
+
+| 字段 | 默认 | 范围 | 说明 |
+|---|---|---|---|
+| `group_overrides` | `{}` | 至多 4096 个分组 | 按组覆盖，见上 |
+| `rollout_percent` | 100 | 0–100 | 实验开关的启用比例，可按组覆盖 |
+| `compaction_holdout_percent` | 0 | 0–10 | `compaction_on_reject=inform_then_omit` 的同期对照比例，为 0 即固定，可按组覆盖 |
+| `current_task_holdout_percent` | 0 | 0–10 | `current_task_on_reject=fail` 的同期对照比例，为 0 即固定，可按组覆盖 |
+| `marker_detection` | true | 布尔 | 在模型输出与入站历史中检测已知的上游改写标记，只计数与告警 |
+| `classifier` | `legacy` | `legacy`、`shadow` | `shadow` 让统一的拒绝分类与现有判断并行运行并记录差异，不改变结果；`legacy` 不运行 |
+| `negative_ttl_seconds` | 3600 | 60–86400 | “某项内容对某账号无效”记录的逐项有效期 |
+| `negative_tenant_max_items` | 4096 | 1–1048576，且不超过全局上限 | 每个租户的上述记录条目上限 |
+| `negative_global_max_items` | 65536 | 1–16777216，且不低于租户上限 | 单个进程的上述记录条目上限，只有全局值 |
+| `compaction_on_reject` | `legacy_omit` | 全局：`legacy_omit`、`inform_then_omit`；分组另可 `fail`、`omit` | 唯一的压缩检查点在无损恢复之后仍被上游拒绝时：`legacy_omit` 保持现行（修复路径可以删除检查点）；`inform_then_omit` 同一会话、同一检查点第一次返回一条说明错误，再次发送时删除检查点继续；`fail` 始终返回错误；`omit` 不告知直接删除，只在该组有有效的 `lossy_grants` 授权时生效，否则按 `inform_then_omit` |
+| `compaction_notice_ttl_seconds` | 3600 | 60–86400 | 上述“已告知”状态的有效期 |
+| `current_task_on_reject` | `legacy_marker` | 全局：`legacy_marker`、`fail`；分组另可 `marker` | 子代理的当前任务无法被上游读取时：`legacy_marker` 保持现行（替换为短标记）；`fail` 不替换，结束该子代理请求；`marker` 替换为短标记，只在该组有有效授权时生效，否则按 `fail` |
+| `gemini_bridge_sentinel` | `off` | 全局：`off`；分组另可 `legacy_bridge` | 协议桥接入站缺少思考签名时的旧桥补位例外，只能按组授权 |
+| `gemini_native_missing_signature` | `sentinel` | `preserve`、`sentinel` | Gemini 原生入站、来源不明的缺签调用：`sentinel` 保持现行补位（过渡值，全部分组改为 `preserve` 后删除）；`preserve` 保持原件并记录缺失 |
+| `grok_compact_failed_status` | `legacy_completed` | `as_upstream`、`legacy_completed` | Grok 压缩上游失败或未完成时：`legacy_completed` 保持现行（过渡值）；`as_upstream` 如实返回上游终态 |
+| `claude_signature_clock` | `fixed_10s` | `request_budget`、`fixed_10s` | Claude 思考签名拒绝晚于 10 秒到达时：`fixed_10s` 保持现行；`request_budget` 在请求预算内至多再恢复一次。实验开关 |
+| `origin_retry` | `shadow` | `off`、`shadow`、`on` | 不可替代内容被拒时先回到经核验的原出口、再换一个尚未试过的合格账号原样重试：`shadow` 只记录会怎样做。实验开关 |
+| `issuer_wait_seconds` | 5 | 0–30 | 上述原出口排队等待的上限 |
+| `collab_lossless_send` | `off` | `off`、`on` | 协作消息被拒时一次带完整原件的原样重发。实验开关 |
+| `error_budget.mode` | `observe` | `observe`、`enforce` | 会新增可见错误的保护性行为的试验止损线：`observe` 只计数；`enforce` 越线后锁住该保护、暂停向更多分组扩大并告警，不改写任何分组的取值 |
+| `error_budget.window_seconds` | 604800 | 只能是 604800 | 止损线统计最近 7 天的滚动窗口（168 个小时计数，保存 8 天）；保留此键只为显示窗口，其它取值返回 400 |
+| `error_budget.max_new_visible_per_group` | 5 | 0–1000000 | 每个行为、每个分组在窗口内新增可见终局的上限，可按组覆盖 |
+| `error_budget.max_group_share_of_baseline` | 0.1 | 0–1 | 每个分组全部行为合计相对同期基线的上限，可按组覆盖 |
+| `error_budget.max_child_terminal_per_group` | 20 | 0–1000000 | 每个分组子代理专用终止的上限，可按组覆盖 |
+| `lossy_grants` | `[]` | 至多 256 条 | 有损继续的按组授权，见下 |
+
+- `lossy_grants` 每条授权的字段：`group_id`（正整数，至多 9007199254740991）、`category`（`compaction_omit` 或 `m3_marker_current_task`）、`max_count`（1–1000000）、`expires_at`（RFC 3339 时间，必填）、`reviewer`（复核人，1–64 字符）、`end_condition`（结束条件，1–256 字符）、`version`（正整数，至多 9007199254740991）。组号与版本的上限是浏览器能精确往返的最大整数，更大的值会被管理页舍入，所以直接拒绝。同一分组、类别与版本不能重复。到期的授权保留在文档里但不再生效；次数用尽或计数存储不可用时同样回到保护。
+- `PUT` 时本节字段“未提交即保留当前值”；`group_overrides` 或 `lossy_grants` 一旦出现在请求体里就整体替换（用来删除分组或授权），写 `null` 即清空；某个分组的覆盖整体替换，不与原有覆盖合并。未知字段拒绝；只能按组设置的取值写在全局时返回 400。
+- 两位管理员同时编辑时，后保存的一方会覆盖先保存的改动（保存以各自打开页面时的内容为底稿）。授权与分组的改动请一个人串行保存，保存后刷新确认。
+- 回滚到不含本节的旧版本后，如果在旧版本的管理页再保存一次韧性设置，本节内容会丢失，升级回来后按默认值生效。蓝绿两个版本同时在线期间，不要通过旧版本的管理页保存。

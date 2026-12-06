@@ -40,6 +40,7 @@ type Settings struct {
 	Stream                 StreamSettings                 `json:"stream"`
 	Capability             CapabilitySettings             `json:"capability"`
 	FCOCompat              FCOCompatSettings              `json:"fco_compat"`
+	EncryptedState         EncryptedStateSettings         `json:"encrypted_state"`
 }
 
 // Modes of the standalone function_call_output compatibility rewrite.
@@ -342,11 +343,12 @@ func Defaults() Settings {
 			FailedFrameRetryAfter:        true,
 			CodexRetryAfterCapSeconds:    10,
 		},
-		FallbackGroup: FallbackSettings{Enabled: true, ReturnStableSeconds: 120, BindingTTLSeconds: 600},
-		Reservation:   ReservationSettings{CacheAwareEstimate: true, OutputP99Cap: true},
-		Stream:        StreamSettings{PreludeStaging: true, NativePreludeWhitelist: true, StrictTerminal: true},
-		Capability:    CapabilitySettings{StreamOnlyLearning: true, LearnTTLSeconds: 21600},
-		FCOCompat:     FCOCompatSettings{Mode: FCOCompatModeReactive, AdminNames: []string{}},
+		FallbackGroup:  FallbackSettings{Enabled: true, ReturnStableSeconds: 120, BindingTTLSeconds: 600},
+		Reservation:    ReservationSettings{CacheAwareEstimate: true, OutputP99Cap: true},
+		Stream:         StreamSettings{PreludeStaging: true, NativePreludeWhitelist: true, StrictTerminal: true},
+		Capability:     CapabilitySettings{StreamOnlyLearning: true, LearnTTLSeconds: 21600},
+		FCOCompat:      FCOCompatSettings{Mode: FCOCompatModeReactive, AdminNames: []string{}},
+		EncryptedState: DefaultEncryptedStateSettings(),
 	}
 }
 
@@ -456,6 +458,8 @@ func (s Settings) Validate() error {
 		check(group > 0, "collab.local_ending.groups entries must be positive")
 	}
 
+	s.EncryptedState.validate(check)
+
 	if len(p) > 0 {
 		return &ValidationError{Problems: p}
 	}
@@ -525,6 +529,7 @@ func (s *Settings) normalize() {
 		s.FCOCompat.Mode = FCOCompatModeReactive
 	}
 	s.FCOCompat.AdminNames = normalizeFCOCompatAdminNames(s.FCOCompat.AdminNames)
+	s.EncryptedState.normalize()
 }
 
 // Normalized returns a copy with nil collections filled; handlers use it
@@ -711,6 +716,7 @@ func (s Settings) Clone() Settings {
 	for k, v := range s.Budget.ModelOverrides {
 		c.Budget.ModelOverrides[k] = v
 	}
+	c.EncryptedState = s.EncryptedState.clone()
 	c.normalize()
 	return c
 }

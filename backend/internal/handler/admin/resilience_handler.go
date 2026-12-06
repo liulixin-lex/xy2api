@@ -32,7 +32,7 @@ func decodeStrictJSON(c *gin.Context, dst any) bool {
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BadRequest(c, "Invalid request: "+err.Error()+replacedKeyHint(err))
 		return false
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
@@ -40,6 +40,16 @@ func decodeStrictJSON(c *gin.Context, dst any) bool {
 		return false
 	}
 	return true
+}
+
+// replacedKeyHint names the keys that replaced a removed settings key, so a
+// rejected save says what to write instead.
+func replacedKeyHint(err error) string {
+	if strings.Contains(err.Error(), `unknown field "holdout_percent"`) {
+		return "; encrypted_state.holdout_percent was split per behavior: write compaction_holdout_percent and " +
+			"current_task_holdout_percent at the same level (globally or in the same group override)"
+	}
+	return ""
 }
 
 // ResilienceHandler serves the gateway resilience administration endpoints.
@@ -85,6 +95,16 @@ func (h *ResilienceHandler) UpdateSettings(c *gin.Context) {
 	if namesGiven {
 		// Decoding into the current list would reuse its elements.
 		next.FCOCompat.AdminNames = nil
+	}
+	// The same applies to encrypted_state: a given group_overrides map
+	// replaces the current one (so groups can be removed) and a given
+	// lossy_grants list is decoded into fresh elements.
+	overridesGiven, grantsGiven := encryptedStateCollectionsGiven(body)
+	if overridesGiven {
+		next.EncryptedState.GroupOverrides = nil
+	}
+	if grantsGiven {
+		next.EncryptedState.LossyGrants = nil
 	}
 	c.Request.Body = io.NopCloser(bytes.NewReader(body))
 	if !decodeStrictJSON(c, &next) {
@@ -148,6 +168,23 @@ func checkFCOCompatPatch(body []byte) (bool, error) {
 		}
 	}
 	return true, nil
+}
+
+// encryptedStateCollectionsGiven reports whether the body sets
+// encrypted_state.group_overrides or encrypted_state.lossy_grants (null
+// included). It uses encoding/json so key matching resolves as in the strict
+// decode that follows; documents that do not decode are left to that decode.
+func encryptedStateCollectionsGiven(body []byte) (overrides, grants bool) {
+	var whole struct {
+		EncryptedState *struct {
+			GroupOverrides json.RawMessage `json:"group_overrides"`
+			LossyGrants    json.RawMessage `json:"lossy_grants"`
+		} `json:"encrypted_state"`
+	}
+	if json.Unmarshal(body, &whole) != nil || whole.EncryptedState == nil {
+		return false, false
+	}
+	return len(whole.EncryptedState.GroupOverrides) > 0, len(whole.EncryptedState.LossyGrants) > 0
 }
 
 func isJSONNull(raw json.RawMessage) bool {
