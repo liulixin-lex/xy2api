@@ -30,6 +30,15 @@ type RequestState struct {
 	mu                    sync.Mutex
 	diagnostic            *diagnosticRequest
 	conversionNotices     []apicompat.ConversionNotice
+	// opaqueTurn is the current logical turn (opaque_turn.go); contexts read
+	// the turn pinned to them, not this field.
+	opaqueTurn      atomic.Pointer[OpaqueTurn]
+	opaqueOwner     atomic.Pointer[opaqueOwner]
+	opaqueTurnBegun bool
+	// opaqueMu orders turn changes (begin, end) with the group and session
+	// handed to the current turn, so each lands in exactly one turn. It is
+	// taken before mu, never after it.
+	opaqueMu sync.Mutex
 
 	timing            timingTrace
 	bodyFirstRead     time.Time
@@ -210,9 +219,15 @@ func (s *RequestState) SetSession(groupID int64, sessionHash string, rec Session
 	if sessionHash == "" {
 		rec = nil
 	}
+	// The selection settles the current turn's view. The state and the turn
+	// are written in one step with respect to BeginOpaqueTurn, so the turn
+	// that receives the selection is the one current when it was stored.
+	unlock := s.lockOpaqueTurns()
+	defer unlock()
 	s.mu.Lock()
 	s.sessionGroupID, s.sessionHash, s.sessionRec = groupID, sessionHash, rec
 	s.mu.Unlock()
+	s.noteTurnSession(sessionHash)
 }
 
 // SetAvoided records the session's avoid set so schedulers can tell an
@@ -703,13 +718,15 @@ func (s *RequestState) MSSinceFirstOutput(now time.Time) int64 {
 	return max(0, now.Sub(at).Milliseconds())
 }
 
-// WithRequestState attaches st to ctx.
+// WithRequestState attaches st to ctx. An opaque turn pinned to ctx stays
+// pinned when it belongs to st's request (a collaboration child, a context
+// rebuilt with the same state) and is masked otherwise (opaque_turn.go).
 func WithRequestState(ctx context.Context, st *RequestState) context.Context {
 	if st == nil {
 		return ctx
 	}
 	st.freezeCollabSettings()
-	return context.WithValue(ctx, stateKey{}, st)
+	return maskForeignTurn(context.WithValue(ctx, stateKey{}, st), st)
 }
 
 // StateFrom returns the state of ctx, or nil.
@@ -726,9 +743,12 @@ func (s *RequestState) SetGroup(groupID int64) {
 	if s == nil {
 		return
 	}
+	unlock := s.lockOpaqueTurns()
+	defer unlock()
 	s.mu.Lock()
 	s.groupID = groupID
 	s.mu.Unlock()
+	s.noteTurnGroup()
 }
 
 // GroupID returns the API key's group (0 when unknown).
@@ -961,13 +981,17 @@ func (s *RequestState) MarkFallback(originGroupID int64) bool {
 	if s == nil {
 		return false
 	}
+	unlock := s.lockOpaqueTurns()
+	defer unlock()
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.fallbackUsed {
+		s.mu.Unlock()
 		return false
 	}
 	s.fallbackUsed = true
 	s.originGroupID = originGroupID
+	s.mu.Unlock()
+	s.noteTurnGroup()
 	return true
 }
 
