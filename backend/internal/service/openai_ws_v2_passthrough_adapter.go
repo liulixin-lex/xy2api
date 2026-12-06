@@ -32,6 +32,7 @@ type openAIWSClientFrameConn struct {
 	// model identifier they supplied for the current turn.
 	restoreResponseModel func([]byte) []byte
 	restoreToolNames     func([]byte) []byte
+	observeMarkers       func([]byte)
 }
 
 // openAIWSPolicyEnforcingFrameConn wraps a client-side FrameConn and runs
@@ -749,6 +750,9 @@ func (c *openAIWSClientFrameConn) WriteFrame(ctx context.Context, msgType coderw
 	err := c.conn.Write(ctx, msgType, payload)
 	if err == nil {
 		noteGatewayWSOutput(c.controlCtx, payload)
+		if c.observeMarkers != nil {
+			c.observeMarkers(payload)
+		}
 	}
 	return err
 }
@@ -1135,7 +1139,16 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 	turnHasEncryptedContent.Store(openAIEncryptedContentForWSTurn(originalFirstClientMessage, false))
 	turnLifecycle := newOpenAIWSPassthroughTurnLifecycle(true)
 	var acceptedTurnStartedAt atomic.Pointer[time.Time]
+	// The client relay installs the next turn before it writes upstream.
+	// The upstream relay exclusively observes and settles that turn's writes.
+	var markers atomic.Pointer[opaqueMarkerMatch]
+	// The client relay owns this flag. Control frames can add persistent
+	// upstream context that a later response.create does not carry.
+	var sessionMarkerHistory bool
+	markers.Store(startOpaqueMarkerWSMatch(firstCtx, originalFirstClientMessage, false, s.opaqueMarkerAlert(firstCtx, account)))
+	defer func() { markers.Swap(nil).finish(true) }()
 	clientFrameConn := &openAIWSClientFrameConn{
+		observeMarkers:       func(payload []byte) { markers.Load().observeWS(payload) },
 		conn:                 clientConn,
 		controlCtx:           ctx,
 		interTurnIdleTimeout: s.openAIWSIngressInterTurnIdleTimeout(),
@@ -1343,6 +1356,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 				SetOpsUpstreamModel(c, actualModel)
 				responseCreateAtCopy := responseCreateAt
 				acceptedTurnStartedAt.Store(&responseCreateAtCopy)
+				markers.Store(startOpaqueMarkerWSMatch(policyCtx, originalPayload, sessionMarkerHistory, s.opaqueMarkerAlert(policyCtx, account)))
 				turnHasEncryptedContent.Store(openAIEncryptedContentForWSTurn(originalPayload, turnHasEncryptedContent.Load()))
 				acceptedTurn = true
 			}
@@ -1382,8 +1396,18 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 			if readErr != nil {
 				return msgType, payload, readErr
 			}
-			if (msgType == coderws.MessageText || msgType == coderws.MessageBinary) && strings.TrimSpace(gjson.GetBytes(payload, "type").String()) == "response.create" {
-				return msgType, payload, nil
+			if msgType == coderws.MessageText || msgType == coderws.MessageBinary {
+				switch strings.TrimSpace(gjson.GetBytes(payload, "type").String()) {
+				case "response.create":
+					return msgType, payload, nil
+				case "response.cancel":
+					// Cancellation cannot supply new model context.
+				default:
+					// Arm before the write. Upstream output can race with
+					// its completion, and a failed write ends the relay.
+					sessionMarkerHistory = true
+					markers.Load().markPartialHistory()
+				}
 			}
 			if writeErr := upstreamFrameConn.WriteFrame(readCtx, msgType, payload); writeErr != nil {
 				return msgType, payload, &openAIWSControlWriteError{err: writeErr}
@@ -1440,6 +1464,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 				)
 			},
 			OnTurnComplete: func(turn openaiwsv2.RelayTurnResult) {
+				markers.Swap(nil).finish(turn.ClientWriteError != nil)
 				turnNo := int(completedTurns.Add(1))
 				if hooks != nil && hooks.TurnStarted != nil && !turn.StartedAt.IsZero() {
 					hooks.TurnStarted(turnNo, turn.StartedAt)
@@ -1712,6 +1737,9 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 	observer := qualityObserver.Load()
 	observer.finishTierRefusal()
 	observer.attachTierEvidence(result)
+	// A matcher left after the relay exits never had its terminal callback.
+	// Settle it before the fallback AfterTurn callbacks can seal the record.
+	markers.Swap(nil).finish(true)
 	turnCount := int(completedTurns.Load())
 	if relayExit == nil {
 		logOpenAIWSV2Passthrough(

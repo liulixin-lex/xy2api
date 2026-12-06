@@ -2614,3 +2614,19 @@ func TestLoadIgnoresRetiredGatewayConfig(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, cfg.Gateway.OpenAIHTTP2.Enabled)
 }
+
+func TestLoadUpstreamFingerprintConfig(t *testing.T) {
+	resetViperWithJWTSecret(t)
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.True(t, cfg.UpstreamFingerprint.Enabled)
+	require.Empty(t, cfg.UpstreamFingerprint.AccountIDs)
+
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	require.NoError(t, os.WriteFile(path, []byte("upstream_fingerprint:\n  enabled: false\n  account_ids: [7, 9]\n"), 0o600))
+	t.Setenv("CONFIG_FILE", path)
+	cfg, err = Load()
+	require.NoError(t, err)
+	require.False(t, cfg.UpstreamFingerprint.Enabled)
+	require.Equal(t, []int64{7, 9}, cfg.UpstreamFingerprint.AccountIDs)
+}

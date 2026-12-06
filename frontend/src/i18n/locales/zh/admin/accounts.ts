@@ -625,6 +625,33 @@ export default {
           OLLAMA_CLOUD_USAGE_REFRESH_RATE_LIMITED: '刷新过于频繁，请在 {retry_after_seconds} 秒后重试。'
         }
       },
+      upstreamFingerprint: {
+        title: '上游软件指纹',
+        authorized: '已授权主机 {count} 台',
+        disabled: '后台探测已关闭',
+        empty: '尚无已授权且配置了上游地址的可用账号。',
+        invalidHostname: '主机名含下划线，已跳过探测',
+        proxyConfigured: '已跳过探测（账号配置了代理）',
+        notChecked: '待探测',
+        checking: '正在读取指纹…',
+        loadFailed: '无法读取指纹。',
+        reload: '刷新结果',
+        queue: '立即排队探测',
+        queued: '已排队。探测仍沿用每主机 24 小时的间隔。',
+        queueFailed: '无法排队探测。',
+        family: {
+          direct: '官方直连',
+          wei: 'Wei 主干系',
+          ranxi: 'Ranxi 系',
+          other: '其他分支',
+          unknown: '未知'
+        },
+        range: {
+          before_history_omit: '早于历史省略功能',
+          history_omit: '含历史省略功能',
+          history_omit_display_cleanup: '含历史省略和回程显示清理'
+        }
+      },
       upstreamBilling: {
         trustWarning: '此倍率由上游站点针对当前 API Key 自行声明。XY2API 无法验证该值是否与实际扣费一致；上游站点或中间代理可能返回伪造、过期或被篡改的数据。请结合账单、余额变化和实际用量自行核验。',
         autoProbe: '自动探测上游声明倍率',

@@ -70,6 +70,7 @@ type OpenAITOTPConfig struct {
 }
 
 type Config struct {
+	UpstreamFingerprint     UpstreamFingerprintConfig     `mapstructure:"upstream_fingerprint"`
 	ManagementMCP           ManagementMCPConfig           `mapstructure:"management_mcp"`
 	MCP                     MCPConfig                     `mapstructure:"mcp"`
 	OpenAITOTP              OpenAITOTPConfig              `mapstructure:"openai_totp"`
@@ -118,6 +119,12 @@ type Config struct {
 
 	// Enforce only API-key spending windows in simple mode.
 	SimpleModeKeyRateLimitEnabled bool `mapstructure:"simple_mode_key_rate_limit_enabled" yaml:"simple_mode_key_rate_limit_enabled"`
+}
+
+// UpstreamFingerprintConfig selects accounts for anonymous public-settings probes.
+type UpstreamFingerprintConfig struct {
+	Enabled    bool    `mapstructure:"enabled"`
+	AccountIDs []int64 `mapstructure:"account_ids"`
 }
 
 // SimpleModeConfig controls startup behavior in simple mode.
@@ -2013,6 +2020,8 @@ func configureConfigSource(setConfigFile, addConfigPath func(string)) {
 }
 
 func setDefaults() {
+	viper.SetDefault("upstream_fingerprint.enabled", true)
+	viper.SetDefault("upstream_fingerprint.account_ids", []int64{})
 	viper.SetDefault("run_mode", RunModeStandard)
 	viper.SetDefault("management_mcp.public_url", "")
 	viper.SetDefault("mcp.enabled", false)

@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
 	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 )
@@ -166,6 +167,10 @@ func (s *OpsSystemLogSink) shouldIndex(event *logger.LogEvent) bool {
 	level := strings.ToLower(strings.TrimSpace(event.Level))
 	switch level {
 	case "warn", "warning", "error", "fatal", "panic", "dpanic":
+		return true
+	}
+
+	if event.Message == opaquestate.EventFingerprint {
 		return true
 	}
 

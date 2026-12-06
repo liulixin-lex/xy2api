@@ -487,6 +487,7 @@ var ErrNoAvailableCompactAccounts = errors.New("no available accounts support /r
 
 // OpenAIGatewayService handles OpenAI API gateway operations
 type OpenAIGatewayService struct {
+	upstreamFingerprint   *UpstreamFingerprintService
 	collabRecords         *resilience.SafeCollabRecordsStore
 	collabRecordsMu       sync.Mutex
 	collabRecordsClosed   bool

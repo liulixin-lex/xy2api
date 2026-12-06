@@ -62,6 +62,7 @@ func (s *OpenAIGatewayService) ForwardAsChatCompletions(
 	promptCacheKey string,
 	defaultMappedModel string,
 ) (result *OpenAIForwardResult, forwardErr error) {
+	defer startOpaqueMarkerHTTP(ctx, c, body, s.opaqueMarkerAlert(ctx, account))(&forwardErr)
 	ctx, tierAttempt := withOpenAITierAttempt(ctx, body)
 	defer func() {
 		tierAttempt.finish(result)
@@ -1349,6 +1350,7 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 			return true
 		}
 
+		noteConvertedOpaqueMarkerTool(c, event.Type, payload)
 		if holdPrelude {
 			if err := pendingPrelude.add(event, len(payload)); err != nil {
 				failoverErr := s.newOpenAIStreamFailoverError(c, account, false, requestID, nil, "OpenAI compatibility prelude staging limit exceeded")

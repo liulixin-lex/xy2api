@@ -7426,6 +7426,36 @@
  },
  {
   "method": "GET",
+  "path": "/accounts/upstream-fingerprints",
+  "group": "admin",
+  "reg": "registerAccountRoutes",
+  "module": "accounts",
+  "level": "view",
+  "any_of": [],
+  "flags": [],
+  "target": null,
+  "fields": null,
+  "redact": [],
+  "ws": false
+ },
+ {
+  "method": "POST",
+  "path": "/accounts/upstream-fingerprints/refresh",
+  "group": "admin",
+  "reg": "registerAccountRoutes",
+  "module": "accounts",
+  "level": "manage",
+  "any_of": [],
+  "flags": [
+   "accounts.upstream_address"
+  ],
+  "target": null,
+  "fields": null,
+  "redact": [],
+  "ws": false
+ },
+ {
+  "method": "GET",
   "path": "/accounts/upstream-balances",
   "group": "admin",
   "reg": "registerAccountRoutes",

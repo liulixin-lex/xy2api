@@ -29,36 +29,16 @@ func validateImageAssetURL(u *url.URL) error {
 	return nil
 }
 
-// Resolve once and pass only vetted numeric addresses to the direct dialer or
-// trusted proxy. The original authority remains in HTTP Host, SNI and TLS checks.
 func dialPublicImageAsset(ctx context.Context, network, address string, dial func(context.Context, string, string) (net.Conn, error)) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
 		return nil, err
 	}
-	ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	ips, err := resolvePublicOutbound(ctx, host, net.DefaultResolver.LookupIPAddr)
 	if err != nil {
 		return nil, err
 	}
-	if len(ips) == 0 {
-		return nil, errors.New("image destination has no addresses")
-	}
-	for _, addr := range ips {
-		if !addr.IP.IsGlobalUnicast() || isPrivateIP(addr.IP) || addr.Zone != "" {
-			return nil, errors.New("image destination is not public")
-		}
-	}
-	for _, addr := range ips {
-		var conn net.Conn
-		conn, err = dial(ctx, network, net.JoinHostPort(addr.IP.String(), port))
-		if err == nil {
-			return conn, nil
-		}
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-	}
-	return nil, err
+	return dialPublicOutbound(ctx, network, port, ips, dial)
 }
 
 type imageAssetProxySelector func(*http.Request) (*url.URL, error)

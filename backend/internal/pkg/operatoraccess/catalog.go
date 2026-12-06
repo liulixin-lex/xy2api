@@ -625,6 +625,8 @@ var catalog = map[string]Entry{
 	"POST /users/batch-limits":                                                 {Kind: KindModule, Module: "users", Level: LevelManage, Target: "user_body_ids", Fields: "user_batch_no_all"},
 	"POST /users/batch-status":                                                 {Kind: KindModule, Module: "users", Level: LevelManage, Target: "user_body_ids"},
 	"GET /api/v1/pages":                                                        {Kind: KindSuperOnly},
+	"GET /accounts/upstream-fingerprints":                                      {Kind: KindModule, Module: "accounts", Level: LevelView},
+	"POST /accounts/upstream-fingerprints/refresh":                             {Kind: KindModule, Module: "accounts", Level: LevelManage, Flags: []Flag{FlagAccountsUpstreamAddress}},
 	"GET /accounts/upstream-balances":                                          {Kind: KindModule, Module: "accounts", Level: LevelView},
 	"GET /me/access":                                                           {Kind: KindAnyAdmin},
 	"GET /users/:id/operator-permissions":                                      {Kind: KindSuperOnly},

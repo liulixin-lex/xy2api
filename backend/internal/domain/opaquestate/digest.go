@@ -33,6 +33,9 @@ import (
 // Everything that comes from outside the gateway is tenant scoped, including
 // the upstream's request IDs: they arrive in response headers and bodies and
 // some paths return them to the client.
+//
+// As an exception, upstream_host is process scoped because it comes from the
+// administrator's account configuration and tenants do not see the endpoint.
 type DigestDomain struct {
 	_ tag[DigestDomain]
 	enum
@@ -49,11 +52,12 @@ var (
 	DomainCompactionNotice  = DigestDomain{enum: enum{"compaction_notice"}}   // compaction notice state key; tenant
 	DomainReasoningText     = DigestDomain{enum: enum{"reasoning_text"}}      // plaintext reasoning cache key; tenant
 	DomainBudgetEvent       = DigestDomain{enum: enum{"budget_event"}}        // stop-line idempotency event ID; process
+	DomainUpstreamHost      = DigestDomain{enum: enum{"upstream_host"}}       // configured upstream hostname; process
 )
 
 var digestDomains = newRegistry(DomainItemID, DomainCredential, DomainUpstreamRequestID,
 	DomainUnknownText, DomainUnknownCode, DomainChainSession, DomainChainBody,
-	DomainCompactionNotice, DomainReasoningText, DomainBudgetEvent)
+	DomainCompactionNotice, DomainReasoningText, DomainBudgetEvent, DomainUpstreamHost)
 
 func DigestDomains() []DigestDomain                   { return digestDomains.list() }
 func ParseDigestDomain(s string) (DigestDomain, bool) { return digestDomains.parse(s) }
@@ -77,7 +81,7 @@ func ParseDigestScope(s string) (DigestScope, bool) { return digestScopes.parse(
 // Scope returns the domain's scope (the zero value for an undeclared domain).
 func (d DigestDomain) Scope() DigestScope {
 	switch d {
-	case DomainCredential, DomainBudgetEvent:
+	case DomainCredential, DomainBudgetEvent, DomainUpstreamHost:
 		return DigestScopeProcess
 	case DomainItemID, DomainUpstreamRequestID, DomainUnknownText, DomainUnknownCode, DomainChainSession,
 		DomainChainBody, DomainCompactionNotice, DomainReasoningText:

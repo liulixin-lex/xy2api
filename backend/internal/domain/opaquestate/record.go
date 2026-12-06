@@ -197,30 +197,36 @@ type Output struct {
 	MergeIdentityConflict int            `json:"merge_identity_conflict"`
 }
 
-// Markers is the known-marker scan of the output and inbound history. When
-// the output was not scannable the counts are written as null, so "not
-// scanned" and "scanned, zero hits" stay distinct.
+// Markers is the known-marker scan of the output and inbound history.
+// Indeterminate counts output hits whose full model input could not be checked.
 type Markers struct {
-	OutputScannable bool
-	InHistory       int
-	FirstOutput     int
-	UserQuoted      int
+	OutputScannable         bool
+	InboundRolesUnscannable bool
+	InHistory               int
+	FirstOutput             int
+	UserQuoted              int
+	Indeterminate           int
 }
 
-// MarshalJSON writes the counts, or null counts when not scannable.
+// MarshalJSON preserves null for unavailable counts and zero for scanned misses.
 func (m Markers) MarshalJSON() ([]byte, error) {
-	count := func(n int) *int {
-		if !m.OutputScannable {
+	count := func(n int, available bool) *int {
+		if !available {
 			return nil
 		}
 		return &n
 	}
+	rolesScannable := m.OutputScannable && !m.InboundRolesUnscannable
 	return json.Marshal(struct {
 		OutputScannable bool `json:"output_scannable"`
 		InHistory       *int `json:"in_history"`
 		FirstOutput     *int `json:"first_output"`
 		UserQuoted      *int `json:"user_quoted"`
-	}{m.OutputScannable, count(m.InHistory), count(m.FirstOutput), count(m.UserQuoted)})
+		Indeterminate   *int `json:"indeterminate,omitempty"`
+	}{
+		m.OutputScannable, count(m.InHistory, rolesScannable), count(m.FirstOutput, m.OutputScannable),
+		count(m.UserQuoted, rolesScannable), count(m.Indeterminate, m.OutputScannable && m.Indeterminate > 0),
+	})
 }
 
 // ClassifyDiff is a difference between the legacy predicates and the unified

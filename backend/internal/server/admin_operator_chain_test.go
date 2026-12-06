@@ -312,6 +312,7 @@ type operatorChain struct {
 	w            *chainWrites
 	users        *chainUsers
 	accounts     *chainAccounts
+	account      *adminhandler.AccountHandler
 	groups       *chainGroups
 	proxies      *chainProxies
 	query        *chainQuery
@@ -408,6 +409,7 @@ func newOperatorChain(t *testing.T, role string, modules bool, flags []operatora
 	f.http = &chainHTTP{}
 	gemini := service.NewGeminiOAuthService(f.proxies, nil, nil, chainDrive{}, cfg)
 	account := adminhandler.NewAccountHandler(f.admin, nil, nil, gemini, nil, nil, nil, nil, service.NewAccountTestService(f.accounts, nil, nil, nil, nil, f.http, cfg, nil), nil, nil, nil, nil, nil)
+	f.account = account
 	user := adminhandler.NewUserHandler(f.admin, nil, nil, nil, nil, users, f.settings)
 	group := adminhandler.NewGroupHandler(f.admin, nil, nil)
 	proxy := adminhandler.NewProxyHandler(f.admin)
@@ -437,6 +439,8 @@ func newOperatorChain(t *testing.T, role string, modules bool, flags []operatora
 	g.PUT("/accounts/:id", account.Update)
 	g.GET("/accounts/:id", account.GetByID)
 	g.GET("/accounts", account.List)
+	g.GET("/accounts/upstream-fingerprints", account.GetUpstreamFingerprints)
+	g.POST("/accounts/upstream-fingerprints/refresh", account.RefreshUpstreamFingerprints)
 	g.POST("/accounts/:id/duplicate", account.Duplicate)
 	g.POST("/accounts/:id/shadow", adminhandler.NewOpenAIOAuthHandler(nil, f.admin, nil, nil).CreateShadow)
 	g.POST("/accounts/models/sync-upstream-preview", account.SyncUpstreamModelsPreview)
@@ -1417,4 +1421,84 @@ func (r *chainGroups) CopyAccountMembers(ctx context.Context, _ int64, _ []int64
 func (r *chainGroups) SetMemberPinned(ctx context.Context, _, _ int64, _ bool) error {
 	r.w.record(ctx, "group.pin")
 	return nil
+}
+
+type chainFingerprintCache struct{}
+
+func (chainFingerprintCache) Reserve(context.Context, string, time.Duration) (bool, error) {
+	return false, nil // No case needs to send a probe.
+}
+
+func (chainFingerprintCache) Read(context.Context, string) ([]byte, error) {
+	return []byte(`{"family":"ranxi","sub2api":true,"version":"2.27.0-operator-relay.example.test+operator-relay.example.test","features":["operator-relay.example.test"],"history_range":"operator-relay.example.test","probe_status":"operator-relay.example.test","error":"operator-relay.example.test","checked_at":"2026-12-05T00:00:31.123456789Z"}`), nil
+}
+
+func (chainFingerprintCache) Write(context.Context, string, []byte, time.Duration) error {
+	return fmt.Errorf("unexpected fingerprint write")
+}
+
+func TestUpstreamFingerprintOperatorPermissionMatrix(t *testing.T) {
+	for _, tc := range []struct {
+		name, role    string
+		level         operatoraccess.Level
+		address       bool
+		read, refresh int
+	}{
+		{"no_module", service.RoleOperator, operatoraccess.LevelNone, true, http.StatusForbidden, http.StatusForbidden},
+		{"view_redacted", service.RoleOperator, operatoraccess.LevelView, false, http.StatusOK, http.StatusForbidden},
+		{"view_address", service.RoleOperator, operatoraccess.LevelView, true, http.StatusOK, http.StatusForbidden},
+		{"manage_redacted", service.RoleOperator, operatoraccess.LevelManage, false, http.StatusOK, http.StatusForbidden},
+		{"manage_address", service.RoleOperator, operatoraccess.LevelManage, true, http.StatusOK, http.StatusAccepted},
+		{"admin", service.RoleAdmin, operatoraccess.LevelNone, false, http.StatusOK, http.StatusAccepted},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var flags []operatoraccess.Flag
+			if tc.address {
+				flags = append(flags, operatoraccess.FlagAccountsUpstreamAddress)
+			}
+			chain := newOperatorChain(t, tc.role, false, flags, false)
+			permissions := operatoraccess.Permissions{Modules: map[operatoraccess.Module]operatoraccess.Level{}, Flags: map[operatoraccess.Flag]bool{}}
+			if tc.level != operatoraccess.LevelNone {
+				permissions.Modules["accounts"] = tc.level
+			}
+			if tc.address {
+				permissions.Flags[operatoraccess.FlagAccountsUpstreamAddress] = true
+			}
+			raw, err := json.Marshal(permissions.Wire())
+			require.NoError(t, err)
+			chain.permissions.raw = raw
+			const host = "operator-relay.example.test"
+			chain.accounts.row.Credentials["base_url"] = "https://" + host
+			chain.cfg.UpstreamFingerprint = config.UpstreamFingerprintConfig{Enabled: true, AccountIDs: []int64{chain.accounts.row.ID}}
+			worker := service.ProvideUpstreamFingerprintService(chain.cfg, chain.accounts, chainFingerprintCache{}, &service.OpenAIGatewayService{})
+			t.Cleanup(worker.Stop)
+			chain.account.SetUpstreamFingerprintService(worker)
+
+			read := chain.do(http.MethodGet, "/accounts/upstream-fingerprints", "")
+			require.Equal(t, tc.read, read.Code, read.Body.String())
+			if read.Code == http.StatusOK {
+				if tc.address || tc.role == service.RoleAdmin {
+					require.Contains(t, read.Body.String(), `"host":"`+host+`"`)
+					require.Contains(t, read.Body.String(), `"account_ids":[10]`)
+					require.Contains(t, read.Body.String(), `"version":"2.27.0-`+host+`+`+host+`"`)
+					require.Contains(t, read.Body.String(), `"checked_at":"2026-12-05T00:00:31.123456789Z"`)
+				} else {
+					require.NotContains(t, read.Body.String(), host)
+					var envelope struct {
+						Data struct {
+							Hosts []json.RawMessage `json:"hosts"`
+						} `json:"data"`
+					}
+					require.NoError(t, json.Unmarshal(read.Body.Bytes(), &envelope))
+					require.Len(t, envelope.Data.Hosts, 1)
+					require.JSONEq(t, `{"snapshot":{"family":"ranxi","version":"2","checked_at":"2026-12-05T00:00:00Z"}}`, string(envelope.Data.Hosts[0]))
+				}
+			}
+			refresh := chain.do(http.MethodPost, "/accounts/upstream-fingerprints/refresh", "{}")
+			require.Equal(t, tc.refresh, refresh.Code, refresh.Body.String())
+			if tc.refresh == http.StatusAccepted {
+				require.Contains(t, refresh.Body.String(), `"queued":true`)
+			}
+		})
+	}
 }

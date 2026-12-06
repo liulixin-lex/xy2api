@@ -779,6 +779,33 @@ export default {
           OLLAMA_CLOUD_USAGE_REFRESH_RATE_LIMITED: 'Refresh is limited. Try again in {retry_after_seconds} seconds.'
         }
       },
+      upstreamFingerprint: {
+        title: 'Upstream software fingerprints',
+        authorized: '{count} authorized hosts',
+        disabled: 'Probing is disabled',
+        empty: 'No active authorized accounts have an upstream address.',
+        invalidHostname: 'Probe skipped because the hostname contains an underscore',
+        proxyConfigured: 'Probe skipped because the account uses a proxy',
+        notChecked: 'Pending',
+        checking: 'Loading fingerprints…',
+        loadFailed: 'Could not load fingerprints.',
+        reload: 'Refresh results',
+        queue: 'Queue probe',
+        queued: 'Probe queued. The 24-hour interval per host still applies.',
+        queueFailed: 'Could not queue the probe.',
+        family: {
+          direct: 'Official endpoint',
+          wei: 'Wei mainline',
+          ranxi: 'Ranxi family',
+          other: 'Other branch',
+          unknown: 'Unknown'
+        },
+        range: {
+          before_history_omit: 'Before history omission',
+          history_omit: 'Includes history omission',
+          history_omit_display_cleanup: 'Includes history omission and output display cleanup'
+        }
+      },
       upstreamBilling: {
         trustWarning: 'This rate is declared by the upstream site for the current API key. XY2API cannot verify that it matches actual charges. The upstream site or an intermediary may return forged, stale, or modified data. Verify it against bills, balance changes, and actual usage.',
         autoProbe: 'Automatically probe upstream declared rate',

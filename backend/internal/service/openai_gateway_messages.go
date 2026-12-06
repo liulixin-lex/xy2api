@@ -36,6 +36,7 @@ func (s *OpenAIGatewayService) ForwardAsAnthropic(
 	promptCacheKey string,
 	defaultMappedModel string,
 ) (forwardResult *OpenAIForwardResult, forwardErr error) {
+	defer startOpaqueMarkerHTTP(ctx, c, body, s.opaqueMarkerAlert(ctx, account))(&forwardErr)
 	normalizedBody, streamErr := pkghttputil.NormalizeInferenceStream(body)
 	if streamErr != nil {
 		writeAnthropicError(c, http.StatusBadRequest, "invalid_request_error", streamErr.Error())
@@ -1054,6 +1055,7 @@ func (s *OpenAIGatewayService) readOpenAICompatBufferedTerminal(
 				event.Response.Status = terminal.Status
 			}
 		}
+		noteConvertedOpaqueMarkerTool(c, event.Type, payload)
 		acc.ProcessEvent(&event)
 		if err := acc.Err(); err != nil {
 			return nil, err
@@ -1441,6 +1443,7 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 			}
 		}
 
+		noteConvertedOpaqueMarkerTool(c, event.Type, payload)
 		// Convert to Anthropic events
 		if holdPrelude {
 			if err := pendingPrelude.add(event, len(payload)); err != nil {

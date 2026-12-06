@@ -84,6 +84,7 @@ func TestOpaqueStateDigestScopes(t *testing.T) {
 	require.Equal(t, DigestScopeTenant, DomainItemID.Scope())
 	require.Equal(t, DigestScopeProcess, DomainCredential.Scope())
 	require.Equal(t, DigestScopeProcess, DomainBudgetEvent.Scope())
+	require.Equal(t, DigestScopeProcess, DomainUpstreamHost.Scope())
 	require.Equal(t, DigestScopeTenant, DomainUpstreamRequestID.Scope(), "an upstream's request ID is external data")
 }
 

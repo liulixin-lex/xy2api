@@ -66,6 +66,7 @@ func ProvideAdminHandlers(
 	opencodeGoUsage *service.OpenCodeGoUsageService,
 	claudeResetCredits *service.ClaudeResetCreditService,
 	upstreamBalance *service.UpstreamBalanceService,
+	upstreamFingerprint *service.UpstreamFingerprintService,
 	operatorAccessHandler *admin.OperatorAccessHandler,
 	openAITOTPHandler *admin.OpenAITOTPHandler,
 ) *AdminHandlers {
@@ -77,6 +78,7 @@ func ProvideAdminHandlers(
 	accountHandler.SetOpenCodeGoUsageService(opencodeGoUsage)
 	accountHandler.SetClaudeResetCreditService(claudeResetCredits)
 	accountHandler.SetUpstreamBalanceService(upstreamBalance)
+	accountHandler.SetUpstreamFingerprintService(upstreamFingerprint)
 	return &AdminHandlers{
 		OpenAITOTP:             openAITOTPHandler,
 		OperatorAccess:         operatorAccessHandler,
