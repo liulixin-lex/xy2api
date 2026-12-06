@@ -103,7 +103,19 @@ beforeEach(() => {
   probes.__dtTrace = {}
 })
 
+/** Review RB #8: window properties a test redefines, restored after it (jsdom's own are plain values, scrollY 0). */
+const redefined: Array<[PropertyKey, PropertyDescriptor | undefined]> = []
+const redefine = (name: PropertyKey, get: () => number) => {
+  redefined.push([name, Object.getOwnPropertyDescriptor(window, name)])
+  Object.defineProperty(window, name, { configurable: true, get })
+}
+
 afterEach(() => {
+  for (const [name, descriptor] of redefined.reverse()) {
+    if (descriptor) Object.defineProperty(window, name, descriptor)
+    else delete (window as unknown as Record<PropertyKey, unknown>)[name]
+  }
+  redefined.length = 0
   for (const w of wrappers) if (w.exists()) w.unmount()
   wrappers = []
   delete probes.__dtSwitch
@@ -130,7 +142,8 @@ describe('the switch to the window: work per record in its tasks', () => {
     expect(step).toBeGreaterThanOrEqual(N)
     expect(step).toBeLessThan(1.5 * N)
     // The sizing step's pass found every record measured for this data and layout: the switch reads no signature.
-    expect(markOf('enter').sigs - markOf('sized').sigs).toBe(0)
+    // Review RB #1: the signatures' watch starts with that pass (in its task: one cached read per record).
+    expect(markOf('enter').sigs - markOf('sized').sigs).toBeLessThanOrEqual(N)
   })
 
   it('checks every record again when the data changed since that pass', async () => {
@@ -145,15 +158,17 @@ describe('the switch to the window: work per record in its tasks', () => {
     expect(w.findAll('tbody.table-body > tr[data-row-id]')[0].attributes('data-row-id')).toBe('5001')
   })
 
-  it('starts the in-place signature watch once the switch has ended, not in its first task', async () => {
+  it('takes no record’s signature in the switch’s tasks, nor checks them all again when it ends', async () => {
     mountWindow({ data: rows(1, N) })
     await until(() => noted('window'))
     // Between the switch and its first unmount step (its own task's render included), no record was checked again.
     expect(markOf('chunk').remeasures - markOf('enter').remeasures).toBe(0)
     expect(markOf('chunk').sigs - markOf('enter').sigs).toBe(0)
     await vi.advanceTimersByTimeAsync(50)
-    // Once it has ended, the watch starts and checks the records once (a change made during the switch is seen then).
-    expect((probes.__dtTrace?.remeasures ?? 0) - markOf('window').remeasures).toBe(1)
+    // Review RB #1: the signatures' watch runs from the pass the switch trusts (it signed every record), so neither the
+    // window coming on nor the switch's end checks every record again; a change is measured when it happens
+    // (DataTable.review.r21.spec.ts).
+    expect((probes.__dtTrace?.remeasures ?? 0) - markOf('window').remeasures).toBe(0)
   })
 
   it('an unmount step reads each hidden row’s key once (its memo), not again for its vnode or to hide it', async () => {
@@ -199,8 +214,8 @@ describe('rows the window keeps through a refresh', () => {
     // The reader in the middle of the page: the window's rows are records 40 or so on, below the top spacer. The page
     // scrolls where the table asks (the reader's row held through the refresh).
     let y = 3000
-    Object.defineProperty(window, 'scrollY', { configurable: true, get: () => y })
-    Object.defineProperty(window, 'pageYOffset', { configurable: true, get: () => y })
+    redefine('scrollY', () => y)
+    redefine('pageYOffset', () => y)
     vi.spyOn(window, 'scrollTo').mockImplementation(((options: ScrollToOptions | number, top?: number) => {
       y = typeof options === 'number' ? (top ?? y) : (options.top ?? y)
       window.dispatchEvent(new Event('scroll'))
@@ -233,8 +248,6 @@ describe('rows the window keeps through a refresh', () => {
       const id = Number(tr.attributes('data-row-id'))
       expect(tr.attributes('data-index')).toBe(String(next.findIndex((r) => r.id === id)))
     }
-    delete (window as unknown as { scrollY?: number }).scrollY
-    delete (window as unknown as { pageYOffset?: number }).pageYOffset
   })
 })
 
@@ -281,5 +294,12 @@ describe('a refresh that brings a phone identity of more than two lines (S2 at 4
     const el = await refresh(rec(1001, 'short'))
     await vi.advanceTimersByTimeAsync(20)
     expect(released(el)).toBe(false)
+  })
+})
+
+describe('the window these specs leave (review RB #8)', () => {
+  it('still reads jsdom’s own scroll position after the mid-page case (its getters were deleted, not restored)', () => {
+    expect(window.scrollY).toBe(0)
+    expect(window.pageYOffset).toBe(0)
   })
 })
