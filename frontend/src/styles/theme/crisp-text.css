@@ -79,6 +79,38 @@
     var(--sp-air);
 }
 :root[data-fx~="space"] .app-bg { display: none; }
+/* 第二十一轮 A3 · V2：高分屏桌面上，晕染改为随页面滚动，画进文档自己的滚动层。
+   根上的 fixed 背景让 Chrome 在像素比 ≥ 1.5 时把晕染放进一个不随滚动的层，文档的滚动层因此是透明的：主区的字全是灰度
+   （Windows 150% 实测 12 页里 11 页），每滚一帧还要重画、重新合成这层（/keys、/admin/users 约少 20 帧）。
+   不写 fixed，晕染就和内容画在同一个不透明的滚动层里：字回到 ClearType，滚动不再重画。
+   - 页面顶端（未滚动时）和原来逐像素一致：每层仍按视口大小铺在文档最上面一屏（100% × 100vh）。
+   - 往下滚：浅色顶部 400px 的天蓝晕染随内容上移、滚走（吸顶的浮条和雾带仍从视口顶端铺同一段，所以浮条一带保留那一丝天蓝）；
+     深色右上的天蓝、左下的薄荷随第一屏上移。第一屏底边以下接一段半屏高的过渡：沿底边的颜色（按同样的角度算出的横向渐变）
+     按缓动淡回页面底，没有一道硬边；再往下就是干净的页面底。
+   - 只在像素比 ≥ 1.5、821px 以上、Chrome 一类和桌面 Safari：iOS、Firefox 不动（原因同第二十一轮 A），手机外壳不动。
+     像素比判断分不出「150% 缩放的普通屏」，这里不影响 ClearType：晕染画进滚动层，那一层始终不透明。 */
+@media screen and (min-resolution: 1.5dppx) and (min-width: 821px) {
+  @supports not ((-webkit-touch-callout: none) or (-moz-orient: inline)) {
+    :root[data-fx~="space"] {
+      --sp-mint-a: color-mix(in oklab, var(--wash-mint) calc(var(--sp-wash-k) * 100%), transparent);
+      --sp-mint-b: color-mix(in oklab, var(--wash-mint) calc(var(--sp-wash-k) * 55%), transparent);
+      --sp-sky-a: color-mix(in oklab, var(--wash-sky) calc(var(--sp-wash-k) * 100%), transparent);
+      --sp-sky-b: color-mix(in oklab, var(--wash-sky) calc(var(--sp-wash-k) * 50%), transparent);
+      /* 续接段的横向停点：32° 渐变在第一屏底边上的位置是 x·sin32°/(W·sin32° + H·cos32°)，于是停点 s 落在
+         s·(W + H·cot32°) = s·100% + s·1.60033·100vh；238° 的天蓝是 (1 − s)·(W + H·tan32°)。 */
+      background:
+        var(--sp-wash) no-repeat,
+        linear-gradient(180deg, var(--sp-air) 0, color-mix(in oklab, var(--sp-air) 65%, transparent) 70px, transparent 160px) no-repeat,
+        linear-gradient(180deg, transparent 0, color-mix(in srgb, var(--sp-air) 12%, transparent) 25%, color-mix(in srgb, var(--sp-air) 40%, transparent) 50%,
+          color-mix(in srgb, var(--sp-air) 78%, transparent) 75%, var(--sp-air) 100%) 0 100vh / 100% 50vh no-repeat,
+        linear-gradient(32deg, var(--sp-mint-a) 0%, var(--sp-mint-b) 22%, transparent 52%) 0 0 / 100% 100vh no-repeat,
+        linear-gradient(238deg, var(--sp-sky-a) 0%, var(--sp-sky-b) 24%, transparent 56%) 0 0 / 100% 100vh no-repeat,
+        linear-gradient(90deg, var(--sp-mint-a) 0, var(--sp-mint-b) calc(22% + 35.2073vh), transparent calc(52% + 83.2172vh)) 0 100vh / 100% 50vh no-repeat,
+        linear-gradient(90deg, transparent calc(44% + 27.4938vh), var(--sp-sky-b) calc(76% + 47.4892vh), var(--sp-sky-a) calc(100% + 62.4858vh)) 0 100vh / 100% 50vh no-repeat,
+        var(--sp-air);
+    }
+  }
+}
 
 /* 2. 侧栏。侧栏本身固定定位、单独合成；底色画在 .sidebar__panel 上，原来是 78–82% 的半透明，导航又是一个可滚的透明层：
    整列导航都是灰度字。静止时底色改成实色，导航滚动层也铺同一实色；折叠动画进行中（.sidebar-sliding）导航不铺，
