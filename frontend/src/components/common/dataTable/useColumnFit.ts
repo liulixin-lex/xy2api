@@ -403,6 +403,8 @@ export function useColumnFit(options: ColumnFitOptions) {
   let kickFrame = 0
   let echoFrame = 0
   let refreshFitFrame = 0
+  /** Round 21: a phone identity's release, in the frame of the rows that need it (releaseTallIdentity). */
+  let releaseFrame = 0
   let cancelIdleFit: (() => void) | null = null
   let lastWide: boolean | null = null
   let lastRatio = 0
@@ -522,7 +524,9 @@ export function useColumnFit(options: ColumnFitOptions) {
     if (kickFrame) cancelAnimationFrame(kickFrame)
     if (echoFrame) cancelAnimationFrame(echoFrame)
     if (refreshFitFrame) cancelAnimationFrame(refreshFitFrame)
+    if (releaseFrame) cancelAnimationFrame(releaseFrame)
     refreshFitFrame = 0
+    releaseFrame = 0
     kickFrame = 0
     echoFrame = 0
   }
@@ -854,6 +858,22 @@ export function useColumnFit(options: ColumnFitOptions) {
     viewWidth: () => viewWidth,
     /** A phone's identity scrolls with the table (not frozen). */
     identityScrolls: () => identityScrolls,
+    /**
+     * Round 21: rows about to be shown hold a phone identity of more than two lines (the window's measures), so the
+     * identity scrolls with the table whatever the layout says (measureIdentity): released in their frame's animation
+     * callbacks, before its style and layout, so that frame lays the table out once. Released in the observer after
+     * that layout, the write laid it out again in the same frame (5–6 ms of style and layout at 6x in the refresh that
+     * brings such a record); written in the task that publishes the rows, a read later in that task laid out the old
+     * rows once more. Only ever releases; the observer's check still decides the rest, as before.
+     */
+    releaseTallIdentity() {
+      const tall = () => !identityScrolls && !wideLayout() && options.stickyFirstColumn() && hooks.windowed() && hooks.identityTall()
+      if (releaseFrame || !tall() || typeof requestAnimationFrame === 'undefined') return
+      releaseFrame = requestAnimationFrame(() => {
+        releaseFrame = 0
+        if (tall()) setIdentityScrolls(true)
+      })
+    },
     /** Round 20 phase 2: what the columns need now, without the fit's extra (the flip rule's input; columnNeedOf). */
     columnNeed
   }

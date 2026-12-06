@@ -604,6 +604,7 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
     state.shownFresh = fresh
     state.published.value = next
     updateSizer()
+    fit.releaseTallIdentity()
     applyHold(hold)
     void nextTick(() => {
       stageNote('shown', { rows: next.length })
@@ -630,6 +631,7 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
   /** Measures what the page shows but has not measured for its current layout, then applies it once no scroll is on. */
   function remeasure(all: boolean) {
     if (!windowed()) return
+    trace('remeasures')
     const data = sortedData.value ?? []
     const items = data.flatMap((row, index) => {
       const key = keyText(row, index)
@@ -780,6 +782,14 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
    * by the full render (its records are measured in turn); one during the switch is shown once it ends.
    * ========================================================================================================== */
   let fullToken = 0
+  /**
+   * Round 21: the last pass of runFull that found every record measured for the data, width generation and width
+   * signature it names. The switch, one frame later, takes it for these instead of checking every record again: each
+   * check reads the record's signature (a computed over every field it renders), 12 ms at 6x with 500 rows, inside the
+   * switch's own task. A record changed in place in between is measured again once the switch ends (the signatures'
+   * watch, below).
+   */
+  let verified: { data: readonly any[]; gen: number; wsig: string } | null = null
   /** Pending while the switch to the window unmounts the kept rows. */
   let switchDone: Promise<void> | null = null
   let endSwitch: (() => void) | null = null
@@ -804,6 +814,7 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
   function stopFull() {
     fullToken++
     fullSized = false
+    verified = null
     cloneBoxRef.value?.replaceChildren()
     if (state.keepRange.value) state.keepRange.value = null
     endSwitch?.()
@@ -928,6 +939,7 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
       const wsig = fullWidthSig()
       const size = perRecord > 0 ? Math.max(1, Math.min(50, Math.floor(FULL_BUDGET_MS / perRecord))) : FULL_FIRST
       const batch: Array<[string, any]> = []
+      const fromStart = cursor === 0
       while (cursor < data.length && batch.length < size) {
         const row = data[cursor]
         const key = keyText(row, cursor)
@@ -935,7 +947,9 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
         const m = measures.get(key)
         if (!m || !fullCurrent(row, m, wsig)) batch.push([key, row])
       }
+      if (!batch.length && fromStart) verified = { data, gen: widthGen, wsig }
       if (batch.length) {
+        verified = null
         rows ??= renderedRows()
         const trs = batch.map(([key]) => rows!.get(key))
         if (trs.some((tr) => !tr || !tr.isConnected)) {
@@ -1007,13 +1021,15 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
     const data = sortedData.value ?? []
     if (!body || !data.length) return false
     const wsig = fullWidthSig()
-    for (let i = 0; i < data.length; i++) if (!fullCurrent(data[i], measures.get(keyText(data[i], i)), wsig)) return false
+    const keys = data.map((row, index) => keyText(row, index))
+    const known = verified !== null && verified.data === data && verified.gen === widthGen && verified.wsig === wsig
+    if (!known) for (let i = 0; i < data.length; i++) if (!fullCurrent(data[i], measures.get(keys[i]), wsig)) return false
     const heights: number[] = []
     for (const tr of Array.from(body.children) as HTMLElement[]) {
       const key = tr.dataset.rowId
       if (key === undefined) continue
       const index = heights.length
-      if (index >= data.length || key !== keyText(data[index], index)) return false
+      if (index >= data.length || key !== keys[index]) return false
       const next = tr.nextElementSibling as HTMLElement | null
       const height = tr.getBoundingClientRect().height
       heights.push(next && next.dataset.rowId !== undefined ? height : height + state.rowTrim)
@@ -1021,8 +1037,8 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
     if (heights.length !== data.length) return false
     updateBodyOrigin()
     const hsig = heightSignature()
-    data.forEach((row, index) => {
-      const m = measures.get(keyText(row, index)) as RecordMeasure
+    keys.forEach((key, index) => {
+      const m = measures.get(key) as RecordMeasure
       m.h = heights[index]
       m.hsig = hsig
     })
@@ -1123,9 +1139,12 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
     // Rows given at mount are rendered in full, then windowed.
     if (!state.windowReady.value) void runFull(fullToken)
   })
-  // A record changed in place (a live update of its fields): measured again, its column and height follow.
+  // A record changed in place (a live update of its fields): measured again, its column and height follow. Round 21:
+  // from the end of the switch to the window (keepRange gone), not in the switch's own task: taking every record's
+  // signature there and checking them all again (remeasure) cost 8–10 ms of it at 6x with 500 rows, right after the
+  // switch had checked them (enterWindow). A change during the switch is measured once it ends.
   watch(
-    () => (windowed() ? (sortedData.value ?? []).map(recordSig).join('\u0003') : ''),
+    () => (windowed() && !state.keepRange.value ? (sortedData.value ?? []).map(recordSig).join('\u0003') : ''),
     () => remeasure(false),
     { flush: 'post' }
   )

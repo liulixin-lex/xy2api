@@ -199,7 +199,17 @@
                  and Vue moved the whole list of rows past it: every mounted row was taken out and put back, and the
                  focused one lost its focus (Firefox: Shift+Tab from the pager, after a Tab into the first row, ended on
                  the body). -->
-            <template v-for="item in windowRows" :key="item.gap ? item.key : resolveRowKey(item.row, item.index)">
+            <!-- Round 21: memoized on everything a row's vnode is made of (keep it in step with the bindings below), so
+                 the rows the switch to the window keeps hidden (all but a screenful of 500, until its chunks unmount
+                 them) are neither made nor patched again on each render (it made and patched all 500: 7–10 ms of the
+                 switch's first task at 6x, as much in each step after it). Every other row also changes with its list
+                 item, a new object whenever the rows are worked out again (renderRows): a row with a ref
+                 (measureRowComponent) is patched then, which writes its index when records arrive above it (a reused
+                 vnode skipped it and the virtualizer took the row for another: the held row moved 65 px for a frame).
+                 A spacer is memoized on its height. v-memo on a v-for <template> is compiled by Vue (its v-for
+                 transform); the lint rule does not know it. -->
+            <!-- eslint-disable-next-line vue/no-useless-template-attributes -->
+            <template v-for="item in windowRows" :key="item.gap ? item.key : resolveRowKey(item.row, item.index)" v-memo="item.gap ? [item.height, item.pad, tableColumnCount] : [item.hidden && !item.measure && !pauseRows ? null : item, item.row, item.place, item.measure || pauseRows, shouldVirtualize && !docWindow ? item.index : -1, columns, cellClasses, wrapBoxes, fillerAt, builtinSelectStickyClass, selectable, selectable && isRowSelected(item.row, item.index), isRowSelectable(item.row), selectable ? getRowSelectionLabel(item.row, item.index) : '', clickableRows, rowClass]">
             <tr v-if="item.gap" aria-hidden="true" :class="item.pad ? 'dt-spacer' : 'dt-gap dt-spacer'" :style="{ height: item.height + 'px' }">
               <td :colspan="tableColumnCount" class="dt-spacer-cell"></td>
             </tr>
@@ -301,7 +311,7 @@ import { useBoxAnchor } from './dataTable/boxAnchor'
 import { createWindowState, useDocumentWindow } from './dataTable/useDocumentWindow'
 import { useWindowFocus } from './dataTable/useWindowFocus'
 import { useRowHold } from './dataTable/useRowHold'
-import { buildRenderRows, nextLaidOut, withPads, type RenderRow } from './dataTable/windowRows'
+import { buildRenderRows, nextLaidOut, withPads, type RenderRow, type RowItem } from './dataTable/windowRows'
 import { windowingOff } from './dataTable/probes'
 import { holdReducedMotionRule } from './dataTable/reducedMotion'
 import { holdScrollIdle } from './dataTable/scrollIdle'
@@ -1382,15 +1392,17 @@ const syncHidden = () => {
   if (!docWindow) return
   const body = bodyRef.value
   if (!body || (!windowState.keepRange.value && !hiddenCount)) return
-  const hide = new Set<string>()
-  if (windowState.keepRange.value && windowing.value) for (const item of renderRows.value) if (!item.gap && item.hidden) hide.add(keyText(item.row, item.index))
+  const rows = windowState.keepRange.value && windowing.value ? (renderRows.value.filter((item) => !item.gap) as RowItem[]) : []
+  const trs = (Array.from(body.children) as HTMLElement[]).filter((tr) => tr.dataset.rowId !== undefined)
+  // Round 21: the body's record rows are the list's rows in its order (keyed), so each is paired with its item by
+  // place: the switch's first step hides some 480 rows of 500, and looking each up by key (a read of the record and of
+  // the table's key prop) was 3 ms of its task at 6x. By key only when the body does not hold the list's rows.
+  const byKey = rows.length && trs.length !== rows.length ? new Set(rows.flatMap((item) => (item.hidden ? [keyText(item.row, item.index)] : []))) : null
   let count = 0
-  for (const tr of Array.from(body.children) as HTMLElement[]) {
-    const key = tr.dataset.rowId
-    if (key === undefined) continue
-    const want = hide.has(key)
+  trs.forEach((tr, i) => {
+    const want = byKey ? byKey.has(tr.dataset.rowId as string) : !!rows[i]?.hidden
     if (want) count++
-    if (want === tr.hasAttribute('data-dt-hidden')) continue
+    if (want === tr.hasAttribute('data-dt-hidden')) return
     if (want) {
       tr.setAttribute('data-dt-hidden', '')
       tr.style.display = 'none'
@@ -1398,7 +1410,7 @@ const syncHidden = () => {
       tr.removeAttribute('data-dt-hidden')
       tr.style.removeProperty('display')
     }
-  }
+  })
   hiddenCount = count
 }
 watch(renderRows, syncHidden, { flush: 'post' })
