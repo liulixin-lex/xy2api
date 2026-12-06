@@ -43,6 +43,10 @@ type OpaqueTurn struct {
 	session      string
 	sessionKnown bool
 	frozen       atomic.Pointer[EncryptedStateView]
+
+	// settlers are the turn's settlement hooks (opaque-state wiring,
+	// opaque_wiring.go): they run once, before the turn's export.
+	settlers opaqueSettlers
 }
 
 // opaqueOwner is the small identity token of a root request state. Turns
@@ -274,27 +278,32 @@ func (t *OpaqueTurn) freezeLocked() EncryptedStateView {
 // Export makes the turn's record final and returns it as JSON, or nil when
 // the turn records nothing or its record is empty. It seals the turn first
 // (freezing its view and writing its assignment set if that has not
-// happened, even when the turn has no recorder), then seals the recorder:
-// every later write to it is dropped and counted
-// (opaquestate.WritesAfterSeal), so a second Export returns the same record.
-// The turn's single owner calls it once, after billing and the end-of-turn
-// callbacks have finished; a write that arrives after it is not part of the
-// export. A record taken from the recorder before the turn is sealed may
-// lack the assignment set, the denominator of the concurrent comparisons.
+// happened, even when the turn has no recorder), then exports the recorder
+// in its single critical section (opaquestate.Recorder.Export: the terminal
+// is capped by the last dispatch's evidence and the repair invariant is
+// checked under the same lock that seals and encodes the record); every
+// later write to it is dropped and counted (opaquestate.WritesAfterSeal),
+// so a second Export returns the same record. The turn's single owner calls
+// it once, after billing and the end-of-turn callbacks have finished; a
+// write that arrives after it is not part of the export. A record taken
+// from the recorder before the turn is sealed may lack the assignment set,
+// the denominator of the concurrent comparisons.
 func (t *OpaqueTurn) Export() ([]byte, error) {
+	_, raw, err := t.export()
+	return raw, err
+}
+
+// export is Export that also returns the sealed snapshot the JSON encodes.
+func (t *OpaqueTurn) export() (opaquestate.Snapshot, []byte, error) {
+	return t.exportWithShadows(nil)
+}
+
+func (t *OpaqueTurn) exportWithShadows(derive func(opaquestate.Snapshot) []opaquestate.Shadow) (opaquestate.Snapshot, []byte, error) {
 	if t == nil {
-		return nil, nil
+		return opaquestate.Snapshot{}, nil, nil
 	}
 	t.seal()
-	if t.recorder == nil {
-		return nil, nil
-	}
-	t.recorder.CloseClassifierObservations()
-	t.recorder.Seal()
-	if t.recorder.Empty() {
-		return nil, nil
-	}
-	return t.recorder.JSON()
+	return t.recorder.ExportWithShadows(derive)
 }
 
 // WithOpaqueTurn pins t to ctx: opaquestate.FromContext,

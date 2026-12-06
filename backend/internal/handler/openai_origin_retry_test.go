@@ -75,7 +75,7 @@ func (u *originUpstream) Do(req *http.Request, _ string, accountID int64, _ int)
 		resp.Request = r
 		return resp, nil
 	}), "direct")
-	return rt.RoundTrip(req)
+	return rt.RoundTrip(req.WithContext(resilience.WithDispatchAccount(req.Context(), accountID)))
 }
 
 func (u *originUpstream) accounts() []int64 {
@@ -427,7 +427,12 @@ func runModes(t *testing.T, fixture func(resilience.OriginRetryMode) originFixtu
 	onJSON, err := on.record.JSON()
 	require.NoError(t, err)
 	require.Equal(t, string(shadowJSON), string(onJSON), "on records exactly what shadow records")
-	require.Empty(t, shadow.record.Snapshot().Actions, "no action is taken")
+	actions := shadow.record.Snapshot().Actions
+	require.Equal(t, off.record.Snapshot().Actions, actions, "shadow records the same repairs already performed in off mode")
+	for _, action := range actions {
+		require.NotEqual(t, opaquestate.ActionOriginRetry, action.Code)
+		require.NotEqual(t, opaquestate.ActionCandidateRetry, action.Code)
+	}
 	return off, shadow
 }
 

@@ -192,7 +192,8 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		UserAgent: c.GetHeader("User-Agent"),
 		APIKeyID:  apiKey.ID,
 	}
-	sessionHash := h.gatewayService.GenerateSessionHash(parsedReq)
+	sessionHash, sessionSource := h.gatewayService.GenerateSessionHashWithSource(parsedReq)
+	service.NoteSessionSource(c, sessionSource)
 	requestCtx = service.WithAnthropicCompatSessionHash(c.Request.Context(), sessionHash)
 	c.Request = c.Request.WithContext(requestCtx)
 

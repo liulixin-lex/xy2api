@@ -38,6 +38,8 @@ func (s *OpenAIGatewayService) ForwardAsAnthropic(
 	promptCacheKey string,
 	defaultMappedModel string,
 ) (forwardResult *OpenAIForwardResult, forwardErr error) {
+	// This account attempt's dispatch state (observation only).
+	ctx = withOpaqueAttempt(ctx, account)
 	defer startOpaqueMarkerHTTP(ctx, c, body, s.opaqueMarkerAlert(ctx, account))(&forwardErr)
 	shadow := resilience.OpaqueClassifierTurnFrom(ctx)
 	normalizedBody, streamErr := pkghttputil.NormalizeInferenceStream(body)
@@ -445,7 +447,7 @@ retryMessagesResponsesWire:
 	defer firstEvent.close()
 	var upstreamReq *http.Request
 	if account.Platform == PlatformGrok {
-		upstreamReq, err = buildGrokResponsesRequest(upstreamCtx, c, account, responsesBody, token, grokCacheIdentity, s.cfg, s.settingService)
+		upstreamReq, err = buildGrokUnregisteredResponsesRequest(upstreamCtx, c, account, responsesBody, token, grokCacheIdentity, s.cfg, s.settingService)
 	} else {
 		upstreamReq, err = s.buildUpstreamRequest(upstreamCtx, c, account, responsesBody, token, isStream, promptCacheKey, false)
 	}
@@ -506,7 +508,7 @@ retryMessagesResponsesWire:
 				break
 			}
 			upstreamCtxRetry, releaseRetry := detachUpstreamContext(ctx)
-			upstreamReq, err = buildGrokResponsesRequest(upstreamCtxRetry, c, account, responsesBody, token, grokCacheIdentity, s.cfg, s.settingService)
+			upstreamReq, err = buildGrokUnregisteredResponsesRequest(upstreamCtxRetry, c, account, responsesBody, token, grokCacheIdentity, s.cfg, s.settingService)
 			releaseRetry()
 			if err != nil {
 				return nil, fmt.Errorf("build grok retry request: %w", err)

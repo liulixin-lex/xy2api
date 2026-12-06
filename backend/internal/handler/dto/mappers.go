@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/usagestats"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/liulixin-lex/xy2api/internal/service"
@@ -811,6 +812,7 @@ func UsageLogFromServiceAdmin(l *service.UsageLog) *AdminUsageLog {
 	usageLog.ServiceTierDetails = l.ServiceTierDetails
 	return &AdminUsageLog{
 		CollabObservation:       resilience.NormalizeCollabObservationJSON(l.CollabObservation),
+		OpaqueState:             opaquestate.NormalizeJSON(l.OpaqueState),
 		UsageLog:                usageLog,
 		UpstreamModel:           l.UpstreamModel,
 		UpstreamReasoningEffort: adminUpstreamReasoningEffort(l),

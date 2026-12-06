@@ -290,9 +290,15 @@ func (r *pluginRuntime) roundTrip(ctx context.Context, request *http.Request, pr
 	// Preserve submission time while waiting for that evidence.
 	defer func() {
 		var transportErr *PluginTransportError
-		if resultErr == nil || (errors.As(resultErr, &transportErr) && transportErr.RequestSent) {
+		sent := resultErr == nil || (errors.As(resultErr, &transportErr) && transportErr.RequestSent)
+		if sent {
 			state.NoteDispatch(submittedAt, "plugin")
 		}
+		status := 0
+		if response != nil {
+			status = response.StatusCode
+		}
+		resilience.RecordSubmittedDispatch(request, account.ID, sent, status, resultErr)
 	}()
 	if err := stream.Send(&pluginv1.ForwardRequest{Frame: &pluginv1.ForwardRequest_Start{Start: &pluginv1.ForwardRequestStart{
 		RequestId:          requestID,

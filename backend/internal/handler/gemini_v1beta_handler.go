@@ -417,7 +417,12 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 	// 3) select account (sticky session based on request body)
 	// 优先使用 Gemini CLI 的会话标识（privileged-user-id + tmp 目录哈希）
 	sessionHash := extractGeminiCLISessionHash(c, body)
-	if sessionHash == "" {
+	if sessionHash != "" {
+		// The CLI session is derived from the request content (its temporary
+		// directory), not named by the client: a content seed, never header
+		// evidence.
+		service.NoteContentSessionSource(c)
+	} else {
 		// Fallback: 使用通用的会话哈希生成逻辑（适用于其他客户端）
 		parsedReq, _ := service.ParseGatewayRequest(service.NewRequestBodyRef(body), domain.PlatformGemini)
 		if parsedReq != nil {
@@ -428,7 +433,9 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 				APIKeyID:  apiKey.ID,
 			}
 		}
-		sessionHash = h.gatewayService.GenerateSessionHash(parsedReq)
+		hash, sessionSource := h.gatewayService.GenerateSessionHashWithSource(parsedReq)
+		sessionHash = hash
+		service.NoteSessionSource(c, sessionSource)
 	}
 	c.Request = c.Request.WithContext(service.WithStickyBindingReads(c.Request.Context()))
 	sessionKey := sessionHash

@@ -221,7 +221,7 @@ func (s *OpenAIGatewayService) sendCCUpstreamRequest(
 	// passed back to the API"。在共用出站点补空格占位，真实明文不覆盖。
 	body = ensureDeepSeekChatReasoningPlaceholders(account, body)
 	upstreamCtx, releaseUpstreamCtx := detachUpstreamContext(ctx)
-	upstreamReq, err := newGroupPromptUpstreamRequest(upstreamCtx, http.MethodPost, targetURL, body, GroupPromptChat)
+	upstreamReq, err := newGroupPromptUnregisteredRequest(upstreamCtx, http.MethodPost, targetURL, body, GroupPromptChat)
 	releaseUpstreamCtx()
 	if err != nil {
 		return nil, fmt.Errorf("build upstream request: %w", err)

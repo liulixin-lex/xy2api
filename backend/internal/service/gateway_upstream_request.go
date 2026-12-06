@@ -10,8 +10,10 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/claude"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
+	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/liulixin-lex/xy2api/internal/util/urlvalidator"
 	"github.com/tidwall/gjson"
 
@@ -159,7 +161,9 @@ func (s *GatewayService) buildUpstreamRequest(ctx context.Context, c *gin.Contex
 		}
 	}
 	body = s.finalizeAnthropicCache(ctx, account, body, modelID)
-	req, err := http.NewRequestWithContext(ctx, "POST", targetURL, bytes.NewReader(body))
+	// The request sends exactly these bytes, unchanged afterwards: the
+	// dispatch registers them (and counts them) as it builds the request.
+	req, err := resilience.NewDispatchRequest(ctx, "POST", targetURL, body, opaquestate.DispatchRootRequest)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -350,7 +354,9 @@ func (s *GatewayService) buildUpstreamRequestAnthropicVertex(
 		return nil, nil, err
 	}
 	vertexBody = s.finalizeAnthropicCache(ctx, account, vertexBody, modelID)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, fullURL, bytes.NewReader(vertexBody))
+	// The Vertex path is not registered: its dispatch keeps the send count
+	// and transport facts, and gives the attempt's readers its plan.
+	req, err := http.NewRequestWithContext(resilience.PlanUnregisteredDispatch(ctx), http.MethodPost, fullURL, bytes.NewReader(vertexBody))
 	if err != nil {
 		return nil, nil, err
 	}

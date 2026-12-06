@@ -278,7 +278,9 @@ func usageRecordContext(parent context.Context, base context.Context) context.Co
 		}
 		base = resilience.WithRequestState(base, st)
 	}
-	return base
+	// The turn the parent was handed with (never the connection's latest
+	// turn): billing and queued tasks record into the turn they belong to.
+	return resilience.CarryOpaqueTurn(base, parent)
 }
 
 func wrapUsageRecordTaskContext(parent context.Context, task service.UsageRecordTask) (service.UsageRecordTask, func()) {
@@ -1135,6 +1137,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 							zap.Int64("group_id", derefGroupID(apiKey.GroupID)),
 							zap.Int64("account_id", account.ID),
 							zap.Int("switch_count", 1),
+							zap.String("gateway_request_id", resilience.StateFrom(c.Request.Context()).GatewayRequestID()),
 						)
 						continue
 					}
@@ -3096,6 +3099,12 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		return nil
 	}
 
+	// The connection's first logical turn begins here (its census is the
+	// client's first frame); admission binds it to the turn's request record.
+	// A turn is pinned only to the contexts of that turn's work, never to the
+	// connection's own context, which outlives it.
+	wsOpaqueTurns := newOpenAIWSOpaqueTurns(c, apiKey)
+	wsOpaqueTurns.beginFirst(firstMessage)
 	sessionHash := h.gatewayService.GenerateSessionHashWithFallback(
 		c,
 		firstMessage,
@@ -3422,6 +3431,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 					return service.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, err.Error(), err)
 				}
 				qualityTurnPinned.Store(service.OpenAIQualityTurnPinned(payload))
+				wsOpaqueTurns.noteRequest(turn, payload)
 				c.Set(securityAuditWSTurnContextKey, turn)
 				service.BeginOpsStreamTurn(c, turn)
 				setCyberTurnBody(turn, payload)
@@ -3542,6 +3552,8 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 					start = time.Now()
 				}
 				resilience.StateFrom(ctx).BeginGatewayTurn(start)
+				// The turn keeps the connection's account and session.
+				wsOpaqueTurns.beginNext(turn)
 
 				// A full account gets the sticky short wait before the client
 				// is asked to reconnect; the user's own limit above does not.
@@ -3684,7 +3696,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				turnRecordPricingAt := turnPricing.currentOr(turnStart)
 				turnPricingAPIKey := turnBillingAPIKeys.forTurn(turn, apiKey)
 				cyberBlocked := service.GetOpsCyberPolicy(c) != nil
-				h.submitOpenAIUsageRecordTask(ctx, result, func(taskCtx context.Context) {
+				h.submitOpenAIUsageRecordTask(wsOpaqueTurns.context(ctx, turn), result, func(taskCtx context.Context) {
 					turnTaskCtx := turnBillingAPIKeys.contextForTurn(taskCtx, turn, apiKey)
 					if err := h.gatewayService.RecordUsage(turnTaskCtx, &service.OpenAIRecordUsageInput{
 						Result:             result,
@@ -4078,6 +4090,7 @@ func (h *OpenAIGatewayHandler) handleFailoverExhausted(c *gin.Context, failoverE
 			zap.Int64("group_id", resilience.StateFrom(ctx).GroupID()),
 			zap.Int64("account_id", accountID),
 			zap.String("cause", firstNonEmpty(failoverErr.M3Cause, "unknown")),
+			zap.String("gateway_request_id", resilience.StateFrom(ctx).GatewayRequestID()),
 		}
 		committed := streamStarted || (c != nil && c.Writer != nil && c.Writer.Written()) || service.IsResponseCommitted(c)
 		logger.FromContext(ctx).Warn("resilience.m3_terminal", fields...)

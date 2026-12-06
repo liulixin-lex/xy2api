@@ -116,7 +116,8 @@ func TestOpaqueReturnedUpstreamErrorsReachSystemLog(t *testing.T) {
 			diagnostic := &AccountTestService{}
 			body := errorBody("invalid_value")
 			resp := newOpenAIUpstreamErrorResponse(http.StatusBadRequest, body)
-			_, err := diagnostic.readAnthropicCompatDiagnosticTurn(c, resp)
+			_, transformed, err := diagnostic.readAnthropicCompatDiagnosticTurn(c, resp)
+			require.False(t, transformed)
 			require.Error(t, err)
 			require.Equal(t, body, rawUpstreamErrorMessage(err))
 			verify(t, "account_test.failed", err)

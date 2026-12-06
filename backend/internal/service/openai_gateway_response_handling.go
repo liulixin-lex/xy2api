@@ -2202,7 +2202,7 @@ func (s *OpenAIGatewayService) handleNonStreamingResponse(ctx context.Context, r
 	if !isOpenAIResponseJSONObject(body) {
 		if bodyLooksLikeSSE || isEventStreamResponse(resp.Header) {
 			observedBody = false
-			return s.handleSSEToJSON(resp, c, account, body, originalModel, mappedModel)
+			return s.handleSSEToJSONFor(resp, c, account, body, originalModel, mappedModel, resilience.DispatchSlotFrom(ctx))
 		}
 		return nil, s.writeOpenAINonStreamingProtocolError(resp, c, "Upstream returned an invalid non-streaming response")
 	}
@@ -2326,7 +2326,14 @@ func bodyHasSSEFraming(body []byte) bool {
 	return false
 }
 
-func (s *OpenAIGatewayService) handleSSEToJSON(resp *http.Response, c *gin.Context, account *Account, body []byte, originalModel, mappedModel string) (result *openaiNonStreamingResult, resultErr error) {
+func (s *OpenAIGatewayService) handleSSEToJSON(resp *http.Response, c *gin.Context, account *Account, body []byte, originalModel, mappedModel string) (*openaiNonStreamingResult, error) {
+	return s.handleSSEToJSONFor(resp, c, account, body, originalModel, mappedModel, nil)
+}
+
+// handleSSEToJSONFor is handleSSEToJSON for the attempt whose dispatch slot
+// is opaque (observation only): a repair of the buffered response records
+// its rejection on that attempt's dispatch.
+func (s *OpenAIGatewayService) handleSSEToJSONFor(resp *http.Response, c *gin.Context, account *Account, body []byte, originalModel, mappedModel string, opaque *resilience.DispatchSlot) (result *openaiNonStreamingResult, resultErr error) {
 	beginResponsesSourceObservation(c)
 	bodyText := string(body)
 	usage, usageSource := s.openAIResponsesUsageFromBody(bodyText)
@@ -2376,7 +2383,7 @@ func (s *OpenAIGatewayService) handleSSEToJSON(resp *http.Response, c *gin.Conte
 		if malformed {
 			msg = openAIMalformedWrappedErrorMessage
 		} else {
-			repairCtx := httpEncryptedRepairContext(c)
+			repairCtx := resilience.WithDispatchSlotOf(httpEncryptedRepairContext(c), opaque)
 			repairErr := newHTTPEncryptedContentRepairSignal(repairCtx, c, account, openAIHTTPRepairBody(c), terminalPayload, msg, wrappedStatus, true)
 			observeOpenAISSETerminalRejection(resilience.OpaqueClassifierTurnFrom(repairCtx), account, resp, terminalType, wrappedStatus, terminalPayload, false, repairErr != nil)
 			if repairErr != nil {

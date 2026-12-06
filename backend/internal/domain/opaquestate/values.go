@@ -230,12 +230,16 @@ var (
 	KindRelayRedacted            = Kind{enum: enum{"relay_redacted"}}
 	KindReasoningPassbackMissing = Kind{enum: enum{"reasoning_passback_missing"}}
 	KindNone                     = Kind{enum: enum{"none"}}
+	// KindUnconfirmed: the gateway acted on the response as a rejection (a
+	// broad built-in or operator-configured pattern matched) but the error
+	// confirms none of the classified kinds above. Never a vendor diagnosis.
+	KindUnconfirmed = Kind{enum: enum{"unconfirmed"}}
 )
 
 var kinds = newRegistry(KindCiphertextUnverifiable, KindSignatureInvalid, KindPrefixMismatch,
 	KindBlocksModified, KindThinkingMissing, KindFieldMisplaced, KindFieldUnsupported,
 	KindContinuationMissing, KindItemMissing, KindResourceMismatch, KindStructureDependency,
-	KindRelayOwnerBusy, KindRelayOwnerOther, KindRelayRedacted, KindReasoningPassbackMissing, KindNone)
+	KindRelayOwnerBusy, KindRelayOwnerOther, KindRelayRedacted, KindReasoningPassbackMissing, KindNone, KindUnconfirmed)
 
 func Kinds() []Kind                   { return kinds.list() }
 func ParseKind(s string) (Kind, bool) { return kinds.parse(s) }
@@ -669,19 +673,29 @@ type SessionSource struct {
 
 var (
 	SessionHeader      = SessionSource{enum: enum{"header"}}       // explicit session header
-	SessionBodyKey     = SessionSource{enum: enum{"body_key"}}     // session key in the request body
+	SessionBodyKey     = SessionSource{enum: enum{"body_key"}}     // session key in the request body; not proof of a session
 	SessionContentSeed = SessionSource{enum: enum{"content_seed"}} // derived from content; not proof of a session
 	SessionFallback    = SessionSource{enum: enum{"fallback"}}     // fallback key; not proof of a session
 	SessionNone        = SessionSource{enum: enum{"none"}}
+	// SessionParentResponse: the key was seeded from the request's
+	// previous-response ID. It names the parent response, which proves
+	// neither the same session nor a retry of the same turn.
+	SessionParentResponse = SessionSource{enum: enum{"parent_response"}}
+	// SessionUnknown: the entry did not report which branch chose its key.
+	SessionUnknown = SessionSource{enum: enum{"unknown"}}
 )
 
-var sessionSources = newRegistry(SessionHeader, SessionBodyKey, SessionContentSeed, SessionFallback, SessionNone)
+var sessionSources = newRegistry(SessionHeader, SessionBodyKey, SessionContentSeed, SessionFallback, SessionNone,
+	SessionParentResponse, SessionUnknown)
 
 func SessionSources() []SessionSource                   { return sessionSources.list() }
 func ParseSessionSource(s string) (SessionSource, bool) { return sessionSources.parse(s) }
 
-// Trusted reports whether the source is evidence of a real client session.
-func (s SessionSource) Trusted() bool { return s == SessionHeader || s == SessionBodyKey }
+// Trusted reports whether the source is evidence of a real client session:
+// only a session the client named explicitly in a request header. A key
+// found in the body (a cache key, a user ID, a parent response ID) or
+// derived from it is not.
+func (s SessionSource) Trusted() bool { return s == SessionHeader }
 
 // Bucket is a session's bucket for an experiment switch or protective default.
 type Bucket struct {
@@ -828,10 +842,14 @@ var (
 	ContinuationLaneConflict      = ContinuationFailure{enum: enum{"lane_conflict"}}
 	ContinuationUnsupported       = ContinuationFailure{enum: enum{"unsupported"}}
 	ContinuationCollabUnavailable = ContinuationFailure{enum: enum{"collab_unavailable"}}
+	// ContinuationUnknown: the continuation was unavailable and the error
+	// does not say why (a missing record, an unreadable store and an invalid
+	// lookup can look the same).
+	ContinuationUnknown = ContinuationFailure{enum: enum{"unknown"}}
 )
 
 var continuationFailures = newRegistry(ContinuationCacheError, ContinuationRecordExpired,
-	ContinuationLaneConflict, ContinuationUnsupported, ContinuationCollabUnavailable)
+	ContinuationLaneConflict, ContinuationUnsupported, ContinuationCollabUnavailable, ContinuationUnknown)
 
 func ContinuationFailures() []ContinuationFailure { return continuationFailures.list() }
 func ParseContinuationFailure(s string) (ContinuationFailure, bool) {

@@ -401,7 +401,14 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 		body := payloadAsJSONBytes(wirePayload)
 		schedCapture = schedDial.beginSend(body, reqStream)
 	}
-	if err := lease.WriteJSONWithContextTimeout(ctx, wirePayload, s.openAIWSWriteTimeout()); err != nil {
+	// The lease encodes the payload again as it writes it: the dispatch is
+	// not registered (send count and transport facts only).
+	opaqueFrame := resilience.BeginUnregisteredFrameDispatch(ctx, resilience.FrameSend{AccountID: account.ID,
+		DialHeaders: lease.OpaqueDialHeaders(), Platform: opaqueAccountPlatform(account)})
+	schedCapture.bindOpaque(opaqueFrame)
+	writeErr := lease.WriteJSONWithContextTimeout(ctx, wirePayload, s.openAIWSWriteTimeout())
+	opaqueFrame.Written(writeErr)
+	if err := writeErr; err != nil {
 		learningFinal.noteIOError(err, true)
 		schedCapture.noteWSNetworkError(err)
 		lease.MarkBroken()
@@ -749,7 +756,7 @@ readLoop:
 
 		if eventType == "error" || eventType == "response.failed" {
 			if shadow != nil && eventType == "response.failed" {
-				observeOpenAIWSRejection(shadow, account, eventType, message, wroteDownstream, openAIStateRejection(message, "").RequestScoped())
+				observeOpenAIWSRejection(shadow, account, opaqueFrame, eventType, message, wroteDownstream, openAIStateRejection(message, "").RequestScoped())
 			}
 			markOpenAICyberPolicyEvent(c, message, http.StatusOK, usage)
 		}
@@ -765,7 +772,7 @@ readLoop:
 			}
 			fallbackReason, canFallback := classifyOpenAIWSErrorEventFromRaw(errCodeRaw, errTypeRaw, errMsgRaw)
 			if shadow != nil {
-				observeOpenAIWSRejection(shadow, account, eventType, message, wroteDownstream, opaqueWSLegacyReason(fallbackReason))
+				observeOpenAIWSRejection(shadow, account, opaqueFrame, eventType, message, wroteDownstream, opaqueWSLegacyReason(fallbackReason))
 			}
 			errCode, errType, errMessage := summarizeOpenAIWSErrorEventFieldsFromRaw(opaquestate.DigesterFromContext(ctx), errCodeRaw, errTypeRaw, errMsgRaw)
 			logOpenAIWSModeInfo(

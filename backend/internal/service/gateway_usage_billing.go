@@ -1016,6 +1016,8 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 	if resilienceUndeliveredUsage(ctx, usageLog, cost, accountRateMultiplier) {
 		return nil
 	}
+	// The row is decided: billing exports the turn's opaque-state record.
+	applyGatewayOpaqueState(ctx, usageLog)
 
 	if usageLog.ActualCost != settledActual {
 		adjustments = append(adjustments, meteringAdjustmentKind{Kind: "legacy_undelivered_abuse"})

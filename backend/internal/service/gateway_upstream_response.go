@@ -152,23 +152,25 @@ func (s *GatewayService) signatureRectificationMatch(ctx context.Context, accoun
 	return signatureRectificationNone
 }
 
-// isSignatureErrorPattern 仅做模式匹配，不检查开关。
-// 用于已进入重试流程后的二阶段检测（此时开关已在首次调用时验证过）。
-func (s *GatewayService) isSignatureErrorPattern(ctx context.Context, account *Account, respBody []byte) bool {
+// signaturePatternMatch is isSignatureErrorPattern (same checks, same
+// order, same logs) that also reports whether only an API-key custom
+// keyword matched (observation only).
+func (s *GatewayService) signaturePatternMatch(ctx context.Context, account *Account, respBody []byte) (matched, custom bool) {
 	if isRequestSignatureOrAuthError(respBody) {
-		return false
+		return false, false
 	}
 	if s.isThinkingBlockSignatureError(respBody) {
-		return true
+		return true, false
 	}
 	if account.Type == AccountTypeAPIKey {
 		settings, err := s.settingService.GetRectifierSettings(ctx)
 		if err != nil {
-			return false
+			return false, false
 		}
-		return matchSignaturePatterns(respBody, settings.APIKeySignaturePatterns)
+		matched := matchSignaturePatterns(respBody, settings.APIKeySignaturePatterns)
+		return matched, matched
 	}
-	return false
+	return false, false
 }
 
 // Request signing and authentication failures cannot be repaired by editing

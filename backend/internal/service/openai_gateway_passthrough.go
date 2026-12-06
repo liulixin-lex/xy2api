@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"io"
 	"net/http"
 	"sort"
@@ -18,6 +17,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/apicompat"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
@@ -363,7 +363,8 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 		return nil, err
 	}
 	credentialVersion := s.UpstreamCredentialVersion(account, token)
-	body = s.stripHTTPEncryptedContentForAttempt(c, account, body, credentialVersion)
+	body, negativeHits := s.stripHTTPEncryptedContentForAttempt(c, account, body, credentialVersion)
+	noteOpaquePre(ctx, opaquestate.PreNegativeHit, negativeHits)
 
 	proxyURL := ""
 	if account.ProxyID != nil && account.Proxy != nil {
@@ -922,7 +923,7 @@ func (s *OpenAIGatewayService) buildUpstreamRequestOpenAIPassthrough(
 		return nil, err
 	}
 
-	req, err := newGroupPromptUpstreamRequest(ctx, http.MethodPost, targetURL, body, GroupPromptResponses)
+	req, err := newGroupPromptUnregisteredRequest(ctx, http.MethodPost, targetURL, body, GroupPromptResponses)
 	if err != nil {
 		return nil, err
 	}
@@ -3549,7 +3550,7 @@ func (s *OpenAIGatewayService) handleNonStreamingResponsePassthrough(
 	if !isOpenAIResponseJSONObject(body) {
 		if bodyHasSSEFraming(body) || isEventStreamResponse(resp.Header) {
 			observedBody = false
-			return s.handlePassthroughSSEToJSON(resp, c, account, body, originalModel, mappedModel)
+			return s.handlePassthroughSSEToJSONFor(resp, c, account, body, originalModel, mappedModel, resilience.DispatchSlotFrom(ctx))
 		}
 		return nil, s.writeOpenAINonStreamingProtocolError(resp, c, "Upstream returned an invalid non-streaming response")
 	}
@@ -3620,7 +3621,14 @@ func (s *OpenAIGatewayService) handleNonStreamingResponsePassthrough(
 // response for the passthrough path. It mirrors handleSSEToJSON while
 // preserving passthrough payloads, except compact-only model remapping may
 // rewrite model fields back to the original requested model.
-func (s *OpenAIGatewayService) handlePassthroughSSEToJSON(resp *http.Response, c *gin.Context, account *Account, body []byte, originalModel string, mappedModel string) (result *openaiNonStreamingResultPassthrough, resultErr error) {
+func (s *OpenAIGatewayService) handlePassthroughSSEToJSON(resp *http.Response, c *gin.Context, account *Account, body []byte, originalModel string, mappedModel string) (*openaiNonStreamingResultPassthrough, error) {
+	return s.handlePassthroughSSEToJSONFor(resp, c, account, body, originalModel, mappedModel, nil)
+}
+
+// handlePassthroughSSEToJSONFor is handlePassthroughSSEToJSON for the
+// attempt whose dispatch slot is opaque (observation only): a repair of the
+// buffered response records its rejection on that attempt's dispatch.
+func (s *OpenAIGatewayService) handlePassthroughSSEToJSONFor(resp *http.Response, c *gin.Context, account *Account, body []byte, originalModel string, mappedModel string, opaque *resilience.DispatchSlot) (result *openaiNonStreamingResultPassthrough, resultErr error) {
 	beginResponsesSourceObservation(c)
 	failureModel := firstNonEmpty(mappedModel, canonicalOpenAIAccountSchedulingModel(account, originalModel))
 	bodyText := string(body)
@@ -3664,7 +3672,7 @@ func (s *OpenAIGatewayService) handlePassthroughSSEToJSON(resp *http.Response, c
 		if malformed {
 			msg = openAIMalformedWrappedErrorMessage
 		} else {
-			repairCtx := httpEncryptedRepairContext(c)
+			repairCtx := resilience.WithDispatchSlotOf(httpEncryptedRepairContext(c), opaque)
 			repairErr := newHTTPEncryptedContentRepairSignal(repairCtx, c, account, openAIHTTPRepairBody(c), terminalPayload, msg, wrappedStatus, true)
 			observeOpenAISSETerminalRejection(resilience.OpaqueClassifierTurnFrom(repairCtx), account, resp, terminalType, wrappedStatus, terminalPayload, false, repairErr != nil)
 			if repairErr != nil {

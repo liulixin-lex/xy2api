@@ -1049,8 +1049,15 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 		resilience.StateFrom(ctx).NoteGatewaySend(account.ID)
 		stickyTurnSent = true
 		schedCapture = schedDial.beginSend(wirePayload, true)
+		// The lease encodes the frame again as it writes it: the dispatch is
+		// not registered (send count and transport facts only).
+		opaqueFrame := resilience.BeginUnregisteredFrameDispatch(ctx, resilience.FrameSend{AccountID: account.ID,
+			DialHeaders: lease.OpaqueDialHeaders(), Platform: opaqueAccountPlatform(account)})
+		schedCapture.bindOpaque(opaqueFrame)
 		learnCapability = &capabilityStreamFailure{learn: s.capabilityWSFailureLearner(ctx, account, wirePayload)}
-		if err := lease.WriteJSONWithContextTimeout(ctx, json.RawMessage(wirePayload), s.openAIWSWriteTimeout()); err != nil {
+		writeErr := lease.WriteJSONWithContextTimeout(ctx, json.RawMessage(wirePayload), s.openAIWSWriteTimeout())
+		opaqueFrame.Written(writeErr)
+		if err := writeErr; err != nil {
 			learningFinal.noteIOError(err, true)
 			schedCapture.noteWSNetworkError(err)
 			return nil, wrapOpenAIWSIngressTurnError(
@@ -1139,7 +1146,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 			}
 			if eventType == "error" || eventType == "response.failed" {
 				if shadow != nil && !shadowCompared && eventType == "response.failed" {
-					observeOpenAIWSRejection(shadow, account, eventType, upstreamMessage, wroteDownstream, openAIStateRejection(upstreamMessage, "").RequestScoped())
+					observeOpenAIWSRejection(shadow, account, opaqueFrame, eventType, upstreamMessage, wroteDownstream, openAIStateRejection(upstreamMessage, "").RequestScoped())
 				}
 				markOpenAICyberPolicyEvent(c, upstreamMessage, http.StatusOK, &usage)
 			}
@@ -1156,13 +1163,13 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 					)
 					if retryErr != nil {
 						if shadow != nil && !shadowCompared {
-							observeOpenAIWSRejection(shadow, account, eventType, upstreamMessage, wroteDownstream, false)
+							observeOpenAIWSRejection(shadow, account, opaqueFrame, eventType, upstreamMessage, wroteDownstream, false)
 						}
 						return nil, fmt.Errorf("normalize websocket rejected field retry: %w", retryErr)
 					}
 					if changed && rejectedFieldRetryState.Allow(retryBody) {
 						if shadow != nil && !shadowCompared {
-							observeOpenAIWSRejection(shadow, account, eventType, upstreamMessage, wroteDownstream, false)
+							observeOpenAIWSRejection(shadow, account, opaqueFrame, eventType, upstreamMessage, wroteDownstream, false)
 						}
 						logOpenAIWSModeInfo(
 							"ingress_ws_rejected_field_retry account_id=%d turn=%d conn_id=%s reason=%s",
@@ -1180,10 +1187,11 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 				s.persistOpenAIWSRateLimitSignal(ctx, account, lease.HandshakeHeaders(), upstreamMessage, errCodeRaw, errTypeRaw, errMsgRaw, mappedModel)
 				fallbackReason, _ := classifyOpenAIWSErrorEventFromRaw(errCodeRaw, errTypeRaw, errMsgRaw)
 				if shadow != nil && !shadowCompared {
-					observeOpenAIWSRejection(shadow, account, eventType, upstreamMessage, wroteDownstream, opaqueWSLegacyReason(fallbackReason))
+					observeOpenAIWSRejection(shadow, account, opaqueFrame, eventType, upstreamMessage, wroteDownstream, opaqueWSLegacyReason(fallbackReason))
 					shadowCompared = true
 				}
 				if fallbackReason == openAIWSFallbackReasonInvalidEncryptedContent {
+					recordOpenAIWSEncryptedRejection(account, opaqueFrame, upstreamMessage, wroteDownstream)
 					// 记录被上游拒绝的密文摘要；错误照旧透传，下一轮进场时按摘要预剥离。
 					if digests := collectOpenAIEncryptedContentDigestsRaw(payload); len(digests) > 0 {
 						s.markOpenAIWSInvalidEncryptedContentLineage(lineageGroup, sessionHash, digests)

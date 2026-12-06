@@ -69,7 +69,11 @@ func observeOpaqueRejection(shadow *resilience.OpaqueTurn, account *Account, roo
 	if resp != nil {
 		retryAfter = resp.Header.Get("Retry-After")
 	}
-	shadow.ObserveOpaqueStateRejection(in, 0, version, legacy, host, retryAfter)
+	var ctx context.Context
+	if req != nil {
+		ctx = req.Context()
+	}
+	shadow.ObserveHTTPDispatchRejection(ctx, in, version, legacy, host, retryAfter)
 }
 
 func observeOpaqueHTTPRejection(shadow *resilience.OpaqueTurn, account *Account, root opaquestate.DispatchRoot, resp *http.Response, req *http.Request, payload []byte, protocol string, version int, legacy bool) {
@@ -106,7 +110,7 @@ func observeOpenAIJSONRejection(shadow *resilience.OpaqueTurn, account *Account,
 		PreOutputProtocolResponses, resp, nil, payload, openAIRejectionLegacyVersion, false)
 }
 
-func observeOpenAIWSRejection(shadow *resilience.OpaqueTurn, account *Account, event string, payload []byte, output, legacy bool) {
+func observeOpenAIWSRejection(shadow *resilience.OpaqueTurn, account *Account, frame *resilience.FrameDispatch, event string, payload []byte, output, legacy bool) {
 	if shadow == nil {
 		return
 	}
@@ -114,8 +118,22 @@ func observeOpenAIWSRejection(shadow *resilience.OpaqueTurn, account *Account, e
 	if event == "response.failed" {
 		carrier, stream = opaquestate.CarrierWSFailed, opaquestate.StreamFailed
 	}
-	observeOpaqueRejection(shadow, account, opaquestate.DispatchRootWSResponseCreate, carrier, stream, 0, 0, output,
-		PreOutputProtocolResponses, nil, nil, payload, openAIRejectionLegacyVersion, legacy)
+	defer func() {
+		if recover() != nil {
+			resilience.CountOpaqueClassifierPanic()
+		}
+	}()
+	in := resilience.OpaqueStateRejectionInput{
+		Platform: opaqueAccountPlatform(account), DispatchRoot: opaquestate.DispatchRootWSResponseCreate,
+		Carrier: carrier, StreamStatus: stream, Delivery: opaquestate.DeliveryNone, ErrorBody: payload,
+	}
+	if account == nil {
+		in.Platform = opaquestate.PlatformOther
+	}
+	if output {
+		in.Delivery = opaquestate.DeliverySemanticOutput
+	}
+	shadow.ObserveFrameDispatchRejection(frame, in, openAIRejectionLegacyVersion, legacy)
 }
 
 func opaqueWSLegacyReason(reason string) bool {

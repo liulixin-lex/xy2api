@@ -716,6 +716,7 @@ func markUpstreamTransportEntry(ctx context.Context, accountID int64) uint64 {
 // while binding timeout evidence to observable request writes. Redirects and
 // transport retries inherit the same trace across the entire Client.Do.
 func TraceUpstreamSends(ctx context.Context, accountID int64) context.Context {
+	ctx = resilience.WithDispatchAccount(ctx, accountID)
 	first := markUpstreamTransportEntry(ctx, accountID)
 	if first == 0 {
 		return ctx

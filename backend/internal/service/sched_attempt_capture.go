@@ -17,6 +17,7 @@ import (
 
 	coderws "github.com/coder/websocket"
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/domain/schedquality"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
@@ -43,6 +44,8 @@ type schedAttemptCapture struct {
 	mu                                  sync.Mutex
 	state                               *resilience.RequestState
 	ctx                                 context.Context
+	opaque                              opaqueDispatchResult // this send's opaque-state dispatch (observation only)
+	opaqueSettled                       bool                 // the dispatch was settled at the turn's export
 	accountID                           int64
 	allowModel401                       bool
 	attempt                             SchedAttempt
@@ -412,6 +415,15 @@ func (a *schedAttemptCapture) timeout(plan resilience.TimeoutPlan) {
 	a.done = true
 	a.errorSource = "gateway_deadline"
 	noteOpenAIStickyAttemptOutcome(a, false)
+	switch {
+	case a.opaqueSettled:
+	case a.state.ClientCanceled():
+		finishOpaqueSchedDispatch(a.opaque, a.terminalEvent, false, true, opaquestate.DispatchOutcome{})
+	case a.first:
+		finishOpaqueSchedDispatch(a.opaque, a.terminalEvent, false, false, opaquestate.OutcomeStallTimeout)
+	case !plan.Applied():
+		finishOpaqueSchedDispatch(a.opaque, a.terminalEvent, false, false, opaquestate.OutcomeFirstOutputTimeout)
+	}
 	if a.state.ClientCanceled() {
 		a.finishRecord(SchedAttemptFinish{Outcome: schedquality.Outcome(5), Class: schedquality.ClassClientCancel, Detail: string(resilience.CategoryClientCancel), Usage: a.usage})
 	} else if plan.Applied() || a.first {
@@ -490,6 +502,9 @@ func (a *schedAttemptCapture) finish(result *OpenAIForwardResult, err error) {
 	success := !a.repairStep && !canceled && a.ctx.Err() == nil && err == nil && a.failure == nil &&
 		(!a.expectTerminal || a.terminal || jsonComplete) &&
 		(result == nil || result.CompletedForDelivery())
+	if !a.opaqueSettled {
+		finishOpaqueSchedDispatch(a.opaque, a.terminalEvent, success, canceled, opaquestate.DispatchOutcome{})
+	}
 
 	noteOpenAIStickyAttemptOutcome(a, success)
 	// Client cancellation is an explicit delivery fact, never a generic deadline.
@@ -545,6 +560,35 @@ func (a *schedAttemptCapture) finish(result *OpenAIForwardResult, err error) {
 		return
 	}
 	a.finishRecord(SchedAttemptFinish{Outcome: schedquality.OutcomeOK, Usage: a.usage})
+}
+
+// bindOpaque attaches this send's opaque-state dispatch (observation only)
+// and registers its settlement: if the capture is still open when the
+// turn's row owner exports the record (it would otherwise be finished by a
+// handler-exit callback, after the export), what it knows then is recorded
+// before the export, and its later finish records nothing.
+func (a *schedAttemptCapture) bindOpaque(d opaqueDispatchResult) {
+	if a == nil || d == nil {
+		return
+	}
+	a.mu.Lock()
+	a.opaque = d
+	a.mu.Unlock()
+	d.OnSettle(a.settleOpaque)
+}
+
+// settleOpaque records what an open capture knows at the turn's settlement:
+// a client that left, and the stream terminal it read; nothing once the
+// capture finished (its finish recorded the dispatch).
+func (a *schedAttemptCapture) settleOpaque() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.done || a.opaqueSettled {
+		return
+	}
+	a.opaqueSettled = true
+	canceled := a.client || a.state.ClientCanceled()
+	finishOpaqueSchedDispatch(a.opaque, a.terminalEvent, false, canceled, opaquestate.DispatchOutcome{})
 }
 
 // FinishSchedAttemptAtHandlerExit only repairs outcomes invisible to the service.
@@ -604,7 +648,9 @@ func markSchedWSOutput(a *schedAttemptCapture, payload []byte) {
 
 // sendSchedHTTP is used only by the enumerated text forwarding paths.
 func (s *OpenAIGatewayService) sendSchedHTTP(ctx context.Context, account *Account, req *http.Request, proxyURL string, body []byte, stream bool, owner **schedAttemptCapture) (*http.Response, error) {
+	opaque := resilience.DispatchPlanFrom(req.Context())
 	if s.collabDuplicateSend(ctx, account, body) {
+		opaque.NotSent()
 		return nil, &CollabDuplicateSendError{}
 	}
 	st := resilience.StateFrom(ctx)
@@ -614,6 +660,7 @@ func (s *OpenAIGatewayService) sendSchedHTTP(ctx context.Context, account *Accou
 		// deliberately detach their first send. Revalidate admitted requests
 		// and handler retries without changing that existing behavior.
 		if err := ctx.Err(); err != nil && (st.Budget() != nil || st.LastUpstreamFailure() != nil) {
+			opaque.NotSent()
 			if !errors.Is(err, context.Canceled) {
 				return nil, schedHTTPPreDispatchFailure(ctx)
 			}
@@ -621,6 +668,7 @@ func (s *OpenAIGatewayService) sendSchedHTTP(ctx context.Context, account *Accou
 		}
 		now := time.Now()
 		if hint, ok := st.AccountRetryNotBefore(account.ID); ok && now.Before(hint.NotBefore) {
+			opaque.NotSent()
 			return nil, schedHTTPPreDispatchFailure(ctx)
 		}
 		// Handler retries are admitted after their wait. In-service repairs
@@ -642,6 +690,7 @@ func (s *OpenAIGatewayService) sendSchedHTTP(ctx context.Context, account *Accou
 	}
 	guard, _ := req.Context().Value(openAIHeaderGuardKey{}).(*openAIFirstOutputHeaderGuard)
 	*owner = s.beginSchedAttempt(ctx, account, body, len(body), stream, guard)
+	(*owner).bindOpaque(opaque)
 	if *owner != nil && !(*owner).factsOnly {
 		if target := schedHTTPAttemptTarget(account, req); target != nil && !strings.HasSuffix(strings.TrimRight(req.URL.Path, "/"), "/responses/compact") {
 			(*owner).learnCapability = s.capabilityFailureLearner(ctx, account, body, target.Protocol)

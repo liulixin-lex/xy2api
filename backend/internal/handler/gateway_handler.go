@@ -299,7 +299,8 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 		UserAgent: c.GetHeader("User-Agent"),
 		APIKeyID:  apiKey.ID,
 	}
-	sessionHash := h.gatewayService.GenerateSessionHash(parsedReq)
+	sessionHash, sessionSource := h.gatewayService.GenerateSessionHashWithSource(parsedReq)
+	service.NoteSessionSource(c, sessionSource)
 	c.Request = c.Request.WithContext(service.WithAnthropicCompatSessionHash(c.Request.Context(), sessionHash))
 
 	// [DEBUG-STICKY] 打印会话 hash 生成结果
@@ -2318,7 +2319,8 @@ func (h *GatewayHandler) CountTokens(c *gin.Context) {
 		APIKeyID:  apiKey.ID,
 	}
 	parsedReq.GroupID = apiKey.GroupID
-	sessionHash := h.gatewayService.GenerateSessionHash(parsedReq)
+	sessionHash, sessionSource := h.gatewayService.GenerateSessionHashWithSource(parsedReq)
+	service.NoteSessionSource(c, sessionSource)
 	c.Request = c.Request.WithContext(service.WithAnthropicCompatSessionHash(c.Request.Context(), sessionHash))
 	sessionKey := sessionHash
 	platform := service.PlatformAnthropic

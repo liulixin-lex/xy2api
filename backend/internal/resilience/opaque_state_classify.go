@@ -12,20 +12,21 @@ import (
 // dispatch. A caller without that body must leave DispatchBody empty. Retry
 // hints are resolved by the caller, which owns the HTTP headers and clock.
 type OpaqueStateRejectionInput struct {
-	Platform          opaquestate.Platform
-	Carrier           opaquestate.Carrier
-	HTTPStatus        int
-	StreamStatus      opaquestate.StreamStatus
-	MessagesProtocol  bool
-	WrappedStatus     int
-	RawSSEEvent       string
-	RetryAfterSeconds int
-	ErrorBody         []byte
-	DispatchBody      []byte
-	DispatchRoot      opaquestate.DispatchRoot // zero selects the request object
-	Delivery          opaquestate.Delivery
-	Digester          opaquestate.TenantDigester
-	errorBodyLength   int
+	Platform           opaquestate.Platform
+	Carrier            opaquestate.Carrier
+	HTTPStatus         int
+	StreamStatus       opaquestate.StreamStatus
+	MessagesProtocol   bool
+	WrappedStatus      int
+	RawSSEEvent        string
+	RetryAfterSeconds  int
+	ErrorBody          []byte
+	DispatchBody       []byte
+	DispatchRoot       opaquestate.DispatchRoot // zero selects the request object
+	Delivery           opaquestate.Delivery
+	Digester           opaquestate.TenantDigester
+	errorBodyLength    int
+	registeredDispatch opaquestate.DispatchBody
 }
 
 func (in OpaqueStateRejectionInput) root() opaquestate.DispatchRoot {

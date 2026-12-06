@@ -61,6 +61,8 @@ type Recorder struct {
 	invalid           int
 
 	census            *Census
+	platform          Platform
+	chain             Chain
 	session           SessionSource
 	assignments       []Assignment
 	assigned          bool // the assignment set was written (once, at the turn's freeze)
@@ -164,14 +166,15 @@ func (r *Recorder) open() bool {
 // Seal makes the record final: every later write (a late billing or
 // callback write included) is dropped and counted in WritesAfterSeal, so a
 // record exported once never changes. Reading (Snapshot, JSON, Empty) still
-// works. The turn's export seals its recorder.
+// works. Sealing applies the export's caps and checks first, in the same
+// critical section (see Export), so a sealed record never says more than
+// its evidence. The turn's export seals its recorder.
 func (r *Recorder) Seal() {
 	if r == nil {
 		return
 	}
 	r.mu.Lock()
-	r.closeClassifierObservationsLocked()
-	r.sealed = true
+	r.finalizeLocked()
 	r.mu.Unlock()
 }
 
@@ -269,6 +272,13 @@ func (r *Recorder) RecordCensus(c Census) {
 		return
 	}
 	defer r.mu.Unlock()
+	if !c.State.IsZero() && !censusStates.valid(c.State) {
+		r.noteInvalid()
+		c.State = CensusUnknown
+	}
+	if c.State == CensusUnknown {
+		c.Items, c.Protected = CategoryCounts{}, ProtectedCounts{}
+	}
 	r.census = &c
 	r.noteSaturation(c.Items.Saturated() || c.Protected.Saturated())
 }
@@ -476,6 +486,15 @@ func (r *Recorder) beginDispatch(d DispatchStart, pre PreCounts, conv []Conversi
 		r.noteInvalid()
 		sent = SentUncertain
 	}
+	outState := d.OutState
+	if !outState.IsZero() && !censusStates.valid(outState) {
+		r.noteInvalid()
+		outState = CensusUnknown
+	}
+	out := d.Out
+	if outState == CensusUnknown {
+		out = CategoryCounts{}
+	}
 	rec := Dispatch{
 		Seq:           seq,
 		AccountID:     max(d.AccountID, 0),
@@ -483,14 +502,15 @@ func (r *Recorder) beginDispatch(d DispatchStart, pre PreCounts, conv []Conversi
 		Sent:          sent,
 		Receipts:      1,
 		ReceiptsExact: true,
-		Out:           d.Out,
+		Out:           out,
+		OutState:      outState,
 		Pre:           pre,
 		Applied:       []ActionID{},
 		Conv:          make([]Conversion, 0, min(len(conv)+len(d.Conv), MaxConvPerDispatch)),
 		credential:    d.Credential,
 		body:          identify(d.Body),
 	}
-	r.noteSaturation(d.Out.Saturated() || pre.Saturated())
+	r.noteSaturation(out.Saturated() || pre.Saturated())
 	// Batches are trimmed before anything is copied: only the first
 	// MaxConvPerDispatch conversions and MaxAppliedPerDispatch action IDs are
 	// read; the rest are counted as dropped without being visited.
@@ -696,8 +716,8 @@ func learnedCode(code ActionCode, f Family) bool {
 //     a copy is the same evidence);
 //   - a rejection with ev's locator was recorded for that dispatch
 //     (RecordRejection with ev.Locator());
-//   - the turn recorded its census, and the item is replaceable given the
-//     census's protected slots (Replaceable);
+//   - the turn recorded a complete census (not partial or unknown), and the
+//     item is replaceable given the census's protected slots (Replaceable);
 //   - a.Code is the item repair of ev's family, a.Scope is ScopeItem and
 //     a.Count is 1.
 //
@@ -736,7 +756,9 @@ func (r *Recorder) permitLocked(a LearnedAction, ev NegativeEvidence) bool {
 	if !learnedCode(a.Code, ev.loc.family) || a.Scope != ScopeItem || a.Count != 1 {
 		return false
 	}
-	if r.census == nil || !Replaceable(ev, r.census.Protected) || len(r.learned) >= MaxActions {
+	// A census cut short (partial: its counts are lower bounds) or not taken
+	// (unknown) does not say which slots are protected.
+	if r.census == nil || !r.census.State.IsZero() || !Replaceable(ev, r.census.Protected) || len(r.learned) >= MaxActions {
 		return false
 	}
 	for _, used := range r.learned {
@@ -811,6 +833,10 @@ func (r *Recorder) RecordShadow(s Shadow) {
 		return
 	}
 	defer r.mu.Unlock()
+	r.recordShadowLocked(s)
+}
+
+func (r *Recorder) recordShadowLocked(s Shadow) {
 	if !shadowPolicies.valid(s.Policy) || !woulds.valid(s.Would) {
 		r.noteInvalid()
 		return
@@ -1180,10 +1206,15 @@ func (r *Recorder) Snapshot() Snapshot {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.snapshotLocked()
+}
+
+func (r *Recorder) snapshotLocked() Snapshot {
 	s := Snapshot{
 		V:             SchemaVersion,
 		Record:        RecordComplete,
 		SessionSource: r.session,
+		Platform:      r.platform,
 		NotSent:       r.notSent,
 		Dispatch:      make([]Dispatch, len(r.dispatch)),
 		Rejections:    append([]Rejection{}, r.rejections...),
@@ -1208,6 +1239,12 @@ func (r *Recorder) Snapshot() Snapshot {
 	if r.census != nil {
 		c := *r.census
 		s.In = &c
+		s.InState = c.State
+	}
+	if !r.chain.Session.IsZero() || !r.chain.Body.IsZero() {
+		c := r.chain
+		c.Trusted = r.session.Trusted() && !c.Session.IsZero()
+		s.Chain = &c
 	}
 	if len(r.assignments) > 0 {
 		s.Assignments = append([]Assignment(nil), r.assignments...)
@@ -1273,13 +1310,17 @@ func (r *Recorder) Empty() bool {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.emptyLocked()
+}
+
+func (r *Recorder) emptyLocked() bool {
 	coverage := r.classifierCompletenessLocked()
 	return r.census == nil && r.nextSeq == 0 && r.notSent == 0 && len(r.rejections) == 0 &&
 		len(r.actions) == 0 && len(r.shadow) == 0 && r.out == (Output{}) && r.markers == nil &&
 		r.placeholders.IsZero() && len(r.diffs) == 0 && len(r.matches) == 0 && len(r.unknownRejections) == 0 && len(r.late) == 0 && len(r.clues) == 0 &&
 		r.plaintext == nil && len(r.continuation) == 0 && r.final == nil && r.session.IsZero() &&
 		len(r.assignments) == 0 && !r.rejected && !r.sampled && !r.unknown && !r.truncated &&
-		r.dropped == 0 && r.invalid == 0 && coverage.dropped == 0 && !coverage.pending
+		r.dropped == 0 && r.invalid == 0 && r.platform.IsZero() && r.chain == (Chain{}) && coverage.dropped == 0 && !coverage.pending
 }
 
 // add returns n + delta saturated at MaxCount (delta > 0), marking the record

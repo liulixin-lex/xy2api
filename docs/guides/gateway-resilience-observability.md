@@ -360,6 +360,8 @@ Responses 拒参修复（包括流内修复）在既有上游错误事件中记�
 
 通用 Chat/Responses、Images、Responses 生图和 Embeddings 均在准入后关联 `gateway_request_id`；`request_scope=text/image/embedding` 独立于文本统计资格，图片及 embedding 不进入文本成功率分母。
 
+加密推理、压缩检查点、思考签名等上游不透明内容的逐次发送记录（`opaque_state` 列）、`opaque_state.*` 系统事件、覆盖率分母与统计查询见 [不透明状态记录](opaque-state-record.md)。
+
 用量与无账单请求的 `usage_observed/usage_source`、`terminal_event_seen/terminal_event_valid`、`response_body_type` 分别对应运行时的用量存在性、来源、原始终态证据和 JSON/SSE 正文类型；未观测的事实为 `NULL`。具体语义见[用量与完成证据](usage.md#用量与完成证据)。
 
 ## 排障

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -158,6 +159,9 @@ func (s *OpenAIGatewayService) restoreCollabContinuation(ctx context.Context, c 
 		alias, ok, err = s.readCollabAlias(ctx, store, scope, id)
 	}
 	if err != nil {
+		// The optional alias read failed or timed out: the original pointer
+		// is kept; only the record learns why the alias was unavailable.
+		opaquestate.FromContext(ctx).RecordContinuationFailure(opaquestate.ContinuationCollabUnavailable)
 		return body, nil
 	}
 	if !ok {

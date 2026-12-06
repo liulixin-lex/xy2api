@@ -45622,6 +45622,8 @@ type UsageLogMutation struct {
 	appendpricing_source          jsontext.Value
 	collab_observation            *jsontext.Value
 	appendcollab_observation      jsontext.Value
+	opaque_state                  *jsontext.Value
+	appendopaque_state            jsontext.Value
 	service_tier_details          *jsontext.Value
 	appendservice_tier_details    jsontext.Value
 	profit_basis                  *jsontext.Value
@@ -46893,6 +46895,71 @@ func (m *UsageLogMutation) ResetCollabObservation() {
 	m.collab_observation = nil
 	m.appendcollab_observation = nil
 	delete(m.clearedFields, usagelog.FieldCollabObservation)
+}
+
+// SetOpaqueState sets the "opaque_state" field.
+func (m *UsageLogMutation) SetOpaqueState(j jsontext.Value) {
+	m.opaque_state = &j
+	m.appendopaque_state = nil
+}
+
+// OpaqueState returns the value of the "opaque_state" field in the mutation.
+func (m *UsageLogMutation) OpaqueState() (r jsontext.Value, exists bool) {
+	v := m.opaque_state
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOpaqueState returns the old "opaque_state" field's value of the UsageLog entity.
+// If the UsageLog object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UsageLogMutation) OldOpaqueState(ctx context.Context) (v jsontext.Value, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOpaqueState is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOpaqueState requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOpaqueState: %w", err)
+	}
+	return oldValue.OpaqueState, nil
+}
+
+// AppendOpaqueState adds j to the "opaque_state" field.
+func (m *UsageLogMutation) AppendOpaqueState(j jsontext.Value) {
+	m.appendopaque_state = append(m.appendopaque_state, j...)
+}
+
+// AppendedOpaqueState returns the list of values that were appended to the "opaque_state" field in this mutation.
+func (m *UsageLogMutation) AppendedOpaqueState() (jsontext.Value, bool) {
+	if len(m.appendopaque_state) == 0 {
+		return nil, false
+	}
+	return m.appendopaque_state, true
+}
+
+// ClearOpaqueState clears the value of the "opaque_state" field.
+func (m *UsageLogMutation) ClearOpaqueState() {
+	m.opaque_state = nil
+	m.appendopaque_state = nil
+	m.clearedFields[usagelog.FieldOpaqueState] = struct{}{}
+}
+
+// OpaqueStateCleared returns if the "opaque_state" field was cleared in this mutation.
+func (m *UsageLogMutation) OpaqueStateCleared() bool {
+	_, ok := m.clearedFields[usagelog.FieldOpaqueState]
+	return ok
+}
+
+// ResetOpaqueState resets all changes to the "opaque_state" field.
+func (m *UsageLogMutation) ResetOpaqueState() {
+	m.opaque_state = nil
+	m.appendopaque_state = nil
+	delete(m.clearedFields, usagelog.FieldOpaqueState)
 }
 
 // SetServiceTierDetails sets the "service_tier_details" field.
@@ -50890,7 +50957,7 @@ func (m *UsageLogMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *UsageLogMutation) Fields() []string {
-	fields := make([]string, 0, 88)
+	fields := make([]string, 0, 89)
 	if m.user != nil {
 		fields = append(fields, usagelog.FieldUserID)
 	}
@@ -50950,6 +51017,9 @@ func (m *UsageLogMutation) Fields() []string {
 	}
 	if m.collab_observation != nil {
 		fields = append(fields, usagelog.FieldCollabObservation)
+	}
+	if m.opaque_state != nil {
+		fields = append(fields, usagelog.FieldOpaqueState)
 	}
 	if m.service_tier_details != nil {
 		fields = append(fields, usagelog.FieldServiceTierDetails)
@@ -51203,6 +51273,8 @@ func (m *UsageLogMutation) Field(name string) (ent.Value, bool) {
 		return m.PricingSource()
 	case usagelog.FieldCollabObservation:
 		return m.CollabObservation()
+	case usagelog.FieldOpaqueState:
+		return m.OpaqueState()
 	case usagelog.FieldServiceTierDetails:
 		return m.ServiceTierDetails()
 	case usagelog.FieldProfitBasis:
@@ -51388,6 +51460,8 @@ func (m *UsageLogMutation) OldField(ctx context.Context, name string) (ent.Value
 		return m.OldPricingSource(ctx)
 	case usagelog.FieldCollabObservation:
 		return m.OldCollabObservation(ctx)
+	case usagelog.FieldOpaqueState:
+		return m.OldOpaqueState(ctx)
 	case usagelog.FieldServiceTierDetails:
 		return m.OldServiceTierDetails(ctx)
 	case usagelog.FieldProfitBasis:
@@ -51672,6 +51746,13 @@ func (m *UsageLogMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetCollabObservation(v)
+		return nil
+	case usagelog.FieldOpaqueState:
+		v, ok := value.(jsontext.Value)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOpaqueState(v)
 		return nil
 	case usagelog.FieldServiceTierDetails:
 		v, ok := value.(jsontext.Value)
@@ -52686,6 +52767,9 @@ func (m *UsageLogMutation) ClearedFields() []string {
 	if m.FieldCleared(usagelog.FieldCollabObservation) {
 		fields = append(fields, usagelog.FieldCollabObservation)
 	}
+	if m.FieldCleared(usagelog.FieldOpaqueState) {
+		fields = append(fields, usagelog.FieldOpaqueState)
+	}
 	if m.FieldCleared(usagelog.FieldServiceTierDetails) {
 		fields = append(fields, usagelog.FieldServiceTierDetails)
 	}
@@ -52888,6 +52972,9 @@ func (m *UsageLogMutation) ClearField(name string) error {
 		return nil
 	case usagelog.FieldCollabObservation:
 		m.ClearCollabObservation()
+		return nil
+	case usagelog.FieldOpaqueState:
+		m.ClearOpaqueState()
 		return nil
 	case usagelog.FieldServiceTierDetails:
 		m.ClearServiceTierDetails()
@@ -53097,6 +53184,9 @@ func (m *UsageLogMutation) ResetField(name string) error {
 		return nil
 	case usagelog.FieldCollabObservation:
 		m.ResetCollabObservation()
+		return nil
+	case usagelog.FieldOpaqueState:
+		m.ResetOpaqueState()
 		return nil
 	case usagelog.FieldServiceTierDetails:
 		m.ResetServiceTierDetails()

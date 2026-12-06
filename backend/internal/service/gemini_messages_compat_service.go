@@ -623,6 +623,10 @@ func (s *GeminiMessagesCompatService) SelectAccountForAIStudioEndpoints(ctx cont
 }
 
 func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Context, account *Account, body []byte) (result *ForwardResult, retErr error) {
+	// This account attempt's dispatch state (observation only).
+	ctx = withOpaqueAttempt(ctx, account)
+	var opaqueStream opaqueStreamFacts
+	defer func() { finishOpaqueAttemptDispatch(ctx, c, result, retErr, opaqueStream) }()
 	shadow := resilience.OpaqueClassifierTurnFrom(ctx)
 	beginUpstreamResponseModelObservation(c)
 	beginGeminiImageOutputObservation(c)
@@ -772,7 +776,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 					return nil, "", fmt.Errorf("failed to wrap gemini request: %w", err)
 				}
 
-				upstreamReq, err := newGroupPromptUpstreamRequest(ctx, http.MethodPost, fullURL, wrappedBytes, GroupPromptGemini)
+				upstreamReq, err := newGroupPromptEnvelopeRequest(ctx, http.MethodPost, fullURL, wrappedBytes)
 				if err != nil {
 					return nil, "", err
 				}
@@ -1165,6 +1169,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 		if err != nil && streamRes == nil {
 			return nil, err
 		}
+		opaqueStream = opaqueStreamFacts{stream: true, terminal: geminiCompatStreamTerminal(resp, streamRes.terminal)}
 		responseErr = err
 		usage = streamRes.usage
 		firstTokenMs = streamRes.firstTokenMs
@@ -1202,6 +1207,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 			}
 			responseErr = err
 		}
+		opaqueStream.terminal, _ = geminiAttemptOf(resp).opaqueDelivery()
 	}
 
 	// 图片生成计费
@@ -1235,6 +1241,10 @@ func isGeminiSignatureRelatedError(respBody []byte) bool {
 }
 
 func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.Context, account *Account, originalModel string, action string, stream bool, body []byte) (result *ForwardResult, retErr error) {
+	// This account attempt's dispatch state (observation only).
+	ctx = withOpaqueAttempt(ctx, account)
+	var opaqueStream opaqueStreamFacts
+	defer func() { finishOpaqueAttemptDispatch(ctx, c, result, retErr, opaqueStream) }()
 	shadow := resilience.OpaqueClassifierTurnFrom(ctx)
 	ResumeCommittedPreOutputKeepalive(c, time.Duration(resilience.Current().Keepalive.IntervalSeconds)*time.Second)
 	beginUpstreamResponseModelObservation(c)
@@ -1371,7 +1381,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 					return nil, "", fmt.Errorf("failed to wrap gemini request: %w", err)
 				}
 
-				upstreamReq, err := newGroupPromptUpstreamRequest(ctx, http.MethodPost, fullURL, wrappedBytes, GroupPromptGemini)
+				upstreamReq, err := newGroupPromptEnvelopeRequest(ctx, http.MethodPost, fullURL, wrappedBytes)
 				if err != nil {
 					return nil, "", err
 				}
@@ -1739,6 +1749,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 		if err != nil {
 			return nil, err
 		}
+		opaqueStream = opaqueStreamFacts{stream: true, terminal: streamRes.terminal, relayed: streamRes.relayed}
 		usage = streamRes.usage
 		firstTokenMs = streamRes.firstTokenMs
 	} else {
@@ -1772,6 +1783,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 			}
 			usage = usageResp
 		}
+		opaqueStream.terminal, _ = geminiAttemptOf(resp).opaqueDelivery()
 	}
 
 	if usage == nil {
@@ -2297,6 +2309,7 @@ func mapGeminiStatusToClaudeErrorType(status string) string {
 type geminiStreamResult struct {
 	usage        *ClaudeUsage
 	firstTokenMs *int
+	terminal     bool // the converted candidate carried a finish reason (observation only)
 }
 
 func (s *GeminiMessagesCompatService) handleNonStreamingResponse(c *gin.Context, resp *http.Response, originalModel string) (*ClaudeUsage, error) {
@@ -2406,6 +2419,11 @@ func (s *GeminiMessagesCompatService) handleStreamingResponse(c *gin.Context, re
 	var terminalResponse map[string]any
 
 	finishReason := ""
+	defer func() {
+		if result != nil && retErr == nil {
+			result.terminal = geminiFinishedReason(finishReason)
+		}
+	}()
 	sawToolUse := false
 
 	nextBlockIndex := 0
@@ -2902,6 +2920,8 @@ func mergeCollectedTextParts(response map[string]any, textParts []string) map[st
 type geminiNativeStreamResult struct {
 	usage        *ClaudeUsage
 	firstTokenMs *int
+	terminal     bool // the reader established a finish (observation only)
+	relayed      bool // the reader saw content relayed (observation only)
 }
 
 func isGeminiInsufficientScope(headers http.Header, body []byte) bool {
@@ -3160,7 +3180,10 @@ func (s *GeminiMessagesCompatService) handleNativeStreamingResponse(c *gin.Conte
 	}
 	s.finalizeGeminiSSESignal(c, account, true, upstreamRequestID, best, sawDataEvent, fallback)
 
-	return &geminiNativeStreamResult{usage: usage, firstTokenMs: firstTokenMs}, nil
+	// Observation only: what the reader itself established (a JSON answer
+	// the reader passed through without reading it establishes nothing).
+	finished, content := geminiAttemptOf(resp).opaqueDelivery()
+	return &geminiNativeStreamResult{usage: usage, firstTokenMs: firstTokenMs, terminal: finished, relayed: content}, nil
 }
 
 // ForwardAIStudioGET forwards a GET request to AI Studio (generativelanguage.googleapis.com) for

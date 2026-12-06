@@ -129,6 +129,7 @@ var usageLogInsertArgTypes = [...]string{
 	"jsonb",       // collab_observation
 	"jsonb",       // metering_adjustment
 	"numeric",     // supplier_cost_estimate
+	"jsonb",       // opaque_state
 }
 
 const (
@@ -352,20 +353,22 @@ func (r *usageLogRepository) createSingle(ctx context.Context, sqlq sqlExecutor,
 			cancel_stage,
 			cdn_observed,
 			budget_start_mode,
-			budget_t0_unix_ms, gateway_request_id, result, switches, fallback, takeover, request_scope, usage_observed, usage_source, terminal_event_seen, terminal_event_valid, response_body_type, degradations, pricing_source, profit_basis, dispatch_phases, service_tier_details, collab_observation, metering_adjustment, supplier_cost_estimate
+			budget_t0_unix_ms, gateway_request_id, result, switches, fallback, takeover, request_scope, usage_observed, usage_source, terminal_event_seen, terminal_event_valid, response_body_type, degradations, pricing_source, profit_basis, dispatch_phases, service_tier_details, collab_observation, metering_adjustment, supplier_cost_estimate, opaque_state
 		) VALUES (
 			$1, $2, $3, $4, $5, $6, $7, $8, $9,
 			$10, $11,
 			$12, $13, $14, $15,
 			$16, $17, $18, $19,
 			$20, $21, $22, $23, $24, $25,
-			$26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49, $50, $51, $52, $53, $54, $55, $56, $57, $58, $59, $60, $61, $62, $63, $64, $65, $66, $67, $68, $69, $70, $71, $72, $73, $74, $75, $76, $77, $78, $79, $80, $81, $82, $83, $84, $85, $86, $87, $88, $89, $90, $91, $92, $93, $94, $95, $96, $97, $98, $99, $100, $101, $102, $103, $104
+			$26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49, $50, $51, $52, $53, $54, $55, $56, $57, $58, $59, $60, $61, $62, $63, $64, $65, $66, $67, $68, $69, $70, $71, $72, $73, $74, $75, $76, $77, $78, $79, $80, $81, $82, $83, $84, $85, $86, $87, $88, $89, $90, $91, $92, $93, $94, $95, $96, $97, $98, $99, $100, $101, $102, $103, $104, $105
 		)
 		ON CONFLICT (request_id, api_key_id) DO NOTHING
 		RETURNING id, created_at
 	`
 
-	if err := scanSingleRow(ctx, sqlq, query, prepared.args, &log.ID, &log.CreatedAt); err != nil {
+	if err := insertWithOpaqueStateFallback(ctx, sqlq, prepared.args, usageLogOpaqueStateArg, func(args []any) error {
+		return scanSingleRow(ctx, sqlq, query, args, &log.ID, &log.CreatedAt)
+	}); err != nil {
 		if errors.Is(err, sql.ErrNoRows) && prepared.requestID != "" {
 			selectQuery := "SELECT id, created_at FROM usage_logs WHERE request_id = $1 AND api_key_id = $2"
 			if err := scanSingleRow(ctx, sqlq, selectQuery, []any{prepared.requestID, log.APIKeyID}, &log.ID, &log.CreatedAt); err != nil {
@@ -839,7 +842,7 @@ func buildUsageLogBatchInsertQuery(keys []string, preparedByKey map[string]usage
 			cancel_stage,
 			cdn_observed,
 			budget_start_mode,
-			budget_t0_unix_ms, gateway_request_id, result, switches, fallback, takeover, request_scope, usage_observed, usage_source, terminal_event_seen, terminal_event_valid, response_body_type, degradations, pricing_source, profit_basis, dispatch_phases, service_tier_details, collab_observation, metering_adjustment, supplier_cost_estimate
+			budget_t0_unix_ms, gateway_request_id, result, switches, fallback, takeover, request_scope, usage_observed, usage_source, terminal_event_seen, terminal_event_valid, response_body_type, degradations, pricing_source, profit_basis, dispatch_phases, service_tier_details, collab_observation, metering_adjustment, supplier_cost_estimate, opaque_state
 		) AS (VALUES `)
 
 	// Each batch row prepends the synthetic input_index before the 90
@@ -957,7 +960,7 @@ func buildUsageLogBatchInsertQuery(keys []string, preparedByKey map[string]usage
 				cancel_stage,
 				cdn_observed,
 				budget_start_mode,
-				budget_t0_unix_ms, gateway_request_id, result, switches, fallback, takeover, request_scope, usage_observed, usage_source, terminal_event_seen, terminal_event_valid, response_body_type, degradations, pricing_source, profit_basis, dispatch_phases, service_tier_details, collab_observation, metering_adjustment, supplier_cost_estimate
+				budget_t0_unix_ms, gateway_request_id, result, switches, fallback, takeover, request_scope, usage_observed, usage_source, terminal_event_seen, terminal_event_valid, response_body_type, degradations, pricing_source, profit_basis, dispatch_phases, service_tier_details, collab_observation, metering_adjustment, supplier_cost_estimate, opaque_state
 			)
 			SELECT
 				user_id,
@@ -1044,7 +1047,7 @@ func buildUsageLogBatchInsertQuery(keys []string, preparedByKey map[string]usage
 				cancel_stage,
 				cdn_observed,
 				budget_start_mode,
-				budget_t0_unix_ms, gateway_request_id, result, switches, fallback, takeover, request_scope, usage_observed, usage_source, terminal_event_seen, terminal_event_valid, response_body_type, degradations, pricing_source, profit_basis, dispatch_phases, service_tier_details, collab_observation, metering_adjustment, supplier_cost_estimate
+				budget_t0_unix_ms, gateway_request_id, result, switches, fallback, takeover, request_scope, usage_observed, usage_source, terminal_event_seen, terminal_event_valid, response_body_type, degradations, pricing_source, profit_basis, dispatch_phases, service_tier_details, collab_observation, metering_adjustment, supplier_cost_estimate, opaque_state
 			FROM input
 			ON CONFLICT (request_id, api_key_id) DO NOTHING
 			RETURNING request_id, api_key_id, id, created_at
@@ -1171,7 +1174,7 @@ func buildUsageLogBestEffortInsertQuery(preparedList []usageLogInsertPrepared) (
 			cancel_stage,
 			cdn_observed,
 			budget_start_mode,
-			budget_t0_unix_ms, gateway_request_id, result, switches, fallback, takeover, request_scope, usage_observed, usage_source, terminal_event_seen, terminal_event_valid, response_body_type, degradations, pricing_source, profit_basis, dispatch_phases, service_tier_details, collab_observation, metering_adjustment, supplier_cost_estimate
+			budget_t0_unix_ms, gateway_request_id, result, switches, fallback, takeover, request_scope, usage_observed, usage_source, terminal_event_seen, terminal_event_valid, response_body_type, degradations, pricing_source, profit_basis, dispatch_phases, service_tier_details, collab_observation, metering_adjustment, supplier_cost_estimate, opaque_state
 		) AS (VALUES `)
 
 	args := make([]any, 0, len(preparedList)*len(usageLogInsertArgTypes))
@@ -1284,7 +1287,7 @@ func buildUsageLogBestEffortInsertQuery(preparedList []usageLogInsertPrepared) (
 			cancel_stage,
 			cdn_observed,
 			budget_start_mode,
-			budget_t0_unix_ms, gateway_request_id, result, switches, fallback, takeover, request_scope, usage_observed, usage_source, terminal_event_seen, terminal_event_valid, response_body_type, degradations, pricing_source, profit_basis, dispatch_phases, service_tier_details, collab_observation, metering_adjustment, supplier_cost_estimate
+			budget_t0_unix_ms, gateway_request_id, result, switches, fallback, takeover, request_scope, usage_observed, usage_source, terminal_event_seen, terminal_event_valid, response_body_type, degradations, pricing_source, profit_basis, dispatch_phases, service_tier_details, collab_observation, metering_adjustment, supplier_cost_estimate, opaque_state
 		)
 		SELECT
 			user_id,
@@ -1371,7 +1374,7 @@ func buildUsageLogBestEffortInsertQuery(preparedList []usageLogInsertPrepared) (
 			cancel_stage,
 			cdn_observed,
 			budget_start_mode,
-			budget_t0_unix_ms, gateway_request_id, result, switches, fallback, takeover, request_scope, usage_observed, usage_source, terminal_event_seen, terminal_event_valid, response_body_type, degradations, pricing_source, profit_basis, dispatch_phases, service_tier_details, collab_observation, metering_adjustment, supplier_cost_estimate
+			budget_t0_unix_ms, gateway_request_id, result, switches, fallback, takeover, request_scope, usage_observed, usage_source, terminal_event_seen, terminal_event_valid, response_body_type, degradations, pricing_source, profit_basis, dispatch_phases, service_tier_details, collab_observation, metering_adjustment, supplier_cost_estimate, opaque_state
 		FROM input
 		ON CONFLICT (request_id, api_key_id) DO NOTHING
 	`)
@@ -1379,7 +1382,17 @@ func buildUsageLogBestEffortInsertQuery(preparedList []usageLogInsertPrepared) (
 	return query.String(), args
 }
 
+// usageLogOpaqueStateArg is the position of opaque_state in a single-row
+// usage insert (the last column).
+const usageLogOpaqueStateArg = len(usageLogInsertArgTypes) - 1
+
 func execUsageLogInsertNoResult(ctx context.Context, sqlq sqlExecutor, prepared usageLogInsertPrepared) error {
+	return insertWithOpaqueStateFallback(ctx, sqlq, prepared.args, usageLogOpaqueStateArg, func(args []any) error {
+		return execUsageLogInsertNoResultArgs(ctx, sqlq, args)
+	})
+}
+
+func execUsageLogInsertNoResultArgs(ctx context.Context, sqlq sqlExecutor, args []any) error {
 	_, err := sqlq.ExecContext(ctx, `
 		INSERT INTO usage_logs (
 			user_id,
@@ -1466,17 +1479,17 @@ func execUsageLogInsertNoResult(ctx context.Context, sqlq sqlExecutor, prepared 
 			cancel_stage,
 			cdn_observed,
 			budget_start_mode,
-			budget_t0_unix_ms, gateway_request_id, result, switches, fallback, takeover, request_scope, usage_observed, usage_source, terminal_event_seen, terminal_event_valid, response_body_type, degradations, pricing_source, profit_basis, dispatch_phases, service_tier_details, collab_observation, metering_adjustment, supplier_cost_estimate
+			budget_t0_unix_ms, gateway_request_id, result, switches, fallback, takeover, request_scope, usage_observed, usage_source, terminal_event_seen, terminal_event_valid, response_body_type, degradations, pricing_source, profit_basis, dispatch_phases, service_tier_details, collab_observation, metering_adjustment, supplier_cost_estimate, opaque_state
 		) VALUES (
 			$1, $2, $3, $4, $5, $6, $7, $8, $9,
 			$10, $11,
 			$12, $13, $14, $15,
 			$16, $17, $18, $19,
 			$20, $21, $22, $23, $24, $25,
-			$26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49, $50, $51, $52, $53, $54, $55, $56, $57, $58, $59, $60, $61, $62, $63, $64, $65, $66, $67, $68, $69, $70, $71, $72, $73, $74, $75, $76, $77, $78, $79, $80, $81, $82, $83, $84, $85, $86, $87, $88, $89, $90, $91, $92, $93, $94, $95, $96, $97, $98, $99, $100, $101, $102, $103, $104
+			$26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49, $50, $51, $52, $53, $54, $55, $56, $57, $58, $59, $60, $61, $62, $63, $64, $65, $66, $67, $68, $69, $70, $71, $72, $73, $74, $75, $76, $77, $78, $79, $80, $81, $82, $83, $84, $85, $86, $87, $88, $89, $90, $91, $92, $93, $94, $95, $96, $97, $98, $99, $100, $101, $102, $103, $104, $105
 		)
 		ON CONFLICT (request_id, api_key_id) DO NOTHING
-	`, prepared.args...)
+	`, args...)
 	return err
 }
 
@@ -1622,7 +1635,7 @@ func prepareUsageLogInsert(log *service.UsageLog) usageLogInsertPrepared {
 			log.BudgetStartMode,        // budget_start_mode
 			log.BudgetT0UnixMs,         // budget_t0_unix_ms
 			log.GatewayRequestID, log.Result, log.Switches, log.Fallback, log.Takeover,
-			gatewayScopeSQL(log.RequestScope), log.UsageObserved, log.UsageSource, log.TerminalEventSeen, log.TerminalEventValid, log.ResponseBodyType, gatewayNoticesSQL(log.ConversionNotices), gatewayPricingSQL(log.PricingSource), nullableProfitBasis(log.ProfitBasis), gatewayPricingSQL(log.DispatchPhases), gatewayPricingSQL(log.ServiceTierDetails), collabObservationSQL(log.CollabObservation), gatewayPricingSQL(log.MeteringAdjustment), log.SupplierCostEstimate,
+			gatewayScopeSQL(log.RequestScope), log.UsageObserved, log.UsageSource, log.TerminalEventSeen, log.TerminalEventValid, log.ResponseBodyType, gatewayNoticesSQL(log.ConversionNotices), gatewayPricingSQL(log.PricingSource), nullableProfitBasis(log.ProfitBasis), gatewayPricingSQL(log.DispatchPhases), gatewayPricingSQL(log.ServiceTierDetails), collabObservationSQL(log.CollabObservation), gatewayPricingSQL(log.MeteringAdjustment), log.SupplierCostEstimate, bindOpaqueState(log.OpaqueState),
 		},
 	}
 }

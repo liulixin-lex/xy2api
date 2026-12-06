@@ -54,6 +54,8 @@ const (
 	FieldPricingSource = "pricing_source"
 	// FieldCollabObservation holds the string denoting the collab_observation field in the database.
 	FieldCollabObservation = "collab_observation"
+	// FieldOpaqueState holds the string denoting the opaque_state field in the database.
+	FieldOpaqueState = "opaque_state"
 	// FieldServiceTierDetails holds the string denoting the service_tier_details field in the database.
 	FieldServiceTierDetails = "service_tier_details"
 	// FieldProfitBasis holds the string denoting the profit_basis field in the database.
@@ -262,6 +264,7 @@ var Columns = []string{
 	FieldMeteringAdjustment,
 	FieldPricingSource,
 	FieldCollabObservation,
+	FieldOpaqueState,
 	FieldServiceTierDetails,
 	FieldProfitBasis,
 	FieldDispatchPhases,

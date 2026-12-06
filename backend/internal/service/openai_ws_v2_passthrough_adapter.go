@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"io"
 	"net/http"
 	"net/url"
@@ -16,6 +15,7 @@ import (
 
 	coderws "github.com/coder/websocket"
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
 	"github.com/liulixin-lex/xy2api/internal/pkg/openai"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
@@ -444,6 +444,9 @@ func (c *openAIWSTerminalClientConn) finishTerminalWrite(succeeded bool, onSucce
 type openAIWSPassthroughFirstOutputFrameConn struct {
 	inner             openaiwsv2.FrameConn
 	beforeSend        func(payload []byte) *schedAttemptCapture
+	opaqueAccount     int64                        // the account frames are written for (opaque-state record)
+	opaquePlatform    opaquestate.Platform         // its platform
+	opaqueDialHeaders *atomic.Pointer[http.Header] // the headers the current route was dialed with
 	resolveDeadline   func(payload []byte) openAIWSPassthroughFirstOutputDeadline
 	activeReadTimeout time.Duration
 
@@ -556,14 +559,39 @@ func (c *openAIWSPassthroughFirstOutputFrameConn) WriteFrame(ctx context.Context
 	if isCreate && c.beforeSend != nil {
 		capture = c.beforeSend(payload)
 	}
-	if err := c.inner.WriteFrame(ctx, msgType, payload); err != nil {
+	if !isCreate {
+		if err := c.inner.WriteFrame(ctx, msgType, payload); err != nil {
+			c.disarmDeadline(generation)
+			return err
+		}
+		return nil
+	}
+	// The client's frame is written as it is: the dispatch registers the
+	// very slice handed to the writer.
+	err := resilience.WriteDispatchFrame(ctx, c.opaqueFrameSend(), payload, func(d *resilience.FrameDispatch, frame []byte) error {
+		capture.bindOpaque(d)
+		return c.inner.WriteFrame(ctx, msgType, frame)
+	})
+	if err != nil {
 		c.disarmDeadline(generation)
 		return err
 	}
-	if isCreate {
-		capture.confirmNativeWSWrite(ctx)
-	}
+	capture.confirmNativeWSWrite(ctx)
 	return nil
+}
+
+// opaqueFrameSend is the connection facts of a request frame (observation
+// only): its account, the headers the current route was dialed with (the
+// credential digest is taken from them only when the frame is recorded) and
+// the account's platform.
+func (c *openAIWSPassthroughFirstOutputFrameConn) opaqueFrameSend() resilience.FrameSend {
+	f := resilience.FrameSend{AccountID: c.opaqueAccount, Platform: c.opaquePlatform}
+	if c.opaqueDialHeaders != nil {
+		if h := c.opaqueDialHeaders.Load(); h != nil {
+			f.DialHeaders = *h
+		}
+	}
+	return f
 }
 
 func (c *openAIWSPassthroughFirstOutputFrameConn) Close() error {
@@ -1058,6 +1086,11 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 		openAIWSHeaderValueForLog(handshakeHeaders, "x-request-id", ctx),
 	)
 
+	// Observation only: the headers each request frame is sent under (their
+	// credential is digested only when a frame is recorded).
+	opaqueDialHeaders := &atomic.Pointer[http.Header]{}
+	dialedWith := headers
+	opaqueDialHeaders.Store(&dialedWith)
 	upstreamFrameConn, ok := upstreamConn.(openaiwsv2.FrameConn)
 	if !ok {
 		_ = upstreamConn.Close()
@@ -1095,6 +1128,8 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 		if err := route.replace(frames); err != nil {
 			return err
 		}
+		redialedWith := nextHeaders
+		opaqueDialHeaders.Store(&redialedWith)
 		activeRoutingHint = hint
 		return nil
 	}
@@ -1107,6 +1142,9 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 	relayUpstreamFrameConn := &openAIWSPassthroughFirstOutputFrameConn{
 		inner:             upstreamFrameConn,
 		beforeSend:        schedBeforeSend,
+		opaqueAccount:     account.ID,
+		opaquePlatform:    opaqueAccountPlatform(account),
+		opaqueDialHeaders: opaqueDialHeaders,
 		activeReadTimeout: s.openAIWSPassthroughIdleTimeout(),
 		deadlineChanged:   make(chan struct{}, 1),
 		resolveDeadline: func(payload []byte) openAIWSPassthroughFirstOutputDeadline {

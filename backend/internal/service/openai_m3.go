@@ -204,7 +204,8 @@ func (a *openAIM3Attempt) failure(family resilience.StateFamily, itemID, cause s
 	return annotateUpstreamFailoverAccount(&UpstreamFailoverError{StatusCode: 400, Reason: OpenAIStateRepairReason, Scope: GatewayFailureScopeRequest, NextAccountAction: NextAccountRetry, ClientStatusCode: 502, ClientMessage: message, SafeToFailoverAfterWrite: true, M3Cause: cause}, a.account)
 }
 func (a *openAIM3Attempt) event(ctx context.Context, name string, count int) {
-	logger.FromContext(ctx).Warn(name, zap.Int64("group_id", a.request.groupID), zap.Int64("account_id", a.account.ID), zap.Int("count", count))
+	logger.FromContext(ctx).Warn(name, zap.Int64("group_id", a.request.groupID), zap.Int64("account_id", a.account.ID), zap.Int("count", count),
+		zap.String("gateway_request_id", resilience.StateFrom(ctx).GatewayRequestID()))
 }
 func (a *openAIM3Attempt) persist(ctx context.Context, slots []openAIBadEncryptedSlot) {
 	if !resilience.CollabAttemptFrom(ctx).AccountEffectsAllowed() {
@@ -241,12 +242,15 @@ func (a *openAIM3Attempt) derive(ctx context.Context, body []byte) ([]byte, erro
 	if err != nil {
 		return nil, a.failure(resilience.StateNone, "", "shape")
 	}
-	count := 0
+	count, fresh := 0, 0
 	for _, slot := range slots {
 		_, replaced := a.state.replaced[slot.id]
 		_, learned := bad[slot.id.openAIBadEncryptedSlot]
 		if !replaced && (slot.id.ref == "" || !learned) {
 			continue
+		}
+		if !replaced {
+			fresh++
 		}
 		body, err = sjson.SetRawBytes(body, slot.path, []byte(openAIM3Placeholder))
 		if err != nil {
@@ -258,6 +262,7 @@ func (a *openAIM3Attempt) derive(ctx context.Context, body []byte) ([]byte, erro
 	if count > 0 {
 		a.event(ctx, "resilience.m3_replaced", count)
 	}
+	noteOpaqueM3Derive(ctx, count, fresh)
 	return body, nil
 }
 func openAIM3Trigger(payload []byte, message string, wrappedStatus int) (resilience.StateFamily, bool) {
@@ -333,6 +338,7 @@ func (a *openAIM3Attempt) learn(ctx context.Context, body, payload []byte, messa
 	}
 	a.state.replayed = true
 	a.event(ctx, "resilience.m3_replaced", len(selected))
+	noteOpaqueM3Replace(ctx, a.account, payload, status, family, len(selected))
 	return &openAIRequestRepairSignal{kind: string(OpenAIStateRepairReason), next: next}
 }
 func (a *openAIM3Attempt) succeeded(ctx context.Context) {
