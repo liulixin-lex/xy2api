@@ -112,6 +112,7 @@ func sleepWithContext(ctx context.Context, d time.Duration) error {
 
 // Forward 转发请求到Claude API
 func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *Account, parsed *ParsedRequest) (result *ForwardResult, err error) {
+	shadow := resilience.OpaqueClassifierTurnFrom(ctx)
 	startTime := time.Now()
 	if parsed == nil {
 		return nil, fmt.Errorf("parse request: empty request")
@@ -410,6 +411,7 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 
 	// 重试循环
 	var resp *http.Response
+	var observedError *http.Response
 	var cachedErrorResponse *http.Response
 	var cachedErrorBody []byte
 	hardClassifiedFailure := false
@@ -476,6 +478,9 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 		attemptProfile.BodyBytes = len(wireBody)
 		resilience.StateFrom(ctx).SetAttemptProfile(attemptProfile)
 		resilience.StateFrom(ctx).ObserveAttemptStart()
+		if shadow != nil {
+			observedError = nil
+		}
 		resp, err = s.httpUpstream.DoWithTLS(upstreamReq, proxyURL, account.ID, account.Concurrency, tlsProfile)
 		if err != nil {
 			if resp != nil && resp.Body != nil {
@@ -496,7 +501,12 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 				_ = resp.Body.Close()
 
 				signatureMatch := s.signatureRectificationMatch(ctx, account, respBody, reqModel)
-				if signatureMatch.matched() {
+				rectify := signatureMatch.matched()
+				if shadow != nil {
+					observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, resp, upstreamReq, respBody, PreOutputProtocolAnthropic, claudeSignatureLegacyVersion, rectify)
+					observedError = resp
+				}
+				if rectify {
 					profile := resilience.StateFrom(ctx).AttemptProfile()
 					profile.Warm = false
 					resilience.StateFrom(ctx).SetAttemptProfile(profile)
@@ -596,7 +606,11 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 
 							retryRespBody, retryReadErr := s.readUpstreamErrorBody(retryResp)
 							_ = retryResp.Body.Close()
-							if retryReadErr == nil && retryResp.StatusCode == 400 && s.isSignatureErrorPattern(ctx, account, retryRespBody) {
+							signaturePattern := retryReadErr == nil && retryResp.StatusCode == 400 && s.isSignatureErrorPattern(ctx, account, retryRespBody)
+							if retryReadErr == nil {
+								observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, retryResp, retryReq, retryRespBody, PreOutputProtocolAnthropic, claudeSignatureLegacyVersion, signaturePattern)
+							}
+							if signaturePattern {
 								appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 									ProxyID:            opsUpstreamProxyID(account),
 									ProxyName:          opsUpstreamProxyName(account),
@@ -663,6 +677,11 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 								StatusCode: retryResp.StatusCode,
 								Header:     retryResp.Header.Clone(),
 								Body:       io.NopCloser(bytes.NewReader(retryRespBody)),
+							}
+							if retryReadErr == nil {
+								if shadow != nil {
+									observedError = resp
+								}
 							}
 							break
 						}
@@ -761,6 +780,10 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 				_ = resp.Body.Close()
 				cachedErrorResponse = resp
 				cachedErrorBody = respBody
+				if shadow != nil && observedError != resp {
+					observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, resp, upstreamReq, respBody, PreOutputProtocolAnthropic, claudeSignatureLegacyVersion, false)
+					observedError = resp
+				}
 				hardClassifiedFailure = isUnrecoverableAccountFailure(resp.StatusCode, respBody)
 				resp.Body = io.NopCloser(bytes.NewReader(respBody))
 				// Read the complete error before charging retry budget; account-hard
@@ -819,6 +842,10 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 			cachedErrorBody, _ = s.readUpstreamErrorBody(resp)
 			_ = resp.Body.Close()
 			cachedErrorResponse = resp
+			if shadow != nil && observedError != resp {
+				observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, resp, nil, cachedErrorBody, PreOutputProtocolAnthropic, claudeSignatureLegacyVersion, false)
+				observedError = resp
+			}
 			hardClassifiedFailure = isUnrecoverableAccountFailure(resp.StatusCode, cachedErrorBody)
 			resp.Body = io.NopCloser(bytes.NewReader(cachedErrorBody))
 		}
@@ -868,6 +895,9 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 		if cachedErrorResponse != resp {
 			respBody, _ = s.readUpstreamErrorBody(resp)
 			_ = resp.Body.Close()
+			if shadow != nil && observedError != resp {
+				observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, resp, nil, respBody, PreOutputProtocolAnthropic, claudeSignatureLegacyVersion, false)
+			}
 		}
 		resp.Body = io.NopCloser(bytes.NewReader(respBody))
 		failoverRoute := s.upstreamHTTPFailoverRoute(resp.StatusCode, resp.Header, respBody)

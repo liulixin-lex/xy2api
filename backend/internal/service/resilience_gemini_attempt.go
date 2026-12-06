@@ -14,6 +14,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/liulixin-lex/xy2api/internal/config"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/tidwall/gjson"
 )
@@ -233,6 +234,10 @@ func completeGeminiResponse(resp *http.Response, err error) error {
 // Content (including function calls) starts the existing text stall window;
 // a terminal disarms both timers.
 func observeGeminiStream(resp *http.Response, payload []byte) error {
+	return observeGeminiStreamWithShadow(nil, resp, nil, payload, false)
+}
+
+func observeGeminiStreamWithShadow(shadow *resilience.OpaqueTurn, resp *http.Response, account *Account, payload []byte, output bool) error {
 	g := geminiAttemptOf(resp)
 	if g == nil {
 		return nil
@@ -242,7 +247,8 @@ func observeGeminiStream(resp *http.Response, payload []byte) error {
 	}
 	g.observeFacts(payload, "sse")
 	root := gjson.ParseBytes(payload)
-	terminal := string(payload) == "[DONE]" || root.Get("error").Exists() || root.Get("promptFeedback.blockReason").String() != ""
+	hasError := root.Get("error").Exists()
+	terminal := string(payload) == "[DONE]" || hasError || root.Get("promptFeedback.blockReason").String() != ""
 	content := false
 	for _, candidate := range root.Get("candidates").Array() {
 		terminal = terminal || candidate.Get("finishReason").String() != ""
@@ -251,12 +257,16 @@ func observeGeminiStream(resp *http.Response, payload []byte) error {
 		}
 	}
 	g.mu.Lock()
-	defer g.mu.Unlock()
-	if cause := context.Cause(g.ctx); cause != nil {
+	cause := context.Cause(g.ctx)
+	if cause == nil && (terminal || content) {
+		g.startOutput(terminal)
+	}
+	g.mu.Unlock()
+	if cause != nil {
 		return cause
 	}
-	if terminal || content {
-		g.startOutput(terminal)
+	if shadow != nil && hasError {
+		observeOpaqueRejection(shadow, account, opaquestate.DispatchRootRequest, opaquestate.CarrierSSEError, opaquestate.StreamError, 0, 0, output, PreOutputProtocolGemini, resp, nil, payload, geminiSignatureLegacyVersion, false)
 	}
 	return nil
 }

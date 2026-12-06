@@ -25,6 +25,7 @@ import (
 // Forward forwards request to OpenAI API
 func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, account *Account, body []byte) (result *OpenAIForwardResult, forwardErr error) {
 	defer startOpaqueMarkerHTTP(ctx, c, body, s.opaqueMarkerAlert(ctx, account))(&forwardErr)
+	shadow := resilience.OpaqueClassifierTurnFrom(ctx)
 	if err := s.CheckBackgroundAccount(c, account); err != nil {
 		WriteBackgroundError(c, err)
 		return nil, err
@@ -1357,7 +1358,9 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			encryptedErrorPayload := respBody
 			respBody = s.redactAgentIdentitySensitiveBody(ctx, account, respBody)
 			resp.Body = io.NopCloser(bytes.NewReader(respBody))
-			if (resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusBadGateway) && isHTTPReasoningEncryptedRejection(body, encryptedErrorPayload, upstreamMsg) {
+			legacyOpaque := (resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusBadGateway) && isHTTPReasoningEncryptedRejection(body, encryptedErrorPayload, upstreamMsg)
+			observeOpenAIHTTPRejection(shadow, account, resp, upstreamReq, encryptedErrorPayload, legacyOpaque)
+			if legacyOpaque {
 				plan, ok := planHTTPEncryptedContentRepair(ctx, c, account, requestRepair, body, encryptedErrorPayload)
 				if ok {
 					openAICheckpointAtRepair(ctx, c, account, body, encryptedErrorPayload, plan, openAIRouteNativeHTTP)

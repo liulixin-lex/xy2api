@@ -58,9 +58,9 @@ func openAIStateRejectionPath(c *gin.Context, fallback string) string {
 	return fallback
 }
 
-func captureOpenAIStateRejection(c *gin.Context, account *Account, payload []byte, message, path string, outputStarted bool, body []byte, validatedWrappedStatus ...int) {
+func captureOpenAIStateRejection(c *gin.Context, account *Account, payload []byte, message, path string, outputStarted bool, body []byte, validatedWrappedStatus ...int) bool {
 	if c == nil {
-		return
+		return false
 	}
 	rej := openAIStateRejection(payload, message)
 	if path != "ws" && GetOpenAIClientTransport(c) != OpenAIClientTransportWS {
@@ -92,11 +92,11 @@ func captureOpenAIStateRejection(c *gin.Context, account *Account, payload []byt
 				a.streakBody = append(a.streakBody[:0], payload...)
 				a.streakMessage = message
 			}
-			return
+			return rej.RequestScoped()
 		}
 	}
 	if !rej.RequestScoped() {
-		return
+		return false
 	}
 	if body == nil {
 		v, _ := c.Get(openAIStateRejectionBodyKey)
@@ -107,6 +107,7 @@ func captureOpenAIStateRejection(c *gin.Context, account *Account, payload []byt
 		ctx = c.Request.Context()
 	}
 	noteOpenAIStateRejection(ctx, c, account, rej, path, stage, body, body)
+	return true
 }
 
 func (s *OpenAIGatewayService) finishOpenAIStreamStateRejection(ctx context.Context, c *gin.Context, account *Account, forwardErr *error) {

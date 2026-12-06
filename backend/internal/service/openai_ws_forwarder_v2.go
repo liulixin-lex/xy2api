@@ -40,6 +40,7 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 	agentTaskRecoveryTried *bool,
 	replayDispatch ...openAIWSReplayHistory,
 ) (schedResult *OpenAIForwardResult, schedErr error) {
+	shadow := resilience.OpaqueClassifierTurnFrom(ctx)
 	beginResponsesSourceObservation(c)
 	var schedCapture *schedAttemptCapture
 	var learnCapability *capabilityStreamFailure
@@ -747,6 +748,9 @@ readLoop:
 		imageCounter.AddSSEData(message)
 
 		if eventType == "error" || eventType == "response.failed" {
+			if shadow != nil && eventType == "response.failed" {
+				observeOpenAIWSRejection(shadow, account, eventType, message, wroteDownstream, openAIStateRejection(message, "").RequestScoped())
+			}
 			markOpenAICyberPolicyEvent(c, message, http.StatusOK, usage)
 		}
 
@@ -760,6 +764,9 @@ readLoop:
 				errMsg = "Upstream websocket error"
 			}
 			fallbackReason, canFallback := classifyOpenAIWSErrorEventFromRaw(errCodeRaw, errTypeRaw, errMsgRaw)
+			if shadow != nil {
+				observeOpenAIWSRejection(shadow, account, eventType, message, wroteDownstream, opaqueWSLegacyReason(fallbackReason))
+			}
 			errCode, errType, errMessage := summarizeOpenAIWSErrorEventFieldsFromRaw(opaquestate.DigesterFromContext(ctx), errCodeRaw, errTypeRaw, errMsgRaw)
 			logOpenAIWSModeInfo(
 				"error_event account_id=%d conn_id=%s idx=%d fallback_reason=%s can_fallback=%v err_code=%s err_type=%s err_message=%s",

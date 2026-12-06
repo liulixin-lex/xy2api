@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"io"
 	"log"
 	"math"
@@ -22,6 +21,7 @@ import (
 	"time"
 
 	"github.com/liulixin-lex/xy2api/internal/config"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/apicompat"
 	"github.com/liulixin-lex/xy2api/internal/pkg/ctxkey"
 	"github.com/liulixin-lex/xy2api/internal/pkg/geminicli"
@@ -623,6 +623,7 @@ func (s *GeminiMessagesCompatService) SelectAccountForAIStudioEndpoints(ctx cont
 }
 
 func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Context, account *Account, body []byte) (result *ForwardResult, retErr error) {
+	shadow := resilience.OpaqueClassifierTurnFrom(ctx)
 	beginUpstreamResponseModelObservation(c)
 	beginGeminiImageOutputObservation(c)
 	startTime := time.Now()
@@ -846,9 +847,13 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 	}()
 
 	var resp *http.Response
+	var observedError bool
 	signatureRetryStage := 0
 	inPlaceRetries := 0
 	for attempt := 1; attempt <= geminiMaxRetries; attempt++ {
+		if shadow != nil {
+			observedError = false
+		}
 		upstreamReq, idHeader, err := buildReq(attemptGuard.ctx)
 		if err != nil {
 			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
@@ -881,7 +886,12 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 			respBody := s.readUpstreamErrorBody(resp)
 			_ = resp.Body.Close()
 
-			if isGeminiSignatureRelatedError(respBody) {
+			signatureRelated := isGeminiSignatureRelatedError(respBody)
+			if shadow != nil {
+				observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, resp, upstreamReq, respBody, PreOutputProtocolAnthropic, geminiSignatureLegacyVersion, signatureRelated)
+				observedError = true
+			}
+			if signatureRelated {
 				upstreamReqID := resp.Header.Get(requestIDHeader)
 				if upstreamReqID == "" {
 					upstreamReqID = resp.Header.Get("x-goog-request-id")
@@ -961,6 +971,10 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 
 		if resp.StatusCode >= 400 && s.shouldRetryGeminiUpstreamError(account, resp.StatusCode) {
 			respBody := s.readUpstreamErrorBody(resp)
+			if shadow != nil && !observedError {
+				observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, resp, upstreamReq, respBody, PreOutputProtocolAnthropic, geminiSignatureLegacyVersion, false)
+				observedError = true
+			}
 			_ = resp.Body.Close()
 			// Don't treat insufficient-scope as transient.
 			if resp.StatusCode == 403 && isGeminiInsufficientScope(resp.Header, respBody) {
@@ -1017,6 +1031,9 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 
 	if resp.StatusCode >= 400 {
 		respBody := s.readUpstreamErrorBody(resp)
+		if shadow != nil && !observedError {
+			observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, resp, nil, respBody, PreOutputProtocolAnthropic, geminiSignatureLegacyVersion, false)
+		}
 		// 统一错误策略：自定义错误码 + 临时不可调度
 		if s.rateLimitService != nil {
 			policy := s.rateLimitService.CheckErrorPolicy(ctx, account, resp.StatusCode, respBody, mappedModel)
@@ -1144,7 +1161,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 	var firstTokenMs *int
 	var responseErr error
 	if req.Stream {
-		streamRes, err := s.handleStreamingResponse(c, resp, startTime, originalModel)
+		streamRes, err := s.handleStreamingResponse(c, resp, startTime, originalModel, account)
 		if err != nil && streamRes == nil {
 			return nil, err
 		}
@@ -1218,6 +1235,7 @@ func isGeminiSignatureRelatedError(respBody []byte) bool {
 }
 
 func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.Context, account *Account, originalModel string, action string, stream bool, body []byte) (result *ForwardResult, retErr error) {
+	shadow := resilience.OpaqueClassifierTurnFrom(ctx)
 	ResumeCommittedPreOutputKeepalive(c, time.Duration(resilience.Current().Keepalive.IntervalSeconds)*time.Second)
 	beginUpstreamResponseModelObservation(c)
 	beginGeminiImageOutputObservation(c)
@@ -1422,9 +1440,13 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 	}()
 
 	var resp *http.Response
+	var observedError bool
 	inPlaceRetries := 0
 	signatureRepaired := false
 	for attempt := 1; attempt <= geminiMaxRetries; attempt++ {
+		if shadow != nil {
+			observedError = false
+		}
 		upstreamReq, idHeader, err := buildReq(attemptGuard.ctx)
 		if err != nil {
 			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
@@ -1481,6 +1503,10 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 			respBody := s.readUpstreamErrorBody(resp)
 			_ = resp.Body.Close()
 			next, baselineNext, needsRepair := rejectedGeminiNativeSignatureRepair(body, baselineBody, respBody)
+			if shadow != nil {
+				observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, resp, upstreamReq, respBody, PreOutputProtocolGemini, geminiSignatureLegacyVersion, needsRepair)
+				observedError = true
+			}
 			if needsRepair && attempt < geminiMaxRetries && !openAIStreamClientOutputStarted(c, false) &&
 				attemptGuard.ctx.Err() == nil && geminiInPlaceRetryAllowed(attemptGuard.ctx, &inPlaceRetries) {
 				body = next
@@ -1494,6 +1520,10 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 
 		if resp.StatusCode >= 400 && s.shouldRetryGeminiUpstreamError(account, resp.StatusCode) {
 			respBody := s.readUpstreamErrorBody(resp)
+			if shadow != nil && !observedError {
+				observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, resp, upstreamReq, respBody, PreOutputProtocolGemini, geminiSignatureLegacyVersion, false)
+				observedError = true
+			}
 			_ = resp.Body.Close()
 			// Don't treat insufficient-scope as transient.
 			if resp.StatusCode == 403 && isGeminiInsufficientScope(resp.Header, respBody) {
@@ -1574,6 +1604,9 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 
 	if resp.StatusCode >= 400 {
 		respBody := s.readUpstreamErrorBody(resp)
+		if shadow != nil && !observedError {
+			observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, resp, nil, respBody, PreOutputProtocolGemini, geminiSignatureLegacyVersion, false)
+		}
 		category := ""
 		if action == "countTokens" {
 			category = opsHTTPResilienceCategory(resp.StatusCode, resp.Header, respBody, "", account)
@@ -2305,7 +2338,8 @@ func (s *GeminiMessagesCompatService) handleNonStreamingResponse(c *gin.Context,
 	return usage, nil
 }
 
-func (s *GeminiMessagesCompatService) handleStreamingResponse(c *gin.Context, resp *http.Response, startTime time.Time, originalModel string) (result *geminiStreamResult, retErr error) {
+func (s *GeminiMessagesCompatService) handleStreamingResponse(c *gin.Context, resp *http.Response, startTime time.Time, originalModel string, account *Account) (result *geminiStreamResult, retErr error) {
+	shadow := opaqueClassifierTurnForRequest(c)
 	ResumeCommittedPreOutputKeepalive(c, time.Duration(resilience.Current().Keepalive.IntervalSeconds)*time.Second)
 	upstreamBody, err := geminiJSONStreamReader(c, resp, s.cfg)
 	if err != nil {
@@ -2398,7 +2432,7 @@ func (s *GeminiMessagesCompatService) handleStreamingResponse(c *gin.Context, re
 			continue
 		}
 		payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
-		if guardErr := observeGeminiStream(resp, []byte(payload)); guardErr != nil {
+		if guardErr := observeGeminiStreamWithShadow(shadow, resp, account, []byte(payload), firstTokenMs != nil); guardErr != nil {
 			return nil, guardErr
 		}
 		if geminiStreamMayWrite(resp) {
@@ -2937,6 +2971,7 @@ type UpstreamHTTPResult struct {
 }
 
 func (s *GeminiMessagesCompatService) handleNativeNonStreamingResponse(c *gin.Context, resp *http.Response, isOAuth bool, account *Account, upstreamRequestID string) (*ClaudeUsage, error) {
+	shadow := opaqueClassifierTurnForRequest(c)
 	if s.cfg != nil && s.cfg.Gateway.GeminiDebugResponseHeaders {
 		logger.LegacyPrintf("service.gemini_messages_compat", "[GeminiAPI] ========== Response Headers ==========")
 		for key, values := range resp.Header {
@@ -2967,6 +3002,9 @@ func (s *GeminiMessagesCompatService) handleNativeNonStreamingResponse(c *gin.Co
 	observer.ObserveGemini(respBody)
 	observeGeminiImageOutputs(c, respBody)
 	if sig, ok := detectGeminiResponseSignalInBody(respBody); ok {
+		if shadow != nil && sig.Kind == geminiSignalError {
+			observeOpaqueRejection(shadow, account, opaquestate.DispatchRootRequest, opaquestate.CarrierJSONFailed, opaquestate.StreamError, resp.StatusCode, 0, false, PreOutputProtocolGemini, resp, nil, respBody, geminiSignatureLegacyVersion, false)
+		}
 		s.markGeminiResponseSignal(c, account, sig, false, upstreamRequestID)
 	} else if isGeminiEmptyResponseBody(respBody) {
 		s.markGeminiEmptyResponse(c, account, false, upstreamRequestID)
@@ -2987,6 +3025,7 @@ func (s *GeminiMessagesCompatService) handleNativeNonStreamingResponse(c *gin.Co
 }
 
 func (s *GeminiMessagesCompatService) handleNativeStreamingResponse(c *gin.Context, resp *http.Response, startTime time.Time, isOAuth bool, account *Account, upstreamRequestID string) (*geminiNativeStreamResult, error) {
+	shadow := opaqueClassifierTurnForRequest(c)
 	if s.cfg != nil && s.cfg.Gateway.GeminiDebugResponseHeaders {
 		logger.LegacyPrintf("service.gemini_messages_compat", "[GeminiAPI] ========== Streaming Response Headers ==========")
 		for key, values := range resp.Header {
@@ -3049,7 +3088,7 @@ func (s *GeminiMessagesCompatService) handleNativeStreamingResponse(c *gin.Conte
 			trimmed := strings.TrimRight(line, "\r\n")
 			if strings.HasPrefix(trimmed, "data:") {
 				payload := strings.TrimSpace(strings.TrimPrefix(trimmed, "data:"))
-				if guardErr := observeGeminiStream(resp, []byte(payload)); guardErr != nil {
+				if guardErr := observeGeminiStreamWithShadow(shadow, resp, account, []byte(payload), firstTokenMs != nil); guardErr != nil {
 					return nil, guardErr
 				}
 				// Keepalive / done markers

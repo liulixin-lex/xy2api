@@ -19,6 +19,8 @@ const (
 	MaxConvPerDispatch      = 16
 	MaxAppliedPerDispatch   = 16
 	MaxClassifyDiffs        = 16
+	MaxClassifyMatches      = 16
+	MaxUnknownRejections    = 16
 	MaxLateSignatures       = 8
 	MaxOriginClues          = 8
 	MaxContinuationFailures = 8
@@ -43,36 +45,42 @@ const (
 type Recorder struct {
 	mu sync.Mutex
 
-	id         uint64 // identity verified locators and evidence are bound to
-	sealed     bool   // exported: later writes are dropped (Seal)
-	nextSeq    int
-	nextAction int
-	sampled    bool
-	unknown    bool
-	truncated  bool
-	rejected   bool // latched by the first rejection of a kind other than none
-	dropped    int
-	invalid    int
+	id                uint64 // identity verified locators and evidence are bound to
+	sealed            bool   // exported: later writes are dropped (Seal)
+	classifierState   atomic.Uint64
+	classifierDropped atomic.Uint64
+	classifierExport  classifierCompleteness // guarded by mu
+	classifierFrozen  bool                   // guarded by mu
+	nextSeq           int
+	nextAction        int
+	sampled           bool
+	unknown           bool
+	truncated         bool
+	rejected          bool // latched by the first rejection of a kind other than none
+	dropped           int
+	invalid           int
 
-	census       *Census
-	session      SessionSource
-	assignments  []Assignment
-	assigned     bool // the assignment set was written (once, at the turn's freeze)
-	notSent      int
-	dispatch     []Dispatch
-	rejections   []Rejection
-	actions      []Action
-	shadow       []Shadow
-	out          Output
-	markers      *Markers
-	placeholders PlaceholderCounts
-	diffs        []ClassifyDiff
-	late         []LateSignature
-	clues        []OriginClue
-	plaintext    *PlaintextEntry
-	continuation []ContinuationFailure
-	final        *Final
-	learned      []uint64 // serials of the NegativeEvidence already used (single use)
+	census            *Census
+	session           SessionSource
+	assignments       []Assignment
+	assigned          bool // the assignment set was written (once, at the turn's freeze)
+	notSent           int
+	dispatch          []Dispatch
+	rejections        []Rejection
+	actions           []Action
+	shadow            []Shadow
+	out               Output
+	markers           *Markers
+	placeholders      PlaceholderCounts
+	matches           []ClassifyDiff
+	unknownRejections []UnknownRejection
+	diffs             []ClassifyDiff
+	late              []LateSignature
+	clues             []OriginClue
+	plaintext         *PlaintextEntry
+	continuation      []ContinuationFailure
+	final             *Final
+	learned           []uint64 // serials of the NegativeEvidence already used (single use)
 }
 
 // recorderIDs numbers recorders, so a verified locator names the recorder
@@ -162,6 +170,7 @@ func (r *Recorder) Seal() {
 		return
 	}
 	r.mu.Lock()
+	r.closeClassifierObservationsLocked()
 	r.sealed = true
 	r.mu.Unlock()
 }
@@ -881,22 +890,149 @@ func (r *Recorder) RecordMarkers(m Markers) {
 	r.markers = &m
 }
 
+// The admission counter and pending count share an atomic word with the
+// export flag, so export cannot miss an admission racing with it.
+const (
+	classifierPendingUnit = 1 << 8
+	classifierClosed      = 1 << 63
+)
+
+type classifierCompleteness struct {
+	pending bool
+	dropped uint64
+}
+
+// BeginClassifierObservation reserves one of the turn's observation slots.
+func (r *Recorder) BeginClassifierObservation() bool {
+	if r == nil {
+		return false
+	}
+	for {
+		state := r.classifierState.Load()
+		if state&classifierClosed != 0 || state%classifierPendingUnit >= MaxClassifyMatches+MaxClassifyDiffs {
+			return false
+		}
+		if r.classifierState.CompareAndSwap(state, state+classifierPendingUnit+1) {
+			return true
+		}
+	}
+}
+
+func (r *Recorder) FinishClassifierObservation() {
+	if r != nil {
+		r.classifierState.Add(^uint64(classifierPendingUnit - 1))
+	}
+}
+
+// ClassifierObservationsPending reports whether there is in-flight work.
+func (r *Recorder) ClassifierObservationsPending() bool {
+	return r != nil && classifierHasPending(r.classifierState.Load())
+}
+
+func classifierHasPending(state uint64) bool {
+	return (state &^ classifierClosed) >= classifierPendingUnit
+}
+
+func (r *Recorder) DropClassifierObservation() {
+	if r != nil {
+		r.classifierDropped.Add(1)
+	}
+}
+
+// CloseClassifierObservations freezes the comparison data and completeness
+// at export. It never waits for a queued observation.
+func (r *Recorder) CloseClassifierObservations() {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.closeClassifierObservationsLocked()
+}
+
+func (r *Recorder) closeClassifierObservationsLocked() {
+	if !r.classifierFrozen {
+		state := r.classifierState.Or(classifierClosed)
+		r.classifierFrozen = true
+		r.classifierExport = classifierCompleteness{
+			pending: classifierHasPending(state),
+			dropped: r.classifierDropped.Load(),
+		}
+	}
+}
+
+func (r *Recorder) classifierCompletenessLocked() classifierCompleteness {
+	if r.classifierFrozen {
+		return r.classifierExport
+	}
+	return classifierCompleteness{
+		pending: r.ClassifierObservationsPending(),
+		dropped: r.classifierDropped.Load(),
+	}
+}
+
 // RecordClassifyDiff records a legacy-versus-unified classifier difference.
 func (r *Recorder) RecordClassifyDiff(d ClassifyDiff) {
 	if !r.open() {
 		return
 	}
 	defer r.mu.Unlock()
-	if d.LegacyVersion < 0 || d.PolicyVersion < 0 {
+	if !r.classifierFrozen {
+		r.recordClassifierComparison(d, &r.diffs, MaxClassifyDiffs)
+	}
+}
+
+// RecordClassifierObservation stores a comparison and its optional unknown
+// projection together. A false return means the turn was already exported.
+func (r *Recorder) RecordClassifierObservation(d ClassifyDiff, unknown *UnknownRejection) bool {
+	if !r.open() {
+		return false
+	}
+	defer r.mu.Unlock()
+	if r.classifierFrozen {
+		return false
+	}
+	if d.Takeover == d.LegacyTakeover {
+		r.recordClassifierComparison(d, &r.matches, MaxClassifyMatches)
+	} else {
+		r.recordClassifierComparison(d, &r.diffs, MaxClassifyDiffs)
+	}
+	if unknown != nil {
+		r.recordUnknownRejection(*unknown)
+	}
+	return true
+}
+
+func (r *Recorder) recordClassifierComparison(d ClassifyDiff, entries *[]ClassifyDiff, limit int) {
+	if d.LegacyVersion < 0 || d.PolicyVersion < 0 || d.RetryAfterSeconds < 0 || d.RetryAfterSeconds > maxRetryAfterSeconds ||
+		(!d.Platform.IsZero() && !platforms.valid(d.Platform)) || (!d.Carrier.IsZero() && !carriers.valid(d.Carrier)) ||
+		(!d.Kind.IsZero() && !kinds.valid(d.Kind)) || (!d.Family.IsZero() && !families.valid(d.Family)) ||
+		(!d.Form.IsZero() && !forms.valid(d.Form)) || (!d.ClientRetry.IsZero() && !clientRetries.valid(d.ClientRetry)) {
 		r.noteInvalid()
 		return
 	}
 	d.Seq = r.seqRef(d.Seq)
-	if len(r.diffs) >= MaxClassifyDiffs {
+	if len(*entries) >= limit {
 		r.drop(1)
 		return
 	}
-	r.diffs = append(r.diffs, d)
+	*entries = append(*entries, d)
+}
+
+func (r *Recorder) recordUnknownRejection(u UnknownRejection) {
+	u.Seq = r.seqRef(u.Seq)
+	u.HTTPStatus = r.status(u.HTTPStatus)
+	if u.Keywords.IsZero() || u.MessageLen < 0 || u.CodeLength < 0 ||
+		(!u.Platform.IsZero() && !platforms.valid(u.Platform)) || (!u.Carrier.IsZero() && !carriers.valid(u.Carrier)) ||
+		(!u.StreamStatus.IsZero() && !streamStatuses.valid(u.StreamStatus)) || (!u.Code.IsZero() && !errorCodes.valid(u.Code)) {
+		r.noteInvalid()
+		return
+	}
+	if len(r.unknownRejections) >= MaxUnknownRejections {
+		r.drop(1)
+		return
+	}
+	r.unknownRejections = append(r.unknownRejections, u)
 }
 
 // RecordLateSignature records a signature rejection seen by the signature
@@ -1058,8 +1194,11 @@ func (r *Recorder) Snapshot() Snapshot {
 		Dropped:       r.dropped,
 		Invalid:       r.invalid,
 	}
+	coverage := r.classifierCompletenessLocked()
 	switch {
-	case r.truncated:
+	case coverage.pending:
+		s.Record = RecordUnknown
+	case r.truncated || coverage.dropped > 0:
 		s.Record = RecordTruncated
 	case r.unknown:
 		s.Record = RecordUnknown
@@ -1089,6 +1228,12 @@ func (r *Recorder) Snapshot() Snapshot {
 	if len(r.diffs) > 0 {
 		s.ClassifyDiffs = append([]ClassifyDiff(nil), r.diffs...)
 	}
+	if len(r.matches) > 0 {
+		s.ClassifyMatches = append([]ClassifyDiff(nil), r.matches...)
+	}
+	if len(r.unknownRejections) > 0 {
+		s.UnknownRejections = append([]UnknownRejection(nil), r.unknownRejections...)
+	}
 	if len(r.late) > 0 {
 		s.LateSignatures = append([]LateSignature(nil), r.late...)
 	}
@@ -1107,6 +1252,7 @@ func (r *Recorder) Snapshot() Snapshot {
 		f.Rejected = r.rejected
 		s.Final = &f
 	}
+	s.Dropped += int(min(uint64(MaxCount-s.Dropped), coverage.dropped))
 	return s
 }
 
@@ -1127,12 +1273,13 @@ func (r *Recorder) Empty() bool {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	coverage := r.classifierCompletenessLocked()
 	return r.census == nil && r.nextSeq == 0 && r.notSent == 0 && len(r.rejections) == 0 &&
 		len(r.actions) == 0 && len(r.shadow) == 0 && r.out == (Output{}) && r.markers == nil &&
-		r.placeholders.IsZero() && len(r.diffs) == 0 && len(r.late) == 0 && len(r.clues) == 0 &&
+		r.placeholders.IsZero() && len(r.diffs) == 0 && len(r.matches) == 0 && len(r.unknownRejections) == 0 && len(r.late) == 0 && len(r.clues) == 0 &&
 		r.plaintext == nil && len(r.continuation) == 0 && r.final == nil && r.session.IsZero() &&
 		len(r.assignments) == 0 && !r.rejected && !r.sampled && !r.unknown && !r.truncated &&
-		r.dropped == 0 && r.invalid == 0
+		r.dropped == 0 && r.invalid == 0 && coverage.dropped == 0 && !coverage.pending
 }
 
 // add returns n + delta saturated at MaxCount (delta > 0), marking the record

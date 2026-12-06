@@ -29,6 +29,8 @@ import (
 //     gateway's own request UUID, the behavior and the rule version. The
 //     stop line is per group, not per tenant, and the key never leaves the
 //     gateway's counters.
+//   - upstream_host: the hostname of the gateway-configured outbound
+//     endpoint, used to group observations for that endpoint.
 //
 // Everything that comes from outside the gateway is tenant scoped, including
 // the upstream's request IDs: they arrive in response headers and bodies and

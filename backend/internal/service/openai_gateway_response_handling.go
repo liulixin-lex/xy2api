@@ -99,6 +99,7 @@ func (s *OpenAIGatewayService) handleStreamingResponse(ctx context.Context, resp
 }
 
 func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.Context, resp *http.Response, c *gin.Context, account *Account, startTime time.Time, originalModel, mappedModel, reasoningEffort string) (schedResult *openaiStreamingResult, schedErr error) {
+	shadow := resilience.OpaqueClassifierTurnFrom(ctx)
 	beginResponsesSourceObservation(c)
 	usageSource := "missing"
 	responsesObserved := false
@@ -365,6 +366,15 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 	suppressCurrentEvent := false
 	var bareErrorPayload []byte
 	bareErrorWrappedStatus := 0
+	var shadowBare, shadowBareOutput, shadowBareLegacy bool
+	if shadow != nil && codexFailureTerminal {
+		defer func() {
+			if shadowBare && sawBareError && !sawResponseFailed {
+				observeOpenAISSETerminalRejection(shadow, account, resp, "error", bareErrorWrappedStatus,
+					bareErrorPayload, shadowBareOutput, shadowBareLegacy)
+			}
+		}()
+	}
 	bareErrorAccountSideEffectsPending := false
 	pendingSSEEventType := ""
 	pendingSSEEventLine := ""
@@ -738,6 +748,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 			}
 			cyberHit := false
 			if currentTerminal.Failure {
+
 				if codexFailureTerminal && eventType == "error" {
 					sawBareError = true
 					bareErrorPayload = append(bareErrorPayload[:0], dataBytes...)
@@ -770,22 +781,42 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 				outputStarted := openAIStreamClientOutputStarted(c, clientOutputStarted)
 				if !outputStarted && !cyberHit {
 					if compactErr := newOpenAICompactFallbackSignal(c, dataBytes, failedMessage, wrappedStatus); compactErr != nil {
+						if shadow != nil {
+							observeOpenAISSETerminalRejection(shadow, account, resp, eventType, wrappedStatus, dataBytes, outputStarted, false)
+							shadowBare = false
+						}
 						sawFailedEvent = true
 						streamEarlyErr = compactErr
 						return
 					}
 					if replayErr := newOpenAIWebSearchReplaySignal(c, account, dataBytes, failedMessage, wrappedStatus); replayErr != nil {
+						if shadow != nil {
+							observeOpenAISSETerminalRejection(shadow, account, resp, eventType, wrappedStatus, dataBytes, outputStarted, false)
+							shadowBare = false
+						}
 						sawFailedEvent = true
 						streamEarlyErr = replayErr
 						return
 					}
 					if repairErr := newOpenAIRequestRepairSignal(ctx, c, account, dataBytes, failedMessage, wrappedStatus); repairErr != nil {
+						if shadow != nil {
+							observeOpenAISSETerminalRejection(shadow, account, resp, eventType, wrappedStatus, dataBytes, outputStarted, opaqueLegacyStreamRepair(repairErr))
+							shadowBare = false
+						}
 						sawFailedEvent = true
 						streamEarlyErr = repairErr
 						return
 					}
 				}
-				captureOpenAIStateRejection(c, account, dataBytes, failedMessage, "native_sse", outputStarted, nil, wrappedStatus)
+				legacyOpaque := captureOpenAIStateRejection(c, account, dataBytes, failedMessage, "native_sse", outputStarted, nil, wrappedStatus)
+				if shadow != nil {
+					if codexFailureTerminal && eventType == "error" {
+						shadowBare, shadowBareOutput, shadowBareLegacy = true, outputStarted, legacyOpaque
+					} else {
+						observeOpenAISSETerminalRejection(shadow, account, resp, eventType, wrappedStatus, dataBytes, outputStarted, legacyOpaque)
+						shadowBare = false
+					}
+				}
 				if a := openAICollaborationAttempt(c); a != nil && a.applied && !outputStarted && resp.StatusCode == http.StatusOK {
 					status := openAIStreamFailedEventSemanticStatus(dataBytes, failedMessage, wrappedStatus)
 					a.clientRejected = a.clientRejected || (status >= 400 && status < 500 && status != 429 && classifyUpstreamHTTP(status, nil, dataBytes, failedMessage).Category == resilience.CategoryClientError)
@@ -2118,6 +2149,7 @@ func openAICacheCreationTokensFromUsage(value gjson.Result) int {
 }
 
 func (s *OpenAIGatewayService) handleNonStreamingResponse(ctx context.Context, resp *http.Response, c *gin.Context, account *Account, originalModel, mappedModel string) (schedResult *openaiNonStreamingResult, schedErr error) {
+	shadow := resilience.OpaqueClassifierTurnFrom(ctx)
 	beginResponsesSourceObservation(c)
 	bodyKind, usageSource := "", "missing"
 	var observedUsage *OpenAIUsage
@@ -2192,6 +2224,7 @@ func (s *OpenAIGatewayService) handleNonStreamingResponse(ctx context.Context, r
 	}
 	failedResponse := openAIResponsesJSONFailed(body)
 	if failedResponse {
+		observeOpenAIJSONRejection(shadow, account, resp, body)
 		schedCapture.noteUsage(usage)
 		observedUsage = nil
 		noteOpenAIResponsesRecoveryHint(c, account, resp.Header, body, time.Now())
@@ -2339,12 +2372,19 @@ func (s *OpenAIGatewayService) handleSSEToJSON(resp *http.Response, c *gin.Conte
 			msg = "Upstream compact response failed"
 		}
 		wrappedStatus, _, malformed := openAIWrappedUpstreamErrorStatus(terminalSSEEvent, terminalPayload)
+
 		if malformed {
 			msg = openAIMalformedWrappedErrorMessage
-		} else if repairErr := newHTTPEncryptedContentRepairSignal(httpEncryptedRepairContext(c), c, account, openAIHTTPRepairBody(c), terminalPayload, msg, wrappedStatus, true); repairErr != nil {
-			return nil, repairErr
-		} else if compactErr := newOpenAICompactFallbackSignal(c, terminalPayload, msg, wrappedStatus); compactErr != nil {
-			return nil, compactErr
+		} else {
+			repairCtx := httpEncryptedRepairContext(c)
+			repairErr := newHTTPEncryptedContentRepairSignal(repairCtx, c, account, openAIHTTPRepairBody(c), terminalPayload, msg, wrappedStatus, true)
+			observeOpenAISSETerminalRejection(resilience.OpaqueClassifierTurnFrom(repairCtx), account, resp, terminalType, wrappedStatus, terminalPayload, false, repairErr != nil)
+			if repairErr != nil {
+				return nil, repairErr
+			}
+			if compactErr := newOpenAICompactFallbackSignal(c, terminalPayload, msg, wrappedStatus); compactErr != nil {
+				return nil, compactErr
+			}
 		}
 		if failoverErr := s.nonStreamingTerminalFailureFailover(c, resp, account, false, terminalType, terminalSSEEvent, terminalPayload, msg, mappedModel); failoverErr != nil {
 			return nil, failoverErr

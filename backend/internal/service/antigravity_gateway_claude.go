@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"io"
 	"log"
 	"net/http"
@@ -13,8 +12,10 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/antigravity"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
+	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 )
 
@@ -30,6 +31,7 @@ import (
 //	          ├─ 成功 → 正常返回
 //	          └─ 失败 → 设置模型限流 + 清除粘性绑定 → 切换账号
 func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context, account *Account, body []byte, isStickySession bool) (*ForwardResult, error) {
+	shadow := resilience.OpaqueClassifierTurnFrom(ctx)
 	beginUpstreamResponseModelObservation(c)
 	// 上游透传账号直接转发，不走 OAuth token 刷新
 	if account.Type == AccountTypeUpstream {
@@ -146,7 +148,9 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 		// 优先检测 thinking block 的 signature 相关错误（400）并重试一次：
 		// Antigravity /v1internal 链路在部分场景会对 thought/thinking signature 做严格校验，
 		// 当历史消息携带的 signature 不合法时会直接 400；去除 thinking 后可继续完成请求。
-		if resp.StatusCode == http.StatusBadRequest && isSignatureRelatedError(respBody) && s.settingService.IsSignatureRectifierEnabled(ctx) {
+		rectify := resp.StatusCode == http.StatusBadRequest && isSignatureRelatedError(respBody) && s.settingService.IsSignatureRectifierEnabled(ctx)
+		observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootGeminiRequest, resp, nil, respBody, PreOutputProtocolAnthropic, antigravitySignatureLegacyVersion, rectify)
+		if rectify {
 			upstreamMsg := strings.TrimSpace(extractAntigravityErrorMessage(respBody))
 			upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 			logBody := s.logUpstreamErrorBody()
@@ -267,7 +271,9 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 				})
 
 				// If this stage fixed the signature issue, we stop; otherwise we may try the next stage.
-				if retryResp.StatusCode != http.StatusBadRequest || !isSignatureRelatedError(retryBody) {
+				signatureRelated := retryResp.StatusCode == http.StatusBadRequest && isSignatureRelatedError(retryBody)
+				observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootGeminiRequest, retryResp, nil, retryBody, PreOutputProtocolAnthropic, antigravitySignatureLegacyVersion, signatureRelated)
+				if !signatureRelated {
 					respBody = retryBody
 					resp = &http.Response{
 						StatusCode: retryResp.StatusCode,
@@ -348,6 +354,7 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 								respBody = nil
 							} else {
 								retryBody := s.readUpstreamErrorBody(retryResp)
+								observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootGeminiRequest, retryResp, nil, retryBody, PreOutputProtocolAnthropic, antigravitySignatureLegacyVersion, false)
 								_ = retryResp.Body.Close()
 								respBody = retryBody
 								resp = &http.Response{

@@ -233,15 +233,37 @@ func (m Markers) MarshalJSON() ([]byte, error) {
 // classifier running in shadow. Both rule versions are recorded so narrowed
 // legacy predicates remain explainable.
 type ClassifyDiff struct {
-	Seq            SeqRef   `json:"seq"`
-	Platform       Platform `json:"platform,omitzero"`
-	Carrier        Carrier  `json:"carrier,omitzero"`
-	LegacyVersion  int      `json:"legacy_version"`
-	PolicyVersion  int      `json:"policy_version"`
-	LegacyTakeover bool     `json:"legacy_takeover"`
-	Takeover       bool     `json:"takeover"`
-	Kind           Kind     `json:"kind,omitzero"`
-	Form           Form     `json:"form,omitzero"`
+	Seq               SeqRef      `json:"seq"`
+	Platform          Platform    `json:"platform,omitzero"`
+	Carrier           Carrier     `json:"carrier,omitzero"`
+	LegacyVersion     int         `json:"legacy_version"`
+	PolicyVersion     int         `json:"policy_version"`
+	LegacyTakeover    bool        `json:"legacy_takeover"`
+	Takeover          bool        `json:"takeover"`
+	Kind              Kind        `json:"kind,omitzero"`
+	Family            Family      `json:"family,omitzero"`
+	Form              Form        `json:"form,omitzero"`
+	ClientRetry       ClientRetry `json:"client_retry,omitzero"`
+	RetryAfterSeconds int         `json:"retry_after_seconds,omitempty"`
+}
+
+// UnknownRejection records only bounded projections when classification
+// declines an error containing an opaque-state keyword.
+type UnknownRejection struct {
+	Seq          SeqRef         `json:"seq"`
+	Platform     Platform       `json:"platform,omitzero"`
+	Carrier      Carrier        `json:"carrier,omitzero"`
+	HTTPStatus   int            `json:"http_status"`
+	StreamStatus StreamStatus   `json:"stream_status,omitzero"`
+	Code         ErrorCode      `json:"code,omitzero"`
+	CodeLength   int            `json:"code_len,omitempty"`
+	CodeDigest   Digest         `json:"code_digest,omitzero"`
+	Keywords     KeywordSet     `json:"keywords"`
+	MessageLen   int            `json:"message_len"`
+	BodyPrefix   bool           `json:"body_prefix,omitempty"`
+	MessageHash  Digest         `json:"message_hash,omitzero"`
+	UpstreamHost Digest         `json:"upstream_host_hash,omitzero"`
+	Items        CategoryCounts `json:"items"`
 }
 
 // LateSignature is one Claude thinking-signature rejection seen by the
@@ -344,27 +366,29 @@ type Assignment struct {
 
 // Snapshot is a complete, deep-copied observation record.
 type Snapshot struct {
-	V              int                   `json:"v"`
-	Record         RecordState           `json:"record"`
-	In             *Census               `json:"in"`
-	SessionSource  SessionSource         `json:"session_source,omitzero"`
-	Assignments    []Assignment          `json:"assignments,omitempty"`
-	NotSent        int                   `json:"not_sent"`
-	Dispatch       []Dispatch            `json:"dispatch"`
-	Rejections     []Rejection           `json:"rejections"`
-	Actions        []Action              `json:"actions"`
-	Shadow         []Shadow              `json:"shadow"`
-	Out            Output                `json:"out"`
-	Markers        *Markers              `json:"markers,omitempty"`
-	Placeholders   PlaceholderCounts     `json:"placeholders"`
-	ClassifyDiffs  []ClassifyDiff        `json:"classify_diff,omitempty"`
-	LateSignatures []LateSignature       `json:"late_signature,omitempty"`
-	OriginClues    []OriginClue          `json:"origin_clues,omitempty"`
-	Plaintext      *PlaintextEntry       `json:"plaintext,omitempty"`
-	Continuation   []ContinuationFailure `json:"continuation,omitempty"`
-	Final          *Final                `json:"final,omitempty"`
-	Dropped        int                   `json:"dropped,omitempty"` // entries dropped by limits
-	Invalid        int                   `json:"invalid,omitempty"` // inputs refused by validation
+	V                 int                   `json:"v"`
+	Record            RecordState           `json:"record"`
+	In                *Census               `json:"in"`
+	SessionSource     SessionSource         `json:"session_source,omitzero"`
+	Assignments       []Assignment          `json:"assignments,omitempty"`
+	NotSent           int                   `json:"not_sent"`
+	Dispatch          []Dispatch            `json:"dispatch"`
+	Rejections        []Rejection           `json:"rejections"`
+	Actions           []Action              `json:"actions"`
+	Shadow            []Shadow              `json:"shadow"`
+	Out               Output                `json:"out"`
+	Markers           *Markers              `json:"markers,omitempty"`
+	Placeholders      PlaceholderCounts     `json:"placeholders"`
+	ClassifyMatches   []ClassifyDiff        `json:"classify_match,omitempty"`
+	UnknownRejections []UnknownRejection    `json:"unknown_rejection,omitempty"`
+	ClassifyDiffs     []ClassifyDiff        `json:"classify_diff,omitempty"`
+	LateSignatures    []LateSignature       `json:"late_signature,omitempty"`
+	OriginClues       []OriginClue          `json:"origin_clues,omitempty"`
+	Plaintext         *PlaintextEntry       `json:"plaintext,omitempty"`
+	Continuation      []ContinuationFailure `json:"continuation,omitempty"`
+	Final             *Final                `json:"final,omitempty"`
+	Dropped           int                   `json:"dropped,omitempty"` // entries dropped by limits
+	Invalid           int                   `json:"invalid,omitempty"` // inputs refused by validation
 }
 
 // DispatchLossy reports whether the dispatch with seq carried any lossy

@@ -138,10 +138,12 @@ func TestClaudeSignatureRectifierDispatch(t *testing.T) {
 						require.Equal(t, http.StatusOK, rec.Code)
 						return
 					}
-					// The returned error carries a projection; the upstream text stays
-					// available to the client response and the raw accessor.
-					require.Error(t, err)
-					require.Contains(t, rawUpstreamErrorMessage(err), gjson.Get(last, "error.message").String())
+					wantMessage := `{"reason":"unknown_template","len":17}`
+					if last == requestError {
+						wantMessage = `{"reason":"matched","template":"request_signature","len":36,"sentence":"Request signature does not match."}`
+					}
+					require.EqualError(t, err, "upstream error: 400 message="+wantMessage)
+					require.Equal(t, gjson.Get(last, "error.message").String(), rawUpstreamErrorMessage(err))
 					require.Equal(t, http.StatusBadRequest, rec.Code)
 					if countTokens {
 						require.Equal(t, "Upstream request failed", gjson.GetBytes(rec.Body.Bytes(), "error.message").String())
