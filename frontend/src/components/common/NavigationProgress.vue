@@ -5,6 +5,7 @@
  */
 import { computed } from 'vue'
 import { useNavigationLoadingState } from '@/composables/useNavigationLoading'
+import { vLockGap } from '@/utils/scrollLock'
 
 const { isLoading } = useNavigationLoadingState()
 
@@ -16,6 +17,7 @@ const isVisible = computed(() => isLoading.value)
   <Transition name="progress-fade">
     <div
       v-show="isVisible"
+      v-lock-gap
       class="navigation-progress"
       role="progressbar"
       aria-label="Loading"
@@ -35,7 +37,7 @@ const isVisible = computed(() => isLoading.value)
   position: fixed;
   top: 0;
   left: 0;
-  right: 0;
+  right: var(--lock-gap, 0px); /* the page's edge while a modal layer is open (utils/scrollLock.ts) */
   height: 3px;
   z-index: 9999;
   overflow: hidden;

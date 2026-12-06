@@ -80,7 +80,8 @@ describe('the safe areas', async () => {
     expect(phone).toContain('--m-safe-r: env(safe-area-inset-right, 0px);')
     expect(phone).toMatch(/padding: var\(--bar-stick-top\) calc\(var\(--gutter\) \+ var\(--m-safe-r\)\) var\(--m-page-b\) calc\(var\(--gutter\) \+ var\(--m-safe-l\)\);/)
     for (const node of ['.m-tabbar', '.m-dock']) {
-      expect(phone).toMatch(new RegExp(`\\${node} \\{\\s*position: fixed; left: calc\\(var\\(--gutter\\) \\+ var\\(--m-safe-l\\)\\); right: calc\\(var\\(--gutter\\) \\+ var\\(--m-safe-r\\)\\);`))
+      // Round 21: plus the room a modal layer's scroll lock gives back (--lock-gap, utils/scrollLock.ts; unset on phones).
+      expect(phone).toMatch(new RegExp(`\\${node} \\{\\s*position: fixed; left: calc\\(var\\(--gutter\\) \\+ var\\(--m-safe-l\\)\\); right: calc\\(var\\(--gutter\\) \\+ var\\(--m-safe-r\\) \\+ var\\(--lock-gap, 0px\\)\\);`))
     }
     expect(phone).toMatch(/:root:root \.sidebar, :root:root \.drawer \{[^}]*padding: 0 var\(--m-safe-r\) var\(--m-safe-b\) var\(--m-safe-l\);/)
     expect(phone).toMatch(/:root:root \.pop \{\s*left: calc\(8px \+ var\(--m-safe-l\)\) !important; right: calc\(8px \+ var\(--m-safe-r\)\) !important;/)

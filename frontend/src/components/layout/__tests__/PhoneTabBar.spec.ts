@@ -150,8 +150,9 @@ describe('the tablet frame (601–820px)', () => {
   const tablet = phoneCss.slice(phoneCss.indexOf('@media (min-width: 601px) and (max-width: 820px)'))
   it('sizes the sheets, the tab bar, the dock and popovers to the smaller of their width and the room', () => {
     expect(tablet).toMatch(/:root:root \.sidebar, :root:root \.drawer \{ left: 0; right: 0; width: min\(620px, 100%\); margin-inline: auto; \}/)
-    expect(tablet).toMatch(/\.m-tabbar \{ left: 0; right: 0; width: min\(480px, 100% - 2 \* var\(--gutter\)\); margin-inline: auto; \}/)
-    expect(tablet).toMatch(/\.m-dock \{ left: 0; right: 0; width: min\(600px, 100% - 2 \* var\(--gutter\)\); margin-inline: auto; \}/)
+    // Round 21: less the room a modal layer's scroll lock gives back (--lock-gap, utils/scrollLock.ts; unset on phones).
+    expect(tablet).toMatch(/\.m-tabbar \{ left: 0; right: var\(--lock-gap, 0px\); width: min\(480px, 100% - var\(--lock-gap, 0px\) - 2 \* var\(--gutter\)\); margin-inline: auto; \}/)
+    expect(tablet).toMatch(/\.m-dock \{ left: 0; right: var\(--lock-gap, 0px\); width: min\(600px, 100% - var\(--lock-gap, 0px\) - 2 \* var\(--gutter\)\); margin-inline: auto; \}/)
     expect(tablet).toMatch(/:root:root \.pop \{[^}]*width: min\(520px, 100% - 16px\); margin-inline: auto; \}/)
     expect(tablet).toMatch(/:root \.modal-content \{ width: min\(620px, 100%\) !important;/)
   })

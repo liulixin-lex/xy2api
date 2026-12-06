@@ -1,5 +1,6 @@
 <template>
   <nav
+    v-lock-gap
     class="m-tabbar"
     :aria-label="t('nav.primaryPages')"
     :style="{ '--i': current, '--n': items.length + 1 }"
@@ -55,6 +56,7 @@ import Icon from '@/components/icons/Icon.vue'
 import IsolatedSvg from '@/components/common/IsolatedSvg.vue'
 import { isMotionReduced } from '@/composables/useAppearance'
 import { useCurrentShellMetric } from '@/composables/useShellMetric'
+import { vLockGap } from '@/utils/scrollLock'
 import type { IconName } from '@/components/ui/types'
 
 /** The tab bar's own glyphs for the pages it usually holds: four distinct shapes at 20px (the sidebar draws ops and usage
