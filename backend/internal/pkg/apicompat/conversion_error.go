@@ -9,12 +9,20 @@ import (
 // losing client intent. Callers can use errors.As, including through json.Marshal.
 // Field is a protocol field path; Reason never includes user content.
 type UnsupportedConversionError struct {
-	Field  string
-	Reason string
+	gatewayText bool
+	Field       string
+	Reason      string
 }
 
 func (e *UnsupportedConversionError) Error() string {
 	return fmt.Sprintf("unsupported protocol conversion at %s: %s", e.Field, e.Reason)
+}
+
+// GatewayText reports whether the producer supplied a gateway-owned field and reason.
+func (e *UnsupportedConversionError) GatewayText() bool { return e != nil && e.gatewayText }
+
+func gatewayUnsupportedConversion(field, reason string) error {
+	return &UnsupportedConversionError{Field: field, Reason: reason, gatewayText: true}
 }
 
 func unsupportedConversion(field, reason string) error {
@@ -28,19 +36,19 @@ func parseStopSequences(raw json.RawMessage) ([]string, error) {
 	var single string
 	if json.Unmarshal(raw, &single) == nil {
 		if single == "" {
-			return nil, unsupportedConversion("stop", "stop strings must not be empty")
+			return nil, gatewayUnsupportedConversion("stop", "stop strings must not be empty")
 		}
 		return []string{single}, nil
 	}
 	var values []json.RawMessage
 	if json.Unmarshal(raw, &values) != nil {
-		return nil, unsupportedConversion("stop", "expected a string or an array of strings")
+		return nil, gatewayUnsupportedConversion("stop", "expected a string or an array of strings")
 	}
 	stops := make([]string, 0, len(values))
 	for _, value := range values {
 		var stop string
 		if json.Unmarshal(value, &stop) != nil || stop == "" {
-			return nil, unsupportedConversion("stop", "stop strings must not be empty or null")
+			return nil, gatewayUnsupportedConversion("stop", "stop strings must not be empty or null")
 		}
 		stops = append(stops, stop)
 	}
@@ -56,14 +64,14 @@ func validateTokenLimit(field string, value *int) error {
 
 func applyAnthropicOutputControls(req *AnthropicRequest, out *ResponsesRequest) error {
 	if req.MaxTokens < 0 {
-		return unsupportedConversion("max_tokens", "token limit must be positive")
+		return gatewayUnsupportedConversion("max_tokens", "token limit must be positive")
 	}
 	if len(req.ToolChoice) > 0 {
 		var choice struct {
 			DisableParallel *bool `json:"disable_parallel_tool_use"`
 		}
 		if json.Unmarshal(req.ToolChoice, &choice) != nil {
-			return unsupportedConversion("tool_choice", "invalid parallel tool control")
+			return gatewayUnsupportedConversion("tool_choice", "invalid parallel tool control")
 		}
 		if choice.DisableParallel != nil {
 			parallel := !*choice.DisableParallel
@@ -73,7 +81,7 @@ func applyAnthropicOutputControls(req *AnthropicRequest, out *ResponsesRequest) 
 	if req.OutputConfig != nil && len(normalizedRawJSON(req.OutputConfig.Format)) > 0 {
 		format, ok := rawJSONObject(req.OutputConfig.Format)
 		if !ok || rawString(format["type"]) != "json_schema" || len(format) != 2 {
-			return unsupportedConversion("output_config.format", "expected type and schema fields")
+			return gatewayUnsupportedConversion("output_config.format", "expected type and schema fields")
 		}
 		format["name"] = rawJSONString("response")
 		format["strict"] = json.RawMessage("true")
@@ -117,7 +125,7 @@ func (r ResponsesRequest) NativeWireRequest() (ResponsesRequest, error) {
 	if stops, err := parseStopSequences(r.bridgeStop); err != nil {
 		return r, err
 	} else if len(stops) > 0 {
-		return r, unsupportedConversion("stop", "the Responses wire protocol has no stop-sequence equivalent")
+		return r, gatewayUnsupportedConversion("stop", "the Responses wire protocol has no stop-sequence equivalent")
 	}
 	if err := validateTokenLimit("max_output_tokens", r.MaxOutputTokens); err != nil {
 		return r, err

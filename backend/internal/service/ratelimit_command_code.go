@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -119,10 +121,10 @@ func (s *RateLimitService) handleCommandCodeUsageError(
 		}
 		reason := commandCodeUsageLimitReason
 		if msg := strings.TrimSpace(upstreamMsg); msg != "" {
-			reason += ": " + msg
+			reason += ": " + logredact.OpaqueText(msg, opaquestate.DigesterFromContext(ctx))
 		}
 		s.notifyAccountSchedulingBlocked(account, *until, commandCodeUsageLimitReason)
-		if err := s.accountRepo.SetTempUnschedulable(ctx, account.ID, *until, reason); err != nil {
+		if err := s.accountRepo.SetTempUnschedulable(ctx, account.ID, *until, accountReasonForStorage(ctx, reason, gatewayAccountReason)); err != nil {
 			slog.Warn("command_code_usage_limit_set_failed", "account_id", account.ID, "error", err)
 			return false, false
 		}
@@ -155,7 +157,7 @@ func (s *RateLimitService) handleCommandCodeSpendLimit(ctx context.Context, acco
 			next := now.Add(fallback)
 			until = &next
 		}
-		if err := s.accountRepo.SetModelRateLimit(ctx, account.ID, modelKey, *until, commandCodeSpendLimitReason); err != nil {
+		if err := s.accountRepo.SetModelRateLimit(ctx, account.ID, modelKey, *until, accountReasonForStorage(ctx, commandCodeSpendLimitReason, gatewayAccountReason)); err != nil {
 			slog.Warn("command_code_spend_limit_set_failed", "account_id", account.ID, "model", modelKey, "error", err)
 		}
 		slog.Info("command_code_spend_limit", "account_id", account.ID, "model", modelKey, "status_code", statusCode, "reset_at", until.UTC())
@@ -166,7 +168,7 @@ func (s *RateLimitService) handleCommandCodeSpendLimit(ctx context.Context, acco
 		until = *reset
 	}
 	s.notifyAccountSchedulingBlocked(account, until, commandCodeSpendLimitReason)
-	if err := s.accountRepo.SetTempUnschedulable(ctx, account.ID, until, commandCodeSpendLimitReason); err != nil {
+	if err := s.accountRepo.SetTempUnschedulable(ctx, account.ID, until, accountReasonForStorage(ctx, commandCodeSpendLimitReason, gatewayAccountReason)); err != nil {
 		slog.Warn("command_code_spend_limit_set_failed", "account_id", account.ID, "error", err)
 	}
 	slog.Info("command_code_spend_limit", "account_id", account.ID, "status_code", statusCode, "until", until.UTC())

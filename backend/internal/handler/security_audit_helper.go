@@ -220,9 +220,9 @@ func securityAuditErrorCode(decision *securityaudit.Decision) string {
 	return decision.ErrorCode
 }
 
-func securityAuditMessage(decision *securityaudit.Decision) string {
+func securityAuditMessage(c *gin.Context, decision *securityaudit.Decision) string {
 	if decision == nil {
-		return "Request blocked by content policy"
+		return service.MarkOpsGatewayTerminalError(c, "Request blocked by content policy")
 	}
 	if decision.Legacy != nil && decision.Legacy.Blocked && strings.TrimSpace(decision.Legacy.Message) != "" {
 		return decision.Legacy.Message
@@ -230,7 +230,7 @@ func securityAuditMessage(decision *securityaudit.Decision) string {
 	if strings.TrimSpace(decision.ClientMessage) != "" {
 		return decision.ClientMessage
 	}
-	return "Request blocked by content policy"
+	return service.MarkOpsGatewayTerminalError(c, "Request blocked by content policy")
 }
 
 func cloneSecurityAuditGroupID(value *int64) *int64 {

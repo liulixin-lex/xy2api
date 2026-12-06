@@ -176,7 +176,12 @@ func WriteBackgroundError(c *gin.Context, err error) {
 	if c != nil && c.Request != nil && strings.HasSuffix(c.Request.URL.Path, "/chat/completions") {
 		protocol = PreOutputProtocolChat
 	}
-	WriteTargetProtocolError(c, protocol, status, typ, code, "", http.StatusText(status)+": "+err.Error())
+	message := http.StatusText(status) + ": " + err.Error()
+	switch err {
+	case ErrBackgroundMissing, ErrBackgroundControl, ErrBackgroundUnsupported, ErrBackgroundUnavailable, ErrBackgroundConflict, ErrBackgroundStale, ErrBackgroundProtocol:
+		MarkOpsGatewayTerminalError(c, message)
+	}
+	WriteTargetProtocolError(c, protocol, status, typ, code, "", message)
 }
 
 // Use on each WebSocket turn and on Responses ingress for other products.

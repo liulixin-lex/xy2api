@@ -31,7 +31,7 @@ func rejectSystemOneOnlyPlatform(c *gin.Context, apiKey *service.APIKey, writeEr
 		return false
 	}
 	service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
-	writeError(c, http.StatusNotFound, "not_found_error", systemOneOnlyPlatformMessage)
+	writeError(c, http.StatusNotFound, "not_found_error", service.MarkOpsGatewayTerminalError(c, systemOneOnlyPlatformMessage))
 	return true
 }
 
@@ -40,12 +40,12 @@ func (h *GatewayHandler) SystemOne(c *gin.Context) {
 	requestStart := time.Now()
 	apiKey, ok := middleware2.GetAPIKeyFromContext(c)
 	if !ok || apiKey == nil || apiKey.Group == nil {
-		h.errorResponse(c, http.StatusUnauthorized, "authentication_error", "Invalid API key")
+		h.errorResponse(c, http.StatusUnauthorized, "authentication_error", service.MarkOpsGatewayTerminalError(c, "Invalid API key"))
 		return
 	}
 	subject, ok := middleware2.GetAuthSubjectFromContext(c)
 	if !ok {
-		h.errorResponse(c, http.StatusInternalServerError, "api_error", "User context not found")
+		h.errorResponse(c, http.StatusInternalServerError, "api_error", service.MarkOpsGatewayTerminalError(c, "User context not found"))
 		return
 	}
 	reqLog := requestLogger(c, "handler.gateway.systemone",
@@ -57,10 +57,10 @@ func (h *GatewayHandler) SystemOne(c *gin.Context) {
 	body, err := readLenientJSONRequestBodyWithPrealloc(c.Request, h.cfg)
 	if err != nil {
 		if maxErr, ok := extractMaxBytesError(err); ok {
-			h.errorResponse(c, http.StatusRequestEntityTooLarge, "invalid_request_error", buildBodyTooLargeMessage(maxErr.Limit))
+			h.errorResponse(c, http.StatusRequestEntityTooLarge, "invalid_request_error", service.MarkOpsGatewayTerminalError(c, buildBodyTooLargeMessage(maxErr.Limit)))
 			return
 		}
-		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "Failed to read request body")
+		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", service.MarkOpsGatewayTerminalError(c, "Failed to read request body"))
 		return
 	}
 	model, err := typesafe.ValidateSystemOneRequest(body)
@@ -71,7 +71,7 @@ func (h *GatewayHandler) SystemOne(c *gin.Context) {
 	ensureCompositeTargetPlatform(c, apiKey, model)
 	if apiKey.Group.Platform != service.PlatformTypeSafe &&
 		(apiKey.Group.Platform != service.PlatformComposite || !compositeTargetPlatformAllowed(c, apiKey, model, service.PlatformTypeSafe)) {
-		h.errorResponse(c, http.StatusNotFound, "not_found_error", "System One is only available for TypeSafe and compatible Composite groups")
+		h.errorResponse(c, http.StatusNotFound, "not_found_error", service.MarkOpsGatewayTerminalError(c, "System One is only available for TypeSafe and compatible Composite groups"))
 		return
 	}
 	if decision := h.checkSecurityAudit(c, reqLog, apiKey, subject, service.ContentModerationProtocolTypeSafeSystemOne, model, body); decision != nil && !decision.AllowNextStage {
@@ -102,7 +102,7 @@ func (h *GatewayHandler) SystemOne(c *gin.Context) {
 	}
 	if err := h.billingCacheService.CheckBillingEligibility(c.Request.Context(), apiKey.User, apiKey, apiKey.Group, subscription, service.QuotaPlatform(c.Request.Context(), apiKey)); err != nil {
 		reqLog.Info("systemone.billing_eligibility_check_failed", zap.Error(err))
-		status, code, message, retryAfter := billingErrorDetails(err)
+		status, code, message, retryAfter := billingErrorDetails(c, err)
 		if retryAfter > 0 {
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
 		}
@@ -113,7 +113,7 @@ func (h *GatewayHandler) SystemOne(c *gin.Context) {
 	inflightRelease, err := reserveInflightBalance(c, h.billingCacheService, h.gatewayService, apiKey, subscription, tokenInflightEstimate(model, body))
 	if err != nil {
 		reqLog.Info("systemone.inflight_reservation_rejected", zap.Error(err))
-		status, code, message, retryAfter := billingErrorDetails(err)
+		status, code, message, retryAfter := billingErrorDetails(c, err)
 		if retryAfter > 0 {
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
 		}
@@ -167,7 +167,7 @@ func (h *GatewayHandler) SystemOne(c *gin.Context) {
 		if !selection.Acquired {
 			if selection.WaitPlan == nil {
 				markOpsRoutingCapacityLimited(c)
-				h.errorResponse(c, http.StatusServiceUnavailable, "api_error", "No available accounts")
+				h.errorResponse(c, http.StatusServiceUnavailable, "api_error", service.MarkOpsGatewayTerminalError(c, "No available accounts"))
 				return
 			}
 			accountRelease, err = h.concurrencyHelper.AcquireAccountSlotWithWaitTimeout(c, account.ID, selection.WaitPlan.MaxConcurrency, selection.WaitPlan.Timeout, false, &streamStarted)
@@ -188,7 +188,7 @@ func (h *GatewayHandler) SystemOne(c *gin.Context) {
 			reqLog.Debug("systemone.account_slot_profit_vetoed", zap.Int64("account_id", account.ID), zap.String("reason", reason))
 			if fs.RecordProfitVeto(account.ID) == FailoverExhausted {
 				reqLog.Warn("systemone.profit_veto_attempts_exhausted", zap.Int("profit_veto_count", fs.ProfitVetoCount()))
-				h.errorResponse(c, http.StatusServiceUnavailable, "api_error", profitVetoExhaustedMessage)
+				h.errorResponse(c, http.StatusServiceUnavailable, "api_error", service.MarkOpsGatewayTerminalError(c, profitVetoExhaustedMessage))
 				return
 			}
 			continue
@@ -233,15 +233,15 @@ func (h *GatewayHandler) SystemOne(c *gin.Context) {
 				if !service.IsSystemOneRequestErrorStatus(status) {
 					status = http.StatusBadGateway
 				}
-				h.errorResponse(c, status, "upstream_error", "TypeSafe rejected the request")
+				h.errorResponse(c, status, "upstream_error", service.MarkOpsGatewayTerminalError(c, "TypeSafe rejected the request"))
 				return
 			}
 			reqLog.Warn("systemone.forward_failed", zap.Int64("account_id", account.ID), zap.Error(forwardErr))
 			if errors.Is(forwardErr, typesafe.ErrSystemOneResponseTooLarge) {
-				h.errorResponse(c, http.StatusBadGateway, "upstream_error", "TypeSafe response exceeds the gateway size limit")
+				h.errorResponse(c, http.StatusBadGateway, "upstream_error", service.MarkOpsGatewayTerminalError(c, "TypeSafe response exceeds the gateway size limit"))
 				return
 			}
-			h.errorResponse(c, http.StatusBadGateway, "upstream_error", "TypeSafe upstream request failed")
+			h.errorResponse(c, http.StatusBadGateway, "upstream_error", service.MarkOpsGatewayTerminalError(c, "TypeSafe upstream request failed"))
 			return
 		}
 

@@ -38,7 +38,7 @@ func (s *AntigravityGatewayService) applyInternal500Penalty(
 	switch {
 	case count >= int64(internal500PenaltyTier3Threshold):
 		reason := fmt.Sprintf("INTERNAL 500 consecutive failures: %d rounds", count)
-		if err := s.accountRepo.SetError(ctx, account.ID, reason); err != nil {
+		if err := s.accountRepo.SetError(ctx, account.ID, accountReasonForStorage(ctx, reason, gatewayAccountReason)); err != nil {
 			slog.Error("internal500_set_error_failed", "account_id", account.ID, "error", err)
 			return
 		}
@@ -47,7 +47,7 @@ func (s *AntigravityGatewayService) applyInternal500Penalty(
 	case count == 2:
 		until := time.Now().Add(internal500PenaltyTier2Duration)
 		reason := fmt.Sprintf("INTERNAL 500 x%d (temp unsched %v)", count, internal500PenaltyTier2Duration)
-		if err := s.accountRepo.SetTempUnschedulable(ctx, account.ID, until, reason); err != nil {
+		if err := s.accountRepo.SetTempUnschedulable(ctx, account.ID, until, accountReasonForStorage(ctx, reason, gatewayAccountReason)); err != nil {
 			slog.Error("internal500_temp_unsched_failed", "account_id", account.ID, "error", err)
 			return
 		}
@@ -57,7 +57,7 @@ func (s *AntigravityGatewayService) applyInternal500Penalty(
 	case count == 1:
 		until := time.Now().Add(internal500PenaltyTier1Duration)
 		reason := fmt.Sprintf("INTERNAL 500 x%d (temp unsched %v)", count, internal500PenaltyTier1Duration)
-		if err := s.accountRepo.SetTempUnschedulable(ctx, account.ID, until, reason); err != nil {
+		if err := s.accountRepo.SetTempUnschedulable(ctx, account.ID, until, accountReasonForStorage(ctx, reason, gatewayAccountReason)); err != nil {
 			slog.Error("internal500_temp_unsched_failed", "account_id", account.ID, "error", err)
 			return
 		}

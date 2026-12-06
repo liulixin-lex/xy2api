@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"io"
 	"net/http"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
 	"github.com/liulixin-lex/xy2api/internal/pkg/openai"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"github.com/tidwall/gjson"
 	"go.uber.org/zap"
 )
@@ -26,7 +28,7 @@ type OpenAIRequestRejectionError struct{ error }
 func (e *OpenAIRequestRejectionError) Unwrap() error { return e.error }
 
 func logOpenAIInstructionsRequiredDebug(
-	ctx context.Context,
+	_ context.Context,
 	c *gin.Context,
 	account *Account,
 	upstreamStatusCode int,
@@ -37,9 +39,6 @@ func logOpenAIInstructionsRequiredDebug(
 	msg := strings.TrimSpace(upstreamMsg)
 	if !isOpenAIInstructionsRequiredError(upstreamStatusCode, msg, upstreamBody) {
 		return
-	}
-	if ctx == nil {
-		ctx = context.Background()
 	}
 
 	accountID := int64(0)
@@ -61,13 +60,16 @@ func logOpenAIInstructionsRequiredDebug(
 		zap.Int64("account_id", accountID),
 		zap.String("account_name", accountName),
 		zap.Int("upstream_status_code", upstreamStatusCode),
-		zap.String("upstream_error_message", msg),
+		zap.String("upstream_error_message", logredact.OpaqueText(msg, opaqueDiagnosticTenant(c))),
 		zap.String("request_user_agent", userAgent),
 		zap.Bool("codex_official_client_match", openai.IsCodexOfficialClientByHeaders(userAgent, originator)),
 	}
 	fields = appendCodexCLIOnlyRejectedRequestFields(fields, c, requestBody)
 
-	logger.FromContext(ctx).With(fields...).Warn("OpenAI 上游返回 Instructions are required，已记录请求详情用于排查")
+	if c != nil {
+		fields = append(fields, zap.String("gateway_request_id", c.Writer.Header().Get("X-Request-ID")))
+	}
+	logger.L().With(fields...).Warn("OpenAI 上游返回 Instructions are required，已记录请求详情用于排查")
 }
 
 func isOpenAIInstructionsRequiredError(upstreamStatusCode int, upstreamMsg string, upstreamBody []byte) bool {
@@ -319,7 +321,7 @@ func newOpenAIUpstreamFailoverError(
 		failoverErr.Reason = OpenAIUpstreamAccessStateReason
 		failoverErr.NextAccountAction = NextAccountRetry
 		failoverErr.ClientStatusCode = http.StatusBadGateway
-		failoverErr.ClientMessage = openAIUpstreamAccessUnavailableClientMessage
+		failoverErr.ClientMessage = OpenAIUpstreamAccessUnavailableClientMessage
 	} else if requestScopedCapacity {
 		// Preserve the provider's actionable overload message after gateway
 		// retries are exhausted, but expose it as a retryable server_error.
@@ -367,7 +369,7 @@ func (s *OpenAIGatewayService) newOpenAIAccountFailoverErrorWithClassificationHe
 }
 
 const (
-	openAIUpstreamAccessUnavailableClientMessage = "Upstream access is temporarily unavailable, please retry later"
+	OpenAIUpstreamAccessUnavailableClientMessage = "Upstream access is temporarily unavailable, please retry later"
 	// OpenAIUpstreamAccessStateReason marks a provider credential whose
 	// account, workspace, or organization is unavailable.
 	OpenAIUpstreamAccessStateReason = GatewayFailureReason("openai_upstream_access_state")
@@ -533,7 +535,7 @@ func (s *OpenAIGatewayService) handleErrorResponseCore(
 		WriteHTTPContinuationError(c, account, rejection)
 		return nil, &OpenAIRequestRejectionError{rejection}
 	}
-	if rejection := upstreamEncryptedTerminalRejection(s.redactAgentIdentitySensitiveBody(ctx, account, body)); rejection != nil {
+	if rejection := upstreamEncryptedTerminalRejection(ctx, s.redactAgentIdentitySensitiveBody(ctx, account, body)); rejection != nil {
 		writeOpenAIEncryptedContentRejection(c, openAIHTTPErrorProtocol(c), rejection)
 		return nil, &OpenAIRequestRejectionError{rejection}
 	}
@@ -550,10 +552,10 @@ func (s *OpenAIGatewayService) handleErrorResponseCore(
 		MarkOpsCyberPolicy(c, CyberPolicyMark{
 			Code:           code,
 			Message:        cyberMsg,
-			Body:           truncateString(string(body), 4096),
+			Body:           string(body),
 			UpstreamStatus: resp.StatusCode,
 		})
-		setOpsUpstreamError(c, resp.StatusCode, cyberMsg, truncateString(string(body), 2048))
+		setOpsUpstreamError(c, resp.StatusCode, cyberMsg, string(body))
 		writeOpenAIPassthroughResponseHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
 		contentType := resp.Header.Get("Content-Type")
 		if contentType == "" {
@@ -563,11 +565,11 @@ func (s *OpenAIGatewayService) handleErrorResponseCore(
 		if cyberMsg == "" {
 			return nil, &OpenAIRequestRejectionError{fmt.Errorf("openai cyber_policy: %d", resp.StatusCode)}
 		}
-		return nil, &OpenAIRequestRejectionError{fmt.Errorf("openai cyber_policy: %s", cyberMsg)}
+		return nil, &OpenAIRequestRejectionError{newUpstreamError("openai cyber_policy: ", cyberMsg, opaqueDiagnosticTenant(c))}
 	}
 	if account != nil && account.Platform == PlatformGrok && isGrokContentPolicyRejection(resp.StatusCode, body) {
 		clientMsg := grokContentPolicyClientMessage(body)
-		setOpsUpstreamError(c, resp.StatusCode, clientMsg, truncateString(string(body), 2048))
+		setOpsUpstreamError(c, resp.StatusCode, clientMsg, string(body))
 		if classifyUpstreamHTTP(resp.StatusCode, resp.Header, body, clientMsg).ContentPolicy() {
 			MarkOpsUpstreamContentPolicy(c)
 		}
@@ -579,20 +581,17 @@ func (s *OpenAIGatewayService) handleErrorResponseCore(
 				"message": clientMsg,
 			},
 		})
-		return nil, &OpenAIRequestRejectionError{fmt.Errorf("grok content policy rejection: %s", clientMsg)}
+		return nil, &OpenAIRequestRejectionError{newUpstreamError("grok content policy rejection: ", clientMsg, opaqueDiagnosticTenant(c))}
 	}
 
 	upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(body))
 	upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
-	upstreamDetail := ""
+	var diagnostic opsBodyDiagnostic
 	if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-		maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-		if maxBytes <= 0 {
-			maxBytes = 2048
-		}
-		upstreamDetail = truncateString(string(body), maxBytes)
+		diagnostic = projectOpsBytesAtSource(body, opaquestate.DigesterFromContext(ctx))
 	}
-	setOpsUpstreamError(c, resp.StatusCode, upstreamMsg, upstreamDetail)
+	upstreamDetail := diagnostic.sample
+	setOpsUpstreamErrorWithDiagnostic(c, resp.StatusCode, upstreamMsg, upstreamDetail, diagnostic)
 	markContentPolicy := func() {
 		if classifyUpstreamHTTP(resp.StatusCode, resp.Header, body, upstreamMsg).ContentPolicy() {
 			MarkOpsUpstreamContentPolicy(c)
@@ -607,7 +606,7 @@ func (s *OpenAIGatewayService) handleErrorResponseCore(
 			account.ID,
 			account.Platform,
 			account.Type,
-			truncateForLog(body, s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes),
+			diagnostic.projected,
 		)
 	}
 
@@ -625,6 +624,9 @@ func (s *OpenAIGatewayService) handleErrorResponseCore(
 			StateFamily:        string(openAIStateRejection(body, upstreamMsg).Family),
 			Message:            upstreamMsg,
 			Detail:             upstreamDetail,
+			bodyDiagnostic:     diagnostic,
+			classificationBody: body,
+			ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 		})
 		s.handleOpenAIAccountUpstreamError(ctx, account, resp.StatusCode, resp.Header, body, requestedModel...)
 		return nil, newOpenAIUpstreamFailoverError(
@@ -659,7 +661,7 @@ func (s *OpenAIGatewayService) handleErrorResponseCore(
 		if upstreamMsg == "" {
 			return nil, fmt.Errorf("upstream error: %d (passthrough rule matched)", resp.StatusCode)
 		}
-		return nil, fmt.Errorf("upstream error: %d (passthrough rule matched) message=%s", resp.StatusCode, upstreamMsg)
+		return nil, newUpstreamError(fmt.Sprintf("upstream error: %d (passthrough rule matched) message=", resp.StatusCode), upstreamMsg, opaquestate.DigesterFromContext(ctx))
 	}
 
 	// Check custom error codes
@@ -678,6 +680,9 @@ func (s *OpenAIGatewayService) handleErrorResponseCore(
 				StateFamily:        string(openAIStateRejection(body, upstreamMsg).Family),
 				Message:            upstreamMsg,
 				Detail:             upstreamDetail,
+				bodyDiagnostic:     diagnostic,
+				classificationBody: body,
+				ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 			})
 		}
 		markContentPolicy()
@@ -691,7 +696,7 @@ func (s *OpenAIGatewayService) handleErrorResponseCore(
 		if upstreamMsg == "" {
 			return nil, fmt.Errorf("upstream error: %d (not in custom error codes)", resp.StatusCode)
 		}
-		return nil, fmt.Errorf("upstream error: %d (not in custom error codes) message=%s", resp.StatusCode, upstreamMsg)
+		return nil, newUpstreamError(fmt.Sprintf("upstream error: %d (not in custom error codes) message=", resp.StatusCode), upstreamMsg, opaquestate.DigesterFromContext(ctx))
 	}
 
 	// Handle upstream error (mark account status)
@@ -725,6 +730,9 @@ func (s *OpenAIGatewayService) handleErrorResponseCore(
 			StateFamily:        string(openAIStateRejection(body, upstreamMsg).Family),
 			Message:            upstreamMsg,
 			Detail:             upstreamDetail,
+			bodyDiagnostic:     diagnostic,
+			classificationBody: body,
+			ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 		})
 	}
 	if shouldDisable {
@@ -743,7 +751,7 @@ func (s *OpenAIGatewayService) handleErrorResponseCore(
 	if isOpenAIDeterministicClientError(resp.StatusCode) {
 		clientMessage := SanitizeUpstreamErrorMessage(upstreamMsg)
 		writeOpenAIUpstreamClientError(c, resp.StatusCode, body, clientMessage)
-		err := fmt.Errorf("upstream error: %d message=%s", resp.StatusCode, upstreamMsg)
+		err := newUpstreamError(fmt.Sprintf("upstream error: %d message=", resp.StatusCode), upstreamMsg, opaquestate.DigesterFromContext(ctx))
 		if classifyUpstreamHTTP(resp.StatusCode, resp.Header, body, upstreamMsg).Category == resilience.CategoryClientError {
 			return nil, &OpenAIRequestRejectionError{err}
 		}
@@ -776,10 +784,11 @@ func (s *OpenAIGatewayService) handleErrorResponseCore(
 		errType = "upstream_error"
 		errMsg = "Upstream request failed"
 	}
-	if isOpenAIContextWindowError(upstreamMsg, body) && upstreamMsg != "" {
+	if !isOpenAIContextWindowError(upstreamMsg, body) || upstreamMsg == "" {
+		MarkOpsGatewayTerminalError(c, errMsg)
+	} else {
 		errMsg = upstreamMsg
 	}
-
 	writeOpenAICollaborationErrorJSON(c, statusCode, gin.H{
 		"error": gin.H{
 			"type":    errType,
@@ -790,7 +799,7 @@ func (s *OpenAIGatewayService) handleErrorResponseCore(
 	if upstreamMsg == "" {
 		return nil, fmt.Errorf("upstream error: %d", resp.StatusCode)
 	}
-	return nil, fmt.Errorf("upstream error: %d message=%s", resp.StatusCode, upstreamMsg)
+	return nil, newUpstreamError(fmt.Sprintf("upstream error: %d message=", resp.StatusCode), upstreamMsg, opaquestate.DigesterFromContext(ctx))
 }
 
 // compatErrorWriter is the signature for format-specific error writers used by
@@ -832,9 +841,9 @@ func (s *OpenAIGatewayService) handleCompatErrorResponseWithFields(
 		writeError(c, rejection.Status, "invalid_request_error", rejection.Code, rejection.Param, rejection.Message)
 		return nil, &OpenAIRequestRejectionError{rejection}
 	}
-	if rejection := upstreamEncryptedTerminalRejection(s.redactAgentIdentitySensitiveBody(c.Request.Context(), account, body)); rejection != nil {
+	if rejection := upstreamEncryptedTerminalRejection(c.Request.Context(), s.redactAgentIdentitySensitiveBody(c.Request.Context(), account, body)); rejection != nil {
 		suppressHTTPStateRejectionRetry(c)
-		writeError(c, http.StatusBadRequest, "invalid_request_error", "encrypted_content_rejected", rejection.Param, rejection.Message)
+		writeError(c, http.StatusBadRequest, "invalid_request_error", "encrypted_content_rejected", rejection.Param, rejection.rawUpstreamMessage())
 		return nil, &OpenAIRequestRejectionError{rejection}
 	}
 	defer func() {
@@ -850,10 +859,10 @@ func (s *OpenAIGatewayService) handleCompatErrorResponseWithFields(
 		MarkOpsCyberPolicy(c, CyberPolicyMark{
 			Code:           code,
 			Message:        cyberMsg,
-			Body:           truncateString(string(body), 4096),
+			Body:           string(body),
 			UpstreamStatus: resp.StatusCode,
 		})
-		setOpsUpstreamError(c, resp.StatusCode, cyberMsg, truncateString(string(body), 2048))
+		setOpsUpstreamError(c, resp.StatusCode, cyberMsg, string(body))
 		clientMsg := cyberMsg
 		if clientMsg == "" {
 			clientMsg = "Request blocked by upstream cyber-security policy"
@@ -862,34 +871,32 @@ func (s *OpenAIGatewayService) handleCompatErrorResponseWithFields(
 		if cyberMsg == "" {
 			return nil, &OpenAIRequestRejectionError{fmt.Errorf("openai cyber_policy: %d", resp.StatusCode)}
 		}
-		return nil, &OpenAIRequestRejectionError{fmt.Errorf("openai cyber_policy: %s", cyberMsg)}
+		return nil, &OpenAIRequestRejectionError{newUpstreamError("openai cyber_policy: ", cyberMsg, opaqueDiagnosticTenant(c))}
 	}
 	if account != nil && account.Platform == PlatformGrok && isGrokContentPolicyRejection(resp.StatusCode, body) {
 		clientMsg := grokContentPolicyClientMessage(body)
-		setOpsUpstreamError(c, resp.StatusCode, clientMsg, truncateString(string(body), 2048))
+		setOpsUpstreamError(c, resp.StatusCode, clientMsg, string(body))
 		if classifyUpstreamHTTP(resp.StatusCode, resp.Header, body, clientMsg).ContentPolicy() {
 			MarkOpsUpstreamContentPolicy(c)
 		}
 		MarkResponseCommitted(c)
 		writeError(c, http.StatusForbidden, "invalid_request_error", "", "", clientMsg)
-		return nil, &OpenAIRequestRejectionError{fmt.Errorf("grok content policy rejection: %s", clientMsg)}
+		return nil, &OpenAIRequestRejectionError{newUpstreamError("grok content policy rejection: ", clientMsg, opaqueDiagnosticTenant(c))}
 	}
 
 	upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(body))
-	if upstreamMsg == "" {
+	gatewayMessage := upstreamMsg == ""
+	if gatewayMessage {
 		upstreamMsg = fmt.Sprintf("Upstream error: %d", resp.StatusCode)
 	}
 	upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 
-	upstreamDetail := ""
+	var diagnostic opsBodyDiagnostic
 	if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-		maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-		if maxBytes <= 0 {
-			maxBytes = 2048
-		}
-		upstreamDetail = truncateString(string(body), maxBytes)
+		diagnostic = projectOpsBytesAtSource(body, opaqueDiagnosticTenant(c))
 	}
-	setOpsUpstreamError(c, resp.StatusCode, upstreamMsg, upstreamDetail)
+	upstreamDetail := diagnostic.sample
+	setOpsError(c, resp.StatusCode, upstreamMsg, upstreamDetail, gatewayMessage, diagnostic)
 	markContentPolicy := func() {
 		if classifyUpstreamHTTP(resp.StatusCode, resp.Header, body, upstreamMsg).ContentPolicy() {
 			MarkOpsUpstreamContentPolicy(c)
@@ -910,7 +917,7 @@ func (s *OpenAIGatewayService) handleCompatErrorResponseWithFields(
 		if upstreamMsg == "" {
 			return nil, fmt.Errorf("upstream error: %d (passthrough rule matched)", resp.StatusCode)
 		}
-		return nil, fmt.Errorf("upstream error: %d (passthrough rule matched) message=%s", resp.StatusCode, upstreamMsg)
+		return nil, newUpstreamError(fmt.Sprintf("upstream error: %d (passthrough rule matched) message=", resp.StatusCode), upstreamMsg, opaqueDiagnosticTenant(c))
 	}
 
 	// Check custom error codes — if the account does not handle this status,
@@ -929,7 +936,11 @@ func (s *OpenAIGatewayService) handleCompatErrorResponseWithFields(
 				ResilienceCategory: opsHTTPResilienceCategory(resp.StatusCode, resp.Header, body, upstreamMsg),
 				StateFamily:        string(openAIStateRejection(body, upstreamMsg).Family),
 				Message:            upstreamMsg,
+				GatewayMessage:     gatewayMessage,
 				Detail:             upstreamDetail,
+				bodyDiagnostic:     diagnostic,
+				classificationBody: body,
+				ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 			})
 		}
 		markContentPolicy()
@@ -938,7 +949,7 @@ func (s *OpenAIGatewayService) handleCompatErrorResponseWithFields(
 		if upstreamMsg == "" {
 			return nil, fmt.Errorf("upstream error: %d (not in custom error codes)", resp.StatusCode)
 		}
-		return nil, fmt.Errorf("upstream error: %d (not in custom error codes) message=%s", resp.StatusCode, upstreamMsg)
+		return nil, newUpstreamError(fmt.Sprintf("upstream error: %d (not in custom error codes) message=", resp.StatusCode), upstreamMsg, opaqueDiagnosticTenant(c))
 	}
 
 	// Track rate limits and decide whether to trigger secondary failover.
@@ -969,7 +980,11 @@ func (s *OpenAIGatewayService) handleCompatErrorResponseWithFields(
 			ResilienceCategory: opsHTTPResilienceCategory(resp.StatusCode, resp.Header, body, upstreamMsg),
 			StateFamily:        string(openAIStateRejection(body, upstreamMsg).Family),
 			Message:            upstreamMsg,
+			GatewayMessage:     gatewayMessage,
 			Detail:             upstreamDetail,
+			bodyDiagnostic:     diagnostic,
+			classificationBody: body,
+			ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 		})
 	}
 	if shouldDisable {
@@ -1003,7 +1018,7 @@ func (s *OpenAIGatewayService) handleCompatErrorResponseWithFields(
 	} else {
 		writeError(c, resp.StatusCode, errType, "", "", upstreamMsg)
 	}
-	err := fmt.Errorf("upstream error: %d %s", resp.StatusCode, upstreamMsg)
+	err := newUpstreamError(fmt.Sprintf("upstream error: %d ", resp.StatusCode), upstreamMsg, opaqueDiagnosticTenant(c))
 	if isOpenAIDeterministicClientError(resp.StatusCode) && classifyUpstreamHTTP(resp.StatusCode, resp.Header, body, upstreamMsg).Category == resilience.CategoryClientError {
 		return nil, &OpenAIRequestRejectionError{err}
 	}

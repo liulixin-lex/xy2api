@@ -27,11 +27,11 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 	c.Request = c.Request.WithContext(service.WithOpenAISelectionManualOnly(c.Request.Context()))
 	apiKey, ok := middleware2.GetAPIKeyFromContext(c)
 	if !ok || apiKey.Group == nil {
-		h.errorResponse(c, http.StatusUnauthorized, "invalid_request_error", "API key group is required")
+		h.errorResponse(c, http.StatusUnauthorized, "invalid_request_error", service.MarkOpsGatewayTerminalError(c, "API key group is required"))
 		return
 	}
 	if apiKey.Group.Platform != service.PlatformOpenAI && apiKey.Group.Platform != service.PlatformComposite {
-		h.errorResponse(c, http.StatusNotFound, "not_found_error", "Codex models manifest is only available for OpenAI and Composite groups")
+		h.errorResponse(c, http.StatusNotFound, "not_found_error", service.MarkOpsGatewayTerminalError(c, "Codex models manifest is only available for OpenAI and Composite groups"))
 		return
 	}
 
@@ -51,7 +51,7 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 			}
 			if !apiKey.Group.CodexModelsManifestConfig.FallbackToScheduler {
 				if errors.Is(pinnedErr, service.ErrNoPinnedCodexModelsAccounts) {
-					h.errorResponse(c, http.StatusServiceUnavailable, "upstream_error", "No available pinned OpenAI accounts")
+					h.errorResponse(c, http.StatusServiceUnavailable, "upstream_error", service.MarkOpsGatewayTerminalError(c, "No available pinned OpenAI accounts"))
 					return
 				}
 				h.errorResponse(c, infraerrors.Code(pinnedErr), "upstream_error", infraerrors.Message(pinnedErr))
@@ -62,7 +62,7 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 			// 让 ops 错误日志携带实际拉取成功的首个固定账号。
 			setOpsSelectedAccount(c, pinnedAccount.ID, pinnedAccount.Platform)
 			if err := h.gatewayService.MergeGroupConfiguredCodexModels(c.Request.Context(), apiKey.Group, pinnedManifest, ifNoneMatch); err != nil {
-				h.errorResponse(c, http.StatusInternalServerError, "api_error", "Failed to build Codex models manifest")
+				h.errorResponse(c, http.StatusInternalServerError, "api_error", service.MarkOpsGatewayTerminalError(c, "Failed to build Codex models manifest"))
 				return
 			}
 			if c.Request.Context().Err() != nil {
@@ -83,7 +83,7 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 			if c.Request.Context().Err() != nil {
 				return
 			}
-			h.errorResponse(c, http.StatusInternalServerError, "api_error", "Failed to build Codex models manifest")
+			h.errorResponse(c, http.StatusInternalServerError, "api_error", service.MarkOpsGatewayTerminalError(c, "Failed to build Codex models manifest"))
 			return
 		}
 		if configured {
@@ -110,7 +110,7 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 				h.errorResponse(c, infraerrors.Code(lastUpstreamErr), "upstream_error", infraerrors.Message(lastUpstreamErr))
 				return
 			}
-			h.errorResponse(c, http.StatusServiceUnavailable, "upstream_error", "No available OpenAI accounts")
+			h.errorResponse(c, http.StatusServiceUnavailable, "upstream_error", service.MarkOpsGatewayTerminalError(c, "No available OpenAI accounts"))
 			return
 		}
 		// 让 ops 错误日志携带实际选中的上游账号，便于定位失效账号（#4544）。
@@ -133,15 +133,15 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 			return
 		}
 		if err := h.gatewayService.CompleteAPIKeyCodexModelsManifestForClient(manifest, account); err != nil {
-			h.errorResponse(c, http.StatusInternalServerError, "api_error", "Failed to complete Codex models manifest")
+			h.errorResponse(c, http.StatusInternalServerError, "api_error", service.MarkOpsGatewayTerminalError(c, "Failed to complete Codex models manifest"))
 			return
 		}
 		if err := service.ApplyPinnedCodexModelsMapping(manifest, account, apiKey.Group); err != nil {
-			h.errorResponse(c, http.StatusInternalServerError, "api_error", "Failed to apply model mappings")
+			h.errorResponse(c, http.StatusInternalServerError, "api_error", service.MarkOpsGatewayTerminalError(c, "Failed to apply model mappings"))
 			return
 		}
 		if err := h.gatewayService.MergeGroupConfiguredCodexModels(c.Request.Context(), apiKey.Group, manifest, ifNoneMatch); err != nil {
-			h.errorResponse(c, http.StatusInternalServerError, "api_error", "Failed to build Codex models manifest")
+			h.errorResponse(c, http.StatusInternalServerError, "api_error", service.MarkOpsGatewayTerminalError(c, "Failed to build Codex models manifest"))
 			return
 		}
 		if c.Request.Context().Err() != nil {

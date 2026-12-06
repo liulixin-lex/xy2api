@@ -74,7 +74,7 @@ func TestOpenAIImagesRejectedDriverDoesNotCoolImageModel(t *testing.T) {
 				var upstreamErr *OpenAIImagesUpstreamError
 				require.ErrorAs(t, err, &upstreamErr)
 				require.Equal(t, 400, upstreamErr.StatusCode)
-				require.Contains(t, upstreamErr.Message, rejected)
+				require.Contains(t, upstreamErr.rawMessage, rejected)
 				require.Empty(t, repo.modelRateLimitCalls)
 				require.Zero(t, repo.tempCalls)
 			} else {

@@ -4,6 +4,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -553,5 +554,53 @@ func TestExtractValidationURL(t *testing.T) {
 			got := extractValidationURL(tt.body)
 			require.Equal(t, tt.expected, got)
 		})
+	}
+}
+
+func TestAccountVerificationURLRoundTrip(t *testing.T) {
+	for _, scheme := range []string{"HTTPS", "hTtPs", "https", "http"} {
+		for _, host := range []string{googleAccountVerificationHost, "SUPPORT.GOOGLE.COM", "other.example"} {
+			for _, suffix := range []string{"/verify", "/appeal/123?a=%31", `/verify\suffix`, "/verify#x", "/verify?a=1&a=2", "/x/%2e", "/x?value=%252f"} {
+				raw := scheme + "://" + host + suffix
+				want := validatedAccountVerificationURL(raw)
+				body, err := json.Marshal(map[string]any{"error": map[string]any{"details": []any{map[string]any{"metadata": map[string]string{"validation_url": raw}}}}})
+				require.NoError(t, err)
+				repo := &rateLimitAccountRepoStub{}
+				account := &Account{ID: 11, Platform: PlatformAntigravity, Type: AccountTypeOAuth}
+				limiter := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
+				require.True(t, limiter.HandleUpstreamError(context.Background(), account, 403, nil, body))
+				require.Equal(t, 1, repo.setErrorCalls)
+				for _, reason := range []string{repo.lastErrorMsg, "Validation required (403): Verify here " + raw, "Verify here https://accounts.google.com/ignored" + accountVerificationURLField + raw} {
+					account.Status, account.ErrorMessage = StatusError, reason
+					var view UsageInfo
+					enrichUsageWithAccountError(&view, account)
+					require.Equal(t, want, view.ValidationURL, reason)
+				}
+			}
+		}
+	}
+}
+
+func TestVerificationURLWithLegacyDelimiters(t *testing.T) {
+	const link = "HTTPS://accounts.google.com/verify?x=1&y=2"
+	for _, text := range []string{
+		"Please verify at " + link,
+		"Please verify at '" + link + "'",
+		`Verify your account at "` + link + `", then retry.`,
+		"Please verify at '" + link + "').",
+		`{"error":{"message":"Please verify at HTTPS://accounts.google.com/verify?x=1\u0026y=2"}}`,
+		`{"error":{"message":"Verify your account at \"HTTPS://accounts.google.com/verify?x=1\u0026y=2\", then retry."}}`,
+	} {
+		require.Equal(t, link, accountVerificationURLFromBody(text))
+		require.Equal(t, link, storedAccountVerificationURL(text))
+	}
+	for _, text := range []string{
+		`Please verify at 'HTTPS://accounts.google.com/verify'junk`,
+		`Please verify at 'HTTPS://accounts.google.com/verify',junk`,
+		`Please verify at HTTPS://accounts.google.com/verify\tail`,
+		`{"error":{"message":"Please verify at HTTPS://accounts.google.com/verify\\tail"}}`,
+	} {
+		require.Empty(t, accountVerificationURLFromBody(text))
+		require.Empty(t, storedAccountVerificationURL(text))
 	}
 }

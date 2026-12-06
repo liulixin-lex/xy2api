@@ -6,8 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -116,7 +119,11 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 	}
 	streamValue := "-"
 	if raw, ok := payload["stream"]; ok {
-		streamValue = normalizeOpenAIWSLogValue(strings.TrimSpace(fmt.Sprintf("%v", raw)))
+		if stream, ok := raw.(bool); ok {
+			streamValue = strconv.FormatBool(stream)
+		} else {
+			streamValue = "invalid"
+		}
 	}
 	payloadEventType := openAIWSPayloadString(payload, "type")
 	if payloadEventType == "" {
@@ -128,7 +135,7 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 			account.ID,
 			attempt,
 			payloadEventType,
-			normalizeOpenAIWSLogValue(strings.Join(sortedKeys(payload), ",")),
+			normalizeOpenAIWSLogValue(strings.Join(openAIWSKnownPayloadKeys(payload), ",")),
 			resolvePayloadBytes(),
 			normalizeOpenAIWSLogValue(summarizeOpenAIWSPayloadKeySizes(payload, openAIWSPayloadKeySizeTopN)),
 			normalizeOpenAIWSLogValue(summarizeOpenAIWSInput(payload["input"])),
@@ -199,7 +206,7 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 		account.ID,
 		account.Type,
 		normalizeOpenAIWSLogValue(string(decision.Transport)),
-		truncateOpenAIWSLogValue(preferredConnID, openAIWSIDValueMaxLen),
+		normalizeOpenAIWSLogValue(preferredConnID),
 		previousResponseID != "",
 		truncateOpenAIWSLogValue(sessionHash, 12),
 		turnState != "",
@@ -210,12 +217,12 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 		normalizeOpenAIWSLogValue(storeDisabledConnMode),
 		truncateOpenAIWSLogValue(lastFailureReason, openAIWSLogValueMaxLen),
 		forceNewConn,
-		openAIWSHeaderValueForLog(wsHeaders, "user-agent"),
-		openAIWSHeaderValueForLog(wsHeaders, "openai-beta"),
-		openAIWSHeaderValueForLog(wsHeaders, "originator"),
-		openAIWSHeaderValueForLog(wsHeaders, "accept-language"),
-		openAIWSHeaderValueForLog(wsHeaders, "session_id"),
-		openAIWSHeaderValueForLog(wsHeaders, "conversation_id"),
+		openAIWSHeaderValueForLog(wsHeaders, "user-agent", ctx),
+		openAIWSHeaderValueForLog(wsHeaders, "openai-beta", ctx),
+		openAIWSHeaderValueForLog(wsHeaders, "originator", ctx),
+		openAIWSHeaderValueForLog(wsHeaders, "accept-language", ctx),
+		openAIWSHeaderValueForLog(wsHeaders, "session_id", ctx),
+		openAIWSHeaderValueForLog(wsHeaders, "conversation_id", ctx),
 		normalizeOpenAIWSLogValue(sessionResolution.SessionSource),
 		normalizeOpenAIWSLogValue(sessionResolution.ConversationSource),
 		promptCacheKey != "",
@@ -261,7 +268,7 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 		if failure := s.handleOpenAIWSDialTransientFailure(ctx, account, mappedModel, err); failure != nil {
 			return nil, failure
 		}
-		dialStatus, dialClass, dialCloseStatus, dialCloseReason, dialRespServer, dialRespVia, dialRespCFRay, dialRespReqID := summarizeOpenAIWSDialError(err)
+		dialStatus, dialClass, dialCloseStatus, dialCloseReason, dialRespServer, dialRespVia, dialRespCFRay, dialRespReqID := summarizeOpenAIWSDialError(ctx, err)
 		logOpenAIWSModeInfo(
 			"acquire_fail account_id=%d account_type=%s transport=%s reason=%s dial_status=%d dial_class=%s dial_close_status=%s dial_close_reason=%s dial_resp_server=%s dial_resp_via=%s dial_resp_cf_ray=%s dial_resp_x_request_id=%s cause=%s preferred_conn_id=%s force_new_conn=%v ws_host=%s ws_path=%s proxy_enabled=%v",
 			account.ID,
@@ -271,13 +278,13 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 			dialStatus,
 			dialClass,
 			dialCloseStatus,
-			truncateOpenAIWSLogValue(dialCloseReason, openAIWSHeaderValueMaxLen),
+			normalizeOpenAIWSLogValue(logredact.OpaqueText(dialCloseReason, opaquestate.DigesterFromContext(ctx))),
 			dialRespServer,
 			dialRespVia,
 			dialRespCFRay,
 			dialRespReqID,
-			truncateOpenAIWSLogValue(err.Error(), openAIWSLogValueMaxLen),
-			truncateOpenAIWSLogValue(preferredConnID, openAIWSIDValueMaxLen),
+			truncateOpenAIWSLogValue(WSReadErrorForDiagnostics(ctx, err).Error(), openAIWSLogValueMaxLen),
+			normalizeOpenAIWSLogValue(preferredConnID),
 			forceNewConn,
 			wsHost,
 			wsPath,
@@ -287,7 +294,7 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 		if errors.As(err, &dialErr) && dialErr != nil && dialErr.StatusCode == http.StatusTooManyRequests {
 			s.persistOpenAIWSRateLimitSignal(ctx, account, dialErr.ResponseHeaders, nil, "rate_limit_exceeded", "rate_limit_error", strings.TrimSpace(err.Error()), mappedModel)
 		}
-		return nil, wrapOpenAIWSFallback(classifyOpenAIWSAcquireError(err), err)
+		return nil, wrapOpenAIWSFallback(classifyOpenAIWSAcquireError(err), WSReadErrorForDiagnostics(ctx, err))
 	}
 	// cleanExit 标记正常终端事件退出，此时上游不会再发送帧，连接可安全归还复用。
 	// 所有异常路径（读写错误、error 事件等）已在各自分支中提前调用 MarkBroken，
@@ -319,15 +326,15 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 			"continuation_probe account_id=%d account_type=%s conn_id=%s previous_response_id=%s previous_response_id_kind=%s preferred_conn_id=%s conn_reused=%v store_disabled=%v session_hash=%s header_session_id=%s header_conversation_id=%s session_id_source=%s conversation_id_source=%s has_turn_state=%v turn_state_len=%d has_prompt_cache_key=%v",
 			account.ID,
 			account.Type,
-			truncateOpenAIWSLogValue(connID, openAIWSIDValueMaxLen),
-			truncateOpenAIWSLogValue(previousResponseID, openAIWSIDValueMaxLen),
+			normalizeOpenAIWSLogValue(connID),
+			openAIWSIdentifierForLog(previousResponseID, ctx),
 			normalizeOpenAIWSLogValue(previousResponseIDKind),
-			truncateOpenAIWSLogValue(preferredConnID, openAIWSIDValueMaxLen),
+			normalizeOpenAIWSLogValue(preferredConnID),
 			lease.Reused(),
 			storeDisabled,
 			truncateOpenAIWSLogValue(sessionHash, 12),
-			openAIWSHeaderValueForLog(wsHeaders, "session_id"),
-			openAIWSHeaderValueForLog(wsHeaders, "conversation_id"),
+			openAIWSHeaderValueForLog(wsHeaders, "session_id", ctx),
+			openAIWSHeaderValueForLog(wsHeaders, "conversation_id", ctx),
 			normalizeOpenAIWSLogValue(sessionResolution.SessionSource),
 			normalizeOpenAIWSLogValue(sessionResolution.ConversationSource),
 			turnState != "",
@@ -401,10 +408,10 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 			"write_request_fail account_id=%d conn_id=%s cause=%s payload_bytes=%d",
 			account.ID,
 			connID,
-			truncateOpenAIWSLogValue(err.Error(), openAIWSLogValueMaxLen),
+			truncateOpenAIWSLogValue(WSReadErrorForDiagnostics(ctx, err).Error(), openAIWSLogValueMaxLen),
 			resolvePayloadBytes(),
 		)
-		return nil, wrapOpenAIWSFallback("write_request", err)
+		return nil, wrapOpenAIWSFallback("write_request", WSReadErrorForDiagnostics(ctx, err))
 	}
 	if debugEnabled {
 		logOpenAIWSModeDebug(
@@ -413,7 +420,7 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 			connID,
 			reqStream,
 			resolvePayloadBytes(),
-			truncateOpenAIWSLogValue(previousResponseID, openAIWSIDValueMaxLen),
+			openAIWSIdentifierForLog(previousResponseID, ctx),
 		)
 	}
 
@@ -606,7 +613,7 @@ readLoop:
 					logOpenAIWSModeInfo(
 						"concatenated_json_repaired account_id=%d conn_id=%s documents=%d bytes=%d",
 						account.ID,
-						truncateOpenAIWSLogValue(connID, openAIWSIDValueMaxLen),
+						normalizeOpenAIWSLogValue(connID),
 						len(documents),
 						len(message),
 					)
@@ -625,8 +632,8 @@ readLoop:
 			logOpenAIWSModeInfo(
 				"invalid_event_json account_id=%d conn_id=%s event_type=%s bytes=%d wrote_downstream=%v",
 				account.ID,
-				truncateOpenAIWSLogValue(connID, openAIWSIDValueMaxLen),
-				truncateOpenAIWSLogValue(eventType, openAIWSLogValueMaxLen),
+				normalizeOpenAIWSLogValue(connID),
+				normalizeOpenAIWSLogValue(inferenceEventTypeForLog(eventType)),
 				len(message),
 				wroteDownstream,
 			)
@@ -639,7 +646,7 @@ readLoop:
 			learningFinal.noteIOError(readErr, true)
 			schedCapture.noteWSNetworkError(readErr)
 			lease.MarkBroken()
-			closeStatus, closeReason := summarizeOpenAIWSReadCloseError(readErr)
+			closeStatus, closeReason, safeErr := projectWSReadClose(ctx, readErr)
 			logOpenAIWSModeInfo(
 				"read_fail account_id=%d conn_id=%s wrote_downstream=%v close_status=%s close_reason=%s cause=%s events=%d token_events=%d terminal_events=%d buffered_pending=%d buffered_flushed=%d first_event=%s last_event=%s",
 				account.ID,
@@ -647,14 +654,14 @@ readLoop:
 				wroteDownstream,
 				closeStatus,
 				closeReason,
-				truncateOpenAIWSLogValue(readErr.Error(), openAIWSLogValueMaxLen),
+				truncateOpenAIWSLogValue(safeErr.Error(), openAIWSLogValueMaxLen),
 				eventCount,
 				tokenEventCount,
 				terminalEventCount,
 				len(bufferedStreamEvents),
 				flushedBufferedEventCount,
-				truncateOpenAIWSLogValue(firstEventType, openAIWSLogValueMaxLen),
-				truncateOpenAIWSLogValue(lastEventType, openAIWSLogValueMaxLen),
+				normalizeOpenAIWSLogValue(inferenceEventTypeForLog(firstEventType)),
+				normalizeOpenAIWSLogValue(inferenceEventTypeForLog(lastEventType)),
 			)
 			if clientDisconnected {
 				if !readUsedDetachedContext && errors.Is(readErr, context.Canceled) && clientRequestCanceled() {
@@ -663,10 +670,14 @@ readLoop:
 				break
 			}
 			if !wroteDownstream {
-				return nil, wrapOpenAIWSFallback(classifyOpenAIWSReadFallbackReason(readErr), readErr)
+				return nil, wrapOpenAIWSFallback(classifyOpenAIWSReadFallbackReason(readErr), safeErr)
 			}
-			setOpsUpstreamError(c, 0, sanitizeUpstreamErrorMessage(readErr.Error()), "")
-			return nil, fmt.Errorf("openai ws read event: %w", readErr)
+			if _, peerClose := safeErr.(*wsPeerCloseDiagnostic); peerClose {
+				setOpsUpstreamError(c, 0, sanitizeUpstreamErrorMessage(readErr.Error()), "")
+			} else {
+				SetOpsGatewayUpstreamError(c, 0, sanitizeUpstreamErrorMessage(safeErr.Error()))
+			}
+			return nil, fmt.Errorf("openai ws read event: %w", safeErr)
 		}
 		if normalized, changed := normalizeCompletedImageGenerationStatus(message); changed {
 			message = normalized
@@ -711,7 +722,7 @@ readLoop:
 				account.ID,
 				connID,
 				eventCount,
-				truncateOpenAIWSLogValue(eventType, openAIWSLogValueMaxLen),
+				normalizeOpenAIWSLogValue(inferenceEventTypeForLog(eventType)),
 				len(message),
 				isTokenEvent,
 				isTerminalEvent,
@@ -749,7 +760,7 @@ readLoop:
 				errMsg = "Upstream websocket error"
 			}
 			fallbackReason, canFallback := classifyOpenAIWSErrorEventFromRaw(errCodeRaw, errTypeRaw, errMsgRaw)
-			errCode, errType, errMessage := summarizeOpenAIWSErrorEventFieldsFromRaw(errCodeRaw, errTypeRaw, errMsgRaw)
+			errCode, errType, errMessage := summarizeOpenAIWSErrorEventFieldsFromRaw(opaquestate.DigesterFromContext(ctx), errCodeRaw, errTypeRaw, errMsgRaw)
 			logOpenAIWSModeInfo(
 				"error_event account_id=%d conn_id=%s idx=%d fallback_reason=%s can_fallback=%v err_code=%s err_type=%s err_message=%s",
 				account.ID,
@@ -767,16 +778,16 @@ readLoop:
 					account.ID,
 					account.Type,
 					connID,
-					truncateOpenAIWSLogValue(previousResponseID, openAIWSIDValueMaxLen),
+					openAIWSIdentifierForLog(previousResponseID, ctx),
 					normalizeOpenAIWSLogValue(previousResponseIDKind),
-					truncateOpenAIWSLogValue(responseID, openAIWSIDValueMaxLen),
+					openAIWSIdentifierForLog(responseID, ctx),
 					eventCount,
 					reqStream,
 					storeDisabled,
 					lease.Reused(),
 					truncateOpenAIWSLogValue(sessionHash, 12),
-					openAIWSHeaderValueForLog(wsHeaders, "session_id"),
-					openAIWSHeaderValueForLog(wsHeaders, "conversation_id"),
+					openAIWSHeaderValueForLog(wsHeaders, "session_id", ctx),
+					openAIWSHeaderValueForLog(wsHeaders, "conversation_id", ctx),
 					normalizeOpenAIWSLogValue(sessionResolution.SessionSource),
 					normalizeOpenAIWSLogValue(sessionResolution.ConversationSource),
 					turnState != "",
@@ -790,7 +801,7 @@ readLoop:
 			// error 事件后连接不再可复用，避免回池后污染下一请求。
 			lease.MarkBroken()
 			if !wroteDownstream && canFallback {
-				return nil, wrapOpenAIWSFallback(fallbackReason, errors.New(errMsg))
+				return nil, wrapOpenAIWSFallback(fallbackReason, upstreamErrorWithProjection("", errMsg, errMessage))
 			}
 			statusCode := openAIWSErrorHTTPStatusFromRaw(errCodeRaw, errTypeRaw)
 			setOpsUpstreamError(c, statusCode, errMsg, "")
@@ -810,7 +821,7 @@ readLoop:
 					learningFinal.noteIOError(writeErr.Err, false)
 				}
 			}
-			return nil, fmt.Errorf("openai ws error event: %s", errMsg)
+			return nil, upstreamErrorWithProjection("openai ws error event: ", errMsg, errMessage)
 		}
 
 		if reqStream {
@@ -829,7 +840,7 @@ readLoop:
 						connID,
 						bufferedEventCount,
 						eventCount,
-						truncateOpenAIWSLogValue(eventType, openAIWSLogValueMaxLen),
+						normalizeOpenAIWSLogValue(inferenceEventTypeForLog(eventType)),
 						len(bufferedStreamEvents),
 					)
 				}
@@ -904,7 +915,7 @@ readLoop:
 
 	if responseID != "" && stateStore != nil {
 		ttl := s.openAIWSResponseStickyTTL()
-		logOpenAIWSBindResponseAccountWarn(groupID, account.ID, responseID, stateStore.BindResponseAccount(ctx, groupID, responseID, account.ID, ttl))
+		logOpenAIWSBindResponseAccountWarn(ctx, groupID, account.ID, responseID, stateStore.BindResponseAccount(ctx, groupID, responseID, account.ID, ttl))
 		stateStore.BindResponseConn(responseID, lease.ConnID(), ttl)
 	}
 	if stateStore != nil && storeDisabled && sessionHash != "" {
@@ -918,7 +929,7 @@ readLoop:
 		"completed account_id=%d conn_id=%s response_id=%s stream=%v duration_ms=%d events=%d token_events=%d terminal_events=%d buffered_events=%d buffered_flushed=%d first_event=%s last_event=%s first_token_ms=%d wrote_downstream=%v client_disconnected=%v",
 		account.ID,
 		connID,
-		truncateOpenAIWSLogValue(strings.TrimSpace(responseID), openAIWSIDValueMaxLen),
+		openAIWSIdentifierForLog(strings.TrimSpace(responseID), ctx),
 		reqStream,
 		time.Since(startTime).Milliseconds(),
 		eventCount,
@@ -926,8 +937,8 @@ readLoop:
 		terminalEventCount,
 		bufferedEventCount,
 		flushedBufferedEventCount,
-		truncateOpenAIWSLogValue(firstEventType, openAIWSLogValueMaxLen),
-		truncateOpenAIWSLogValue(lastEventType, openAIWSLogValueMaxLen),
+		normalizeOpenAIWSLogValue(inferenceEventTypeForLog(firstEventType)),
+		normalizeOpenAIWSLogValue(inferenceEventTypeForLog(lastEventType)),
 		firstTokenMsValue,
 		wroteDownstream,
 		clientDisconnected,

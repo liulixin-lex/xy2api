@@ -44,7 +44,7 @@ func (s *GatewayService) handleUpstreamTransportError(ctx context.Context, c *gi
 		return err
 	}
 	safeErr := sanitizeUpstreamErrorMessage(err.Error())
-	setOpsUpstreamError(c, 0, safeErr, "")
+	SetOpsGatewayUpstreamError(c, 0, safeErr)
 	event.ProxyID, event.ProxyName = opsUpstreamProxyAttribution(account)
 	event.Platform = account.Platform
 	event.AccountID = account.ID
@@ -52,7 +52,7 @@ func (s *GatewayService) handleUpstreamTransportError(ctx context.Context, c *gi
 	event.UpstreamStatusCode = 0
 	event.Kind = "request_error"
 	event.Message = safeErr
-	appendOpsUpstreamError(c, event)
+	appendOpsGatewayError(c, event)
 
 	// Client disconnected: do NOT fail over to another account and do NOT
 	// evict this one — the upstream never had a chance to exhibit a fault.
@@ -103,7 +103,7 @@ func tempUnscheduleAccountForTransportError(ctx context.Context, repo AccountRep
 
 	bgCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), openAIAccountStateUpdateTimeout)
 	defer cancel()
-	if err := repo.SetTempUnschedulable(bgCtx, account.ID, until, reason); err != nil {
+	if err := repo.SetTempUnschedulable(bgCtx, account.ID, until, accountReasonForStorage(bgCtx, reason, gatewayAccountReason)); err != nil {
 		logger.L().With(zap.String("component", "service.gateway")).Warn(
 			"gateway.account_temp_unschedule_transport_failed",
 			zap.Int64("account_id", account.ID),

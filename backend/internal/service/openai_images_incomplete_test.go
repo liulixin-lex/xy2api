@@ -26,11 +26,11 @@ func TestExtractImagesUpstreamError_IncompleteIsRetryable(t *testing.T) {
 	if !IsOpenAIImagesRetryableUpstreamError(got) {
 		t.Fatal("incomplete(max_output_tokens) should be retryable for failover")
 	}
-	if got.Code != "response_incomplete" {
-		t.Fatalf("unexpected code %q", got.Code)
+	if got.rawCode != "response_incomplete" {
+		t.Fatalf("unexpected code %q", got.rawCode)
 	}
-	if !strings.Contains(got.Message, "max_output_tokens") {
-		t.Fatalf("message should carry reason, got %q", got.Message)
+	if !strings.Contains(got.rawMessage, "max_output_tokens") {
+		t.Fatalf("message should carry reason, got %q", got.rawMessage)
 	}
 }
 
@@ -157,8 +157,8 @@ func TestImagesOAuthNonStreaming_ContentRefusalReturns400NoRetry(t *testing.T) {
 	if imgErr.StatusCode != http.StatusBadRequest {
 		t.Fatalf("content refusal should be 400, got %d", imgErr.StatusCode)
 	}
-	if !strings.Contains(imgErr.Message, "安全系统") && !strings.Contains(imgErr.Message, "违规") {
-		t.Fatalf("refusal message should carry model's reason, got %q", imgErr.Message)
+	if !strings.Contains(imgErr.rawMessage, "安全系统") && !strings.Contains(imgErr.rawMessage, "违规") {
+		t.Fatalf("refusal message should carry model's reason, got %q", imgErr.rawMessage)
 	}
 }
 
@@ -185,8 +185,8 @@ func TestImagesOAuthNonStreaming_TextFallbackReturnsCapabilityError(t *testing.T
 	if imgErr.StatusCode != http.StatusBadGateway {
 		t.Fatalf("text fallback should be retryable 502, got %d", imgErr.StatusCode)
 	}
-	if imgErr.Code != "image_generation_unavailable" {
-		t.Fatalf("text fallback should identify missing image execution, got %q", imgErr.Code)
+	if imgErr.rawCode != "image_generation_unavailable" {
+		t.Fatalf("text fallback should identify missing image execution, got %q", imgErr.rawCode)
 	}
 }
 
@@ -211,8 +211,8 @@ func TestImagesOAuthStreaming_TextFallbackReturnsCapabilityError(t *testing.T) {
 	if imgErr.StatusCode != http.StatusBadGateway {
 		t.Fatalf("streaming text fallback should be retryable 502, got %d", imgErr.StatusCode)
 	}
-	if imgErr.Code != "image_generation_unavailable" {
-		t.Fatalf("streaming text fallback should identify missing image execution, got %q", imgErr.Code)
+	if imgErr.rawCode != "image_generation_unavailable" {
+		t.Fatalf("streaming text fallback should identify missing image execution, got %q", imgErr.rawCode)
 	}
 	if strings.Contains(rec.Body.String(), "event: error") {
 		t.Fatal("retryable text fallback must remain unflushed for failover")
@@ -239,8 +239,8 @@ func TestImagesOAuthStreaming_SplitSafetyRefusalReturns400(t *testing.T) {
 	if !errors.As(err, &imgErr) {
 		t.Fatalf("expected *OpenAIImagesUpstreamError, got %T: %v", err, err)
 	}
-	if imgErr.StatusCode != http.StatusBadRequest || imgErr.Code != "content_policy_violation" {
-		t.Fatalf("split safety refusal should remain a content-policy 400, got status=%d code=%q", imgErr.StatusCode, imgErr.Code)
+	if imgErr.StatusCode != http.StatusBadRequest || imgErr.rawCode != "content_policy_violation" {
+		t.Fatalf("split safety refusal should remain a content-policy 400, got status=%d code=%q", imgErr.StatusCode, imgErr.rawCode)
 	}
 	if !strings.Contains(rec.Body.String(), "event: error") {
 		t.Fatal("content-policy refusal must reach the streaming client")

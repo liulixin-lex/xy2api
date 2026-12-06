@@ -360,3 +360,14 @@ func TestOpaqueStateProjectionWorkIsBoundedByLength(t *testing.T) {
 	require.Equal(t, TextEmpty, ProjectUpstreamError([]byte(strings.Repeat("　", 100)), d).Parse)
 	require.Equal(t, TextEmpty, ProjectText(strings.Repeat(" ", MaxProjectedInput), d).Reason)
 }
+
+func TestOpaqueProjectionReadsValidatedErrorFields(t *testing.T) {
+	body := []byte(`{"unused":[{"nested":["\"","} ] ,"]}],"error":{"code":"unknown",
+		"co\u0064e":"invalid_encrypted_content","message":"Invalid signature in thinking block",
+		"details":{"reason":"ip_blocked"}}}`)
+	result := ProjectUpstreamError(body, TenantDigester{})
+	require.Equal(t, TextStructured, result.Parse)
+	require.Equal(t, CodeInvalidEncryptedContent, result.Code)
+	require.Equal(t, CodeIPBlocked, result.ReasonCode)
+	require.Equal(t, TemplateThinkingSignatureInvalid, result.Message.Template)
+}

@@ -71,7 +71,7 @@ func (p *CatalogPlan) ChatDelivery(req *ResponsesRequest, wire *ChatCompletionsR
 				return nil, err
 			}
 			if id.Kind == "custom" && rawStringField(original.Format, "type") == "grammar" {
-				return nil, unsupportedConversion("tools.format", "grammar generation requires an authorized native route")
+				return nil, gatewayUnsupportedConversion("tools.format", "grammar generation requires an authorized native route")
 			}
 			if id.Kind == "function" && len(normalizedRawJSON(original.Parameters)) > 0 {
 				schema, err := CompileToolDeliverySchema(original.Parameters)
@@ -93,7 +93,7 @@ func (p *CatalogPlan) ChatDelivery(req *ResponsesRequest, wire *ChatCompletionsR
 		// client-call guard. Their internal actions are absent from Chat tool_calls.
 		if sel.Type == "x_search" {
 			if rawStringField(wire.ToolChoice, "type") != "x_search" {
-				return nil, unsupportedConversion("tool_choice", "hosted selection unavailable")
+				return nil, gatewayUnsupportedConversion("tool_choice", "hosted selection unavailable")
 			}
 			guard.tools = map[string]deliveryDeclaration{}
 			return guard, nil
@@ -102,10 +102,10 @@ func (p *CatalogPlan) ChatDelivery(req *ResponsesRequest, wire *ChatCompletionsR
 		if sel.Type == "allowed_tools" {
 			mode = sel.Mode
 			if mode != "auto" && mode != "required" {
-				return nil, unsupportedConversion("tool_choice.mode", "unsupported allowed-tools mode")
+				return nil, gatewayUnsupportedConversion("tool_choice.mode", "unsupported allowed-tools mode")
 			}
 			if sel.Tools == nil {
-				return nil, unsupportedConversion("tool_choice.tools", "expected a tool list")
+				return nil, gatewayUnsupportedConversion("tool_choice.tools", "expected a tool list")
 			}
 			for _, raw := range sel.Tools {
 				var child catalogSelector
@@ -123,7 +123,7 @@ func (p *CatalogPlan) ChatDelivery(req *ResponsesRequest, wire *ChatCompletionsR
 		specificAlias := ""
 		for _, s := range selectors {
 			if s.Name != "" && s.Function.Name != "" && s.Name != s.Function.Name {
-				return nil, unsupportedConversion("tool_choice", "conflicting names")
+				return nil, gatewayUnsupportedConversion("tool_choice", "conflicting names")
 			}
 			if s.Name == "" {
 				s.Name = s.Function.Name
@@ -142,7 +142,7 @@ func (p *CatalogPlan) ChatDelivery(req *ResponsesRequest, wire *ChatCompletionsR
 				}
 			}
 			if !found {
-				return nil, unsupportedConversion("tool_choice", "selected tool identity is unavailable")
+				return nil, gatewayUnsupportedConversion("tool_choice", "selected tool identity is unavailable")
 			}
 		}
 		guard.tools = keep
@@ -156,7 +156,7 @@ func (p *CatalogPlan) ChatDelivery(req *ResponsesRequest, wire *ChatCompletionsR
 				}
 			}
 			if len(selected) == 0 && mode == "required" {
-				return nil, unsupportedConversion("tool_choice", "required has no callable declaration")
+				return nil, gatewayUnsupportedConversion("tool_choice", "required has no callable declaration")
 			}
 			wire.Tools = selected
 			wire.ToolChoice = nil
@@ -172,12 +172,12 @@ func (p *CatalogPlan) ChatDelivery(req *ResponsesRequest, wire *ChatCompletionsR
 	case "required":
 		guard.required = true
 		if len(guard.tools) == 0 {
-			return nil, unsupportedConversion("tool_choice", "required has no callable declaration")
+			return nil, gatewayUnsupportedConversion("tool_choice", "required has no callable declaration")
 		}
 	case "none":
 		guard.tools = map[string]deliveryDeclaration{}
 	default:
-		return nil, unsupportedConversion("tool_choice", "unsupported selector")
+		return nil, gatewayUnsupportedConversion("tool_choice", "unsupported selector")
 	}
 	return guard, nil
 }

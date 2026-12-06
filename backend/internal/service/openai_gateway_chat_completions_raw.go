@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
 	"io"
 	"net/http"
 	"strings"
@@ -68,7 +69,7 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletions(
 	// 1. Parse minimal fields needed for routing/billing
 	originalModel := gjson.GetBytes(body, "model").String()
 	if originalModel == "" {
-		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", "model is required")
+		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", MarkOpsGatewayTerminalError(c, "model is required"))
 		return nil, fmt.Errorf("missing model in request")
 	}
 	clientStream := gjson.GetBytes(body, "stream").Bool()
@@ -144,7 +145,7 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletions(
 		if bridgeErr != nil {
 			var failoverErr *UpstreamFailoverError
 			if !errors.As(bridgeErr, &failoverErr) && c != nil && c.Writer != nil && !c.Writer.Written() {
-				writeChatCompletionsError(c, http.StatusBadGateway, "upstream_error", bridgeErr.Error())
+				writeChatCompletionsError(c, http.StatusBadGateway, "upstream_error", clientErrorText(bridgeErr))
 			}
 			return nil, bridgeErr
 		}
@@ -572,7 +573,7 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 		}
 		WriteTargetProtocolError(c, PreOutputProtocolChat, openAIStreamFailureStatus(failure, message), errType, code, param, message)
 		MarkResponseCommitted(c)
-		return resultWithUsage(), fmt.Errorf("upstream Chat Completions stream failed: %s", message)
+		return resultWithUsage(), newUpstreamError("upstream Chat Completions stream failed: ", message, opaqueDiagnosticTenant(c))
 	}
 
 	// 上游在任何终止信号之前结束：连接被 reset（scanErr != nil）或干净 EOF。
@@ -697,7 +698,7 @@ func (s *OpenAIGatewayService) bufferRawChatCompletions(
 			return nil, classified
 		}
 		if !errors.Is(err, ErrUpstreamResponseBodyTooLarge) {
-			writeChatCompletionsError(c, http.StatusBadGateway, "api_error", "Failed to read upstream response")
+			writeChatCompletionsError(c, http.StatusBadGateway, "api_error", MarkOpsGatewayTerminalError(c, "Failed to read upstream response"))
 		}
 		return nil, fmt.Errorf("read upstream body: %w", err)
 	}

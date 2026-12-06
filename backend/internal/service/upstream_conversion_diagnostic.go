@@ -11,9 +11,28 @@ import (
 	"go.uber.org/zap"
 )
 
+// A conversion can either supply a fixed explanation or surface diagnostic text
+// containing peer fields. Carry that distinction across an optional replay.
+type conversionTerminalText struct {
+	text    string
+	gateway bool
+}
+
+func gatewayConversionText(text string) conversionTerminalText {
+	return conversionTerminalText{text: text, gateway: true}
+}
+
+func conversionErrorText(err error) conversionTerminalText {
+	return conversionTerminalText{text: err.Error()}
+}
+
 // Record only a claimed conversion terminal. Repeated cleanup writers must not
 // duplicate it, and neither the generated values nor the error text is logged.
-func writeUpstreamConversionError(c *gin.Context, resp *http.Response, source, protocol, errType, param, message string, err error) {
+func writeUpstreamConversionError(c *gin.Context, resp *http.Response, source, protocol, errType, param string, terminal conversionTerminalText, err error) {
+	message := terminal.text
+	if terminal.gateway && !ProtocolTerminalClaimed(c) {
+		MarkOpsGatewayTerminalError(c, message)
+	}
 	if !WriteTargetProtocolError(c, protocol, http.StatusBadGateway, errType, OpenAIUpstreamProtocolErrorCode, param, message) {
 		return
 	}

@@ -14,6 +14,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
+
 	"io"
 	"net/http"
 	"strings"
@@ -54,12 +56,12 @@ func (s *OpenAIGatewayService) forwardChatCompletionsViaNativeAnthropic(
 	// 1. Parse Chat Completions request
 	var ccReq apicompat.ChatCompletionsRequest
 	if err := json.Unmarshal(body, &ccReq); err != nil {
-		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
+		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", MarkOpsGatewayTerminalError(c, "Failed to parse request body"))
 		return nil, fmt.Errorf("parse chat completions request: %w", err)
 	}
 	originalModel := ccReq.Model
 	if strings.TrimSpace(originalModel) == "" {
-		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", "model is required")
+		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", MarkOpsGatewayTerminalError(c, "model is required"))
 		return nil, fmt.Errorf("missing model in request")
 	}
 	clientStream := ccReq.Stream
@@ -78,7 +80,7 @@ func (s *OpenAIGatewayService) forwardChatCompletionsViaNativeAnthropic(
 	// 2. Convert CC → Responses → Anthropic (chained conversion)
 	responsesReq, err := apicompat.ChatCompletionsToResponsesWithOptions(&ccReq, opts)
 	if err != nil {
-		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", "Failed to convert request")
+		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", MarkOpsGatewayTerminalError(c, "Failed to convert request"))
 		return nil, fmt.Errorf("convert chat completions to responses: %w", err)
 	}
 	// Resolve the mapped model before choosing its thinking/tool protocol.
@@ -165,7 +167,7 @@ func (s *OpenAIGatewayService) forwardChatCompletionsViaNativeAnthropic(
 			return nil, foErr
 		}
 		writeChatCompletionsError(c, mapUpstreamStatusCode(resp.StatusCode), "server_error", upstreamMsg)
-		return nil, fmt.Errorf("upstream error: %d %s", resp.StatusCode, upstreamMsg)
+		return nil, newUpstreamError(fmt.Sprintf("upstream error: %d ", resp.StatusCode), upstreamMsg, opaquestate.DigesterFromContext(ctx))
 	}
 
 	// Bill the Anthropic effort actually sent upstream (for example xhigh → max).
@@ -243,7 +245,7 @@ func (s *OpenAIGatewayService) handleCCBufferedFromNativeAnthropic(
 			zap.String("request_id", requestID),
 			zap.Duration("interval", streamInterval),
 		)
-		writeChatCompletionsError(c, http.StatusBadGateway, "server_error", "Upstream stream data interval timeout")
+		writeChatCompletionsError(c, http.StatusBadGateway, "server_error", MarkOpsGatewayTerminalError(c, "Upstream stream data interval timeout"))
 		return nil, fmt.Errorf("stream data interval timeout")
 	}
 
@@ -328,7 +330,7 @@ func (s *OpenAIGatewayService) handleCCBufferedFromNativeAnthropic(
 	}
 
 	if err := evidence.finish(readErr, finalResp != nil); err != nil {
-		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", "Upstream stream ended without a complete response", nil)
+		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", gatewayConversionText("Upstream stream ended without a complete response"), nil)
 		return nil, err
 	}
 
@@ -343,14 +345,14 @@ func (s *OpenAIGatewayService) handleCCBufferedFromNativeAnthropic(
 
 	responsesResp, conversionErr := apicompat.AnthropicToResponsesResponseWithBridgeOptions(finalResp, opts)
 	if conversionErr != nil {
-		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", conversionErr.Error(), conversionErr)
+		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", conversionErrorText(conversionErr), conversionErr)
 		return nil, conversionErr
 	}
 	if err := m7RestoreBridgeResponse(responsesResp, opts); err != nil {
 		return nil, err
 	}
 	if err := apicompat.ValidateResponsesForChat(responsesResp); opts.Bridge != nil && err != nil {
-		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", err.Error(), err)
+		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", conversionErrorText(err), err)
 		return nil, err
 	}
 	ccResp := apicompat.ResponsesToChatCompletions(responsesResp, originalModel)
@@ -543,14 +545,14 @@ func (s *OpenAIGatewayService) handleCCStreamingFromNativeAnthropic(
 		responsesEvents := m7RestoreBridgeEvents(apicompat.AnthropicEventToResponsesEventsWithBridgeOptions(event, anthState, opts), bridgeRestorer)
 		if err := firstConversionFailure(anthState.Err(), bridgeRestorer.Err()); err != nil {
 			conversionErr = err
-			writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", err.Error(), err)
+			writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", conversionErrorText(err), err)
 			return false
 		}
 		for _, resEvt := range responsesEvents {
 			ccChunks := apicompat.ResponsesEventToChatChunks(&resEvt, ccState)
 			if err := ccState.Err(); err != nil {
 				conversionErr = err
-				writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", err.Error(), err)
+				writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", conversionErrorText(err), err)
 				return true
 			}
 			for _, chunk := range ccChunks {
@@ -598,7 +600,7 @@ func (s *OpenAIGatewayService) handleCCStreamingFromNativeAnthropic(
 		evidence.observe(eventType, payload)
 		outputStarted = outputStarted || semanticSSEBlock([]byte("event: "+eventType+"\ndata: "+payload))
 		if evidence.err != nil {
-			writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", "Invalid upstream Anthropic stream", nil)
+			writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", gatewayConversionText("Invalid upstream Anthropic stream"), nil)
 			return resultWithUsage(), evidence.err
 		}
 		observeSchedPayload(c, []byte(payload))
@@ -630,13 +632,13 @@ func (s *OpenAIGatewayService) handleCCStreamingFromNativeAnthropic(
 
 	if !sawStop {
 		err := &apicompat.UpstreamConversionError{Field: "stream", Reason: "missing Anthropic terminal event", SourceProtocol: "anthropic"}
-		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", err.Error(), err)
+		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", conversionErrorText(err), err)
 		return resultWithUsage(), err
 	}
 	// Finalize both state machines（客户端已断开时仍执行，保证 usage 汇总完整）。
 	finalResEvents := m7RestoreBridgeEvents(apicompat.FinalizeAnthropicResponsesStreamWithBridgeOptions(anthState, opts), bridgeRestorer)
 	if err := firstConversionFailure(anthState.Err(), bridgeRestorer.Err()); err != nil {
-		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", err.Error(), err)
+		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", conversionErrorText(err), err)
 		return resultWithUsage(), err
 	}
 	for _, resEvt := range finalResEvents {
@@ -647,7 +649,7 @@ func (s *OpenAIGatewayService) handleCCStreamingFromNativeAnthropic(
 	}
 	finalCCChunks := apicompat.FinalizeResponsesChatStreamWithTerminal(ccState, sawStop)
 	if err := ccState.Err(); err != nil {
-		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", err.Error(), err)
+		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", conversionErrorText(err), err)
 		return resultWithUsage(), err
 	}
 	for _, chunk := range finalCCChunks {

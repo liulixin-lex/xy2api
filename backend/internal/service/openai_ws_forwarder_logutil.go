@@ -14,7 +14,10 @@ import (
 
 	coderws "github.com/coder/websocket"
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
+	openaiwsv2 "github.com/liulixin-lex/xy2api/internal/service/openai_ws_v2"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"github.com/tidwall/gjson"
 	"go.uber.org/zap"
 )
@@ -29,20 +32,26 @@ func normalizeOpenAIWSLogValue(value string) string {
 
 func truncateOpenAIWSLogValue(value string, maxLen int) string {
 	normalized := normalizeOpenAIWSLogValue(value)
-	if normalized == "-" || maxLen <= 0 {
-		return normalized
-	}
-	if len(normalized) <= maxLen {
+	if normalized == "-" || maxLen <= 0 || len(normalized) <= maxLen {
 		return normalized
 	}
 	return normalized[:maxLen] + "..."
 }
 
-func openAIWSHeaderValueForLog(headers http.Header, key string) string {
-	if headers == nil {
-		return "-"
+func openAIWSIdentifierForLog(value string, ctx context.Context) string {
+	return normalizeOpenAIWSLogValue(logredact.ItemID(value, opaquestate.DigesterFromContext(ctx)))
+}
+
+func openAIWSHeaderValueForLog(headers http.Header, key string, ctx context.Context) string {
+	value := headers.Get(key)
+	switch key {
+	case "x-request-id":
+		return normalizeOpenAIWSLogValue(logredact.UpstreamRequestID(value, opaquestate.DigesterFromContext(ctx)))
+	case "session_id", "conversation_id":
+		return openAIWSIdentifierForLog(value, ctx)
+	default:
+		return truncateOpenAIWSLogValue(value, openAIWSHeaderValueMaxLen)
 	}
-	return truncateOpenAIWSLogValue(headers.Get(key), openAIWSHeaderValueMaxLen)
 }
 
 func hasOpenAIWSHeader(headers http.Header, key string) bool {
@@ -90,6 +99,29 @@ func resolveOpenAIWSSessionHeaders(c *gin.Context, promptCacheKey string) openAI
 		}
 	}
 	return resolution
+}
+
+// Event names in peer frames are arbitrary strings. Keep the recognized wire
+// labels for searches and record only the size of an unrecognized name.
+func inferenceEventTypeForLog(value string) string {
+	name := strings.TrimSpace(value)
+	switch name {
+	case "", "-", "error", "ping", "message_start", "message_delta", "message_stop",
+		"content_block_start", "content_block_delta", "content_block_stop",
+		"response.created", "response.in_progress", "response.completed", "response.done", "response.failed",
+		"response.incomplete", "response.cancelled", "response.canceled", "response.queued",
+		"response.output_item.added", "response.output_item.done", "response.content_part.added", "response.content_part.done",
+		"response.output_text.delta", "response.output_text.done", "response.output_text.annotation.added",
+		"response.function_call_arguments.delta", "response.function_call_arguments.done",
+		"response.custom_tool_call_input.delta", "response.custom_tool_call_input.done",
+		"response.refusal.delta", "response.refusal.done", "response.reasoning_text.delta", "response.reasoning_text.done",
+		"response.reasoning_summary_text.delta", "response.reasoning_summary_text.done", "response.reasoning_summary_part.added", "response.reasoning_summary_part.done",
+		"response.audio.delta", "response.audio.done", "response.audio_transcript.delta", "response.audio_transcript.done",
+		"response.output_audio.delta", "response.output_audio.done":
+		return name
+	default:
+		return fmt.Sprintf("unknown_event(len=%d)", len(value))
+	}
 }
 
 func shouldLogOpenAIWSEvent(idx int, eventType string) bool {
@@ -223,10 +255,10 @@ func parseOpenAIWSErrorEventFields(message []byte) (code string, errType string,
 		strings.TrimSpace(openAIStreamErrorField(message, "message").String())
 }
 
-func summarizeOpenAIWSErrorEventFieldsFromRaw(codeRaw, errTypeRaw, errMessageRaw string) (code string, errType string, errMessage string) {
-	code = truncateOpenAIWSLogValue(codeRaw, openAIWSLogValueMaxLen)
-	errType = truncateOpenAIWSLogValue(errTypeRaw, openAIWSLogValueMaxLen)
-	errMessage = truncateOpenAIWSLogValue(errMessageRaw, openAIWSLogValueMaxLen)
+func summarizeOpenAIWSErrorEventFieldsFromRaw(tenant opaquestate.TenantDigester, codeRaw, errTypeRaw, errMessageRaw string) (code string, errType string, errMessage string) {
+	code = normalizeOpenAIWSLogValue(logredact.OpaqueCode(codeRaw, tenant))
+	errType = normalizeOpenAIWSLogValue(opaquestate.ParseErrorType(errTypeRaw).String())
+	errMessage = normalizeOpenAIWSLogValue(logredact.OpaqueText(errMessageRaw, tenant))
 	return code, errType, errMessage
 }
 
@@ -234,7 +266,8 @@ func summarizeOpenAIWSErrorEventFields(message []byte) (code string, errType str
 	if len(message) == 0 {
 		return "-", "-", "-"
 	}
-	return summarizeOpenAIWSErrorEventFieldsFromRaw(parseOpenAIWSErrorEventFields(message))
+	codeRaw, typeRaw, messageRaw := parseOpenAIWSErrorEventFields(message)
+	return summarizeOpenAIWSErrorEventFieldsFromRaw(opaquestate.TenantDigester{}, codeRaw, typeRaw, messageRaw)
 }
 
 func summarizeOpenAIWSPayloadKeySizes(payload map[string]any, topN int) string {
@@ -246,7 +279,8 @@ func summarizeOpenAIWSPayloadKeySizes(payload map[string]any, topN int) string {
 		Size int
 	}
 	sizes := make([]keySize, 0, len(payload))
-	for key, value := range payload {
+	for _, key := range openAIWSKnownPayloadKeys(payload) {
+		value := payload[key]
 		size := estimateOpenAIWSPayloadValueSize(value, openAIWSPayloadSizeEstimateDepth)
 		sizes = append(sizes, keySize{Key: key, Size: size})
 	}
@@ -506,7 +540,7 @@ func logOpenAIWSModeDebug(format string, args ...any) {
 	logger.LegacyPrintf("service.openai_gateway", "[debug] [OpenAI WS Mode][openai_ws_mode=true] "+format, args...)
 }
 
-func logOpenAIWSBindResponseAccountWarn(groupID, accountID int64, responseID string, err error) {
+func logOpenAIWSBindResponseAccountWarn(ctx context.Context, groupID, accountID int64, responseID string, err error) {
 	if err == nil {
 		return
 	}
@@ -514,7 +548,7 @@ func logOpenAIWSBindResponseAccountWarn(groupID, accountID int64, responseID str
 		"openai.ws_bind_response_account_failed",
 		zap.Int64("group_id", groupID),
 		zap.Int64("account_id", accountID),
-		zap.String("response_id", truncateOpenAIWSLogValue(responseID, openAIWSIDValueMaxLen)),
+		zap.String("response_id", openAIWSIdentifierForLog(responseID, ctx)),
 		zap.Error(err),
 	)
 }
@@ -539,6 +573,23 @@ func summarizeOpenAIWSReadCloseError(err error) (status string, reason string) {
 	return normalizeOpenAIWSLogValue(closeStatus), closeReason
 }
 
+// WSReadErrorForDiagnostics retains local transport errors and projects peer close reasons.
+func WSReadErrorForDiagnostics(ctx context.Context, err error) error {
+	return openaiwsv2.ProjectReadError(ctx, err)
+}
+
+type wsPeerCloseDiagnostic = openaiwsv2.PeerCloseDiagnostic
+
+func projectWSReadClose(ctx context.Context, err error) (string, string, error) {
+	safe := WSReadErrorForDiagnostics(ctx, err)
+	var peer *wsPeerCloseDiagnostic
+	if !errors.As(safe, &peer) {
+		return "-", "-", safe
+	}
+	code := coderws.CloseStatus(peer)
+	return fmt.Sprintf("%d(%s)", code, code), normalizeOpenAIWSLogValue(peer.ProjectedReason()), safe
+}
+
 func unwrapOpenAIWSDialBaseError(err error) error {
 	if err == nil {
 		return nil
@@ -550,12 +601,12 @@ func unwrapOpenAIWSDialBaseError(err error) error {
 	return err
 }
 
-func openAIWSDialRespHeaderForLog(err error, key string) string {
+func openAIWSDialRespHeaderForLog(err error, key string, ctx context.Context) string {
 	var dialErr *openAIWSDialError
 	if !errors.As(err, &dialErr) || dialErr == nil || dialErr.ResponseHeaders == nil {
 		return "-"
 	}
-	return truncateOpenAIWSLogValue(dialErr.ResponseHeaders.Get(key), openAIWSHeaderValueMaxLen)
+	return normalizeOpenAIWSLogValue(logredact.UpstreamResponseHeader(key, dialErr.ResponseHeaders.Get(key), opaquestate.DigesterFromContext(ctx)))
 }
 
 func classifyOpenAIWSDialError(err error) string {
@@ -600,7 +651,7 @@ func classifyOpenAIWSDialError(err error) string {
 	}
 }
 
-func summarizeOpenAIWSDialError(err error) (
+func summarizeOpenAIWSDialError(ctx context.Context, err error) (
 	statusCode int,
 	dialClass string,
 	closeStatus string,
@@ -623,10 +674,10 @@ func summarizeOpenAIWSDialError(err error) (
 	var dialErr *openAIWSDialError
 	if errors.As(err, &dialErr) && dialErr != nil {
 		statusCode = dialErr.StatusCode
-		respServer = openAIWSDialRespHeaderForLog(err, "server")
-		respVia = openAIWSDialRespHeaderForLog(err, "via")
-		respCFRay = openAIWSDialRespHeaderForLog(err, "cf-ray")
-		respRequestID = openAIWSDialRespHeaderForLog(err, "x-request-id")
+		respServer = openAIWSDialRespHeaderForLog(err, "server", ctx)
+		respVia = openAIWSDialRespHeaderForLog(err, "via", ctx)
+		respCFRay = openAIWSDialRespHeaderForLog(err, "cf-ray", ctx)
+		respRequestID = openAIWSDialRespHeaderForLog(err, "x-request-id", ctx)
 	}
 	dialClass = normalizeOpenAIWSLogValue(classifyOpenAIWSDialError(err))
 	closeStatus, closeReason = summarizeOpenAIWSReadCloseError(unwrapOpenAIWSDialBaseError(err))
@@ -671,14 +722,16 @@ func classifyOpenAIWSReadFallbackReason(err error) string {
 	}
 }
 
-func sortedKeys(m map[string]any) []string {
-	if len(m) == 0 {
-		return nil
+func openAIWSKnownPayloadKeys(m map[string]any) []string {
+	var keys []string
+	for _, key := range []string{
+		"conversation_id", "include", "input", "instructions", "metadata", "model",
+		"previous_response_id", "prompt_cache_key", "reasoning", "session_id", "store",
+		"stream", "text", "tool_choice", "tools", "type",
+	} {
+		if _, ok := m[key]; ok {
+			keys = append(keys, key)
+		}
 	}
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
 	return keys
 }

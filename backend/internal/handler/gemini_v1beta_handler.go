@@ -36,13 +36,13 @@ var geminiCLITmpDirRegex = regexp.MustCompile(`/\.gemini/tmp/([A-Fa-f0-9]{64})`)
 func (h *GatewayHandler) GeminiV1BetaListModels(c *gin.Context) {
 	apiKey, ok := middleware.GetAPIKeyFromContext(c)
 	if !ok || apiKey == nil {
-		googleError(c, http.StatusUnauthorized, "Invalid API key")
+		googleError(c, http.StatusUnauthorized, service.MarkOpsGatewayTerminalError(c, "Invalid API key"))
 		return
 	}
 	// 检查平台：优先使用强制平台（/antigravity 路由），否则要求 gemini 分组
 	forcePlatform, hasForcePlatform := middleware.GetForcePlatformFromContext(c)
 	if !hasForcePlatform && effectiveAPIKeyPlatform(c, apiKey) != service.PlatformGemini {
-		googleError(c, http.StatusBadRequest, "API key group platform is not gemini")
+		googleError(c, http.StatusBadRequest, service.MarkOpsGatewayTerminalError(c, "API key group platform is not gemini"))
 		return
 	}
 
@@ -62,7 +62,7 @@ func (h *GatewayHandler) GeminiV1BetaListModels(c *gin.Context) {
 
 	agModelIDs, err := h.geminiCompatService.AntigravityGeminiModelIDs(c.Request.Context(), apiKey.GroupID, forcePlatform != service.PlatformAntigravity)
 	if err != nil {
-		googleError(c, http.StatusServiceUnavailable, "Unable to list Antigravity models")
+		googleError(c, http.StatusServiceUnavailable, service.MarkOpsGatewayTerminalError(c, "Unable to list Antigravity models"))
 		return
 	}
 	agModels := make([]gemini.Model, 0, len(agModelIDs))
@@ -220,25 +220,25 @@ func filterUpstreamGeminiModelsBody(body []byte, allowlist service.GroupModelAll
 func (h *GatewayHandler) GeminiV1BetaGetModel(c *gin.Context) {
 	apiKey, ok := middleware.GetAPIKeyFromContext(c)
 	if !ok || apiKey == nil {
-		googleError(c, http.StatusUnauthorized, "Invalid API key")
+		googleError(c, http.StatusUnauthorized, service.MarkOpsGatewayTerminalError(c, "Invalid API key"))
 		return
 	}
 	// 检查平台：优先使用强制平台（/antigravity 路由），否则要求 gemini 分组
 	forcePlatform, hasForcePlatform := middleware.GetForcePlatformFromContext(c)
 	if !hasForcePlatform && effectiveAPIKeyPlatform(c, apiKey) != service.PlatformGemini {
-		googleError(c, http.StatusBadRequest, "API key group platform is not gemini")
+		googleError(c, http.StatusBadRequest, service.MarkOpsGatewayTerminalError(c, "API key group platform is not gemini"))
 		return
 	}
 
 	modelName := strings.TrimSpace(c.Param("model"))
 	if modelName == "" {
-		googleError(c, http.StatusBadRequest, "Missing model in URL")
+		googleError(c, http.StatusBadRequest, service.MarkOpsGatewayTerminalError(c, "Missing model in URL"))
 		return
 	}
 	// 模型名会被拼进上游 URL 的 path，先在入口校验片段合规性，
 	// 见 service/upstream_path_guard.go。
 	if !service.IsSafeGeminiModelPathSegment(modelName) {
-		googleError(c, http.StatusBadRequest, "Invalid model in URL")
+		googleError(c, http.StatusBadRequest, service.MarkOpsGatewayTerminalError(c, "Invalid model in URL"))
 		return
 	}
 	if resolvedModel, ok := service.ResolvedUpstreamModelFromContext(c.Request.Context()); ok && strings.TrimSpace(resolvedModel) != "" {
@@ -284,12 +284,12 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 	defer stopPreOutputKeepalive(c)
 	apiKey, ok := middleware.GetAPIKeyFromContext(c)
 	if !ok || apiKey == nil {
-		googleError(c, http.StatusUnauthorized, "Invalid API key")
+		googleError(c, http.StatusUnauthorized, service.MarkOpsGatewayTerminalError(c, "Invalid API key"))
 		return
 	}
 	authSubject, ok := middleware.GetAuthSubjectFromContext(c)
 	if !ok {
-		googleError(c, http.StatusInternalServerError, "User context not found")
+		googleError(c, http.StatusInternalServerError, service.MarkOpsGatewayTerminalError(c, "User context not found"))
 		return
 	}
 	reqLog := requestLogger(
@@ -303,20 +303,20 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 	// 检查平台：优先使用强制平台（/antigravity 路由，中间件已设置 request.Context），否则要求 gemini 分组
 	if !middleware.HasForcePlatform(c) {
 		if effectiveAPIKeyPlatform(c, apiKey) != service.PlatformGemini {
-			googleError(c, http.StatusBadRequest, "API key group platform is not gemini")
+			googleError(c, http.StatusBadRequest, service.MarkOpsGatewayTerminalError(c, "API key group platform is not gemini"))
 			return
 		}
 	}
 
 	modelName, action, err := parseGeminiModelAction(strings.TrimPrefix(c.Param("modelAction"), "/"))
 	if err != nil {
-		googleError(c, http.StatusNotFound, err.Error())
+		googleError(c, http.StatusNotFound, service.MarkOpsGatewayTerminalError(c, err.Error()))
 		return
 	}
 	// URL 里的模型名最终会被拼进上游 /v1beta/models/{model}:{action}，
 	// 先在入口校验片段合规性，见 service/upstream_path_guard.go。
 	if !service.IsSafeGeminiModelPathSegment(modelName) {
-		googleError(c, http.StatusBadRequest, "Invalid model in URL")
+		googleError(c, http.StatusBadRequest, service.MarkOpsGatewayTerminalError(c, "Invalid model in URL"))
 		return
 	}
 	if resolvedModel, ok := service.ResolvedUpstreamModelFromContext(c.Request.Context()); ok && strings.TrimSpace(resolvedModel) != "" {
@@ -329,14 +329,14 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 	body, err := pkghttputil.ReadRequestBodyWithPrealloc(c.Request)
 	if err != nil {
 		if maxErr, ok := extractMaxBytesError(err); ok {
-			googleError(c, http.StatusRequestEntityTooLarge, buildBodyTooLargeMessage(maxErr.Limit))
+			googleError(c, http.StatusRequestEntityTooLarge, service.MarkOpsGatewayTerminalError(c, buildBodyTooLargeMessage(maxErr.Limit)))
 			return
 		}
-		googleError(c, http.StatusBadRequest, "Failed to read request body")
+		googleError(c, http.StatusBadRequest, service.MarkOpsGatewayTerminalError(c, "Failed to read request body"))
 		return
 	}
 	if len(body) == 0 {
-		googleError(c, http.StatusBadRequest, "Request body is empty")
+		googleError(c, http.StatusBadRequest, service.MarkOpsGatewayTerminalError(c, "Request body is empty"))
 		return
 	}
 
@@ -384,7 +384,7 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 	// 2) billing eligibility check (after wait)
 	if err := h.billingCacheService.CheckBillingEligibility(c.Request.Context(), apiKey.User, apiKey, apiKey.Group, subscription, service.QuotaPlatform(c.Request.Context(), apiKey)); err != nil {
 		reqLog.Info("gemini.billing_eligibility_check_failed", zap.Error(err))
-		status, _, message, retryAfter := billingErrorDetails(err)
+		status, _, message, retryAfter := billingErrorDetails(c, err)
 		if retryAfter > 0 {
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
 		}
@@ -401,7 +401,7 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 	inflightRelease, err := reserveInflightBalance(c, h.billingCacheService, h.gatewayService, apiKey, subscription, inflightEstimate)
 	if err != nil {
 		reqLog.Info("gemini.inflight_reservation_rejected", zap.Error(err))
-		status, _, message, retryAfter := billingErrorDetails(err)
+		status, _, message, retryAfter := billingErrorDetails(c, err)
 		if retryAfter > 0 {
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
 		}
@@ -603,7 +603,7 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 		if !selection.Acquired {
 			if selection.WaitPlan == nil {
 				markOpsRoutingCapacityLimited(c)
-				googleError(c, http.StatusServiceUnavailable, "No available Gemini accounts")
+				googleError(c, http.StatusServiceUnavailable, service.MarkOpsGatewayTerminalError(c, "No available Gemini accounts"))
 				return
 			}
 			accountWaitCounted := false
@@ -616,7 +616,7 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 					zap.Int("max_waiting", selection.WaitPlan.MaxWaiting),
 				)
 				applyConcurrencyRetryHint(c, http.StatusTooManyRequests, gatewayQueueFullCode)
-				googleError(c, http.StatusTooManyRequests, "Too many pending requests, please retry later")
+				googleError(c, http.StatusTooManyRequests, service.MarkOpsGatewayTerminalError(c, "Too many pending requests, please retry later"))
 				return
 			}
 			if err == nil && canWait {
@@ -662,7 +662,7 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 			if fs.RecordProfitVeto(account.ID) == FailoverExhausted {
 				reqLog.Warn("gemini.profit_veto_attempts_exhausted", zap.Int("profit_veto_count", fs.ProfitVetoCount()))
 				markOpsRoutingCapacityLimited(c)
-				googleError(c, http.StatusServiceUnavailable, profitVetoExhaustedMessage)
+				googleError(c, http.StatusServiceUnavailable, service.MarkOpsGatewayTerminalError(c, profitVetoExhaustedMessage))
 				return
 			}
 			continue
@@ -822,7 +822,7 @@ func (h *GatewayHandler) handleGeminiFailoverExhausted(c *gin.Context, failoverE
 		return
 	}
 	if failoverErr == nil {
-		googleError(c, http.StatusBadGateway, "Upstream request failed")
+		googleError(c, http.StatusBadGateway, service.MarkOpsGatewayTerminalError(c, "Upstream request failed"))
 		return
 	}
 
@@ -839,16 +839,12 @@ func (h *GatewayHandler) handleGeminiFailoverExhausted(c *gin.Context, failoverE
 			}
 
 			// 确定响应消息
-			msg := service.ExtractUpstreamErrorMessage(responseBody)
-			if !rule.PassthroughBody && rule.CustomMessage != nil {
-				msg = *rule.CustomMessage
-			}
-
+			msg := exhaustedRuleMessage(c, rule, responseBody, service.SanitizeUpstreamErrorMessage)
 			if rule.SkipMonitoring {
 				c.Set(service.OpsSkipPassthroughKey, true)
 			}
 
-			googleError(c, respCode, service.SanitizeUpstreamErrorMessage(msg))
+			googleError(c, respCode, msg)
 			return
 		}
 	}
@@ -878,7 +874,7 @@ func (h *GatewayHandler) handleGeminiFailoverExhausted(c *gin.Context, failoverE
 			status = applyExhaustedRetryHint(c, h.gatewayService, status)
 		}
 	}
-	googleError(c, status, message)
+	googleError(c, status, service.MarkOpsGatewayTerminalError(c, message))
 }
 
 func mapGeminiUpstreamError(statusCode int) (int, string) {
@@ -916,13 +912,14 @@ func googleError(c *gin.Context, status int, message string) {
 // 沿用 concurrencyErrorResponse 的统一映射（客户端断开为 499）。
 func googleConcurrencyError(c *gin.Context, err error, slotType string) {
 	status, _, code, message := concurrencyErrorResponse(err, slotType)
+	service.MarkOpsGatewayTerminalError(c, message)
 	applyConcurrencyRetryHint(c, status, code)
 	googleError(c, status, message)
 }
 
 func writeUpstreamResponse(c *gin.Context, res *service.UpstreamHTTPResult) {
 	if res == nil {
-		googleError(c, http.StatusBadGateway, "Empty upstream response")
+		googleError(c, http.StatusBadGateway, service.MarkOpsGatewayTerminalError(c, "Empty upstream response"))
 		return
 	}
 	for k, vv := range res.Headers {

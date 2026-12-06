@@ -49,6 +49,12 @@ var (
 	CodeUnknownParameter       = ErrorCode{enum: enum{"unknown_parameter"}}
 	CodeInvalidValue           = ErrorCode{enum: enum{"invalid_value"}}
 	CodeOther                  = ErrorCode{enum: enum{"other"}}
+	CodeInvalidToolArguments   = ErrorCode{enum: enum{"invalid_tool_arguments"}}
+	CodePermissionDenied       = ErrorCode{enum: enum{"permission_denied"}}
+	CodeServiceUnavailable     = ErrorCode{enum: enum{"service_unavailable"}}
+	CodeUpstreamCapacityShed   = ErrorCode{enum: enum{"upstream_capacity_shed"}}
+	CodeCyberPolicy            = ErrorCode{enum: enum{"cyber_policy"}}
+	CodeIPBlocked              = ErrorCode{enum: enum{"ip_blocked"}}
 )
 
 var errorCodes = newRegistry(CodeInvalidEncryptedContent, CodeEncryptedContextInvalid,
@@ -58,7 +64,8 @@ var errorCodes = newRegistry(CodeInvalidEncryptedContent, CodeEncryptedContextIn
 	CodeRelayOwnerRateLimited, CodeRelayOwnerOverloaded, CodeRelayOwnerOther,
 	CodeContextLengthExceeded, CodeInsufficientQuota, CodeRateLimitExceeded, CodeInvalidAPIKey,
 	CodeModelNotFound, CodeContentPolicyViolation, CodeServerError, CodeUnsupportedParameter,
-	CodeUnknownParameter, CodeInvalidValue, CodeOther)
+	CodeUnknownParameter, CodeInvalidValue, CodeOther,
+	CodeInvalidToolArguments, CodePermissionDenied, CodeServiceUnavailable, CodeUpstreamCapacityShed, CodeCyberPolicy, CodeIPBlocked)
 
 func ErrorCodes() []ErrorCode { return errorCodes.list() }
 
@@ -79,6 +86,23 @@ func ParseErrorCode(raw string) (code ErrorCode, known bool) {
 		return CodeRelayOwnerOther, true
 	}
 	return CodeOther, false
+}
+
+// ErrorCodeProjection records the code table entry and an unknown-code digest.
+type ErrorCodeProjection struct {
+	Code   ErrorCode `json:"code,omitzero"`
+	Length int       `json:"code_len,omitempty"`
+	Digest Digest    `json:"code_digest,omitzero"`
+}
+
+func ProjectErrorCode(raw string, d TenantDigester) ErrorCodeProjection {
+	code, known := ParseErrorCode(raw)
+	p := ErrorCodeProjection{Code: code}
+	if !known && !code.IsZero() {
+		p.Length = len(raw)
+		p.Digest = d.Sum(DomainUnknownCode, StringPart(strings.ToLower(strings.TrimSpace(raw[:min(len(raw), MaxProjectedInput)]))))
+	}
+	return p
 }
 
 // Kind returns the kind a code implies. thinking_signature_invalid means a
@@ -135,12 +159,13 @@ var (
 	TypeResponseFailed      = ErrorType{enum: enum{"response.failed"}}
 	TypeProxyUpstreamError  = ErrorType{enum: enum{"proxy.upstream_error"}}
 	TypeOther               = ErrorType{enum: enum{"other"}}
+	TypeAccessDenied        = ErrorType{enum: enum{"access_denied"}}
 )
 
 var errorTypes = newRegistry(TypeInvalidRequestError, TypeAuthenticationError, TypePermissionError,
 	TypeNotFoundError, TypeRateLimitError, TypeOverloadedError, TypeAPIError, TypeServerError,
 	TypeUpstreamError, TypeTimeoutError, TypeRequestTooLarge, TypeBillingError, TypeInsufficientQuota,
-	TypeErrorFrame, TypeResponseFailed, TypeProxyUpstreamError, TypeOther)
+	TypeErrorFrame, TypeResponseFailed, TypeProxyUpstreamError, TypeOther, TypeAccessDenied)
 
 func ErrorTypes() []ErrorType { return errorTypes.list() }
 
@@ -217,10 +242,11 @@ var (
 	TextOversize        = TextReason{enum: enum{"oversize"}}         // longer than MaxProjectedInput
 	TextUnknownTemplate = TextReason{enum: enum{"unknown_template"}} // text matched no template
 	TextUnknownShape    = TextReason{enum: enum{"unknown_shape"}}    // param is not a recognized structural path
+	TextBodyOmitted     = TextReason{enum: enum{"body_omitted"}}
 )
 
 var textReasons = newRegistry(TextStructured, TextMatched, TextEmpty, TextUnparsed, TextOversize,
-	TextUnknownTemplate, TextUnknownShape)
+	TextUnknownTemplate, TextUnknownShape, TextBodyOmitted)
 
 func TextReasons() []TextReason                   { return textReasons.list() }
 func ParseTextReason(s string) (TextReason, bool) { return textReasons.parse(s) }
@@ -289,12 +315,17 @@ func ScanKeywords(text []byte) KeywordSet {
 	if len(text) > MaxProjectedInput {
 		text = text[:MaxProjectedInput]
 	}
-	lower := make([]byte, len(text))
+	lower := text
 	for i, c := range text {
 		if c >= 'A' && c <= 'Z' {
-			c += 'a' - 'A'
+			lower = bytes.Clone(text)
+			for j, v := range lower[i:] {
+				if v >= 'A' && v <= 'Z' {
+					lower[i+j] = v + 'a' - 'A'
+				}
+			}
+			break
 		}
-		lower[i] = c
 	}
 	var set KeywordSet
 	for i, w := range keywords.all {
@@ -312,6 +343,14 @@ type TextProjection struct {
 	Length   int        `json:"len"`
 	Digest   Digest     `json:"digest,omitzero"` // for unknown or oversize text only
 	Item     Digest     `json:"item,omitzero"`   // item ID named by the template, digested
+}
+
+func (t TextProjection) MarshalJSON() ([]byte, error) {
+	type projection TextProjection
+	return json.Marshal(struct {
+		projection
+		Sentence string `json:"sentence,omitempty"`
+	}{projection(t), t.Template.CanonicalSentence()})
 }
 
 // IsZero reports whether nothing was projected.
@@ -333,15 +372,32 @@ func ProjectText(text string, d TenantDigester) TextProjection {
 		p.Reason = TextEmpty
 		return p
 	}
-	if id, item := matchTemplate(text); !id.IsZero() {
+	p = matchProjectedText(text, len(text), d)
+	if p.Reason == TextUnknownTemplate && d.Usable() {
+		p.Digest = d.Sum(DomainUnknownText, StringPart(text))
+	}
+	return p
+}
+
+func matchProjectedText(prefix string, length int, d TenantDigester) TextProjection {
+	p := TextProjection{Reason: TextUnknownTemplate, Length: length}
+	if id, item := matchTemplate(prefix); !id.IsZero() {
 		p.Reason, p.Template = TextMatched, id
 		if item != "" {
 			p.Item = d.Sum(DomainItemID, StringPart(item))
 		}
+	}
+	return p
+}
+
+// ProjectPayload describes an omitted body without parsing any of its fields.
+func ProjectPayload(body []byte, d TenantDigester) TextProjection {
+	p := TextProjection{Reason: TextBodyOmitted, Length: len(body)}
+	if len(body) == 0 {
+		p.Reason = TextEmpty
 		return p
 	}
-	p.Reason = TextUnknownTemplate
-	p.Digest = d.Sum(DomainUnknownText, StringPart(text))
+	p.Digest = d.Sum(DomainDiagnosticBody, BytesPart(body[:min(len(body), MaxProjectedInput)]))
 	return p
 }
 
@@ -544,6 +600,7 @@ type ErrorProjection struct {
 	CodeLength  int             `json:"code_len,omitempty"`   // CodeOther only
 	CodeDigest  Digest          `json:"code_digest,omitzero"` // CodeOther only
 	NumericCode int             `json:"numeric_code,omitempty"`
+	ReasonCode  ErrorCode       `json:"reason_code,omitzero"`
 	Type        ErrorType       `json:"type,omitzero"`
 	Status      RPCStatus       `json:"status,omitzero"`
 	Param       ParamProjection `json:"param,omitzero"`
@@ -551,6 +608,43 @@ type ErrorProjection struct {
 	Item        Digest          `json:"item,omitzero"`
 	ItemLength  int             `json:"item_len,omitempty"`
 	Keywords    KeywordSet      `json:"keywords,omitzero"`
+}
+
+// Bound encoding/json's map allocations before decoding, including ignored
+// subtrees and duplicate keys. The JSON decoder remains the syntax authority.
+const maxDiagnosticKeys = 64
+const maxDiagnosticDepth = 16
+
+func diagnosticJSONTooComplex[T ~string | ~[]byte](body T, remainingKeys *int, depth int) bool {
+	quoted := false
+	for i := 0; i < len(body); i++ {
+		if quoted {
+			switch body[i] {
+			case '\\':
+				i++
+			case '"':
+				quoted = false
+			}
+			continue
+		}
+		switch body[i] {
+		case '"':
+			quoted = true
+		case ':':
+			*remainingKeys--
+			if *remainingKeys < 0 {
+				return true
+			}
+		case '{', '[':
+			depth++
+			if depth > maxDiagnosticDepth {
+				return true
+			}
+		case '}', ']':
+			depth--
+		}
+	}
+	return false
 }
 
 // ProjectUpstreamError projects an upstream error body (JSON error object,
@@ -569,18 +663,27 @@ func ProjectUpstreamError(body []byte, d TenantDigester) ErrorProjection {
 		p.Digest = d.Sum(DomainUnknownText, BytesPart(prefix))
 		return p
 	}
-	p.Keywords = ScanKeywords(body)
+	remainingKeys := maxDiagnosticKeys
 	trimmed := bytes.TrimSpace(body)
+	if len(trimmed) > 0 && (trimmed[0] == '{' || trimmed[0] == '[') && diagnosticJSONTooComplex(trimmed, &remainingKeys, 0) {
+		return ErrorProjection{Length: len(body), Parse: TextOversize}
+	}
+	p.Keywords = ScanKeywords(body)
 	if len(trimmed) == 0 {
 		p.Parse = TextEmpty
 		return p
 	}
-	root, ok := decodeRawObject(trimmed)
+	var root rawObject
+	var ok bool
+	if trimmed[0] == '{' {
+		root, ok = decodeRawObject(trimmed)
+	}
 	if !ok {
 		p.Parse = TextUnparsed
 		p.Digest = d.Sum(DomainUnknownText, BytesPart(body))
-		p.Message = ProjectText(string(body), d)
-		p.Message.Digest = Digest{} // the body digest already covers it
+		// The body digest already covers the original text. Only the template
+		// matcher needs its prefix here.
+		p.Message = matchProjectedText(string(body[:min(len(body), maxTemplateInput)]), len(body), d)
 		return p
 	}
 	p.Parse = TextStructured
@@ -590,8 +693,18 @@ func ProjectUpstreamError(body []byte, d TenantDigester) ErrorProjection {
 	if n, ok := root.num("status"); ok {
 		p.HTTPStatus = n
 	}
-	p.projectErrorObject(locateErrorObject(root), d, 0)
+	p.projectErrorObject(locateErrorObject(root), d, 0, &remainingKeys)
 	return p
+}
+
+// ProjectUpstreamErrorText avoids copying an oversized string in full.
+func ProjectUpstreamErrorText(body string, d TenantDigester) ErrorProjection {
+	if len(body) <= MaxProjectedInput {
+		return ProjectUpstreamError([]byte(body), d)
+	}
+	prefix := []byte(body[:MaxProjectedInput])
+	return ErrorProjection{Length: len(body), Parse: TextOversize,
+		Keywords: ScanKeywords(prefix), Digest: d.Sum(DomainUnknownText, BytesPart(prefix))}
 }
 
 // rawObject is a JSON object whose member values are decoded on demand.
@@ -649,24 +762,33 @@ func locateErrorObject(m rawObject) rawObject {
 	return m // the frame itself carries code and message (WebSocket error frames)
 }
 
-func (p *ErrorProjection) projectErrorObject(e rawObject, d TenantDigester, depth int) {
+func (p *ErrorProjection) projectErrorObject(e rawObject, d TenantDigester, depth int, remainingKeys *int) {
 	p.Depth = depth
 	// A nested error object or a JSON-encoded message is a wrapped upstream
 	// error: the innermost object describes the real rejection.
 	if depth < maxUnwrapDepth {
 		if inner, ok := e.obj("error"); ok {
 			p.noteOuter(e)
-			p.projectErrorObject(inner, d, depth+1)
+			p.projectErrorObject(inner, d, depth+1, remainingKeys)
 			return
 		}
-		if msg, ok := e.str("message"); ok {
-			if inner, ok := decodeRawObject([]byte(msg)); ok {
+	}
+	message, hasMessage := e.str("message")
+	if depth < maxUnwrapDepth && hasMessage {
+		trimmed := strings.TrimSpace(message)
+		if strings.HasPrefix(trimmed, "{") {
+			if diagnosticJSONTooComplex(trimmed, remainingKeys, depth+1) {
+				*p = ErrorProjection{Length: p.Length, Parse: TextOversize}
+				return
+			}
+			if inner, ok := decodeRawObject([]byte(trimmed)); ok {
 				p.noteOuter(e)
-				p.projectErrorObject(locateErrorObject(inner), d, depth+1)
+				p.projectErrorObject(locateErrorObject(inner), d, depth+1, remainingKeys)
 				return
 			}
 		}
 	}
+
 	if v, ok := e.str("code"); ok {
 		code, known := ParseErrorCode(v)
 		p.Code = code
@@ -676,6 +798,13 @@ func (p *ErrorProjection) projectErrorObject(e rawObject, d TenantDigester, dept
 		}
 	} else if n, ok := e.num("code"); ok {
 		p.NumericCode = n
+	}
+	if details, ok := e.obj("details"); ok {
+		if reason, ok := details.str("reason"); ok {
+			if code, known := ParseErrorCode(reason); known {
+				p.ReasonCode = code
+			}
+		}
 	}
 	if t, ok := e.str("type"); ok {
 		p.Type = ParseErrorType(t)
@@ -688,9 +817,9 @@ func (p *ErrorProjection) projectErrorObject(e rawObject, d TenantDigester, dept
 	if param, ok := e.str("param"); ok {
 		p.Param = ProjectParam(param)
 	}
-	if v, ok := e.str("message"); ok {
-		p.Message = ProjectText(v, d)
-	} else if raw := e["message"]; len(raw) > 0 && string(raw) != "null" {
+	if hasMessage {
+		p.Message = ProjectText(message, d)
+	} else if raw := e["message"]; len(raw) > 0 && !bytes.Equal(raw, []byte("null")) {
 		p.Message = TextProjection{Reason: TextUnknownTemplate, Length: len(raw)}
 	}
 	if s, ok := e.str("error"); ok && p.Message.IsZero() {

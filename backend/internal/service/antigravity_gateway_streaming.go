@@ -14,6 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/liulixin-lex/xy2api/internal/pkg/antigravity"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 )
 
 type antigravityStreamResult struct {
@@ -707,7 +708,7 @@ func (s *AntigravityGatewayService) writeMappedClaudeError(c *gin.Context, accou
 	MarkResponseCommitted(c)
 	upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(body))
 	upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
-	logBody, maxBytes := s.getLogConfig()
+	logBody := s.logUpstreamErrorBody()
 	upstreamDetail := s.getUpstreamErrorDetail(body)
 	setOpsUpstreamError(c, upstreamStatus, upstreamMsg, upstreamDetail)
 	appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
@@ -720,12 +721,13 @@ func (s *AntigravityGatewayService) writeMappedClaudeError(c *gin.Context, accou
 		UpstreamRequestID:  upstreamRequestID,
 		Kind:               "http_error",
 		Message:            upstreamMsg,
+		ruleBodyLimit:      s.opsRuleBodyLimit(),
 		Detail:             upstreamDetail,
 	})
 
 	// 记录上游错误详情便于排障（可选：由配置控制；不回显到客户端）
 	if logBody {
-		logger.LegacyPrintf("service.antigravity_gateway", "[antigravity-Forward] upstream_error status=%d body=%s", upstreamStatus, truncateForLog(body, maxBytes))
+		logger.LegacyPrintf("service.antigravity_gateway", "[antigravity-Forward] upstream_error status=%d body=%s", upstreamStatus, logredact.OpaqueErrorBody(body, opaqueDiagnosticTenant(c)))
 	}
 
 	// 检查错误透传规则
@@ -740,7 +742,7 @@ func (s *AntigravityGatewayService) writeMappedClaudeError(c *gin.Context, accou
 		if upstreamMsg == "" {
 			return fmt.Errorf("upstream error: %d", upstreamStatus)
 		}
-		return fmt.Errorf("upstream error: %d message=%s", upstreamStatus, upstreamMsg)
+		return newUpstreamError(fmt.Sprintf("upstream error: %d message=", upstreamStatus), upstreamMsg, opaqueDiagnosticTenant(c))
 	}
 
 	var statusCode int
@@ -780,7 +782,7 @@ func (s *AntigravityGatewayService) writeMappedClaudeError(c *gin.Context, accou
 	if upstreamMsg == "" {
 		return fmt.Errorf("upstream error: %d", upstreamStatus)
 	}
-	return fmt.Errorf("upstream error: %d message=%s", upstreamStatus, upstreamMsg)
+	return newUpstreamError(fmt.Sprintf("upstream error: %d message=", upstreamStatus), upstreamMsg, opaqueDiagnosticTenant(c))
 }
 
 func (s *AntigravityGatewayService) writeGoogleError(c *gin.Context, status int, message string) error {
@@ -974,7 +976,7 @@ returnResponse:
 	// 转换 Gemini 响应为 Claude 格式
 	claudeResp, agUsage, err := antigravity.TransformGeminiToClaude(geminiBody, originalModel)
 	if err != nil {
-		logger.LegacyPrintf("service.antigravity_gateway", "[antigravity-Forward] transform_error error=%v body=%s", err, string(geminiBody))
+		logger.LegacyPrintf("service.antigravity_gateway", "[antigravity-Forward] transform_error error=%v body=%s", err, logredact.OmittedBody(geminiBody, opaqueDiagnosticTenant(c)))
 		return nil, nil, fmt.Errorf("failed to parse upstream response: %w", err)
 	}
 

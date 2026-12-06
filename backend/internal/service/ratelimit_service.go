@@ -1,10 +1,10 @@
 package service
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -16,6 +16,7 @@ import (
 	"github.com/liulixin-lex/xy2api/internal/config"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"github.com/tidwall/gjson"
 )
 
@@ -196,7 +197,7 @@ func (s *RateLimitService) ApplyAccountSchedulingThreshold(ctx context.Context, 
 	account.TempUnschedulableReason = reason
 	s.notifyAccountSchedulingBlocked(account, *decision.Until, "account_scheduling_threshold")
 
-	if err := s.accountRepo.SetTempUnschedulable(ctx, account.ID, *decision.Until, reason); err != nil {
+	if err := s.accountRepo.SetTempUnschedulable(ctx, account.ID, *decision.Until, accountReasonForStorage(ctx, reason, gatewayAccountReason)); err != nil {
 		slog.Warn("account_scheduling_threshold_set_temp_unsched_failed",
 			"account_id", account.ID,
 			"platform", decision.Platform,
@@ -244,7 +245,7 @@ func (s *RateLimitService) applyAnthropicFableSchedulingThreshold(ctx context.Co
 		Now:              now,
 	})
 	setAccountModelRateLimitSnapshot(account, anthropicFableRateLimitKey, *decision.Until, reason, now)
-	if err := s.accountRepo.SetModelRateLimit(ctx, account.ID, anthropicFableRateLimitKey, *decision.Until, reason); err != nil {
+	if err := s.accountRepo.SetModelRateLimit(ctx, account.ID, anthropicFableRateLimitKey, *decision.Until, accountReasonForStorage(ctx, reason, gatewayAccountReason)); err != nil {
 		slog.Warn("anthropic_fable_scheduling_threshold_set_model_limit_failed",
 			"account_id", account.ID,
 			"threshold_percent", decision.ThresholdPercent,
@@ -397,9 +398,9 @@ func (s *RateLimitService) handleUpstreamError(ctx context.Context, account *Acc
 		if result.Category == resilience.CategoryAuth {
 			message := "Authentication failed (529): upstream credentials were rejected"
 			if upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(responseBody)); upstreamMsg != "" {
-				message = "Authentication failed (529): " + upstreamMsg
+				message = "Authentication failed (529): " + accountReasonForStorage(ctx, upstreamMsg)
 			}
-			s.handleAuthError(ctx, account, message)
+			s.handleAuthError(ctx, account, message, gatewayAccountReason)
 			return true
 		}
 		s.handle529(ctx, account)
@@ -494,7 +495,7 @@ func (s *RateLimitService) handleUpstreamError(ctx context.Context, account *Acc
 	switch statusCode {
 	case 400:
 		if prefix := accountBadRequestDisablePrefix(account, upstreamMsg); prefix != "" {
-			s.handleAuthError(ctx, account, prefix+upstreamMsg)
+			s.handleAuthError(ctx, account, prefix+logredact.OpaqueText(upstreamMsg, opaquestate.DigesterFromContext(ctx)), gatewayAccountReason)
 			shouldDisable = true
 		}
 	case 401:
@@ -512,9 +513,9 @@ func (s *RateLimitService) handleUpstreamError(ctx context.Context, account *Acc
 		if authAccount.Platform == PlatformOpenAI && (openai401Code == "token_invalidated" || openai401Code == "token_revoked") {
 			msg := "Token revoked (401): account authentication permanently revoked"
 			if upstreamMsg != "" {
-				msg = "Token revoked (401): " + upstreamMsg
+				msg = "Token revoked (401): " + logredact.OpaqueText(upstreamMsg, opaquestate.DigesterFromContext(ctx))
 			}
-			s.handleAuthError(ctx, authAccount, msg)
+			s.handleAuthError(ctx, authAccount, msg, gatewayAccountReason)
 			shouldDisable = true
 			break
 		}
@@ -522,9 +523,9 @@ func (s *RateLimitService) handleUpstreamError(ctx context.Context, account *Acc
 		if authAccount.Platform == PlatformOpenAI && gjson.GetBytes(responseBody, "detail").String() == "Unauthorized" {
 			msg := "Unauthorized (401): account authentication failed permanently"
 			if upstreamMsg != "" {
-				msg = "Unauthorized (401): " + upstreamMsg
+				msg = "Unauthorized (401): " + logredact.OpaqueText(upstreamMsg, opaquestate.DigesterFromContext(ctx))
 			}
-			s.handleAuthError(ctx, authAccount, msg)
+			s.handleAuthError(ctx, authAccount, msg, gatewayAccountReason)
 			shouldDisable = true
 			break
 		}
@@ -541,9 +542,9 @@ func (s *RateLimitService) handleUpstreamError(ctx context.Context, account *Acc
 			if strings.TrimSpace(authAccount.GetCredential("refresh_token")) == "" {
 				msg := "Authentication failed (401): refresh_token missing, cannot recover"
 				if upstreamMsg != "" {
-					msg = "OAuth 401 (no refresh_token): " + upstreamMsg
+					msg = "OAuth 401 (no refresh_token): " + logredact.OpaqueText(upstreamMsg, opaquestate.DigesterFromContext(ctx))
 				}
-				s.handleAuthError(ctx, authAccount, msg)
+				s.handleAuthError(ctx, authAccount, msg, gatewayAccountReason)
 				shouldDisable = true
 				break
 			}
@@ -558,7 +559,7 @@ func (s *RateLimitService) handleUpstreamError(ctx context.Context, account *Acc
 			// 冷却结束后由 token_provider 的 NeedsRefresh / token_refresh_service 走带分布式锁的正路刷新。
 			msg := "Authentication failed (401): invalid or expired credentials"
 			if upstreamMsg != "" {
-				msg = "OAuth 401: " + upstreamMsg
+				msg = "OAuth 401: " + logredact.OpaqueText(upstreamMsg, opaquestate.DigesterFromContext(ctx))
 			}
 			if authAccount.Platform == PlatformAntigravity {
 				extraUpdates := antigravityForceTokenRefreshExtra("401_invalid")
@@ -580,7 +581,7 @@ func (s *RateLimitService) handleUpstreamError(ctx context.Context, account *Acc
 			}
 			until := time.Now().Add(time.Duration(cooldownMinutes) * time.Minute)
 			s.notifyAccountSchedulingBlocked(authAccount, until, "oauth_401")
-			if err := s.accountRepo.SetTempUnschedulable(ctx, authAccount.ID, until, msg); err != nil {
+			if err := s.accountRepo.SetTempUnschedulable(ctx, authAccount.ID, until, accountReasonForStorage(ctx, msg, gatewayAccountReason)); err != nil {
 				slog.Warn("oauth_401_set_temp_unschedulable_failed", "account_id", authAccount.ID, "error", err)
 			}
 			shouldDisable = true
@@ -588,9 +589,9 @@ func (s *RateLimitService) handleUpstreamError(ctx context.Context, account *Acc
 			// 非 OAuth：保持 SetError 行为
 			msg := "Authentication failed (401): invalid or expired credentials"
 			if upstreamMsg != "" {
-				msg = "Authentication failed (401): " + upstreamMsg
+				msg = "Authentication failed (401): " + logredact.OpaqueText(upstreamMsg, opaquestate.DigesterFromContext(ctx))
 			}
-			s.handleAuthError(ctx, authAccount, msg)
+			s.handleAuthError(ctx, authAccount, msg, gatewayAccountReason)
 			shouldDisable = true
 		}
 	case 402:
@@ -605,30 +606,33 @@ func (s *RateLimitService) handleUpstreamError(ctx context.Context, account *Acc
 		// OpenAI: deactivated_workspace 表示工作区已停用，直接标记 error
 		if classifyUpstreamHTTP(statusCode, headers, responseBody, upstreamMsg).Reason == "deactivated_workspace" {
 			msg := "Workspace deactivated (402): workspace has been deactivated"
-			s.handleAuthError(ctx, account, msg)
+			s.handleAuthError(ctx, account, msg, gatewayAccountReason)
 			shouldDisable = true
 			break
 		}
 		// 支付要求：余额不足或计费问题，停止调度
 		msg := "Payment required (402): insufficient balance or billing issue"
 		if upstreamMsg != "" {
-			msg = "Payment required (402): " + upstreamMsg
+			msg = "Payment required (402): " + logredact.OpaqueText(upstreamMsg, opaquestate.DigesterFromContext(ctx))
 		}
-		s.handleAuthError(ctx, account, msg)
+		s.handleAuthError(ctx, account, msg, gatewayAccountReason)
 		shouldDisable = true
 	case 403:
+		tenant := opaquestate.DigesterFromContext(ctx)
+		messageDiagnostic := logredact.OpaqueText(upstreamMsg, tenant)
+		bodyDiagnostic := logredact.OpaqueErrorBody(responseBody, tenant)
 		logger.LegacyPrintf(
 			"service.ratelimit",
 			"[HandleUpstreamErrorRaw] account_id=%d platform=%s type=%s status=403 request_id=%s cf_ray=%s upstream_msg=%s raw_body=%s",
 			account.ID,
 			account.Platform,
 			account.Type,
-			strings.TrimSpace(headers.Get("x-request-id")),
-			strings.TrimSpace(headers.Get("cf-ray")),
-			upstreamMsg,
-			truncateForLog(responseBody, 1024),
+			logredact.UpstreamRequestID(headers.Get("x-request-id"), tenant),
+			logredact.UpstreamResponseHeader("cf-ray", headers.Get("cf-ray"), tenant),
+			messageDiagnostic,
+			bodyDiagnostic,
 		)
-		shouldDisable = s.handle403(ctx, account, upstreamMsg, responseBody)
+		shouldDisable = s.handle403(ctx, account, upstreamMsg, responseBody, firstNonEmpty(bodyDiagnostic, messageDiagnostic))
 	case 429:
 		s.handle429(ctx, account, headers, responseBody)
 		shouldDisable = false
@@ -640,9 +644,9 @@ func (s *RateLimitService) handleUpstreamError(ctx context.Context, account *Acc
 		if customErrorCodesEnabled {
 			msg := "Custom error code triggered"
 			if upstreamMsg != "" {
-				msg = upstreamMsg
+				msg = logredact.OpaqueText(upstreamMsg, opaquestate.DigesterFromContext(ctx))
 			}
-			s.handleCustomErrorCode(ctx, account, statusCode, msg)
+			s.handleCustomErrorCode(ctx, account, statusCode, msg, gatewayAccountReason)
 			shouldDisable = true
 		} else if statusCode >= 500 {
 			// 未启用自定义错误码时：仅记录5xx错误
@@ -1025,34 +1029,30 @@ func (s *RateLimitService) GeminiCooldown(ctx context.Context, account *Account)
 }
 
 // handleAuthError 处理认证类错误(401/403)，停止账号调度
-func (s *RateLimitService) handleAuthError(ctx context.Context, account *Account, errorMsg string) {
+func (s *RateLimitService) handleAuthError(ctx context.Context, account *Account, errorMsg string, origin ...accountReasonOrigin) {
+	storedReason := accountReasonForStorage(ctx, errorMsg, origin...)
+	s.persistAuthError(ctx, account, storedReason, storedReason)
+}
+
+// logReason excludes administrator-only action URLs even when storage needs
+// a validated URL for the account's verification button.
+func (s *RateLimitService) persistAuthError(ctx context.Context, account *Account, storedReason, logReason string) {
 	s.notifyAccountSchedulingBlocked(account, time.Time{}, "auth_error")
-	if err := s.accountRepo.SetError(ctx, account.ID, errorMsg); err != nil {
+	if err := s.accountRepo.SetError(ctx, account.ID, accountReasonForStorage(ctx, storedReason, gatewayAccountReason)); err != nil {
 		slog.Warn("account_set_error_failed", "account_id", account.ID, "error", err)
 		return
 	}
-	slog.Warn("account_disabled_auth_error", "account_id", account.ID, "error", errorMsg)
+	slog.Warn("account_disabled_auth_error", "account_id", account.ID, "error", logReason)
 }
 
-func buildForbiddenErrorMessage(prefix string, upstreamMsg string, responseBody []byte, fallback string) string {
+func buildForbiddenErrorMessage(prefix, diagnostic, fallback string) string {
 	prefix = strings.TrimSpace(prefix)
 	if prefix != "" && !strings.HasSuffix(prefix, " ") {
 		prefix += " "
 	}
 
-	if msg := strings.TrimSpace(upstreamMsg); msg != "" {
-		return prefix + msg
-	}
-
-	rawBody := bytes.TrimSpace(responseBody)
-	if len(rawBody) > 0 {
-		if json.Valid(rawBody) {
-			var compact bytes.Buffer
-			if err := json.Compact(&compact, rawBody); err == nil {
-				return prefix + truncateForLog(compact.Bytes(), 512)
-			}
-		}
-		return prefix + truncateForLog(rawBody, 512)
+	if diagnostic != "" {
+		return prefix + diagnostic
 	}
 
 	return prefix + fallback
@@ -1061,9 +1061,9 @@ func buildForbiddenErrorMessage(prefix string, upstreamMsg string, responseBody 
 // handle403 处理 403 Forbidden 错误
 // Antigravity 平台区分 validation/violation/generic 三种类型，均 SetError 永久禁用；
 // 其他平台保持原有 SetError 行为。
-func (s *RateLimitService) handle403(ctx context.Context, account *Account, upstreamMsg string, responseBody []byte) (shouldDisable bool) {
+func (s *RateLimitService) handle403(ctx context.Context, account *Account, upstreamMsg string, responseBody []byte, diagnostic string) (shouldDisable bool) {
 	if account.Platform == PlatformAntigravity {
-		return s.handleAntigravity403(ctx, account, upstreamMsg, responseBody)
+		return s.handleAntigravity403(ctx, account, responseBody, diagnostic)
 	}
 	// Kimi reports its transient per-account concurrency/business limit as a 403.
 	// Keep the normal 403 failover signal (true), but never feed this exact message
@@ -1084,29 +1084,28 @@ func (s *RateLimitService) handle403(ctx context.Context, account *Account, upst
 	// 且 403 在 failover 状态集里会被逐账号重放——直接 SetError 会让一个坏请求/
 	// 一层坏代理连环永久禁用整组账号。走 HTML 豁免 + N 次累计 + 临时冷却。
 	if account.Platform == PlatformOpenAI || account.IsMultiProtocolAPIKey() {
-		return s.handleOpenAI403(ctx, account, upstreamMsg, responseBody)
+		return s.handleOpenAI403(ctx, account, upstreamMsg, responseBody, diagnostic)
 	}
 	// xy2api resilience: API-key accounts of every platform use the same
 	// counted soft cooldown (design §3.3).
 	if resilienceUniform403Eligible(account) {
-		return s.handleCounted403(ctx, account, upstreamMsg, responseBody)
+		return s.handleCounted403(ctx, account, upstreamMsg, responseBody, diagnostic)
 	}
 	// 非 Antigravity 平台：保持原有行为
 	msg := buildForbiddenErrorMessage(
 		"Access forbidden (403):",
-		upstreamMsg,
-		responseBody,
+		diagnostic,
 		"account may be suspended or lack permissions",
 	)
-	s.handleAuthError(ctx, account, msg)
+	s.handleAuthError(ctx, account, msg, gatewayAccountReason)
 	return true
 }
 
-func (s *RateLimitService) handleOpenAI403(ctx context.Context, account *Account, upstreamMsg string, responseBody []byte) (shouldDisable bool) {
-	return s.handleCounted403WithReason(ctx, account, upstreamMsg, responseBody, "OpenAI 403 temporary cooldown")
+func (s *RateLimitService) handleOpenAI403(ctx context.Context, account *Account, upstreamMsg string, responseBody []byte, diagnostic string) (shouldDisable bool) {
+	return s.handleCounted403WithReason(ctx, account, upstreamMsg, responseBody, "OpenAI 403 temporary cooldown", diagnostic)
 }
 
-func (s *RateLimitService) handleCounted403WithReason(ctx context.Context, account *Account, upstreamMsg string, responseBody []byte, reasonPrefix string) (shouldDisable bool) {
+func (s *RateLimitService) handleCounted403WithReason(ctx context.Context, account *Account, upstreamMsg string, responseBody []byte, reasonPrefix, diagnostic string) (shouldDisable bool) {
 	classified := classifyUpstreamHTTP(http.StatusForbidden, nil, responseBody, upstreamMsg)
 	if resilience.Current().FailureOn() && classified.ContentPolicy() {
 		return false
@@ -1128,7 +1127,7 @@ func (s *RateLimitService) handleCounted403WithReason(ctx context.Context, accou
 		slog.Warn(
 			"openai_403_html_body_skips_account_penalty",
 			"account_id", account.ID,
-			"upstream_message", upstreamMsg,
+			"upstream_message", logredact.OpaqueText(upstreamMsg, opaquestate.DigesterFromContext(ctx)),
 		)
 		return false
 	}
@@ -1137,15 +1136,14 @@ func (s *RateLimitService) handleCounted403WithReason(ctx context.Context, accou
 			"openai_403_cloudflare_bot_block_skips_account_penalty",
 			"account_id", account.ID,
 			"platform", account.Platform,
-			"upstream_message", upstreamMsg,
+			"upstream_message", logredact.OpaqueText(upstreamMsg, opaquestate.DigesterFromContext(ctx)),
 		)
 		return false
 	}
 
 	msg := buildForbiddenErrorMessage(
 		"Access forbidden (403):",
-		upstreamMsg,
-		responseBody,
+		diagnostic,
 		"account may be suspended or lack permissions",
 	)
 
@@ -1163,13 +1161,13 @@ func (s *RateLimitService) handleCounted403WithReason(ctx context.Context, accou
 
 	if count >= openAI403DisableThreshold {
 		msg = fmt.Sprintf("%s | consecutive_403=%d/%d", msg, count, openAI403DisableThreshold)
-		s.handleAuthError(ctx, account, msg)
+		s.handleAuthError(ctx, account, msg, gatewayAccountReason)
 		return true
 	}
 
 	until := time.Now().Add(time.Duration(openAI403CooldownMinutesDefault) * time.Minute)
 	reason := fmt.Sprintf("%s (%d/%d): %s", reasonPrefix, count, openAI403DisableThreshold, msg)
-	if err := s.accountRepo.SetTempUnschedulable(ctx, account.ID, until, reason); err != nil {
+	if err := s.accountRepo.SetTempUnschedulable(ctx, account.ID, until, accountReasonForStorage(ctx, reason, gatewayAccountReason)); err != nil {
 		slog.Warn("openai_403_set_temp_unschedulable_failed", "account_id", account.ID, "error", err)
 		s.handle403InfrastructureFailure(account, msg, "persistence_failed")
 		return false
@@ -1203,7 +1201,7 @@ func isCloudflareBotBlockResponse(body []byte) bool {
 // validation（需要验证）→ 永久 SetError（需人工去 Google 验证后恢复）
 // violation（违规封号）→ 永久 SetError（需人工处理）
 // generic（通用禁止）→ 永久 SetError
-func (s *RateLimitService) handleAntigravity403(ctx context.Context, account *Account, upstreamMsg string, responseBody []byte) (shouldDisable bool) {
+func (s *RateLimitService) handleAntigravity403(ctx context.Context, account *Account, responseBody []byte, diagnostic string) (shouldDisable bool) {
 	fbType := classifyForbiddenType(string(responseBody))
 
 	switch fbType {
@@ -1211,45 +1209,44 @@ func (s *RateLimitService) handleAntigravity403(ctx context.Context, account *Ac
 		// VALIDATION_REQUIRED: 永久禁用，需人工去 Google 验证后手动恢复
 		msg := buildForbiddenErrorMessage(
 			"Validation required (403):",
-			upstreamMsg,
-			responseBody,
+			diagnostic,
 			"account needs Google verification",
 		)
-		if validationURL := extractValidationURL(string(responseBody)); validationURL != "" {
-			msg += " | validation_url: " + validationURL
+		storedReason := msg
+		if validationURL := accountVerificationURLFromBody(string(responseBody)); validationURL != "" {
+			storedReason += accountVerificationURLField + validationURL
 		}
-		s.handleAuthError(ctx, account, msg)
+		s.persistAuthError(ctx, account, storedReason, msg)
 		return true
 
 	case forbiddenTypeViolation:
 		// 违规封号: 永久禁用，需人工处理
 		msg := buildForbiddenErrorMessage(
 			"Account violation (403):",
-			upstreamMsg,
-			responseBody,
+			diagnostic,
 			"terms of service violation",
 		)
-		s.handleAuthError(ctx, account, msg)
+		s.handleAuthError(ctx, account, msg, gatewayAccountReason)
 		return true
 
 	default:
 		// 通用 403: 保持原有行为
 		msg := buildForbiddenErrorMessage(
 			"Access forbidden (403):",
-			upstreamMsg,
-			responseBody,
+			diagnostic,
 			"account may be suspended or lack permissions",
 		)
-		s.handleAuthError(ctx, account, msg)
+		s.handleAuthError(ctx, account, msg, gatewayAccountReason)
 		return true
 	}
 }
 
 // handleCustomErrorCode 处理自定义错误码，停止账号调度
-func (s *RateLimitService) handleCustomErrorCode(ctx context.Context, account *Account, statusCode int, errorMsg string) {
+func (s *RateLimitService) handleCustomErrorCode(ctx context.Context, account *Account, statusCode int, errorMsg string, origin ...accountReasonOrigin) {
+	errorMsg = accountReasonForStorage(ctx, errorMsg, origin...)
 	msg := "Custom error code " + strconv.Itoa(statusCode) + ": " + errorMsg
 	s.notifyAccountSchedulingBlocked(account, time.Time{}, "custom_error_code")
-	if err := s.accountRepo.SetError(ctx, account.ID, msg); err != nil {
+	if err := s.accountRepo.SetError(ctx, account.ID, accountReasonForStorage(ctx, msg, gatewayAccountReason)); err != nil {
 		slog.Warn("account_set_error_failed", "account_id", account.ID, "status_code", statusCode, "error", err)
 		return
 	}
@@ -1653,7 +1650,7 @@ func (s *RateLimitService) persistAnthropicFableCreditsRequired(ctx context.Cont
 		resetAt = now.Add(cooldown)
 	}
 
-	if err := s.accountRepo.SetModelRateLimit(ctx, account.ID, anthropicFableRateLimitKey, resetAt, anthropicFableCreditsRequiredReason); err != nil {
+	if err := s.accountRepo.SetModelRateLimit(ctx, account.ID, anthropicFableRateLimitKey, resetAt, accountReasonForStorage(ctx, anthropicFableCreditsRequiredReason, gatewayAccountReason)); err != nil {
 		slog.Warn("anthropic_fable_credits_required_rate_limit_set_failed",
 			"account_id", account.ID,
 			"scope", anthropicFableRateLimitKey,
@@ -1724,7 +1721,7 @@ func (s *RateLimitService) persistAnthropicFableWindowLimit(ctx context.Context,
 	// Fable 请求不再调度到该账号，若不在此处采样，7d F 进度条会冻结在
 	// 限流前的旧值直到窗口重置。
 	s.samplePassiveUsageFromHeaders(ctx, account, headers)
-	if err := s.accountRepo.SetModelRateLimit(ctx, account.ID, anthropicFableRateLimitKey, limit.resetAt, limit.reason); err != nil {
+	if err := s.accountRepo.SetModelRateLimit(ctx, account.ID, anthropicFableRateLimitKey, limit.resetAt, accountReasonForStorage(ctx, limit.reason, gatewayAccountReason)); err != nil {
 		slog.Warn("anthropic_fable_window_rate_limit_set_failed",
 			"account_id", account.ID,
 			"scope", anthropicFableRateLimitKey,
@@ -2426,10 +2423,10 @@ func (s *RateLimitService) applyConfiguredModelCooldown(ctx context.Context, acc
 		state := TempUnschedState{
 			UntilUnix: until.Unix(), TriggeredAtUnix: now.Unix(), StatusCode: statusCode,
 			MatchedKeyword: match.matchedKeyword, RuleIndex: match.ruleIndex,
-			ErrorMessage: truncateTempUnschedMessage(responseBody, tempUnschedMessageMaxBytes),
+			ErrorMessage: logredact.OpaqueErrorBody(responseBody, opaquestate.DigesterFromContext(ctx)),
 		}
 		raw, _ := json.Marshal(state)
-		if err := s.accountRepo.SetModelRateLimit(ctx, account.ID, canonicalModel, until, string(raw)); err != nil {
+		if err := s.accountRepo.SetModelRateLimit(ctx, account.ID, canonicalModel, until, accountReasonForStorage(ctx, string(raw), gatewayAccountReason)); err != nil {
 			slog.Warn("temp_unsched_model_rate_limit_set_failed", "account_id", account.ID, "model", canonicalModel, "error", err)
 			return true, false
 		}
@@ -2454,7 +2451,7 @@ func (s *RateLimitService) HandleOpenAIImageRateLimit(ctx context.Context, accou
 	}
 
 	resetAt := openAIImageRateLimitResetAt(headers, responseBody)
-	if err := s.accountRepo.SetModelRateLimit(ctx, account.ID, openAIImageGenerationRateLimitKey, resetAt, openAIImageRateLimitReason); err != nil {
+	if err := s.accountRepo.SetModelRateLimit(ctx, account.ID, openAIImageGenerationRateLimitKey, resetAt, accountReasonForStorage(ctx, openAIImageRateLimitReason, gatewayAccountReason)); err != nil {
 		slog.Warn("openai_image_rate_limit_set_model_rate_limit_failed", "account_id", account.ID, "scope", openAIImageGenerationRateLimitKey, "error", err)
 		return true
 	}
@@ -2492,7 +2489,7 @@ func (s *RateLimitService) HandleOpenAICodexSparkRateLimit(ctx context.Context, 
 		reset := now.Add(cooldown)
 		resetAt = &reset
 	}
-	if err := s.accountRepo.SetModelRateLimit(ctx, account.ID, modelKey, *resetAt, openAICodexSparkRateLimitReason); err != nil {
+	if err := s.accountRepo.SetModelRateLimit(ctx, account.ID, modelKey, *resetAt, accountReasonForStorage(ctx, openAICodexSparkRateLimitReason, gatewayAccountReason)); err != nil {
 		slog.Warn("openai_codex_spark_model_rate_limit_set_failed", "account_id", account.ID, "model", modelKey, "error", err)
 	}
 	slog.Info("openai_codex_spark_model_rate_limited", "account_id", account.ID, "model", modelKey, "reset_at", *resetAt)
@@ -2515,7 +2512,7 @@ func (s *RateLimitService) HandleOpenAIImageCapabilityLoss(ctx context.Context, 
 	}
 
 	resetAt := time.Now().Add(openAIImageCapabilityLossCooldown)
-	if err := s.accountRepo.SetModelRateLimit(ctx, account.ID, openAIImageGenerationRateLimitKey, resetAt, openAIImageCapabilityLossReason); err != nil {
+	if err := s.accountRepo.SetModelRateLimit(ctx, account.ID, openAIImageGenerationRateLimitKey, resetAt, accountReasonForStorage(ctx, openAIImageCapabilityLossReason, gatewayAccountReason)); err != nil {
 		slog.Warn("openai_image_capability_loss_set_model_rate_limit_failed", "account_id", account.ID, "scope", openAIImageGenerationRateLimitKey, "error", err)
 		return true
 	}
@@ -2623,7 +2620,6 @@ const upstreamModelNotFound401Reason = "upstream_401_model_not_found"
 const upstreamCodexPlanGatedModelCooldown = 30 * time.Minute
 const upstreamCodexPlanGatedModelReason = "upstream_400_codex_plan_gated_model"
 const tempUnschedBodyMaxBytes = 64 << 10
-const tempUnschedMessageMaxBytes = 2048
 
 // HandleUpstreamModelNotFound marks the requested model as temporarily
 // unavailable on the account when the upstream deterministically reports it
@@ -2685,7 +2681,7 @@ func (s *RateLimitService) handleUpstreamModelNotFoundAtKey(ctx context.Context,
 		return true
 	}
 	resetAt := time.Now().Add(cooldown)
-	if err := s.accountRepo.SetModelRateLimit(ctx, account.ID, modelKey, resetAt, reason); err != nil {
+	if err := s.accountRepo.SetModelRateLimit(ctx, account.ID, modelKey, resetAt, accountReasonForStorage(ctx, reason, gatewayAccountReason)); err != nil {
 		slog.Warn("upstream_model_not_found_set_model_rate_limit_failed", "account_id", account.ID, "model", modelKey, "reason", reason, "error", err)
 		return true
 	}
@@ -2886,7 +2882,7 @@ func (s *RateLimitService) triggerTempUnschedulable(ctx context.Context, account
 		StatusCode:      statusCode,
 		MatchedKeyword:  matchedKeyword,
 		RuleIndex:       ruleIndex,
-		ErrorMessage:    truncateTempUnschedMessage(responseBody, tempUnschedMessageMaxBytes),
+		ErrorMessage:    logredact.OpaqueErrorBody(responseBody, opaquestate.DigesterFromContext(ctx)),
 	}
 
 	reason := ""
@@ -2902,7 +2898,7 @@ func (s *RateLimitService) triggerTempUnschedulable(ctx context.Context, account
 	// retain the legacy account-wide temporary-unschedulable behavior below.
 	modelKey := firstRequestedModel(requestedModel)
 	if modelKey != "" && statusCode != http.StatusUnauthorized {
-		if err := s.accountRepo.SetModelRateLimit(ctx, account.ID, modelKey, until, reason); err != nil {
+		if err := s.accountRepo.SetModelRateLimit(ctx, account.ID, modelKey, until, accountReasonForStorage(ctx, reason, gatewayAccountReason)); err != nil {
 			slog.Warn("temp_unsched_model_rate_limit_set_failed", "account_id", account.ID, "model", modelKey, "error", err)
 			// The rule matched, so fail over the current request even if persistence
 			// failed; never widen a model-scoped failure into an account-wide block.
@@ -2913,7 +2909,7 @@ func (s *RateLimitService) triggerTempUnschedulable(ctx context.Context, account
 	}
 
 	s.notifyAccountSchedulingBlocked(account, until, "temp_unschedulable")
-	if err := s.accountRepo.SetTempUnschedulable(ctx, account.ID, until, reason); err != nil {
+	if err := s.accountRepo.SetTempUnschedulable(ctx, account.ID, until, accountReasonForStorage(ctx, reason, gatewayAccountReason)); err != nil {
 		slog.Warn("temp_unsched_set_failed", "account_id", account.ID, "error", err)
 		return false
 	}
@@ -2926,16 +2922,6 @@ func (s *RateLimitService) triggerTempUnschedulable(ctx context.Context, account
 
 	slog.Info("account_temp_unschedulable", "account_id", account.ID, "until", until, "rule_index", ruleIndex, "status_code", statusCode)
 	return true
-}
-
-func truncateTempUnschedMessage(body []byte, maxBytes int) string {
-	if maxBytes <= 0 || len(body) == 0 {
-		return ""
-	}
-	if len(body) > maxBytes {
-		body = body[:maxBytes]
-	}
-	return strings.TrimSpace(string(body))
 }
 
 // HandleStreamTimeout 处理流数据超时
@@ -3026,7 +3012,7 @@ func (s *RateLimitService) triggerStreamTimeoutTempUnsched(ctx context.Context, 
 	}
 
 	s.notifyAccountSchedulingBlocked(account, until, "stream_timeout_temp_unschedulable")
-	if err := s.accountRepo.SetTempUnschedulable(ctx, account.ID, until, reason); err != nil {
+	if err := s.accountRepo.SetTempUnschedulable(ctx, account.ID, until, accountReasonForStorage(ctx, reason, gatewayAccountReason)); err != nil {
 		slog.Warn("stream_timeout_set_temp_unsched_failed", "account_id", account.ID, "error", err)
 		return false
 	}
@@ -3053,7 +3039,7 @@ func (s *RateLimitService) triggerStreamTimeoutError(ctx context.Context, accoun
 	errorMsg := "Stream data interval timeout (repeated failures) for model: " + model
 
 	s.notifyAccountSchedulingBlocked(account, time.Time{}, "stream_timeout_error")
-	if err := s.accountRepo.SetError(ctx, account.ID, errorMsg); err != nil {
+	if err := s.accountRepo.SetError(ctx, account.ID, accountReasonForStorage(ctx, errorMsg, gatewayAccountReason)); err != nil {
 		slog.Warn("stream_timeout_set_error_failed", "account_id", account.ID, "error", err)
 		return false
 	}

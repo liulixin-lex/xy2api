@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"io"
 	"net/http"
 	"net/url"
@@ -385,18 +387,19 @@ func logLiveUpstreamFailure(
 		errorMessage = strings.TrimSpace(gjson.GetBytes(body, "detail").String())
 	}
 
+	tenant := opaquestate.DigesterFromContext(ctx)
 	logger.FromContext(ctx).Warn(
 		"OpenAI Live 上游拒绝请求",
 		zap.Int64("account_id", accountID),
 		zap.Int("upstream_status_code", statusCode),
-		zap.String("upstream_error_type", truncateOpenAIWSLogValue(errorType, 120)),
-		zap.String("upstream_error_code", truncateOpenAIWSLogValue(errorCode, 120)),
-		zap.String("upstream_error_message", truncateOpenAIWSLogValue(errorMessage, 300)),
-		zap.String("upstream_content_type", truncateOpenAIWSLogValue(headers.Get("Content-Type"), 120)),
-		zap.String("upstream_server", truncateOpenAIWSLogValue(headers.Get("Server"), 120)),
-		zap.String("upstream_cf_mitigated", truncateOpenAIWSLogValue(headers.Get("Cf-Mitigated"), 120)),
-		zap.String("upstream_cf_ray", truncateOpenAIWSLogValue(headers.Get("Cf-Ray"), 120)),
-		zap.String("upstream_request_id", truncateOpenAIWSLogValue(headers.Get("X-Request-Id"), 120)),
+		zap.String("upstream_error_type", opaquestate.ParseErrorType(errorType).String()),
+		zap.String("upstream_error_code", logredact.OpaqueCode(errorCode, tenant)),
+		zap.String("upstream_error_message", logredact.OpaqueText(errorMessage, tenant)),
+		zap.String("upstream_content_type", normalizeOpenAIWSLogValue(logredact.UpstreamResponseHeader("Content-Type", headers.Get("Content-Type"), tenant))),
+		zap.String("upstream_server", normalizeOpenAIWSLogValue(logredact.UpstreamResponseHeader("Server", headers.Get("Server"), tenant))),
+		zap.String("upstream_cf_mitigated", normalizeOpenAIWSLogValue(logredact.UpstreamResponseHeader("Cf-Mitigated", headers.Get("Cf-Mitigated"), tenant))),
+		zap.String("upstream_cf_ray", normalizeOpenAIWSLogValue(logredact.UpstreamResponseHeader("Cf-Ray", headers.Get("Cf-Ray"), tenant))),
+		zap.String("upstream_request_id", logredact.UpstreamRequestID(headers.Get("X-Request-Id"), tenant)),
 	)
 }
 

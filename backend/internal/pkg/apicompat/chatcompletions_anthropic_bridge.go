@@ -234,7 +234,7 @@ func anthropicUserToChatMessages(raw json.RawMessage) ([]ChatMessage, error) {
 				return nil, err
 			}
 			if part.FileURL != "" {
-				return nil, unsupportedConversion("content.source", "Chat file parts cannot represent a document URL")
+				return nil, gatewayUnsupportedConversion("content.source", "Chat file parts cannot represent a document URL")
 			}
 			hasImage = true
 			parts = append(parts, ChatContentPart{Type: "file", File: &ChatFile{Filename: part.Filename, FileData: part.FileData}})

@@ -57,7 +57,7 @@ func BindAnthropicProjectedSchemas(req *ResponsesRequest, wire *AnthropicRequest
 			continue
 		}
 		if _, exists := opts.ToolArgumentSchemas[name]; exists {
-			return unsupportedConversion("tools", "ambiguous projected schema identity")
+			return gatewayUnsupportedConversion("tools", "ambiguous projected schema identity")
 		}
 		opts.ToolArgumentSchemas[name] = schema
 	}

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"io"
 	"log/slog"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/liulixin-lex/xy2api/internal/pkg/antigravity"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"github.com/tidwall/gjson"
 )
 
@@ -174,27 +176,22 @@ func (s *AntigravityGatewayService) GetTokenProvider() *AntigravityTokenProvider
 	return s.tokenProvider
 }
 
-// getLogConfig 获取上游错误日志配置
-// 返回是否记录日志体和最大字节数
-func (s *AntigravityGatewayService) getLogConfig() (logBody bool, maxBytes int) {
-	maxBytes = 2048 // 默认值
-	if s.settingService == nil || s.settingService.cfg == nil {
-		return false, maxBytes
+func (s *AntigravityGatewayService) opsRuleBodyLimit() int {
+	if s == nil || s.settingService == nil {
+		return -1
 	}
-	cfg := s.settingService.cfg.Gateway
-	if cfg.LogUpstreamErrorBodyMaxBytes > 0 {
-		maxBytes = cfg.LogUpstreamErrorBodyMaxBytes
-	}
-	return cfg.LogUpstreamErrorBody, maxBytes
+	return opsRuleBodyLimit(s.settingService.cfg)
 }
 
-// getUpstreamErrorDetail 获取上游错误详情（用于日志记录）
+func (s *AntigravityGatewayService) logUpstreamErrorBody() bool {
+	return s.settingService != nil && s.settingService.cfg != nil && s.settingService.cfg.Gateway.LogUpstreamErrorBody
+}
+
 func (s *AntigravityGatewayService) getUpstreamErrorDetail(body []byte) string {
-	logBody, maxBytes := s.getLogConfig()
-	if !logBody {
+	if !s.logUpstreamErrorBody() {
 		return ""
 	}
-	return truncateString(string(body), maxBytes)
+	return string(body)
 }
 
 // checkErrorPolicy nil 安全的包装
@@ -431,7 +428,7 @@ func (s *AntigravityGatewayService) TestConnection(ctx context.Context, account 
 	}
 
 	if result.resp.StatusCode >= 400 {
-		return nil, fmt.Errorf("API 返回 %d: %s", result.resp.StatusCode, string(respBody))
+		return nil, upstreamErrorWithProjection(fmt.Sprintf("API 返回 %d: ", result.resp.StatusCode), string(respBody), logredact.OpaqueErrorBody(respBody, opaquestate.DigesterFromContext(ctx)))
 	}
 
 	text := extractTextFromSSEResponse(respBody)
@@ -447,7 +444,7 @@ func testConnectionHandleError(
 ) *handleModelRateLimitResult {
 	logger.LegacyPrintf("service.antigravity_gateway",
 		"%s test_handle_error status=%d model=%s account=%d body=%s",
-		prefix, statusCode, requestedModel, account.ID, truncateForLog(body, 200))
+		prefix, statusCode, requestedModel, account.ID, logredact.OpaqueErrorBody(body, opaquestate.TenantDigester{}))
 	return nil
 }
 

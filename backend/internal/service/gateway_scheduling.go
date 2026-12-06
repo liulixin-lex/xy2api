@@ -2130,7 +2130,7 @@ func (s *GatewayService) selectAccountForModelWithPlatform(ctx context.Context, 
 			// require_privacy_set: 跳过 privacy 未设置的账号并标记异常
 			if schedGroup != nil && schedGroup.RequirePrivacySet && !acc.IsPrivacySet() {
 				_ = s.accountRepo.SetError(ctx, acc.ID,
-					fmt.Sprintf("Privacy not set, required by group [%s]", schedGroup.Name))
+					accountReasonForStorage(ctx, fmt.Sprintf("Privacy not set, required by group [%s]", schedGroup.Name), gatewayAccountReason))
 				continue
 			}
 			if requestedModel != "" && !s.isModelSupportedByAccountWithContext(ctx, acc, requestedModel) {
@@ -2247,7 +2247,7 @@ func (s *GatewayService) selectAccountForModelWithPlatform(ctx context.Context, 
 		// require_privacy_set: 跳过 privacy 未设置的账号并标记异常
 		if schedGroup != nil && schedGroup.RequirePrivacySet && !acc.IsPrivacySet() {
 			_ = s.accountRepo.SetError(ctx, acc.ID,
-				fmt.Sprintf("Privacy not set, required by group [%s]", schedGroup.Name))
+				accountReasonForStorage(ctx, fmt.Sprintf("Privacy not set, required by group [%s]", schedGroup.Name), gatewayAccountReason))
 			continue
 		}
 		if requestedModel != "" && !s.isModelSupportedByAccountWithContext(ctx, acc, requestedModel) {
@@ -2398,7 +2398,7 @@ func (s *GatewayService) selectAccountWithMixedScheduling(ctx context.Context, g
 			// require_privacy_set: 跳过 privacy 未设置的账号并标记异常
 			if schedGroup != nil && schedGroup.RequirePrivacySet && !acc.IsPrivacySet() {
 				_ = s.accountRepo.SetError(ctx, acc.ID,
-					fmt.Sprintf("Privacy not set, required by group [%s]", schedGroup.Name))
+					accountReasonForStorage(ctx, fmt.Sprintf("Privacy not set, required by group [%s]", schedGroup.Name), gatewayAccountReason))
 				continue
 			}
 			// 过滤：原生平台直接通过，antigravity 需要启用混合调度
@@ -2516,7 +2516,7 @@ func (s *GatewayService) selectAccountWithMixedScheduling(ctx context.Context, g
 		// require_privacy_set: 跳过 privacy 未设置的账号并标记异常
 		if schedGroup != nil && schedGroup.RequirePrivacySet && !acc.IsPrivacySet() {
 			_ = s.accountRepo.SetError(ctx, acc.ID,
-				fmt.Sprintf("Privacy not set, required by group [%s]", schedGroup.Name))
+				accountReasonForStorage(ctx, fmt.Sprintf("Privacy not set, required by group [%s]", schedGroup.Name), gatewayAccountReason))
 			continue
 		}
 		// 过滤：原生平台直接通过，antigravity 需要启用混合调度

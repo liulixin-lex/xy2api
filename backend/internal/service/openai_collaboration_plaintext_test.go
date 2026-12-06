@@ -345,7 +345,7 @@ func TestCollaborationForwardHTTPErrorRestoration(t *testing.T) {
 			_, err := newOpenAIRejectedFieldTestService(upstream).Forward(context.Background(), c, a, []byte(collabWiringBody))
 			require.Error(t, err)
 			require.Len(t, upstream.bodies, 1)
-			require.Contains(t, err.Error(), "collaboration-xy.send_message", "classification retains original upstream error")
+			require.Contains(t, rawUpstreamErrorMessage(err), "collaboration-xy.send_message", "classification retains original upstream error")
 			if mode == "disabled" {
 				require.Contains(t, rec.Body.String(), "collaboration-xy.send_message")
 				return

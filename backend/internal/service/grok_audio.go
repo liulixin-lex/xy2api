@@ -215,7 +215,7 @@ func (s *OpenAIGatewayService) ProxyGrokRealtimeConn(ctx context.Context, c *gin
 		for {
 			msg, readErr := conn.ReadMessage(ctx)
 			if readErr != nil {
-				errCh <- readErr
+				errCh <- WSReadErrorForDiagnostics(ctx, readErr)
 				return
 			}
 			if grokRealtimeEventHasAudio(msg) {

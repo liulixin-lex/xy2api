@@ -1,7 +1,6 @@
 package service
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -17,7 +16,8 @@ func TestUnifiedOpsProtocolValuesRedactedBeforeQueue(t *testing.T) {
 		require.NotContains(t, *entry.UpstreamErrorsJSON, secret)
 	}
 	require.Contains(t, *entry.UpstreamErrorsJSON, "invalid_tool_arguments")
-	require.Contains(t, *entry.UpstreamErrorsJSON, "tools[0].parameters")
-	require.Contains(t, *entry.UpstreamErrorsJSON, "input_tokens")
-	require.True(t, strings.Contains(*entry.UpstreamErrorsJSON, "parameter rejected"))
+	require.NotContains(t, *entry.UpstreamErrorsJSON, "tools[0].parameters")
+	require.NotContains(t, *entry.UpstreamErrorsJSON, "input_tokens")
+	require.NotContains(t, *entry.UpstreamErrorsJSON, "parameter rejected")
+	require.Contains(t, *entry.UpstreamErrorsJSON, "unknown_shape")
 }

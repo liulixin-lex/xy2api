@@ -94,7 +94,7 @@ func TestUserBalanceErrorsCarryCodes(t *testing.T) {
 	withHandlerResilience(t, nil)
 	c, w := newResilienceTestContext(t)
 	c.Request.URL.Path = "/v1/messages"
-	status, code, msg, _ := billingErrorDetails(service.ErrInsufficientBalance)
+	status, code, msg, _ := billingErrorDetails(nil, service.ErrInsufficientBalance)
 	(&OpenAIGatewayHandler{}).handleStreamingAwareError(c, status, code, msg, false)
 	require.Equal(t, http.StatusForbidden, w.Code)
 	require.Equal(t, "insufficient_balance", gjson.GetBytes(w.Body.Bytes(), "error.type").String())
@@ -103,7 +103,7 @@ func TestUserBalanceErrorsCarryCodes(t *testing.T) {
 	// Spec: concurrent requests with a small balance -> 429 reservation.
 	c, w = newResilienceTestContext(t)
 	c.Request.URL.Path = "/v1/messages"
-	status, code, msg, retry := billingErrorDetails(service.NewInflightBalanceReservedError(0.8, 0.74))
+	status, code, msg, retry := billingErrorDetails(nil, service.NewInflightBalanceReservedError(0.8, 0.74))
 	c.Header("Retry-After", strconv.Itoa(retry))
 	(&GatewayHandler{}).handleStreamingAwareError(c, status, code, msg, false)
 	require.Equal(t, http.StatusTooManyRequests, w.Code)

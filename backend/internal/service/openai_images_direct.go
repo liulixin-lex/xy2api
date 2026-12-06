@@ -157,7 +157,7 @@ func parseCodexDirectImagesResponse(body []byte) ([]openAIResponsesImageResult, 
 		})
 	}
 	if len(results) == 0 {
-		return nil, &OpenAIImagesUpstreamError{StatusCode: 502, ErrorType: "upstream_error", Message: "Images API returned no image output"}
+		return nil, &OpenAIImagesUpstreamError{StatusCode: 502, rawType: "upstream_error", rawMessage: "Images API returned no image output"}
 	}
 	reconcileOpenAIResponsesImageResultSizes(results, nil)
 	return results, nil

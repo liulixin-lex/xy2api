@@ -259,7 +259,7 @@ func (g *firstEventGuard) failoverError(c *gin.Context, account *Account, phase 
 			}
 			noteTimeoutPlan(c.Request.Context(), account, g.plan, g.identity)
 		}
-		appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
+		appendOpsGatewayError(c, OpsUpstreamErrorEvent{
 			TimeoutDiagnostics: g.plan.Diagnostics(),
 			Platform:           account.Platform, AccountID: account.ID, AccountName: account.Name,
 			UpstreamStatusCode: http.StatusGatewayTimeout,

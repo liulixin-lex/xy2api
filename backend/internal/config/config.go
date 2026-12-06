@@ -1128,9 +1128,9 @@ type GatewayConfig struct {
 	// MaxLineSize: 上游 SSE 单行最大字节数（0使用默认值）
 	MaxLineSize int `mapstructure:"max_line_size"`
 
-	// 是否记录上游错误响应体摘要（避免输出请求内容）
+	// 是否在运维诊断中记录上游错误体的安全投影
 	LogUpstreamErrorBody bool `mapstructure:"log_upstream_error_body"`
-	// 上游错误响应体记录最大字节数（超过会截断）
+	// 部分路径采集上游错误体供投影的字节上限
 	LogUpstreamErrorBodyMaxBytes int `mapstructure:"log_upstream_error_body_max_bytes"`
 
 	// API-key 账号在客户端未提供 anthropic-beta 时，是否按需自动补齐（默认关闭以保持兼容）

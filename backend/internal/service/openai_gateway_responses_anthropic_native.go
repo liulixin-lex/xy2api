@@ -14,6 +14,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
+
 	"io"
 	"net/http"
 	"strings"
@@ -181,7 +183,7 @@ func (s *OpenAIGatewayService) forwardResponsesViaNativeAnthropic(
 			return nil, foErr
 		}
 		writeResponsesError(c, mapUpstreamStatusCode(resp.StatusCode), "server_error", upstreamMsg)
-		return nil, fmt.Errorf("upstream error: %d %s", resp.StatusCode, upstreamMsg)
+		return nil, newUpstreamError(fmt.Sprintf("upstream error: %d ", resp.StatusCode), upstreamMsg, opaquestate.DigesterFromContext(ctx))
 	}
 
 	if clientStream {
@@ -343,7 +345,7 @@ func (s *OpenAIGatewayService) handleResponsesBufferedFromNativeAnthropic(
 	}
 
 	if err := evidence.finish(readErr, finalResp != nil); err != nil {
-		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolResponses, "server_error", "", "Upstream stream ended without a complete response", nil)
+		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolResponses, "server_error", "", gatewayConversionText("Upstream stream ended without a complete response"), nil)
 		return nil, err
 	}
 
@@ -362,7 +364,7 @@ func (s *OpenAIGatewayService) handleResponsesBufferedFromNativeAnthropic(
 
 	responsesResp, conversionErr := apicompat.AnthropicToResponsesResponseWithBridgeOptions(finalResp, opts)
 	if conversionErr != nil {
-		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolResponses, "server_error", "", conversionErr.Error(), conversionErr)
+		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolResponses, "server_error", "", conversionErrorText(conversionErr), conversionErr)
 		return nil, conversionErr
 	}
 	responsesResp.Model = originalModel
@@ -601,7 +603,7 @@ func (s *OpenAIGatewayService) handleResponsesStreamingFromNativeAnthropic(
 		evidence.observe(eventType, payload)
 		outputStarted = outputStarted || semanticSSEBlock([]byte("event: "+eventType+"\ndata: "+payload))
 		if evidence.err != nil {
-			writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolResponses, "server_error", "", "Invalid upstream Anthropic stream", nil)
+			writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolResponses, "server_error", "", gatewayConversionText("Invalid upstream Anthropic stream"), nil)
 			return resultWithUsage(), evidence.err
 		}
 		observeSchedPayload(c, []byte(payload))
@@ -616,7 +618,7 @@ func (s *OpenAIGatewayService) handleResponsesStreamingFromNativeAnthropic(
 		processAnthropicEvent(&event)
 		if err := firstConversionFailure(restorationErr, clientToolRestorer.Err(), state.Err()); err != nil {
 			if restorationErr == nil {
-				writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolResponses, "server_error", "", err.Error(), err)
+				writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolResponses, "server_error", "", conversionErrorText(err), err)
 			}
 			restorationErr = err
 			// Stop executable output, but retain usage from the bounded reader.
@@ -631,7 +633,7 @@ func (s *OpenAIGatewayService) handleResponsesStreamingFromNativeAnthropic(
 
 	if !evidence.stopped {
 		err := &apicompat.UpstreamConversionError{Field: "stream", Reason: "missing Anthropic terminal event", SourceProtocol: "anthropic"}
-		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolResponses, "server_error", "", err.Error(), err)
+		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolResponses, "server_error", "", conversionErrorText(err), err)
 		return resultWithUsage(), err
 	}
 
@@ -640,7 +642,7 @@ func (s *OpenAIGatewayService) handleResponsesStreamingFromNativeAnthropic(
 	// 避免流截断时终态帧携带改写后的工具名。
 	finalEvents := apicompat.FinalizeAnthropicResponsesStreamWithBridgeOptions(state, opts)
 	if err := state.Err(); err != nil {
-		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolResponses, "server_error", "", err.Error(), err)
+		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolResponses, "server_error", "", conversionErrorText(err), err)
 		return resultWithUsage(), err
 	}
 	if len(finalEvents) > 0 && !clientDisconnected {
@@ -653,7 +655,7 @@ func (s *OpenAIGatewayService) handleResponsesStreamingFromNativeAnthropic(
 			payload = reverseToolNamesIfPresent(c, payload)
 			payloads, _, err := clientToolRestorer.RestoreEvent(payload)
 			if err != nil {
-				writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolResponses, "server_error", "", err.Error(), err)
+				writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolResponses, "server_error", "", conversionErrorText(err), err)
 				return resultWithUsage(), err
 			}
 			for _, restored := range payloads {

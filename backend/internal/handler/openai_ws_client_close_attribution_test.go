@@ -138,7 +138,7 @@ func TestOpenAIWSIngressEndedByClient_MatchesCloseCodeReportedInLog(t *testing.T
 
 	for _, err := range errs {
 		t.Run(err.Error(), func(t *testing.T) {
-			closeStatus, _ := summarizeWSCloseErrorForLog(err)
+			closeStatus, _ := summarizeWSCloseErrorForLog(nil, err)
 			if closeStatus == "1000(StatusNormalClosure)" {
 				require.True(t, openAIWSIngressEndedByClient(err),
 					"日志按 1000 归类为正常关闭，归因侧不得同时判为账号故障")

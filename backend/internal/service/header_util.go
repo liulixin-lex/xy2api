@@ -44,44 +44,6 @@ var headerWireCasing = map[string]string{
 	"content-length":           "content-length",
 }
 
-// headerWireOrder 定义真实 Claude CLI 发送 header 的顺序（基于抓包）。
-// 用于 debug log 按此顺序输出，便于与抓包结果直接对比。
-var headerWireOrder = []string{
-	"Accept",
-	"X-Stainless-Retry-Count",
-	"X-Stainless-Timeout",
-	"X-Stainless-Lang",
-	"X-Stainless-Package-Version",
-	"X-Stainless-OS",
-	"X-Stainless-Arch",
-	"X-Stainless-Runtime",
-	"X-Stainless-Runtime-Version",
-	"anthropic-dangerous-direct-browser-access",
-	"anthropic-version",
-	"authorization",
-	"x-app",
-	"User-Agent",
-	"X-Claude-Code-Session-Id",
-	"content-type",
-	"anthropic-beta",
-	"x-client-request-id",
-	"accept-language",
-	"sec-fetch-mode",
-	"accept-encoding",
-	"content-length",
-	"x-stainless-helper-method",
-}
-
-// headerWireOrderSet 用于快速判断某个 key 是否在 headerWireOrder 中（按 lowercase 匹配）。
-var headerWireOrderSet map[string]struct{}
-
-func init() {
-	headerWireOrderSet = make(map[string]struct{}, len(headerWireOrder))
-	for _, k := range headerWireOrder {
-		headerWireOrderSet[strings.ToLower(k)] = struct{}{}
-	}
-}
-
 // resolveWireCasing 将 Go canonical key（如 X-Stainless-Os）映射为真实 wire casing（如 X-Stainless-OS）。
 // 如果 map 中没有对应条目，返回原始 key 不变。
 func resolveWireCasing(key string) string {
@@ -142,39 +104,4 @@ func getHeaderRaw(h http.Header, key string) string {
 	}
 	// 3. canonical fallback
 	return h.Get(key)
-}
-
-// sortHeadersByWireOrder 按照真实 Claude CLI 的 header 顺序返回排序后的 key 列表。
-// 在 headerWireOrder 中定义的 key 按其顺序排列，未定义的 key 追加到末尾。
-func sortHeadersByWireOrder(h http.Header) []string {
-	// 构建 lowercase -> actual map key 的映射
-	present := make(map[string]string, len(h))
-	for k := range h {
-		present[strings.ToLower(k)] = k
-	}
-
-	result := make([]string, 0, len(h))
-	seen := make(map[string]struct{}, len(h))
-
-	// 先按 wire order 输出
-	for _, wk := range headerWireOrder {
-		lk := strings.ToLower(wk)
-		if actual, ok := present[lk]; ok {
-			if _, dup := seen[lk]; !dup {
-				result = append(result, actual)
-				seen[lk] = struct{}{}
-			}
-		}
-	}
-
-	// 再追加不在 wire order 中的 header
-	for k := range h {
-		lk := strings.ToLower(k)
-		if _, ok := seen[lk]; !ok {
-			result = append(result, k)
-			seen[lk] = struct{}{}
-		}
-	}
-
-	return result
 }

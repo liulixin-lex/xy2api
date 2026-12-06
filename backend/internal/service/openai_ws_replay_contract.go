@@ -159,7 +159,7 @@ func (s *OpenAIGatewayService) rememberWSNativeParent(ctx context.Context, h ope
 	write := func(state [32]byte) {
 		key := s.wsNativeBindingKey(h.lane, h.id, state)
 		err := s.cache.SetSessionAccountID(bounded, h.lane.group, key, h.lane.account, s.openAIWSResponseStickyTTL())
-		logOpenAIWSBindResponseAccountWarn(h.lane.group, h.lane.account, h.id, err)
+		logOpenAIWSBindResponseAccountWarn(ctx, h.lane.group, h.lane.account, h.id, err)
 	}
 	write(bare)
 	if h.token != bare {

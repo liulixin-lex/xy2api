@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"testing"
 
 	"github.com/liulixin-lex/xy2api/internal/config"
@@ -98,7 +99,7 @@ func BenchmarkOpenAIWSErrorEventFieldReuse(b *testing.B) {
 	for i := 0; i < b.N; i++ {
 		codeRaw, errTypeRaw, errMsgRaw := parseOpenAIWSErrorEventFields(event)
 		benchmarkOpenAIWSStringSink, benchmarkOpenAIWSBoolSink = classifyOpenAIWSErrorEventFromRaw(codeRaw, errTypeRaw, errMsgRaw)
-		code, errType, errMsg := summarizeOpenAIWSErrorEventFieldsFromRaw(codeRaw, errTypeRaw, errMsgRaw)
+		code, errType, errMsg := summarizeOpenAIWSErrorEventFieldsFromRaw(opaquestate.TenantDigester{}, codeRaw, errTypeRaw, errMsgRaw)
 		benchmarkOpenAIWSStringSink = code
 		benchmarkOpenAIWSStringSink = errType
 		benchmarkOpenAIWSStringSink = errMsg

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -222,7 +223,7 @@ func (f *AntigravityQuotaFetcher) GetProxyURL(ctx context.Context, account *Acco
 func classifyForbiddenType(body string) string {
 	lower := strings.ToLower(body)
 	switch {
-	case strings.Contains(lower, "validation_required") ||
+	case strings.HasPrefix(lower, "validation required (403):") || strings.Contains(lower, "validation_required") ||
 		strings.Contains(lower, "verify your account") ||
 		strings.Contains(lower, "validation_url"):
 		return forbiddenTypeValidation
@@ -234,14 +235,84 @@ func classifyForbiddenType(body string) string {
 	}
 }
 
+// These are the account verification and appeal endpoints consumed by the
+// administrative account-usage view. Only their validated links may be stored.
+const (
+	accountVerificationURLField   = " | validation_url: "
+	googleAccountVerificationHost = "accounts.google.com"
+	googleAccountAppealHost       = "support.google.com"
+	maxVerificationURLBytes       = 2048
+	maxVerificationQueryBytes     = 512
+	maxVerificationPathBytes      = 128
+	maxVerificationComponentBytes = 15
+)
+
+func validatedAccountVerificationURL(raw string) string {
+	if len(raw) == 0 || len(raw) > maxVerificationURLBytes || strings.ContainsAny(raw, "#\\\\\"'<>") {
+		return ""
+	}
+	for i := 0; i < len(raw); i++ {
+		if raw[i] <= 0x20 || raw[i] >= 0x7f {
+			return ""
+		}
+	}
+	u, err := url.ParseRequestURI(raw)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Host == "" || u.Opaque != "" || len(u.RawQuery) > maxVerificationQueryBytes {
+		return ""
+	}
+	// The authority is exact (no port, subdomain or trailing dot). Leave the
+	// provider's route extensible, but never store an arbitrary data segment.
+	switch strings.ToLower(u.Host) {
+	case googleAccountVerificationHost, googleAccountAppealHost:
+	default:
+		return ""
+	}
+	if len(u.EscapedPath()) > maxVerificationPathBytes || u.EscapedPath() != u.Path {
+		return ""
+	}
+	for _, part := range strings.Split(u.Path, "/") {
+		if part == "." || part == ".." || !verificationURLComponent(part, true) {
+			return ""
+		}
+	}
+	query, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return ""
+	}
+	// Decode before examining keys and values. Delimiters, whitespace,
+	// nested URLs, doubly escaped input and long encoded tokens fail closed.
+	for key, values := range query {
+		if !verificationURLComponent(key, false) || len(values) != 1 || !verificationURLComponent(values[0], true) {
+			return ""
+		}
+	}
+	return raw
+}
+
+func verificationURLComponent(s string, emptyOK bool) bool {
+	if len(s) > maxVerificationComponentBytes || s == "" && !emptyOK {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '-', c == '_', c == '.':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // urlPattern 用于从 403 响应体中提取 URL（降级方案）
 var urlPattern = regexp.MustCompile(`https://[^\s"'\\]+`)
 
-// extractValidationURL 从 403 响应 JSON 中提取验证/申诉链接
-func extractValidationURL(body string) string {
+// Read complete JSON strings, including escaped characters, before validation.
+func structuredValidationFields(body string) (link, message string) {
 	// 1. 尝试结构化 JSON 提取: /error/details[*]/metadata/validation_url 或 appeal_url
 	var parsed struct {
 		Error struct {
+			Message json.RawMessage `json:"message"`
 			Details []struct {
 				Metadata map[string]string `json:"metadata"`
 			} `json:"details"`
@@ -250,19 +321,77 @@ func extractValidationURL(body string) string {
 	if json.Unmarshal([]byte(body), &parsed) == nil {
 		for _, detail := range parsed.Error.Details {
 			if u := detail.Metadata["validation_url"]; u != "" {
-				return u
+				return u, ""
 			}
 			if u := detail.Metadata["appeal_url"]; u != "" {
-				return u
+				return u, ""
 			}
 		}
+		_ = json.Unmarshal(parsed.Error.Message, &message)
 	}
 
-	// 2. 降级：正则匹配 URL
+	return "", message
+}
+
+// The persisted field is the entire suffix. Legacy unquoted links must occupy
+// a complete whitespace-delimited token so a forbidden suffix cannot be lost.
+func storedAccountVerificationURL(reason string) string {
+	if _, value, ok := strings.Cut(reason, accountVerificationURLField); ok {
+		return validatedAccountVerificationURL(value)
+	}
+	return accountVerificationURLFromBody(reason)
+}
+
+func accountVerificationURLFromBody(body string) string {
+	value, message := structuredValidationFields(body)
+	if value != "" {
+		return validatedAccountVerificationURL(value)
+	}
+	if !mentionsAccountVerification(body) {
+		return ""
+	}
+	if message != "" {
+		body = message
+	}
+	for token := range strings.FieldsSeq(body) {
+		token = unquoteVerificationToken(token)
+		if len(token) >= len("https://") && strings.EqualFold(token[:len("https://")], "https://") {
+			return validatedAccountVerificationURL(token)
+		}
+	}
+	return ""
+}
+
+// unquoteVerificationToken returns the value inside a token's matching pair
+// of quotes. The closing quote may be followed by sentence punctuation
+// ("https://…", then retry); anything else after it leaves the token as is,
+// so the validator still rejects it.
+func unquoteVerificationToken(token string) string {
+	if len(token) < 2 || (token[0] != '\'' && token[0] != '"') {
+		return token
+	}
+	end := strings.IndexByte(token[1:], token[0])
+	if end < 0 {
+		return token
+	}
+	end++
+	if strings.Trim(token[end+1:], ",.;:!?)]}") != "" {
+		return token
+	}
+	return token[1:end]
+}
+
+func mentionsAccountVerification(body string) bool {
 	lower := strings.ToLower(body)
-	if !strings.Contains(lower, "validation") &&
-		!strings.Contains(lower, "verify") &&
-		!strings.Contains(lower, "appeal") {
+	return strings.Contains(lower, "validation") || strings.Contains(lower, "verify") || strings.Contains(lower, "appeal")
+}
+
+func extractValidationURL(body string) string {
+	if value, _ := structuredValidationFields(body); value != "" {
+		return value
+	}
+	// 2. 降级：正则匹配 URL
+	if !mentionsAccountVerification(body) {
 		return ""
 	}
 	// 先解码常见转义再匹配

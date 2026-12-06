@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"io"
 	"net/http"
 	"slices"
@@ -656,7 +658,7 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 		if writeErr := writeClientMessage(clientError); writeErr == nil {
 			markOpenAIWSClientVisibleFailure(c, "error", clientError)
 		}
-		return nil, fmt.Errorf("upstream http bridge error: status=%d message=%s", resp.StatusCode, upstreamMsg)
+		return nil, newUpstreamError(fmt.Sprintf("upstream http bridge error: status=%d message=", resp.StatusCode), upstreamMsg, opaquestate.DigesterFromContext(ctx))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	stopCancelBody := context.AfterFunc(ctx, func() {
@@ -921,7 +923,7 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 				capacityFailoverSuppressedLogged = true
 			}
 			if eventType == "error" && !officialOpenAIResponses {
-				upstreamEventErr = errors.New(errMessage)
+				upstreamEventErr = newUpstreamError("", errMessage, opaquestate.DigesterFromContext(ctx))
 			} else if eventType == "error" {
 				bareErrorPending = true
 				bareErrorPayload = append(bareErrorPayload[:0], upstreamMessage...)
@@ -984,7 +986,7 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 								account.ID,
 								turn,
 								closeStatus,
-								truncateOpenAIWSLogValue(closeReason, openAIWSHeaderValueMaxLen),
+								normalizeOpenAIWSLogValue(logredact.OpaqueText(closeReason, opaquestate.DigesterFromContext(ctx))),
 							)
 							break
 						}
@@ -1022,14 +1024,14 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 				"ingress_ws_http_bridge_turn_completed account_id=%d turn=%d response_id=%s payload_bytes=%d duration_ms=%d events=%d token_events=%d terminal_events=%d first_event=%s last_event=%s first_token_ms=%d client_disconnected=%v",
 				account.ID,
 				turn,
-				truncateOpenAIWSLogValue(responseID, openAIWSIDValueMaxLen),
+				openAIWSIdentifierForLog(responseID, ctx),
 				payloadBytes,
 				time.Since(turnStart).Milliseconds(),
 				eventCount,
 				tokenEventCount,
 				terminalEventCount,
-				truncateOpenAIWSLogValue(firstEventType, openAIWSLogValueMaxLen),
-				truncateOpenAIWSLogValue(lastEventType, openAIWSLogValueMaxLen),
+				normalizeOpenAIWSLogValue(inferenceEventTypeForLog(firstEventType)),
+				normalizeOpenAIWSLogValue(inferenceEventTypeForLog(lastEventType)),
 				firstTokenMsValue,
 				clientDisconnected,
 			)
@@ -1043,7 +1045,7 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 		if scanErr := scanner.Err(); scanErr != nil {
 			return resultWithUsage(), fmt.Errorf("read upstream http bridge stream after error event: %w", scanErr)
 		}
-		return resultWithUsage(), errors.New(bareErrorMessage)
+		return resultWithUsage(), newUpstreamError("", bareErrorMessage, opaquestate.DigesterFromContext(ctx))
 	}
 	if err := scanner.Err(); err != nil {
 		noteSchedError(c, err)

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"io"
 	"net/http"
 	"sort"
@@ -20,6 +21,7 @@ import (
 	"github.com/liulixin-lex/xy2api/internal/pkg/apicompat"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"github.com/liulixin-lex/xy2api/internal/util/responseheaders"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -597,7 +599,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 				logger.LegacyPrintf(
 					"service.openai_gateway",
 					"[OpenAI passthrough] Retrying explicit compact request once with fallback model (account: %s, from: %s, to: %s, upstream_code: %s)",
-					account.Name, fromModel, fallbackModel, extractUpstreamErrorCode(probeBody),
+					account.Name, fromModel, fallbackModel, logredact.OpaqueCode(extractUpstreamErrorCode(probeBody), opaquestate.DigesterFromContext(ctx)),
 				)
 				continue
 			}
@@ -1207,11 +1209,7 @@ func (s *OpenAIGatewayService) handleFailoverErrorResponsePassthrough(
 	upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 	upstreamDetail := ""
 	if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-		maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-		if maxBytes <= 0 {
-			maxBytes = 2048
-		}
-		upstreamDetail = truncateString(string(body), maxBytes)
+		upstreamDetail = string(body)
 	}
 	setOpsUpstreamError(c, resp.StatusCode, upstreamMsg, upstreamDetail)
 	logOpenAIInstructionsRequiredDebug(ctx, c, account, resp.StatusCode, upstreamMsg, requestBody, body)
@@ -1230,6 +1228,7 @@ func (s *OpenAIGatewayService) handleFailoverErrorResponsePassthrough(
 		Passthrough:          true,
 		Kind:                 "failover",
 		Message:              upstreamMsg,
+		ruleBodyLimit:        opsRuleBodyLimit(s.cfg),
 		Detail:               upstreamDetail,
 		UpstreamResponseBody: upstreamDetail,
 		ResilienceCategory:   opsHTTPResilienceCategory(resp.StatusCode, resp.Header, body, upstreamMsg),
@@ -1258,7 +1257,7 @@ func (s *OpenAIGatewayService) handleErrorResponsePassthrough(
 		WriteHTTPContinuationError(c, account, rejection)
 		return &OpenAIRequestRejectionError{rejection}
 	}
-	if rejection := upstreamEncryptedTerminalRejection(s.redactAgentIdentitySensitiveBody(ctx, account, responseBody)); rejection != nil {
+	if rejection := upstreamEncryptedTerminalRejection(ctx, s.redactAgentIdentitySensitiveBody(ctx, account, responseBody)); rejection != nil {
 		writeOpenAIEncryptedContentRejection(c, openAIHTTPErrorProtocol(c), rejection)
 		return &OpenAIRequestRejectionError{rejection}
 	}
@@ -1289,11 +1288,7 @@ func (s *OpenAIGatewayService) handleErrorResponsePassthrough(
 	upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 	upstreamDetail := ""
 	if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-		maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-		if maxBytes <= 0 {
-			maxBytes = 2048
-		}
-		upstreamDetail = truncateString(string(body), maxBytes)
+		upstreamDetail = string(body)
 	}
 	setOpsUpstreamError(c, resp.StatusCode, upstreamMsg, upstreamDetail)
 	logOpenAIInstructionsRequiredDebug(ctx, c, account, resp.StatusCode, upstreamMsg, requestBody, body)
@@ -1316,6 +1311,7 @@ func (s *OpenAIGatewayService) handleErrorResponsePassthrough(
 		Passthrough:          true,
 		Kind:                 "http_error",
 		Message:              upstreamMsg,
+		ruleBodyLimit:        opsRuleBodyLimit(s.cfg),
 		Detail:               upstreamDetail,
 		UpstreamResponseBody: upstreamDetail,
 		ResilienceCategory:   opsHTTPResilienceCategory(resp.StatusCode, resp.Header, body, upstreamMsg),
@@ -2118,11 +2114,7 @@ func (s *OpenAIGatewayService) recordOpenAIStreamUpstreamError(
 	}
 	detail := ""
 	if len(payload) > 0 && s != nil && s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-		maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-		if maxBytes <= 0 {
-			maxBytes = 2048
-		}
-		detail = truncateString(string(payload), maxBytes)
+		detail = string(payload)
 	}
 	if c != nil {
 		setOpsUpstreamError(c, statusCode, message, detail)
@@ -2135,6 +2127,7 @@ func (s *OpenAIGatewayService) recordOpenAIStreamUpstreamError(
 			Passthrough:        passthrough,
 			Kind:               kind,
 			Message:            message,
+			ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 			Detail:             detail,
 		}
 		if account != nil {
@@ -3013,7 +3006,7 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthroughWithReasoning(
 							// Responses terminal event instead of a bare JSON body.
 							stopKeepalive()
 							writeOpenAIStreamRuleError(ctx, c, status, errType, errMsg)
-							return passthroughReturn(resultWithUsage(), fmt.Errorf("upstream response failed: passthrough rule matched message=%s", errMsg))
+							return passthroughReturn(resultWithUsage(), newUpstreamError("upstream response failed: passthrough rule matched message=", errMsg, opaquestate.DigesterFromContext(ctx)))
 						}
 					}
 				}
@@ -3190,7 +3183,7 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthroughWithReasoning(
 						flusher.Flush()
 					}
 				} else {
-					WriteTargetProtocolError(c, PreOutputProtocolResponses, http.StatusBadGateway, "upstream_error", OpenAIUpstreamStreamTruncatedCode, "", "Upstream response stream ended before completion")
+					WriteTargetProtocolError(c, PreOutputProtocolResponses, http.StatusBadGateway, "upstream_error", OpenAIUpstreamStreamTruncatedCode, "", MarkOpsGatewayTerminalError(c, "Upstream response stream ended before completion"))
 				}
 			}
 			return passthroughReturn(resultWithUsage(), err)
@@ -3309,7 +3302,7 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthroughWithReasoning(
 				return resultWithUsage(), nil
 			}
 			if sawFailedEvent {
-				return resultWithUsage(), fmt.Errorf("upstream response failed: %s", failedMessage)
+				return resultWithUsage(), newUpstreamError("upstream response failed: ", failedMessage, opaquestate.DigesterFromContext(ctx))
 			}
 			schedCapture.noteNetworkError(err)
 			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
@@ -3340,13 +3333,13 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthroughWithReasoning(
 			return resultWithUsage(), fmt.Errorf("stream read error: %w", err)
 		}
 		if sawFailedEvent {
-			return resultWithUsage(), fmt.Errorf("upstream response failed: %s", failedMessage)
+			return resultWithUsage(), newUpstreamError("upstream response failed: ", failedMessage, opaquestate.DigesterFromContext(ctx))
 		}
 		if !clientDisconnected && !sawDone && !sawTerminalEvent && ctx.Err() == nil {
 			logger.FromContext(ctx).With(
 				zap.String("component", "service.openai_gateway"),
 				zap.Int64("account_id", account.ID),
-				zap.String("upstream_request_id", upstreamRequestID),
+				zap.String("upstream_request_id", logredact.UpstreamRequestID(upstreamRequestID, opaquestate.DigesterFromContext(ctx))),
 			).Info("OpenAI passthrough 上游流在未收到 [DONE] 时结束，疑似断流")
 			if !openAIStreamClientOutputStarted(c, clientOutputStarted) {
 				return resultWithUsage(),
@@ -3408,7 +3401,7 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthroughWithReasoning(
 		},
 		onStall: func(lastRead time.Time, deadlineArmed bool) (*openaiStreamingResultPassthrough, error, bool) {
 			if failureDelivered {
-				return resultWithUsage(), fmt.Errorf("upstream response failed: %s", failedMessage), true
+				return resultWithUsage(), newUpstreamError("upstream response failed: ", failedMessage, opaquestate.DigesterFromContext(ctx)), true
 			}
 			outputStarted := openAIStreamClientOutputStarted(c, clientOutputStarted)
 			threshold := resilienceStallThreshold(streamInterval, outputStarted)
@@ -3572,7 +3565,7 @@ func (s *OpenAIGatewayService) handleNonStreamingResponsePassthrough(
 			message = "Upstream response failed"
 		}
 		setOpsUpstreamError(c, http.StatusBadGateway, message, "")
-		return nil, fmt.Errorf("upstream response failed: %s", message)
+		return nil, newUpstreamError("upstream response failed: ", message, opaquestate.DigesterFromContext(ctx))
 	}
 	if !writeOpenAICompactSSEBridge(c, resp.StatusCode, body) {
 		c.Data(resp.StatusCode, contentType, body)
@@ -3641,7 +3634,7 @@ func (s *OpenAIGatewayService) handlePassthroughSSEToJSON(resp *http.Response, c
 		if failoverErr := s.nonStreamingTerminalFailureFailover(c, resp, account, true, terminalType, terminalSSEEvent, terminalPayload, msg, failureModel); failoverErr != nil {
 			return nil, failoverErr
 		}
-		return nil, s.writeOpenAINonStreamingProtocolError(resp, c, msg, openAIStreamErrorField(terminalPayload, "code").String())
+		return nil, s.writeOpenAIProtocolError(resp, c, msg, true, openAIStreamErrorField(terminalPayload, "code").String())
 	}
 	finalResponse, ok := openAIResponsesTerminalResponse(terminal, terminalPayload)
 	if !ok {

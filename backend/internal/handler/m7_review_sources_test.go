@@ -36,7 +36,7 @@ func TestM7ReviewErrorSourceMatrix(t *testing.T) {
 							h := &GatewayHandler{}
 							switch source {
 							case "balance":
-								status, code, message, _ := billingErrorDetails(service.NewInflightBalanceReservedError(0.8, 0.74))
+								status, code, message, _ := billingErrorDetails(nil, service.NewInflightBalanceReservedError(0.8, 0.74))
 								h.handleStreamingAwareError(c, status, code, message, started)
 							case "queue":
 								h.handleConcurrencyError(c, &WaitQueueFullError{SlotType: "user"}, "user", started)

@@ -7,12 +7,14 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/liulixin-lex/xy2api/ent"
 	"github.com/liulixin-lex/xy2api/internal/config"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/timezone"
 	"github.com/liulixin-lex/xy2api/migrations"
 
@@ -149,7 +151,7 @@ func InitEnt(cfg *config.Config) (*ent.Client, *sql.DB, error) {
 	client := ent.NewClient(ent.Driver(drv))
 
 	// 启动阶段：从配置或数据库中确保系统密钥可用。
-	if err := ensureBootstrapSecrets(migrationCtx, client, cfg); err != nil {
+	if err := bootstrapRuntimeSecrets(migrationCtx, client, cfg); err != nil {
 		_ = client.Close()
 		return nil, nil, err
 	}
@@ -181,4 +183,24 @@ func ensureSimpleModeStartup(ctx context.Context, client *ent.Client, cfg *confi
 		}
 	}
 	return ensureSimpleModeAdminConcurrency(ctx, client)
+}
+
+// Install only after bootstrap has resolved the shared secret.
+func bootstrapRuntimeSecrets(ctx context.Context, client *ent.Client, cfg *config.Config) error {
+	if err := ensureBootstrapSecrets(ctx, client, cfg); err != nil {
+		return err
+	}
+	installOpaqueDiagnosticDigester(cfg.JWT.Secret)
+	return nil
+}
+
+// Diagnostics can run without a digester.
+func installOpaqueDiagnosticDigester(secret string) {
+	digester, err := opaquestate.NewDigester([]byte(secret))
+	if err != nil {
+		opaquestate.SetDefaultDigester(nil)
+		log.Print("diagnostic digests unavailable")
+		return
+	}
+	opaquestate.SetDefaultDigester(digester)
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
 	"net/http"
 	"strings"
 	"time"
@@ -478,6 +479,7 @@ func (s *AntigravityGatewayService) handleAntigravityCompatHTTPError(
 			UpstreamRequestID:  resp.Header.Get("x-request-id"),
 			Kind:               "failover",
 			Message:            message,
+			ruleBodyLimit:      s.opsRuleBodyLimit(),
 			Detail:             s.getUpstreamErrorDetail(body),
 		}
 		if resp.StatusCode == http.StatusUnauthorized {
@@ -558,7 +560,7 @@ func (s *AntigravityGatewayService) writeMappedAntigravityCompatError(
 			"code":    nil,
 		},
 	})
-	return fmt.Errorf("upstream error: %d %s", upstreamStatus, message)
+	return newUpstreamError(fmt.Sprintf("upstream error: %d ", upstreamStatus), message, opaqueDiagnosticTenant(c))
 }
 
 func (s *AntigravityGatewayService) handleChatCompletionsNonStreamingFromAntigravity(

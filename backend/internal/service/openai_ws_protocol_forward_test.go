@@ -1125,6 +1125,10 @@ func TestOpenAIGatewayService_Forward_WSv2ConnectionLimitReachedRetryThenFallbac
 }
 
 func TestOpenAIGatewayService_Forward_WSv2PreviousResponseNotFoundRecoversByDroppingPreviousResponseID(t *testing.T) {
+	verifyOpenAIGatewayService_Forward_WSv2PreviousResponseNotFoundRecoversByDroppingPreviousResponseID(t, "resp_prev_missing")
+}
+
+func verifyOpenAIGatewayService_Forward_WSv2PreviousResponseNotFoundRecoversByDroppingPreviousResponseID(t *testing.T, previousID string) {
 	gin.SetMode(gin.TestMode)
 
 	var wsAttempts atomic.Int32
@@ -1234,9 +1238,9 @@ func TestOpenAIGatewayService_Forward_WSv2PreviousResponseNotFoundRecoversByDrop
 	}
 
 	configureOpenAIWSForwardFixtureContext(c, account)
-	issueOpenAIWSForwardFixtureParent(t, svc, account, "resp_prev_missing", "gpt-5.3-codex")
+	issueOpenAIWSForwardFixtureParent(t, svc, account, previousID, "gpt-5.3-codex")
 
-	body := []byte(`{"model":"gpt-5.3-codex","stream":false,"previous_response_id":"resp_prev_missing","input":[{"role":"user","content":"hello"}]}`)
+	body := []byte(`{"model":"gpt-5.3-codex","stream":false,"previous_response_id":"` + previousID + `","input":[{"role":"user","content":"hello"}]}`)
 	result, err := svc.Forward(context.Background(), c, account, body)
 	require.NoError(t, err)
 	require.NotNil(t, result)
@@ -1253,7 +1257,7 @@ func TestOpenAIGatewayService_Forward_WSv2PreviousResponseNotFoundRecoversByDrop
 	require.True(t, gjson.GetBytes(requests[0], "previous_response_id").Exists(), "首轮请求应保留 previous_response_id")
 	require.False(t, gjson.GetBytes(requests[1], "previous_response_id").Exists(), "恢复重试应移除 previous_response_id")
 	require.Len(t, gjson.GetBytes(requests[1], "input").Array(), 2, "recovery must send the complete issued history once")
-	require.Equal(t, openAIWSForwardFixtureParentPrefix+"resp_prev_missing", gjson.GetBytes(requests[1], "input.0.content").Str)
+	require.Equal(t, openAIWSForwardFixtureParentPrefix+previousID, gjson.GetBytes(requests[1], "input.0.content").Str)
 	require.Equal(t, "hello", gjson.GetBytes(requests[1], "input.1.content").Str)
 }
 
@@ -1580,6 +1584,10 @@ func TestOpenAIGatewayService_Forward_WSv2PreviousResponseNotFoundOnlyRecoversOn
 }
 
 func TestOpenAIGatewayService_Forward_WSv2InvalidEncryptedContentRecoversOnce(t *testing.T) {
+	verifyOpenAIGatewayService_Forward_WSv2InvalidEncryptedContentRecoversOnce(t, "resp_prev_encrypted")
+}
+
+func verifyOpenAIGatewayService_Forward_WSv2InvalidEncryptedContentRecoversOnce(t *testing.T, previousID string) {
 	gin.SetMode(gin.TestMode)
 
 	var wsAttempts atomic.Int32
@@ -1689,9 +1697,9 @@ func TestOpenAIGatewayService_Forward_WSv2InvalidEncryptedContentRecoversOnce(t 
 	}
 
 	configureOpenAIWSForwardFixtureContext(c, account)
-	issueOpenAIWSForwardFixtureParent(t, svc, account, "resp_prev_encrypted", "gpt-5.3-codex")
+	issueOpenAIWSForwardFixtureParent(t, svc, account, previousID, "gpt-5.3-codex")
 
-	body := []byte(`{"model":"gpt-5.3-codex","stream":false,"previous_response_id":"resp_prev_encrypted","include":["reasoning.encrypted_content"],"input":[{"type":"reasoning","encrypted_content":"gAAA"},{"type":"compaction","encrypted_content":"cAAA"},{"type":"input_text","text":"hello"}]}`)
+	body := []byte(`{"model":"gpt-5.3-codex","stream":false,"previous_response_id":"` + previousID + `","include":["reasoning.encrypted_content"],"input":[{"type":"reasoning","encrypted_content":"gAAA"},{"type":"compaction","encrypted_content":"cAAA"},{"type":"input_text","text":"hello"}]}`)
 	result, err := svc.Forward(context.Background(), c, account, body)
 	require.NoError(t, err)
 	require.NotNil(t, result)
@@ -1711,7 +1719,7 @@ func TestOpenAIGatewayService_Forward_WSv2InvalidEncryptedContentRecoversOnce(t 
 	require.True(t, gjson.GetBytes(requests[0], "previous_response_id").Exists(), "首轮请求应保留 previous_response_id")
 	require.True(t, gjson.GetBytes(requests[0], `input.0.encrypted_content`).Exists(), "首轮请求应保留 encrypted reasoning")
 	require.True(t, gjson.GetBytes(requests[0], `input.1.encrypted_content`).Exists(), "首轮请求应保留 encrypted compaction")
-	require.Equal(t, "resp_prev_encrypted", gjson.GetBytes(requests[1], "previous_response_id").Str, "encrypted repair must preserve its authorized parent")
+	require.Equal(t, previousID, gjson.GetBytes(requests[1], "previous_response_id").Str, "encrypted repair must preserve its authorized parent")
 	require.False(t, gjson.GetBytes(requests[1], `input.0.encrypted_content`).Exists(), "恢复重试应移除 encrypted reasoning item")
 	require.Equal(t, "input_text", gjson.GetBytes(requests[1], `input.0.type`).String())
 }

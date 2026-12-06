@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -125,7 +124,7 @@ func TestRecordCyberPolicyEvent_WritesLogWhenEnabled(t *testing.T) {
 	require.Equal(t, "cyber_policy", log.Action)
 	require.True(t, log.Flagged)
 	require.Equal(t, "cyber_policy", log.HighestCategory)
-	require.Contains(t, log.Error, "flagged")
+	require.NotContains(t, log.Error, "flagged")
 	require.False(t, log.AutoBanned)
 	// emailService is nil, so EmailSent must be false
 	require.False(t, log.EmailSent)
@@ -152,9 +151,8 @@ func TestRecordCyberPolicyEvent_WritesLogWhenEnabled(t *testing.T) {
 	// violation count >= 1 (side-effects ran)
 	require.GreaterOrEqual(t, log.ViolationCount, 1)
 
-	// Error field should also contain the upstream body JSON
-	require.True(t, strings.Contains(log.Error, "cyber_policy") || strings.Contains(log.Error, "flagged"),
-		"Error should mention flagged or cyber_policy")
+	// Keep the allow-listed code from the upstream error body.
+	require.Contains(t, log.Error, `"code":"cyber_policy"`)
 }
 
 func TestRecordCyberPolicyEvent_RespectsContentModerationScope(t *testing.T) {

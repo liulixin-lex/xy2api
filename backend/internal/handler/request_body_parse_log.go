@@ -1,54 +1,31 @@
 package handler
 
 import (
-	"strconv"
+	"encoding/json"
+	"errors"
 
-	"github.com/liulixin-lex/xy2api/internal/service"
 	"go.uber.org/zap"
 )
 
-// parseFailureSnippetLen bounds the head/tail snippets logged on body parse
-// failure. 256 bytes is enough to see the structural context (model field,
-// first content block / trailing brace) without dumping user payloads.
-const parseFailureSnippetLen = 256
-
-// logRequestBodyParseFailure records the real reason a request body failed
-// JSON parsing/validation. The client keeps receiving the generic
-// "Failed to parse request body"; the sanitized diagnostics (underlying
-// error with byte offset, body length, escaped head/tail snippets) land in
-// the server log only, so operators can distinguish genuinely invalid JSON
-// from a truncated or partially consumed body.
-//
-// err may be nil for call sites that validate with gjson.ValidBytes directly;
-// the diagnostic error is derived from the body in that case.
+// A JSON error can include the rejected value or field. Log only the shape of
+// the failure and the offset, even when a caller has already parsed the body.
 func logRequestBodyParseFailure(reqLog *zap.Logger, body []byte, err error) {
 	if reqLog == nil {
 		return
 	}
+	fields := []zap.Field{zap.Int("body_len", len(body))}
+	var syntax *json.SyntaxError
+	var mismatch *json.UnmarshalTypeError
 	if err == nil {
-		err = service.DescribeInvalidJSON(body)
+		err = json.Unmarshal(body, new(json.RawMessage))
 	}
-
-	head := body
-	var tail []byte
-	if len(body) > parseFailureSnippetLen {
-		head = body[:parseFailureSnippetLen]
-		tail = body[len(body)-parseFailureSnippetLen:]
-	}
-
-	fields := []zap.Field{
-		zap.Error(err),
-		zap.Int("body_len", len(body)),
-		zap.String("body_head", sanitizeBodySnippet(head)),
-	}
-	if len(tail) > 0 {
-		fields = append(fields, zap.String("body_tail", sanitizeBodySnippet(tail)))
+	switch {
+	case errors.As(err, &syntax) && syntax != nil:
+		fields = append(fields, zap.String("error_kind", "syntax"), zap.Int64("error_offset", syntax.Offset))
+	case errors.As(err, &mismatch) && mismatch != nil:
+		fields = append(fields, zap.String("error_kind", "type"), zap.Int64("error_offset", mismatch.Offset))
+	default:
+		fields = append(fields, zap.String("error_kind", "validation"))
 	}
 	reqLog.Warn("parse request body failed", fields...)
-}
-
-// sanitizeBodySnippet escapes control characters and invalid UTF-8 so the
-// snippet is always a single printable log line.
-func sanitizeBodySnippet(b []byte) string {
-	return strconv.Quote(string(b))
 }

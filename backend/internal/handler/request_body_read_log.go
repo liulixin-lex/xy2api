@@ -124,5 +124,5 @@ func writeRequestBodyReadFailure(c *gin.Context, reqLog *zap.Logger, err error, 
 		}
 		return
 	}
-	service.WriteTargetProtocolError(c, protocol, status, errType, code, "", message)
+	service.WriteTargetProtocolError(c, protocol, status, errType, code, "", service.MarkOpsGatewayTerminalError(c, message))
 }

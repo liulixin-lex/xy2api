@@ -2,13 +2,16 @@ package middleware
 
 import (
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
+	"runtime/debug"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	infraerrors "github.com/liulixin-lex/xy2api/internal/pkg/errors"
+	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
 	"github.com/liulixin-lex/xy2api/internal/pkg/response"
 )
 
@@ -17,31 +20,41 @@ import (
 // It preserves Gin's broken-pipe handling by not attempting to write a response
 // when the client connection is already gone.
 func Recovery() gin.HandlerFunc {
-	return gin.CustomRecoveryWithWriter(gin.DefaultErrorWriter, func(c *gin.Context, recovered any) {
-		recoveredErr, _ := recovered.(error)
-
-		if isBrokenPipe(recoveredErr) {
-			if recoveredErr != nil {
-				_ = c.Error(recoveredErr)
+	return func(c *gin.Context) {
+		defer func() {
+			recovered := recover()
+			if recovered == nil {
+				return
 			}
-			c.Abort()
-			return
-		}
+			if output := gin.DefaultErrorWriter; output != nil {
+				_, _ = fmt.Fprintf(output, "request panic (%s)\n%s", logger.PanicDiagnostic(recovered), debug.Stack())
+			}
+			recoveredErr, _ := recovered.(error)
 
-		if c.Writer.Written() {
-			c.Abort()
-			return
-		}
+			if isBrokenPipe(recoveredErr) {
+				if recoveredErr != nil {
+					_ = c.Error(recoveredErr)
+				}
+				c.Abort()
+				return
+			}
 
-		response.ErrorWithDetails(
-			c,
-			http.StatusInternalServerError,
-			infraerrors.UnknownMessage,
-			infraerrors.UnknownReason,
-			nil,
-		)
-		c.Abort()
-	})
+			if c.Writer.Written() {
+				c.Abort()
+				return
+			}
+
+			response.ErrorWithDetails(
+				c,
+				http.StatusInternalServerError,
+				infraerrors.UnknownMessage,
+				infraerrors.UnknownReason,
+				nil,
+			)
+			c.Abort()
+		}()
+		c.Next()
+	}
 }
 
 func isBrokenPipe(err error) bool {

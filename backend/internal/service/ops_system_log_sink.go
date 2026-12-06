@@ -282,7 +282,7 @@ func (s *OpsSystemLogSink) flushBatch(baseCtx context.Context, batch []*logger.L
 			createdAt = time.Now().UTC()
 		}
 
-		fields := copyMap(event.Fields)
+		fields := event.Fields
 		requestID := asString(fields["request_id"])
 		clientRequestID := asString(fields["client_request_id"])
 		platform := asString(fields["platform"])
@@ -300,7 +300,7 @@ func (s *OpsSystemLogSink) flushBatch(baseCtx context.Context, batch []*logger.L
 		accountID := asInt64Ptr(fields["account_id"])
 
 		// 统一脱敏后写入索引。
-		message := logredact.RedactText(strings.TrimSpace(event.Message))
+		message := logredact.RedactText(event.Message)
 		redactedExtra := logredact.RedactMap(fields)
 		extraJSONBytes, _ := json.Marshal(redactedExtra)
 		extraJSON := string(extraJSONBytes)
@@ -361,17 +361,6 @@ func (s *OpsSystemLogSink) Health() OpsSystemLogSinkHealth {
 		AvgWriteDelayMs: avgDelay,
 		LastError:       strings.TrimSpace(lastErr),
 	}
-}
-
-func copyMap(in map[string]any) map[string]any {
-	if len(in) == 0 {
-		return map[string]any{}
-	}
-	out := make(map[string]any, len(in))
-	for k, v := range in {
-		out[k] = v
-	}
-	return out
 }
 
 func asString(v any) string {

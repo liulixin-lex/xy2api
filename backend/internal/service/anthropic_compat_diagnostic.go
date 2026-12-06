@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/liulixin-lex/xy2api/internal/pkg/claude"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 )
@@ -88,11 +89,13 @@ func (s *AccountTestService) testAnthropicCompatConnection(c *gin.Context, accou
 	headers.Set("X-Claude-Code-Session-Id", uuid.NewString())
 	fail := func(code string, err error) error {
 		if profile == nil {
-			return s.sendErrorAndEnd(c, err.Error())
+			logAccountTestError(c, err.Error())
+			s.sendEvent(c, TestEvent{Type: "error", Error: clientErrorText(err)})
+			return err
 		}
-		s.sendEvent(c, TestEvent{Type: "compat_step", Code: code, Status: "failed", Error: err.Error()})
+		s.sendEvent(c, TestEvent{Type: "compat_step", Code: code, Status: "failed", Error: clientErrorText(err)})
 		logAccountTestError(c, err.Error())
-		s.sendAnthropicCompatDiagnosticComplete(c, false, err.Error())
+		s.sendAnthropicCompatDiagnosticComplete(c, false, clientErrorText(err))
 		return err
 	}
 	sendTurn := func() ([]json.RawMessage, error) {
@@ -200,7 +203,7 @@ func (s *AccountTestService) readAnthropicCompatDiagnosticTurn(c *gin.Context, r
 		if err != nil {
 			return nil, err
 		}
-		return nil, fmt.Errorf("API returned %d: %s", resp.StatusCode, body)
+		return nil, upstreamErrorWithProjection(fmt.Sprintf("API returned %d: ", resp.StatusCode), string(body), logredact.OpaqueErrorBody(body, opaqueDiagnosticTenant(c)))
 	}
 	stream, err := io.ReadAll(io.LimitReader(resp.Body, (8<<20)+1))
 	if err != nil {
@@ -304,7 +307,7 @@ func (s *AccountTestService) readAnthropicCompatDiagnosticTurn(c *gin.Context, r
 				reason = value
 			}
 		case "error":
-			consumeErr = fmt.Errorf("upstream diagnostic error: %s", gjson.GetBytes(data, "error.message").String())
+			consumeErr = newUpstreamError("upstream diagnostic error: ", gjson.GetBytes(data, "error.message").String(), opaqueDiagnosticTenant(c))
 		case "message_stop":
 			if !started || reason == "" || activeBlock >= 0 {
 				consumeErr = fmt.Errorf("incomplete Anthropic diagnostic terminal event")

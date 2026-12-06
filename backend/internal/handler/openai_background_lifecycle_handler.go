@@ -37,7 +37,7 @@ func (h *OpenAIGatewayHandler) BackgroundResource(c *gin.Context) {
 	key, ok := middleware2.GetAPIKeyFromContext(c)
 	subject, auth := middleware2.GetAuthSubjectFromContext(c)
 	if !ok || !auth {
-		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": gin.H{"type": "authentication_error", "message": "Valid API key required"}})
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": gin.H{"type": "authentication_error", "message": service.MarkOpsGatewayTerminalError(c, "Valid API key required")}})
 		return
 	}
 	var body []byte
@@ -53,7 +53,7 @@ func (h *OpenAIGatewayHandler) BackgroundResource(c *gin.Context) {
 		emptyObject = json.Unmarshal(body, &object) == nil && object != nil && len(object) == 0
 	}
 	if req.URL.RawQuery != "" || tooLarge || err != nil || len(body) > 0 && !emptyObject {
-		c.AbortWithStatusJSON(400, gin.H{"error": gin.H{"type": "invalid_request_error", "message": "Background lookups accept no query parameters or payload"}})
+		c.AbortWithStatusJSON(400, gin.H{"error": gin.H{"type": "invalid_request_error", "message": service.MarkOpsGatewayTerminalError(c, "Background lookups accept no query parameters or payload")}})
 		return
 	}
 	data, err := h.gatewayService.QueryBackground(req.Context(), key, subject.UserID, id, cancel)

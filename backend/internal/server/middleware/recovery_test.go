@@ -39,8 +39,29 @@ func TestRecovery_PanicLogContainsInfo(t *testing.T) {
 	require.Equal(t, http.StatusInternalServerError, w.Code)
 
 	logOutput := buf.String()
-	require.Contains(t, logOutput, "custom panic message for test", "日志应包含 panic 信息")
+	require.Contains(t, logOutput, "request panic (string (len=29))")
+	require.NotContains(t, logOutput, "custom panic message for test")
 	require.Contains(t, logOutput, "recovery_test.go", "日志应包含堆栈跟踪文件名")
+}
+
+func TestRecoveryPreservesRuntimeErrorText(t *testing.T) {
+	var buf bytes.Buffer
+	originalWriter := gin.DefaultErrorWriter
+	gin.DefaultErrorWriter = &buf
+	t.Cleanup(func() { gin.DefaultErrorWriter = originalWriter })
+	router := gin.New()
+	router.Use(Recovery())
+	router.GET("/panic", func(c *gin.Context) {
+		_ = c.Request.Header.Values("missing")[1]
+	})
+
+	response := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/panic", nil)
+	req.Header.Set("X-Api-Key", "fixture-key-should-not-be-dumped")
+	router.ServeHTTP(response, req)
+	require.Equal(t, http.StatusInternalServerError, response.Code)
+	require.Contains(t, buf.String(), "runtime error: index out of range [1] with length 0")
+	require.NotContains(t, buf.String(), "fixture-key-should-not-be-dumped")
 }
 
 func TestRecovery(t *testing.T) {

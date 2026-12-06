@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
+
 	"io"
 	"mime"
 	"mime/multipart"
@@ -1270,11 +1272,7 @@ func (s *OpenAIGatewayService) handleGrokMediaErrorResponse(
 
 	upstreamDetail := ""
 	if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-		maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-		if maxBytes <= 0 {
-			maxBytes = 2048
-		}
-		upstreamDetail = truncateString(string(body), maxBytes)
+		upstreamDetail = string(body)
 	}
 	setOpsUpstreamError(c, resp.StatusCode, upstreamMsg, upstreamDetail)
 	if isGrokContentPolicyRejection(resp.StatusCode, body) {
@@ -1289,11 +1287,12 @@ func (s *OpenAIGatewayService) handleGrokMediaErrorResponse(
 			UpstreamRequestID:  requestIDHeader,
 			Kind:               "http_error",
 			Message:            clientMsg,
+			ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 			Detail:             upstreamDetail,
 		})
 		MarkResponseCommitted(c)
 		writeGrokMediaErrorResponse(c, http.StatusForbidden, "invalid_request_error", clientMsg)
-		return nil, fmt.Errorf("grok content policy rejection: %s", clientMsg)
+		return nil, newUpstreamError("grok content policy rejection: ", clientMsg, opaquestate.DigesterFromContext(ctx))
 	}
 
 	if status, errType, errMsg, matched := applyErrorPassthroughRule(
@@ -1307,7 +1306,7 @@ func (s *OpenAIGatewayService) handleGrokMediaErrorResponse(
 	); matched {
 		MarkResponseCommitted(c)
 		writeGrokMediaErrorResponse(c, status, errType, errMsg)
-		return nil, fmt.Errorf("upstream error: %d (passthrough rule matched) message=%s", resp.StatusCode, upstreamMsg)
+		return nil, newUpstreamError(fmt.Sprintf("upstream error: %d (passthrough rule matched) message=", resp.StatusCode), upstreamMsg, opaquestate.DigesterFromContext(ctx))
 	}
 
 	if !account.ShouldHandleErrorCode(resp.StatusCode) {
@@ -1321,11 +1320,12 @@ func (s *OpenAIGatewayService) handleGrokMediaErrorResponse(
 			UpstreamRequestID:  requestIDHeader,
 			Kind:               "http_error",
 			Message:            upstreamMsg,
+			ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 			Detail:             upstreamDetail,
 		})
 		MarkResponseCommitted(c)
 		writeGrokMediaErrorResponse(c, http.StatusInternalServerError, "upstream_error", "Upstream gateway error")
-		return nil, fmt.Errorf("upstream error: %d (not in custom error codes) message=%s", resp.StatusCode, upstreamMsg)
+		return nil, newUpstreamError(fmt.Sprintf("upstream error: %d (not in custom error codes) message=", resp.StatusCode), upstreamMsg, opaquestate.DigesterFromContext(ctx))
 	}
 
 	kind := "http_error"
@@ -1343,6 +1343,7 @@ func (s *OpenAIGatewayService) handleGrokMediaErrorResponse(
 		Kind:               kind,
 		ResilienceCategory: opsHTTPResilienceCategory(resp.StatusCode, resp.Header, body, upstreamMsg, account),
 		Message:            upstreamMsg,
+		ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 		Detail:             upstreamDetail,
 	})
 	if kind == "failover" {
@@ -1361,7 +1362,7 @@ func (s *OpenAIGatewayService) handleGrokMediaErrorResponse(
 
 	MarkResponseCommitted(c)
 	writeGrokMediaErrorResponse(c, resp.StatusCode, grokMediaErrorType(resp.StatusCode), upstreamMsg)
-	return nil, fmt.Errorf("upstream error: %d %s", resp.StatusCode, upstreamMsg)
+	return nil, newUpstreamError(fmt.Sprintf("upstream error: %d ", resp.StatusCode), upstreamMsg, opaquestate.DigesterFromContext(ctx))
 }
 
 func grokMediaErrorType(statusCode int) string {

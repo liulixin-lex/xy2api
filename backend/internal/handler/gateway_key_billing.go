@@ -35,25 +35,25 @@ type keyBillingInfoResponse struct {
 func (h *GatewayHandler) KeyBillingInfo(c *gin.Context) {
 	apiKey, ok := middleware2.GetAPIKeyFromContext(c)
 	if !ok {
-		h.errorResponse(c, http.StatusUnauthorized, "authentication_error", "Invalid API key")
+		h.errorResponse(c, http.StatusUnauthorized, "authentication_error", service.MarkOpsGatewayTerminalError(c, "Invalid API key"))
 		return
 	}
 	if h.cfg != nil && h.cfg.RunMode == config.RunModeSimple {
-		h.errorResponse(c, http.StatusNotFound, "not_found_error", "Billing information is not supported in simple mode")
+		h.errorResponse(c, http.StatusNotFound, "not_found_error", service.MarkOpsGatewayTerminalError(c, "Billing information is not supported in simple mode"))
 		return
 	}
 	if apiKey.GroupID == nil {
-		h.errorResponse(c, http.StatusForbidden, "permission_error", "API key is not assigned to a group")
+		h.errorResponse(c, http.StatusForbidden, "permission_error", service.MarkOpsGatewayTerminalError(c, "API key is not assigned to a group"))
 		return
 	}
 	if apiKey.Group == nil {
-		h.errorResponse(c, http.StatusInternalServerError, "api_error", "Billing information is unavailable")
+		h.errorResponse(c, http.StatusInternalServerError, "api_error", service.MarkOpsGatewayTerminalError(c, "Billing information is unavailable"))
 		return
 	}
 
 	resolvedRate, ok := h.resolveKeyBillingRate(c, apiKey)
 	if !ok {
-		h.errorResponse(c, http.StatusInternalServerError, "api_error", "Billing information is unavailable")
+		h.errorResponse(c, http.StatusInternalServerError, "api_error", service.MarkOpsGatewayTerminalError(c, "Billing information is unavailable"))
 		return
 	}
 

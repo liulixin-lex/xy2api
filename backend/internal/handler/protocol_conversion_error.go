@@ -27,6 +27,9 @@ func handleUnsupportedProtocolConversion(c *gin.Context, err error, protocol str
 		return true // A service already emitted this rejection.
 	}
 	message := conversion.Error()
+	if conversion.GatewayText() {
+		service.MarkOpsGatewayTerminalError(c, message)
+	}
 	if streamStarted || committed || c.Writer.Written() {
 		service.MarkOpsStreamError(c, "invalid_request_error", message, http.StatusBadRequest)
 		switch protocol {

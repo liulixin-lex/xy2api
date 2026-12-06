@@ -121,7 +121,7 @@ func TestConversionRetryQualification(t *testing.T) {
 			case "other_reason":
 				err.Reason = "ambiguous output identity"
 			}
-			retry := openAIConversionRetryError(c, &http.Response{StatusCode: 200}, &Account{ID: 1}, "fixture", usage, "", "conversion failed", err)
+			retry := openAIConversionRetryError(c, &http.Response{StatusCode: 200}, &Account{ID: 1}, "fixture", usage, "", gatewayConversionText("conversion failed"), err)
 			if name == "eligible" || name == "heartbeat" {
 				require.NotNil(t, retry)
 				require.Equal(t, 200, retry.StatusCode)
@@ -223,7 +223,7 @@ func TestConversionRetryChecksRepairedWireShape(t *testing.T) {
 			wire = `{"model":"fixture","input":"complete local history"}`
 		}
 		captureConversionTestWire(t, c, &Account{ID: 1}, wire)
-		failure := openAIConversionRetryError(c, &http.Response{StatusCode: 200}, &Account{ID: 1}, "fixture", false, "", "conversion failed", &apicompat.UpstreamConversionError{SourceProtocol: "responses", Field: "output", Reason: "conflicting output identity"})
+		failure := openAIConversionRetryError(c, &http.Response{StatusCode: 200}, &Account{ID: 1}, "fixture", false, "", gatewayConversionText("conversion failed"), &apicompat.UpstreamConversionError{SourceProtocol: "responses", Field: "output", Reason: "conflicting output identity"})
 		require.Equal(t, repaired, failure != nil, "only the actual wire's continuation state controls the structural gate")
 	}
 }
@@ -267,7 +267,7 @@ func TestConversionRetryCandidatesRecheckEveryConstraint(t *testing.T) {
 			c, _ := conversionRetryTestContext(t, `{"model":"m","messages":[{"role":"user","content":"hello"}]}`)
 			captureConversionTestWire(t, c, &accounts[0], `{"model":"m","input":"hello"}`)
 			c.Request = c.Request.WithContext(context.WithValue(c.Request.Context(), openAIProfitControlGateCtxKey{}, &openAIProfitControlGate{groupID: 7, platform: PlatformOpenAI, ceilingOn: true, threshold: 0.5, pricingAt: now}))
-			failure := openAIConversionRetryError(c, &http.Response{StatusCode: 200}, &accounts[0], "m", false, "", "conversion failed", &apicompat.UpstreamConversionError{SourceProtocol: "responses", Field: "output", Reason: "conflicting output identity"})
+			failure := openAIConversionRetryError(c, &http.Response{StatusCode: 200}, &accounts[0], "m", false, "", gatewayConversionText("conversion failed"), &apicompat.UpstreamConversionError{SourceProtocol: "responses", Field: "output", Reason: "conflicting output identity"})
 			require.NotNil(t, failure)
 			require.True(t, f.svc.StartOpenAIConversionRetry(c, &accounts[0], failure))
 			selected, _, err := f.svc.SelectAccountWithSchedulerForCapability(c.Request.Context(), ptrInt64Selection(7), "", "", "m", nil, OpenAIUpstreamTransportHTTPSSE, OpenAIEndpointCapabilityChatCompletions, false, false, true, PlatformOpenAI)
@@ -307,7 +307,7 @@ func TestConversionRetryPassthroughMappingAtSlot(t *testing.T) {
 			c, _ := conversionRetryTestContext(t, `{"model":"public","messages":[{"role":"user","content":"hello"}]}`)
 			c.Request = c.Request.WithContext(WithChatRequestRequirement(c.Request.Context(), ChatRequestRequirement{OriginalModel: "public", DispatchModel: dispatch}))
 			captureConversionTestWire(t, c, &accounts[0], `{"model":"gpt-5.4","input":"hello"}`)
-			failure := openAIConversionRetryError(c, &http.Response{StatusCode: 200}, &accounts[0], dispatch, false, "", "fixture", &apicompat.UpstreamConversionError{SourceProtocol: "responses", Field: "output", Reason: "conflicting output identity"})
+			failure := openAIConversionRetryError(c, &http.Response{StatusCode: 200}, &accounts[0], dispatch, false, "", gatewayConversionText("fixture"), &apicompat.UpstreamConversionError{SourceProtocol: "responses", Field: "output", Reason: "conflicting output identity"})
 			require.NotNil(t, failure)
 			require.True(t, f.svc.StartOpenAIConversionRetry(c, &accounts[0], failure))
 			result, _, err := f.svc.SelectAccountWithSchedulerForCapability(c.Request.Context(), ptrInt64Selection(7), "", "", dispatch, nil, OpenAIUpstreamTransportHTTPSSE, OpenAIEndpointCapabilityChatCompletions, false, false, true, PlatformOpenAI)
@@ -330,7 +330,7 @@ func TestConversionRetryCannotBypassBusySlot(t *testing.T) {
 	f.loads.acquireResults = map[int64]bool{2: false}
 	c, _ := conversionRetryTestContext(t, `{"model":"m","messages":[{"role":"user","content":"hello"}]}`)
 	captureConversionTestWire(t, c, &f.repo.accounts[0], `{"model":"m","input":"hello"}`)
-	failure := openAIConversionRetryError(c, &http.Response{StatusCode: 200}, &f.repo.accounts[0], "m", false, "", "conversion failed", &apicompat.UpstreamConversionError{SourceProtocol: "responses", Field: "output", Reason: "conflicting output identity"})
+	failure := openAIConversionRetryError(c, &http.Response{StatusCode: 200}, &f.repo.accounts[0], "m", false, "", gatewayConversionText("conversion failed"), &apicompat.UpstreamConversionError{SourceProtocol: "responses", Field: "output", Reason: "conflicting output identity"})
 	require.NotNil(t, failure)
 	require.True(t, f.svc.StartOpenAIConversionRetry(c, &f.repo.accounts[0], failure))
 	selected, _, err := f.svc.SelectAccountWithSchedulerForCapability(c.Request.Context(), ptrInt64Selection(7), "", "", "m", nil, OpenAIUpstreamTransportHTTPSSE, OpenAIEndpointCapabilityChatCompletions, false, false, true, PlatformOpenAI)
@@ -353,7 +353,7 @@ func TestConversionRetryStickyBoundary(t *testing.T) {
 			if scenario == "ineligible" {
 				c.Request = c.Request.WithContext(context.WithValue(c.Request.Context(), requestReplaySafetyContextKey{}, false))
 			}
-			failure := openAIConversionRetryError(c, &http.Response{StatusCode: 200}, target, "fixture", false, "", "conversion failed", conversion)
+			failure := openAIConversionRetryError(c, &http.Response{StatusCode: 200}, target, "fixture", false, "", gatewayConversionText("conversion failed"), conversion)
 			if scenario == "ineligible" {
 				require.Nil(t, failure)
 				FinishOpenAIStickyForward(c.Request.Context(), target.ID, nil, conversion)

@@ -75,11 +75,7 @@ func (s *OpenAIGatewayService) failoverOpenAIModelAvailability(ctx context.Conte
 	}
 	detail := ""
 	if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-		maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-		if maxBytes <= 0 {
-			maxBytes = 2048
-		}
-		detail = truncateString(string(body), maxBytes)
+		detail = string(body)
 	}
 	category := ""
 	if resilience.Current().FailureOn() {
@@ -97,6 +93,7 @@ func (s *OpenAIGatewayService) failoverOpenAIModelAvailability(ctx context.Conte
 		Passthrough:          passthrough,
 		Kind:                 kind,
 		Message:              message,
+		ruleBodyLimit:        opsRuleBodyLimit(s.cfg),
 		Detail:               detail,
 		UpstreamResponseBody: detail,
 		ResilienceCategory:   category,

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"net/http"
 	"testing"
 
@@ -88,7 +89,7 @@ func TestOpenAIWSErrorEventHelpers_ConsistentWithWrapper(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, rawStatus)
 
 	wrappedCode, wrappedType, wrappedMsg := summarizeOpenAIWSErrorEventFields(message)
-	rawCode, rawType, rawMsg := summarizeOpenAIWSErrorEventFieldsFromRaw(codeRaw, errTypeRaw, errMsgRaw)
+	rawCode, rawType, rawMsg := summarizeOpenAIWSErrorEventFieldsFromRaw(opaquestate.TenantDigester{}, codeRaw, errTypeRaw, errMsgRaw)
 	require.Equal(t, wrappedCode, rawCode)
 	require.Equal(t, wrappedType, rawType)
 	require.Equal(t, wrappedMsg, rawMsg)

@@ -5,8 +5,8 @@ import (
 	"strings"
 )
 
-// Error diagnostics can contain echoed request fields. Remove opaque protocol
-// payloads before queueing without changing the request or error classification.
+// redactOpsProtocolJSON serves the client-facing credential scrubber, which
+// needs a protocol-shaped error body.
 func redactOpsProtocolJSON(raw string) string {
 	var value any
 	if decodeOpenAIJSONUseNumber([]byte(raw), &value) != nil {
