@@ -694,7 +694,7 @@ func gjsonSamplingValue(body []byte, path string) claude.SamplingValue {
 //
 // 策略 (anthropic-strict only)：
 //   - 当 thinking.type 不是 "enabled"/"adaptive"：移除所有 thinking 相关块
-//   - 当 thinking.type 是 "enabled"/"adaptive"：移除缺失/无效 signature 的 thinking 块（避免 400）
+//   - 当 thinking.type 是 "enabled"/"adaptive"：按 signature 校验 thinking 块，按 data 校验 redacted_thinking 块
 //   - 对要求签名历史完整的 5.5 模型，一旦有无效块，移除历史中的全部 thinking 块
 func FilterThinkingBlocks(body []byte, mappedModel string) []byte {
 	if !ShouldPreFilterThinkingBlocks(mappedModel) {
@@ -1441,7 +1441,7 @@ func FilterSignatureSensitiveBlocksForRetry(body []byte, mappedModel string) []b
 // filterThinkingBlocksInternal removes invalid thinking blocks from request
 // 策略：
 //   - 当 thinking.type 不是 "enabled"/"adaptive"：移除所有 thinking 相关块
-//   - 当 thinking.type 是 "enabled"/"adaptive"：移除缺失/无效 signature 的 thinking 块
+//   - 当 thinking.type 是 "enabled"/"adaptive"：按 signature 校验 thinking 块，按 data 校验 redacted_thinking 块
 //   - 对 5.5 模型，只要历史中有无效 thinking，就移除所有 thinking/redacted_thinking，
 //     避免留下不连续的签名历史
 func filterThinkingBlocksInternal(body []byte, alwaysThinking bool) []byte {
@@ -1499,17 +1499,11 @@ func filterThinkingBlocksInternal(body []byte, alwaysThinking bool) []byte {
 			blockType, _ := blockMap["type"].(string)
 
 			if blockType == "thinking" || blockType == "redacted_thinking" {
-				// When thinking is enabled and this is an assistant message,
-				// only keep thinking blocks with valid signatures
 				if thinkingEnabled && role == "assistant" {
-					if alwaysThinking && blockType == "redacted_thinking" {
-						if data, ok := blockMap["data"].(string); ok && data != "" {
-							newContent = append(newContent, block)
-							continue
-						}
-					}
 					signature, _ := blockMap["signature"].(string)
-					if signature != "" && signature != antigravity.DummyThoughtSignature {
+					data, _ := blockMap["data"].(string)
+					if (blockType == "thinking" && signature != "" && signature != antigravity.DummyThoughtSignature) ||
+						(blockType == "redacted_thinking" && data != "") {
 						newContent = append(newContent, block)
 						continue
 					}
