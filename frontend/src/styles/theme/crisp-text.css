@@ -79,6 +79,36 @@
     var(--sp-air);
 }
 :root[data-fx~="space"] .app-bg { display: none; }
+/* 第二十一轮 A：高分屏（设备像素比 ≥ 1.5，Windows 150% 缩放起）上，同一套晕染改画在根元素下面一层固定定位的 ::before 上
+   （z-index: -1，压在根的实色底上、所有内容下面；不随内容滚动，自己是一个不透明的合成层，滚动时不重画），根只铺实色底。
+   原因：根上的 fixed 背景让 Chrome 每滚一帧都重画、重新光栅化整个文档（R20 实测 /keys 1920 每帧主线程约 14 ms、光栅约
+   47 ms）。像素比 < 1.5 时 Chrome 为了 ClearType 把它画进滚动内容层（不透明，字有 ClearType，代价是每帧重画）；
+   像素比 ≥ 1.5 时 Chrome 本来就不保 ClearType（滚动内容层透明，主区的字是灰度），这里换成固定层，字、颜色逐像素不变，
+   只少了每帧的重画。像素比 < 1.5 保持原样：那里换成固定层会让主区一大片字（表格、仪表盘、标签）丢掉 ClearType。
+   四层晕染和上面一模一样，只是不写 fixed（固定的是这一层本身）；测试逐层核对两处一致。
+   只换 Chrome 一类（Blink）和桌面 Safari（实测逐像素一致）：iOS（-webkit-touch-callout 只有 iOS 的 WebKit 认）那里的 Safari
+   不支持 fixed 背景，晕染一直随文档走，换成固定层反而变样；Firefox（-moz-orient 只有 Firefox 认）本来就不为它重画，换了反而在滚到底时
+   顶边差几级灰，不动。手机外壳（820px 以下）也不动：安卓地址栏收起时固定层的尺寸跟根背景不同，没在真机上核对过。 */
+@media (min-resolution: 1.5dppx) and (min-width: 821px) {
+  @supports not ((-webkit-touch-callout: none) or (-moz-orient: inline)) {
+    :root[data-fx~="space"] { background: var(--sp-air); }
+    :root[data-fx~="space"]::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background:
+        var(--sp-wash),
+        linear-gradient(180deg, var(--sp-air) 0, color-mix(in oklab, var(--sp-air) 65%, transparent) 70px, transparent 160px),
+        linear-gradient(32deg, color-mix(in oklab, var(--wash-mint) calc(var(--sp-wash-k) * 100%), transparent) 0%,
+          color-mix(in oklab, var(--wash-mint) calc(var(--sp-wash-k) * 55%), transparent) 22%, transparent 52%),
+        linear-gradient(238deg, color-mix(in oklab, var(--wash-sky) calc(var(--sp-wash-k) * 100%), transparent) 0%,
+          color-mix(in oklab, var(--wash-sky) calc(var(--sp-wash-k) * 50%), transparent) 24%, transparent 56%),
+        var(--sp-air);
+    }
+  }
+}
 
 /* 2. 侧栏。侧栏本身固定定位、单独合成；底色画在 .sidebar__panel 上，原来是 78–82% 的半透明，导航又是一个可滚的透明层：
    整列导航都是灰度字。静止时底色改成实色，导航滚动层也铺同一实色；折叠动画进行中（.sidebar-sliding）导航不铺，
