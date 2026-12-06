@@ -34,10 +34,10 @@ type anthropicStreamStage struct {
 
 func newAnthropicStreamStage(ctx context.Context, c *gin.Context, headers func()) *anthropicStreamStage {
 	s := &anthropicStreamStage{ctx: ctx, c: c, headers: headers}
-	if resilience.Current().PreludeStagingOn() {
+	if staging, clientDone := anthropicPreludeStaging(ctx); staging {
 		s.stage = newDefaultOpenAIFirstOutputStage()
 		s.scanGuard.Store(true)
-		s.cancel = ctx.Done()
+		s.cancel = clientDone
 		if resilienceTextBudget(ctx) != nil {
 			s.plan = resilience.StateFrom(ctx).ResponseStagePlan(time.Now())
 			s.timer = time.NewTimer(s.plan.Effective())
@@ -47,6 +47,15 @@ func newAnthropicStreamStage(ctx context.Context, c *gin.Context, headers func()
 		headers()
 	}
 	return s
+}
+
+// anthropicPreludeStaging also supplies the client cancellation signal shared
+// by the ordinary stream and the late resend's opening scan.
+func anthropicPreludeStaging(ctx context.Context) (bool, <-chan struct{}) {
+	if resilience.Current().PreludeStagingOn() {
+		return true, ctx.Done()
+	}
+	return false, nil
 }
 
 // noteTimeout intentionally emits no attempt event: this path had none in 0.5.11.
@@ -105,7 +114,7 @@ func anthropicEventClass(event, data string) resilience.EventClass {
 
 // submit only accepts complete events. A failed release with any bytes written
 // is irreversible, even if the short write stopped inside an opening event.
-func (s *anthropicStreamStage) submit(block string) (resilience.EventClass, error) {
+func (s *anthropicStreamStage) submit(block string, failureProjection ...func(string) string) (resilience.EventClass, error) {
 	event, data := anthropicSSEEvent(block)
 	class := anthropicEventClass(event, data)
 	if s.holding() && s.ctx.Err() != nil {
@@ -128,7 +137,11 @@ func (s *anthropicStreamStage) submit(block string) (resilience.EventClass, erro
 		}
 	}
 	if class.Kind == resilience.TerminalFailure {
-		block = "event: error\ndata: " + string(projectAnthropicStreamError([]byte(data))) + "\n\n"
+		clientData := data
+		if len(failureProjection) > 0 && failureProjection[0] != nil {
+			clientData = failureProjection[0](data)
+		}
+		block = "event: error\ndata: " + string(projectAnthropicStreamError([]byte(clientData))) + "\n\n"
 	}
 	n, err := io.WriteString(s.c.Writer, block)
 	if err == nil && n != len(block) {

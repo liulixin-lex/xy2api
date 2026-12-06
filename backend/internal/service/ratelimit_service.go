@@ -327,6 +327,20 @@ func (s *RateLimitService) CheckErrorPolicy(ctx context.Context, account *Accoun
 	return ErrorPolicyNone
 }
 
+func accountBadRequestDisablePrefix(account *Account, message string) string {
+	message = strings.ToLower(message)
+	switch {
+	case strings.Contains(message, "organization has been disabled"):
+		return "Organization disabled (400): "
+	case account.Platform == PlatformAnthropic && strings.Contains(message, "credit balance"):
+		return "Credit balance exhausted (400): "
+	case strings.Contains(message, "identity verification is required"):
+		return "Identity verification required (400): "
+	default:
+		return ""
+	}
+}
+
 // HandleUpstreamError 处理上游错误响应，标记账号状态。
 // requestedModel identifies an inference attempt; non-inference actions that
 // also carry a model must use handleUpstreamError with inference=false.
@@ -479,23 +493,10 @@ func (s *RateLimitService) handleUpstreamError(ctx context.Context, account *Acc
 
 	switch statusCode {
 	case 400:
-		// "organization has been disabled" → 永久禁用
-		if strings.Contains(strings.ToLower(upstreamMsg), "organization has been disabled") {
-			msg := "Organization disabled (400): " + upstreamMsg
-			s.handleAuthError(ctx, account, msg)
-			shouldDisable = true
-		} else if account.Platform == PlatformAnthropic && strings.Contains(strings.ToLower(upstreamMsg), "credit balance") {
-			// Anthropic API key 余额不足（语义等同 402），停止调度
-			msg := "Credit balance exhausted (400): " + upstreamMsg
-			s.handleAuthError(ctx, account, msg)
-			shouldDisable = true
-		} else if strings.Contains(strings.ToLower(upstreamMsg), "identity verification is required") {
-			// KYC 身份验证要求 → 永久禁用，账号需完成身份验证后才能恢复
-			msg := "Identity verification required (400): " + upstreamMsg
-			s.handleAuthError(ctx, account, msg)
+		if prefix := accountBadRequestDisablePrefix(account, upstreamMsg); prefix != "" {
+			s.handleAuthError(ctx, account, prefix+upstreamMsg)
 			shouldDisable = true
 		}
-		// 其他 400 错误（如参数问题）不处理，不禁用账号
 	case 401:
 		// 外审第9轮:Spark 影子无独立凭据,401 是母账号 token 问题——失效缓存 / refresh_token 判断 /
 		// 永久禁用 / 临时不可调度都必须落到凭据 owner(母账号),否则影子(无 refresh_token)必中

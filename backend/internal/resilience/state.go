@@ -19,6 +19,7 @@ type RequestState struct {
 	geminiBare429Account  int64
 	collabParent          *RequestState
 	collabSettings        atomic.Pointer[Settings]
+	claudeSignatureBucket atomic.Uint32
 	collab                *CollabRequestState
 	clientOutputBytes     atomic.Int64
 	upstreamHTTPStatus    int
@@ -226,6 +227,7 @@ func (s *RequestState) SetSession(groupID int64, sessionHash string, rec Session
 	defer unlock()
 	s.mu.Lock()
 	s.sessionGroupID, s.sessionHash, s.sessionRec = groupID, sessionHash, rec
+	s.updateClaudeSignatureBucketLocked(s.collabSettings.Load())
 	s.mu.Unlock()
 	s.noteTurnSession(sessionHash)
 }
@@ -657,7 +659,9 @@ func SelectionEligibility[T any](s *RequestState) (gate T) {
 // NewRequestState creates an empty state.
 func NewRequestState() *RequestState {
 	s := &RequestState{requestID: uuid.NewString()}
-	s.collabSettings.Store(Current())
+	snapshot := Current()
+	s.collabSettings.Store(snapshot)
+	s.updateClaudeSignatureBucketLocked(snapshot)
 	return s
 }
 
@@ -725,7 +729,12 @@ func WithRequestState(ctx context.Context, st *RequestState) context.Context {
 	if st == nil {
 		return ctx
 	}
-	st.freezeCollabSettings()
+	if st.collabSettings.Load() == nil {
+		st.freezeCollabSettings()
+		st.mu.Lock()
+		st.updateClaudeSignatureBucketLocked(st.collabSettings.Load())
+		st.mu.Unlock()
+	}
 	return maskForeignTurn(context.WithValue(ctx, stateKey{}, st), st)
 }
 
@@ -747,6 +756,7 @@ func (s *RequestState) SetGroup(groupID int64) {
 	defer unlock()
 	s.mu.Lock()
 	s.groupID = groupID
+	s.updateClaudeSignatureBucketLocked(s.collabSettings.Load())
 	s.mu.Unlock()
 	s.noteTurnGroup()
 }
@@ -990,6 +1000,7 @@ func (s *RequestState) MarkFallback(originGroupID int64) bool {
 	}
 	s.fallbackUsed = true
 	s.originGroupID = originGroupID
+	s.updateClaudeSignatureBucketLocked(s.collabSettings.Load())
 	s.mu.Unlock()
 	s.noteTurnGroup()
 	return true

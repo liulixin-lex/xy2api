@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/claude"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
@@ -51,6 +52,26 @@ func (s *GatewayService) shouldFailoverUpstreamError(statusCode int) bool {
 		return true
 	default:
 		return statusCode >= 500
+	}
+}
+
+type upstreamHTTPFailover uint8
+
+const (
+	upstreamHTTPNoFailover upstreamHTTPFailover = iota
+	upstreamHTTPClassifiedFailover
+	upstreamHTTPConfigured400Failover
+)
+
+// upstreamHTTPFailoverRoute is shared by forwarding and resend admission.
+func (s *GatewayService) upstreamHTTPFailoverRoute(status int, headers http.Header, body []byte) upstreamHTTPFailover {
+	switch {
+	case s.shouldFailoverUpstreamError(status) || shouldFailoverClassifiedUpstreamError(status, headers, body):
+		return upstreamHTTPClassifiedFailover
+	case status == http.StatusBadRequest && s.cfg != nil && s.cfg.Gateway.FailoverOn400 && s.shouldFailoverOn400(body):
+		return upstreamHTTPConfigured400Failover
+	default:
+		return upstreamHTTPNoFailover
 	}
 }
 
@@ -397,6 +418,18 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 			result.ReasoningEffort = NormalizeClaudeOutputEffort(gjson.GetBytes(lastWireBody, "output_config.effort").String())
 		}
 	}()
+	var late claudeLateSignatureRetry
+	var signatureClock resilience.ClaudeSignatureClockMode
+	var signatureObservation claudeLateSignatureObservation
+	if account.Platform == PlatformAnthropic {
+		signatureClock, signatureObservation.entry.Bucket = resilience.ClaudeSignatureClockFrom(ctx)
+		if !signatureObservation.entry.Bucket.IsZero() {
+			signatureObservation.rec = opaquestate.FromContext(ctx)
+			if signatureObservation.rec != nil {
+				defer signatureObservation.finish()
+			}
+		}
+	}
 	retryStart := time.Now()
 	attemptModel := originalModel
 	if account.Platform == PlatformAnthropic {
@@ -461,7 +494,8 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 			if readErr == nil {
 				_ = resp.Body.Close()
 
-				if s.shouldRectifySignatureError(ctx, account, respBody, reqModel) {
+				signatureMatch := s.signatureRectificationMatch(ctx, account, respBody, reqModel)
+				if signatureMatch.matched() {
 					profile := resilience.StateFrom(ctx).AttemptProfile()
 					profile.Warm = false
 					resilience.StateFrom(ctx).SetAttemptProfile(profile)
@@ -494,10 +528,43 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 							strings.Contains(m, "function_response")
 					}
 
-					// 避免在重试预算已耗尽时再发起额外请求
-					if time.Since(retryStart) >= maxRetryElapsed {
-						resp.Body = io.NopCloser(bytes.NewReader(respBody))
+					elapsed := time.Since(retryStart)
+					if signatureObservation.rec != nil {
+						signatureObservation.entry.ElapsedMS = elapsed.Milliseconds()
+						signatureObservation.entry.PastFixedWindow = elapsed >= maxRetryElapsed
+						signatureObservation.entry.Builtin = signatureMatch == signatureRectificationBuiltin
+						signatureObservation.entry.CustomPattern = signatureMatch == signatureRectificationCustom
+					}
+					if elapsed >= maxRetryElapsed {
+						switch {
+						case signatureClock != resilience.ClaudeSignatureClockRequestBudget:
+							signatureObservation.skip(opaquestate.LateSkipClockFixed)
+						case signatureMatch == signatureRectificationCustom:
+							signatureObservation.skip(opaquestate.LateSkipCustomPattern)
+						default:
+							late = s.tryClaudeLateSignature(ctx, c, account, reqModel, reqStream, attempt,
+								resp, respBody, body, wireBody, &signatureObservation,
+								func(retryCtx context.Context, filtered []byte) (*http.Request, []byte, error) {
+									return s.buildUpstreamRequest(retryCtx, c, account, filtered, token, tokenType, reqModel, reqStream, shouldMimicClaudeCode)
+								},
+								func(retryReq *http.Request) (*http.Response, error) {
+									return s.httpUpstream.DoWithTLS(retryReq, proxyURL, account.ID, account.Concurrency, tlsProfile)
+								})
+							if late.response != nil {
+								activeFirstEvent.Release()
+								activeFirstEvent = late.guard
+								defer late.wall.Release()
+								lastWireBody = late.wireBody
+								resp = late.response
+							}
+						}
+						if late.response == nil {
+							resp.Body = io.NopCloser(bytes.NewReader(respBody))
+						}
 						break
+					}
+					if signatureObservation.rec != nil {
+						signatureObservation.skip(opaquestate.LateSkipEarly)
 					}
 					logger.LegacyPrintf("service.gateway", "[warn] Account %d: thinking blocks have invalid signature, retrying with filtered blocks", account.ID)
 
@@ -607,6 +674,12 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 					// Retry failed: restore original response body and continue handling.
 					resp.Body = io.NopCloser(bytes.NewReader(respBody))
 					break
+				}
+				if signatureObservation.rec != nil && signatureMatch == signatureRectificationAuthExcluded {
+					elapsed := time.Since(retryStart)
+					signatureObservation.entry.ElapsedMS = elapsed.Milliseconds()
+					signatureObservation.entry.PastFixedWindow = elapsed >= maxRetryElapsed
+					signatureObservation.skip(opaquestate.LateSkipAuthExcluded)
 				}
 				// 不是签名错误（或整流器已关闭），继续检查 budget 约束
 				errMsg := extractUpstreamErrorMessage(respBody)
@@ -789,7 +862,8 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 			_ = resp.Body.Close()
 		}
 		resp.Body = io.NopCloser(bytes.NewReader(respBody))
-		if s.shouldFailoverUpstreamError(resp.StatusCode) || shouldFailoverClassifiedUpstreamError(resp.StatusCode, resp.Header, respBody) {
+		failoverRoute := s.upstreamHTTPFailoverRoute(resp.StatusCode, resp.Header, respBody)
+		if failoverRoute == upstreamHTTPClassifiedFailover {
 
 			// 调试日志：打印上游错误响应
 			logger.LegacyPrintf("service.gateway", "[Forward] Upstream error (failover): Account=%d(%s) Status=%d RequestID=%s Body=%s",
@@ -828,7 +902,7 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 			_ = resp.Body.Close()
 			resp.Body = io.NopCloser(bytes.NewReader(respBody))
 
-			if s.shouldFailoverOn400(respBody) {
+			if failoverRoute == upstreamHTTPConfigured400Failover {
 				upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(respBody))
 				upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 				upstreamDetail := ""
@@ -870,6 +944,19 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 
 	// 处理正常响应
 
+	if late.response != nil && signatureObservation.rec != nil {
+		defer func() {
+			switch {
+			case ctx.Err() != nil || (result != nil && result.ClientDisconnect) || GatewayDeliveryFailed(c):
+				signatureObservation.cancel()
+			case err == nil && result != nil:
+				signatureObservation.advance(opaquestate.LateDelivered)
+			default:
+				signatureObservation.advance(opaquestate.LateFailed)
+			}
+		}()
+	}
+
 	if !bytes.Equal(lastWireBody, body) {
 		// 成功后再同步最终 wire body，避免失败重试从已签名 CCH 的 body 继续派生。
 		if err := syncWireBody(lastWireBody); err != nil {
@@ -886,8 +973,14 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 	var firstTokenMs *int
 	var clientDisconnect bool
 	if reqStream {
-		streamResult, err := s.handleStreamingResponse(ctx, resp, c, account, startTime, originalModel, reqModel, shouldMimicClaudeCode)
+		streamResult, err := s.handleStreamingResponse(ctx, resp, c, account, startTime, originalModel, reqModel, shouldMimicClaudeCode, &late)
 		if err != nil {
+			if late.original != nil && late.canceledPrelude == nil && !openAIStreamClientOutputStarted(c, false) && !IsResponseCommitted(c) {
+				// The resend already consumed the sole extra dispatch. A
+				// failed handoff before output retains the original 400.
+				late.original.Body = io.NopCloser(bytes.NewReader(late.rejection))
+				return s.handleErrorResponse(ctx, late.original, c, account, originalModel)
+			}
 			err = s.anthropicStreamEventError(ctx, c, resp, account, reqModel, err)
 
 			// 流中断（缺失 terminal 事件、读错误、数据间隔超时等）时保留已观测到的
@@ -901,7 +994,7 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 		firstTokenMs = streamResult.firstTokenMs
 		clientDisconnect = streamResult.clientDisconnect
 	} else {
-		usage, err = s.handleNonStreamingResponse(ctx, resp, c, account, originalModel, reqModel)
+		usage, err = s.handleNonStreamingResponse(ctx, resp, c, account, originalModel, reqModel, late.buffered)
 		if err != nil {
 			if usage != nil {
 				return &ForwardResult{RequestID: resp.Header.Get("x-request-id"), UpstreamHeaders: resp.Header, Usage: *usage, Model: originalModel, UpstreamModel: mappedModel, Duration: time.Since(startTime)}, err

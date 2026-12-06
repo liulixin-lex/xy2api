@@ -710,17 +710,18 @@ var (
 	LateEligible   = LateStage{enum: enum{"eligible"}}
 	LatePrepared   = LateStage{enum: enum{"prepared"}}
 	LateSent       = LateStage{enum: enum{"sent"}}
+	LateFailed     = LateStage{enum: enum{"failed"}}
 	LateDelivered  = LateStage{enum: enum{"delivered"}}
 	LateCanceled   = LateStage{enum: enum{"canceled"}}
 	LateIneligible = LateStage{enum: enum{"ineligible"}}
 )
 
-var lateStages = newRegistry(LateEligible, LatePrepared, LateSent, LateDelivered, LateCanceled, LateIneligible)
+var lateStages = newRegistry(LateEligible, LatePrepared, LateSent, LateDelivered, LateCanceled, LateIneligible, LateFailed)
 
 func LateStages() []LateStage                   { return lateStages.list() }
 func ParseLateStage(s string) (LateStage, bool) { return lateStages.parse(s) }
 
-// LateSkip is why a signature rejection did not enter late recovery.
+// LateSkip explains why recovery did not advance past the recorded stage.
 type LateSkip struct {
 	_ tag[LateSkip]
 	enum

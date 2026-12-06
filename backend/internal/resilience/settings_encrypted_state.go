@@ -533,7 +533,7 @@ func (s *Settings) EncryptedStateFor(groupID int64, sessionKey string) Encrypted
 	}
 
 	// Experiment switches: sessions outside the rollout get the previous behavior.
-	v.ClaudeSignatureClock, v.ClaudeSignatureClockBucket = experiment(v.ClaudeSignatureClock, ClaudeSignatureClockFixed10s, "claude_signature_clock", sessionKey, rollout)
+	v.ClaudeSignatureClock, v.ClaudeSignatureClockBucket = claudeSignatureExperiment(v.ClaudeSignatureClock, sessionKey, rollout)
 	// origin_retry=on has no execution in this version: a stored on is
 	// evaluated as shadow, so it runs and is bucketed exactly like shadow
 	// (no trial of a behavior that does not exist).
@@ -788,6 +788,69 @@ func EncryptedStateFrom(ctx context.Context) EncryptedStateView {
 	root := st.root()
 	_, session := root.SessionIdentity()
 	return root.CollabSettingsSnapshot().EncryptedStateFor(root.EncryptedStateGroup(), session)
+}
+
+// ClaudeSignatureClockFrom reads the clock selected by the request or turn.
+// A frozen selection requires no session lookup or encrypted-state resolution.
+func ClaudeSignatureClockFrom(ctx context.Context) (ClaudeSignatureClockMode, opaquestate.Bucket) {
+	if turn := OpaqueTurnFrom(ctx); turn != nil {
+		if view := turn.frozen.Load(); view != nil {
+			return view.ClaudeSignatureClock, view.ClaudeSignatureClockBucket
+		}
+		return turn.settings.EncryptedState.claudeSignatureClockFor(turn.group.Load(), "")
+	}
+	if st := StateFrom(ctx); st != nil {
+		switch st.root().claudeSignatureBucket.Load() {
+		case claudeSignatureTrial:
+			return ClaudeSignatureClockRequestBudget, opaquestate.BucketTrial
+		case claudeSignatureControl:
+			return ClaudeSignatureClockFixed10s, opaquestate.BucketControl
+		default:
+			return ClaudeSignatureClockFixed10s, opaquestate.Bucket{}
+		}
+	}
+	return Current().EncryptedState.claudeSignatureClockFor(0, "")
+}
+
+const (
+	claudeSignatureControl = iota + 1
+	claudeSignatureTrial
+)
+
+func (e *EncryptedStateSettings) claudeSignatureClockFor(group int64, session string) (ClaudeSignatureClockMode, opaquestate.Bucket) {
+	mode, rollout := e.ClaudeSignatureClock, e.RolloutPercent
+	if group > 0 {
+		override := e.GroupOverrides[group]
+		set(&mode, override.ClaudeSignatureClock)
+		set(&rollout, override.RolloutPercent)
+	}
+	return claudeSignatureExperiment(mode, session, rollout)
+}
+
+func claudeSignatureExperiment(mode ClaudeSignatureClockMode, session string, rollout int) (ClaudeSignatureClockMode, opaquestate.Bucket) {
+	return experiment(mode, ClaudeSignatureClockFixed10s, "claude_signature_clock", session, rollout)
+}
+
+// updateClaudeSignatureBucketLocked publishes the effective clock as group
+// and session are selected under the existing request state lock.
+func (s *RequestState) updateClaudeSignatureBucketLocked(snapshot *Settings) {
+	if snapshot == nil || (snapshot.EncryptedState.ClaudeSignatureClock == ClaudeSignatureClockFixed10s &&
+		len(snapshot.EncryptedState.GroupOverrides) == 0) {
+		return
+	}
+	group := s.originGroupID
+	if group <= 0 {
+		group = s.groupID
+	}
+	_, bucket := snapshot.EncryptedState.claudeSignatureClockFor(group, s.sessionHash)
+	switch bucket {
+	case opaquestate.BucketTrial:
+		s.claudeSignatureBucket.Store(claudeSignatureTrial)
+	case opaquestate.BucketControl:
+		s.claudeSignatureBucket.Store(claudeSignatureControl)
+	default:
+		s.claudeSignatureBucket.Store(0)
+	}
 }
 
 // CheckEncryptedStateTransition reports the encrypted_state changes an
