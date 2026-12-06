@@ -143,6 +143,8 @@ func TestBudgetDeadlineConsumerASTU10(t *testing.T) {
 			"internal/service/gemini_messages_compat_service.go:geminiInPlaceRetryAllowed": 1,
 		},
 		"AdmissionRemaining": {
+			// The optional Claude resend installs a fresh guard bounded by this deadline.
+			"internal/service/gateway_claude_late_signature.go:GatewayService.tryClaudeLateSignature": 1,
 			// Explicit upstream hints must fit in admission slack, preserving the real retry boundary.
 			"internal/service/gemini_cooldown.go:geminiRetryFits":             1,
 			"internal/handler/resilience_budget.go:resilienceSlotWaitTimeout": 1,

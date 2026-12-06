@@ -108,23 +108,46 @@ func sseEventIndex(event map[string]any) (int, bool) {
 // 的 400 不是签名缺失问题，retry 任何 thinking 变形都会破坏「原样回传」契约——直接透传
 // 错误给客户端。详见 thinking_protocol.go。
 func (s *GatewayService) shouldRectifySignatureError(ctx context.Context, account *Account, respBody []byte, mappedModel string) bool {
-	if !ShouldRectifyThinkingSignatureError(mappedModel) || isRequestSignatureOrAuthError(respBody) {
-		return false
+	return s.signatureRectificationMatch(ctx, account, respBody, mappedModel).matched()
+}
+
+type signatureRectificationMatch uint8
+
+const (
+	signatureRectificationNone signatureRectificationMatch = iota
+	signatureRectificationAuthExcluded
+	signatureRectificationBuiltin
+	signatureRectificationCustom
+)
+
+func (m signatureRectificationMatch) matched() bool {
+	return m == signatureRectificationBuiltin || m == signatureRectificationCustom
+}
+
+func (s *GatewayService) signatureRectificationMatch(ctx context.Context, account *Account, respBody []byte, mappedModel string) signatureRectificationMatch {
+	if !ShouldRectifyThinkingSignatureError(mappedModel) {
+		return signatureRectificationNone
+	}
+	if isRequestSignatureOrAuthError(respBody) {
+		return signatureRectificationAuthExcluded
 	}
 	if account.Type == AccountTypeAPIKey {
-		// API Key 账号：独立开关，一次读取配置
 		settings, err := s.settingService.GetRectifierSettings(ctx)
 		if err != nil || !settings.Enabled || !settings.APIKeySignatureEnabled {
-			return false
+			return signatureRectificationNone
 		}
-		// 先检查内置模式（同 OAuth），再检查自定义关键词
 		if s.isThinkingBlockSignatureError(respBody) {
-			return true
+			return signatureRectificationBuiltin
 		}
-		return matchSignaturePatterns(respBody, settings.APIKeySignaturePatterns)
+		if matchSignaturePatterns(respBody, settings.APIKeySignaturePatterns) {
+			return signatureRectificationCustom
+		}
+		return signatureRectificationNone
 	}
-	// OAuth/SetupToken/Upstream/Bedrock 等：保持原有行为（内置模式 + 原开关）
-	return s.isThinkingBlockSignatureError(respBody) && s.settingService.IsSignatureRectifierEnabled(ctx)
+	if s.isThinkingBlockSignatureError(respBody) && s.settingService.IsSignatureRectifierEnabled(ctx) {
+		return signatureRectificationBuiltin
+	}
+	return signatureRectificationNone
 }
 
 // isSignatureErrorPattern 仅做模式匹配，不检查开关。
@@ -760,7 +783,7 @@ func partialStreamUsageResult(c *gin.Context, resp *http.Response, streamResult 
 	}
 }
 
-func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http.Response, c *gin.Context, account *Account, startTime time.Time, originalModel, mappedModel string, mimicClaudeCode bool) (*streamingResult, error) {
+func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http.Response, c *gin.Context, account *Account, startTime time.Time, originalModel, mappedModel string, mimicClaudeCode bool, lateRetry ...*claudeLateSignatureRetry) (*streamingResult, error) {
 	// xy2api resilience: upstream headers arrived (design §8.2 stages).
 	resilience.StateFrom(ctx).SetStage(resilience.StagePreOutput)
 	observer := upstreamResponseModelObserverFromContext(c)
@@ -1067,6 +1090,27 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 		return []string{block}, string(newData), usagePatch, nil
 	}
 
+	var projectLateSignatureFailure func(string) string
+	if len(lateRetry) != 0 && len(lateRetry[0].rejection) != 0 {
+		projectLateSignatureFailure = func(data string) string {
+			body := []byte(data)
+			if !isRequestSignatureOrAuthError(body) && isClaudeLateSignatureRejection(body) {
+				return string(lateRetry[0].rejection)
+			}
+			return data
+		}
+	}
+
+	if len(lateRetry) != 0 && lateRetry[0].canceledPrelude != nil {
+		// Settle complete prelude events already read before the disconnect
+		// through the same usage and model observation as an ordinary stream.
+		for _, block := range lateRetry[0].canceledPrelude {
+			_, _, patch, _ := processSSEEvent([]string{block})
+			mergeSSEUsagePatch(usage, patch)
+		}
+		return &streamingResult{usage: usage, clientDisconnect: true}, ctx.Err()
+	}
+
 	processPendingEvent := func() error {
 		if len(pendingEventLines) == 0 {
 			return nil
@@ -1085,7 +1129,7 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 				continue
 			}
 			restored := reverseToolNamesIfPresent(c, []byte(block))
-			class, writeErr := stage.submit(string(restored))
+			class, writeErr := stage.submit(string(restored), projectLateSignatureFailure)
 			if writeErr != nil {
 				var eventErr *sseStreamErrorEventError
 				if errors.As(writeErr, &eventErr) {
@@ -1422,13 +1466,21 @@ func (s *GatewayService) resolveCacheTTLUsageOverrideTarget(ctx context.Context,
 	return "", false
 }
 
-func (s *GatewayService) handleNonStreamingResponse(ctx context.Context, resp *http.Response, c *gin.Context, account *Account, originalModel, mappedModel string) (*ClaudeUsage, error) {
+func (s *GatewayService) handleNonStreamingResponse(ctx context.Context, resp *http.Response, c *gin.Context, account *Account, originalModel, mappedModel string, prepared ...*anthropicNonStreamingResponse) (*ClaudeUsage, error) {
 	// 更新5h窗口状态
 	s.rateLimitService.UpdateSessionWindow(ctx, account, resp.Header)
 
-	body, err := ReadUpstreamResponseBody(resp.Body, s.cfg, c, anthropicTooLargeError)
-	if err != nil {
-		return nil, nonstreamReadError(ctx, resp, err)
+	var response anthropicNonStreamingResponse
+	buffered := len(prepared) != 0 && prepared[0] != nil
+	var body []byte
+	if buffered {
+		body = prepared[0].body
+	} else {
+		var err error
+		body, err = ReadUpstreamResponseBody(resp.Body, s.cfg, c, anthropicTooLargeError)
+		if err != nil {
+			return nil, nonstreamReadError(ctx, resp, err)
+		}
 	}
 
 	observer := upstreamResponseModelObserverFromContext(c)
@@ -1437,29 +1489,31 @@ func (s *GatewayService) handleNonStreamingResponse(ctx context.Context, resp *h
 	}
 	observer.ObserveAnthropic(body)
 
-	// 解析usage
-	var response struct {
-		Usage ClaudeUsage `json:"usage"`
-	}
-	if err := json.Unmarshal(body, &response); err != nil {
+	usage := &response.Usage
+	if buffered {
+		usage = &prepared[0].Usage
+	} else if err := json.Unmarshal(body, &response); err != nil {
 		if resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusMultipleChoices {
 			return nil, invalidNonStreamingJSONFailoverError(ctx, s.rateLimitService, resp, account, body, err, mappedModel)
 		}
 		return nil, fmt.Errorf("parse response: %w", err)
 	}
+	return s.writeAnthropicNonStreamingResponse(ctx, resp, c, originalModel, mappedModel, body, usage), nil
+}
 
+func (s *GatewayService) writeAnthropicNonStreamingResponse(ctx context.Context, resp *http.Response, c *gin.Context, originalModel, mappedModel string, body []byte, usage *ClaudeUsage) *ClaudeUsage {
 	// 兼容 Kimi cached_tokens → cache_read_input_tokens
-	if response.Usage.CacheReadInputTokens == 0 {
+	if usage.CacheReadInputTokens == 0 {
 		cachedTokens := gjson.GetBytes(body, "usage.cached_tokens").Int()
 		if cachedTokens > 0 {
-			response.Usage.CacheReadInputTokens = int(cachedTokens)
+			usage.CacheReadInputTokens = int(cachedTokens)
 			if newBody, err := sjson.SetBytes(body, "usage.cache_read_input_tokens", cachedTokens); err == nil {
 				body = newBody
 			}
 		}
 	}
 
-	captureClaudeCacheRawUsage(ctx, response.Usage)
+	captureClaudeCacheRawUsage(ctx, *usage)
 
 	// 如果有模型映射，替换响应中的model字段
 	if originalModel != mappedModel {
@@ -1480,7 +1534,7 @@ func (s *GatewayService) handleNonStreamingResponse(ctx context.Context, resp *h
 	// 写入响应
 	c.Data(resp.StatusCode, contentType, body)
 
-	return &response.Usage, nil
+	return usage
 }
 
 // replaceModelInResponseBody 替换响应体中的model字段

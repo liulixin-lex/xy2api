@@ -3,6 +3,7 @@ package resilience
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 
 	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 )
@@ -37,10 +38,10 @@ type OpaqueTurn struct {
 	settings *Settings
 
 	mu           sync.Mutex
-	group        int64
+	group        atomic.Int64
 	session      string
 	sessionKnown bool
-	frozen       *EncryptedStateView
+	frozen       atomic.Pointer[EncryptedStateView]
 }
 
 // opaqueOwner is the small identity token of a root request state. Turns
@@ -114,8 +115,8 @@ func (s *RequestState) BeginOpaqueTurn(rec *opaquestate.Recorder, tenant opaques
 	if first {
 		settings = s.CollabSettingsSnapshot()
 	}
-	turn = &OpaqueTurn{owner: s.opaqueOwnerToken(), recorder: rec, digester: tenant, settings: settings,
-		group: s.EncryptedStateGroup()}
+	turn = &OpaqueTurn{owner: s.opaqueOwnerToken(), recorder: rec, digester: tenant, settings: settings}
+	turn.group.Store(s.EncryptedStateGroup())
 	previous = s.opaqueTurn.Swap(turn)
 	previous.seal()
 	return turn, previous
@@ -206,8 +207,8 @@ func (t *OpaqueTurn) noteGroup(group int64) {
 		return
 	}
 	t.mu.Lock()
-	if t.frozen == nil {
-		t.group = group
+	if t.frozen.Load() == nil {
+		t.group.Store(group)
 	}
 	t.mu.Unlock()
 }
@@ -218,7 +219,7 @@ func (t *OpaqueTurn) noteSession(session string) {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.frozen != nil {
+	if t.frozen.Load() != nil {
 		return
 	}
 	t.session, t.sessionKnown = session, true
@@ -232,7 +233,7 @@ func (t *OpaqueTurn) seal() {
 		return
 	}
 	t.mu.Lock()
-	if t.frozen == nil {
+	if t.frozen.Load() == nil {
 		t.freezeLocked()
 	}
 	t.mu.Unlock()
@@ -245,9 +246,9 @@ func (t *OpaqueTurn) freezeLocked() EncryptedStateView {
 	if t.sessionKnown {
 		session = t.session
 	}
-	v := t.settings.EncryptedStateFor(t.group, session)
-	t.frozen = &v
+	v := t.settings.EncryptedStateFor(t.group.Load(), session)
 	t.recorder.ReplaceAssignments(v.Assignments())
+	t.frozen.Store(&v)
 	return v
 }
 
@@ -353,11 +354,11 @@ func (t *OpaqueTurn) resolve(freeze bool) EncryptedStateView {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.frozen != nil {
-		return *t.frozen
+	if v := t.frozen.Load(); v != nil {
+		return *v
 	}
 	if freeze || t.sessionKnown {
 		return t.freezeLocked()
 	}
-	return t.settings.EncryptedStateFor(t.group, "")
+	return t.settings.EncryptedStateFor(t.group.Load(), "")
 }

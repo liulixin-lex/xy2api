@@ -47,6 +47,9 @@ type Budget struct {
 	anchor         time.Time
 	bodyReceived   time.Time
 	attemptStarted bool
+
+	claudeLateSignatureUsed bool
+
 	planSequence   uint64
 	base           time.Duration
 	budgetStart    string
@@ -289,6 +292,23 @@ func (b *Budget) AdmissionRemaining(now time.Time, hasTimer bool) time.Duration 
 		return 0
 	}
 	return max(time.Nanosecond, deadline.Sub(now))
+}
+
+// ClaimClaudeLateSignature reserves the one late signature resend of this
+// request, just before dispatch. It charges the extra attempt without
+// replacing the latency sample of the original attempt.
+func (b *Budget) ClaimClaudeLateSignature() bool {
+	if b == nil {
+		return false
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.claudeLateSignatureUsed || b.attempts+1 >= b.maxAttempts || (b.ctx != nil && b.ctx.Err() != nil) {
+		return false
+	}
+	b.claudeLateSignatureUsed = true
+	b.attempts++
+	return true
 }
 
 // Deadline returns the pre-output deadline (zero when none).
