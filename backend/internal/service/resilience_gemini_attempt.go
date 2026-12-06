@@ -46,6 +46,7 @@ type geminiAttempt struct {
 	stall     time.Duration
 	output    bool
 	terminal  bool
+	content   bool // the stream carried content (observeGeminiStream's own finding)
 	phase     string
 	protocol  string
 	unique    bool
@@ -258,8 +259,11 @@ func observeGeminiStreamWithShadow(shadow *resilience.OpaqueTurn, resp *http.Res
 	}
 	g.mu.Lock()
 	cause := context.Cause(g.ctx)
-	if cause == nil && (terminal || content) {
-		g.startOutput(terminal)
+	if cause == nil {
+		g.content = g.content || content
+		if terminal || content {
+			g.startOutput(terminal)
+		}
 	}
 	g.mu.Unlock()
 	if cause != nil {

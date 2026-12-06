@@ -52,7 +52,10 @@ func TestOpaqueClassifierShadowPreservesJSONFailure(t *testing.T) {
 			require.Equal(t, errorJSON, response.Body.String())
 			require.Len(t, upstream.requests, 1)
 			if mode == resilience.EncryptedClassifierLegacy {
-				require.True(t, rec.Empty())
+				result := rec.Snapshot()
+				require.Empty(t, result.ClassifyDiffs)
+				require.Empty(t, result.ClassifyMatches)
+				require.Empty(t, result.UnknownRejections)
 				continue
 			}
 			require.Eventually(t, func() bool { return !rec.ClassifierObservationsPending() }, time.Second, time.Millisecond)

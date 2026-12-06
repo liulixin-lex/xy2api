@@ -147,6 +147,44 @@ func (t *OpaqueTurn) ObserveOpaqueStateRejection(in OpaqueStateRejectionInput, s
 	shadowClassifier.offer(t, in, seq, legacyVersion, legacyTakeover, host, retryAfter)
 }
 
+// ObserveHTTPDispatchRejection uses the plan on the request that elicited
+// this response. Registered request bytes are immutable under the constructor's contract.
+func (t *OpaqueTurn) ObserveHTTPDispatchRejection(ctx context.Context, in OpaqueStateRejectionInput, legacyVersion int, legacy bool, host, retryAfter string) {
+	var seq int
+	if p := dispatchPlanFrom(ctx); p != nil && p.rec == t.recorder {
+		p.mu.Lock()
+		if !p.ambiguous {
+			seq = p.seq
+			if seq > 0 && !p.plugin && len(p.start.Body) <= MaxOpaqueShadowDispatchBytes {
+				in.DispatchBody, in.DispatchRoot = p.start.Body, p.root
+			}
+		}
+		p.mu.Unlock()
+		if len(in.DispatchBody) > 0 {
+			in.registeredDispatch = opaquestate.DispatchedIn(ctx, seq, in.DispatchBody, in.DispatchRoot)
+			if in.registeredDispatch.IsZero() {
+				in.DispatchBody = nil
+			}
+		}
+	}
+	t.ObserveOpaqueStateRejection(in, opaquestate.SeqRef(seq), legacyVersion, legacy, host, retryAfter)
+}
+
+// ObserveFrameDispatchRejection uses the exact frame handle owned by the reader.
+func (t *OpaqueTurn) ObserveFrameDispatchRejection(frame *FrameDispatch, in OpaqueStateRejectionInput, legacyVersion int, legacy bool) {
+	var seq int
+	if frame != nil && frame.rec == t.recorder {
+		seq = frame.Seq()
+		if len(frame.body) <= MaxOpaqueShadowDispatchBytes {
+			in.registeredDispatch = frame.Sent()
+			if !in.registeredDispatch.IsZero() {
+				in.DispatchBody, in.DispatchRoot = frame.body, in.registeredDispatch.Root()
+			}
+		}
+	}
+	t.ObserveOpaqueStateRejection(in, opaquestate.SeqRef(seq), legacyVersion, legacy, "", "")
+}
+
 func (q *opaqueClassifierQueue) offer(turn *OpaqueTurn, in OpaqueStateRejectionInput, seq opaquestate.SeqRef, legacyVersion int, legacy bool, host, retryAfter string) {
 	rec := turn.recorder
 	q.submitted.Add(1)
@@ -174,6 +212,7 @@ func (q *opaqueClassifierQueue) offer(turn *OpaqueTurn, in OpaqueStateRejectionI
 	}
 	if len(in.DispatchBody) > MaxOpaqueShadowDispatchBytes {
 		in.DispatchBody = nil
+		in.registeredDispatch = opaquestate.DispatchBody{}
 	}
 	arrived := time.Now()
 	errorBytes := min(len(in.ErrorBody), opaquestate.MaxProjectedInput)
@@ -193,7 +232,9 @@ func (q *opaqueClassifierQueue) offer(turn *OpaqueTurn, in OpaqueStateRejectionI
 	in.RawSSEEvent = boundedOpaqueMetadata(in.RawSSEEvent)
 	in.errorBodyLength = len(in.ErrorBody)
 	in.ErrorBody = bytes.Clone(in.ErrorBody[:errorBytes])
-	in.DispatchBody = bytes.Clone(in.DispatchBody)
+	if in.registeredDispatch.IsZero() {
+		in.DispatchBody = bytes.Clone(in.DispatchBody)
+	}
 	job := opaqueClassifierJob{
 		in: in, rec: rec, seq: seq, legacyVersion: legacyVersion, legacy: legacy, arrived: arrived,
 		host: boundedOpaqueMetadata(host), retryAfter: boundedOpaqueMetadata(retryAfter),
@@ -232,8 +273,8 @@ func (j *opaqueClassifierJob) run(q *opaqueClassifierQueue, classify func(Opaque
 			in.RetryAfterSeconds = min(86400, int((hint.Delay-1)/time.Second+1))
 		}
 	}
-	var sent opaquestate.DispatchBody
-	if len(in.DispatchBody) > 0 && j.seq > 0 {
+	sent := in.registeredDispatch
+	if sent.IsZero() && len(in.DispatchBody) > 0 && j.seq > 0 {
 		ctx := opaquestate.WithBinding(context.Background(), j)
 		sent = opaquestate.DispatchedIn(ctx, int(j.seq), in.DispatchBody, in.root())
 	}

@@ -10,6 +10,10 @@ import (
 	"github.com/liulixin-lex/xy2api/internal/service"
 )
 
+// snapshotBillingUsage freezes the usage a billing intent stores; tests
+// replace it to reach the database fallback for the opaque-state record.
+var snapshotBillingUsage = service.BillingUsageSnapshot
+
 func enableTierBillingProtocol(ctx context.Context, tx *sql.Tx) error {
 	_, err := tx.ExecContext(ctx, "SET LOCAL xy2api.billing_worker_protocol = '2'")
 	return err
@@ -33,7 +37,7 @@ func (r *usageBillingRepository) withTierBillingProtocol(ctx context.Context, ru
 // prepareBillingIntent commits separately from monetary effects. If the money
 // transaction rolls back, the exact original price/usage remains recoverable.
 func (r *usageBillingRepository) prepareBillingIntent(ctx context.Context, cmd *service.UsageBillingCommand) (*service.UsageBillingCommand, error) {
-	cmd.Usage = service.BillingUsageSnapshot(cmd.Usage)
+	cmd.Usage = snapshotBillingUsage(cmd.Usage)
 	payload, err := json.Marshal(cmd)
 	if err != nil {
 		return nil, fmt.Errorf("encode billing intent: %w", err)
@@ -46,11 +50,29 @@ func (r *usageBillingRepository) prepareBillingIntent(ctx context.Context, cmd *
 	if err = enableTierBillingProtocol(ctx, tx); err != nil {
 		return nil, err
 	}
-	inserted, err := tx.ExecContext(ctx, `
+	// The command carries the usage snapshot with its optional opaque-state
+	// record; if the database refuses the command because of it, the intent
+	// is stored without the record rather than not at all.
+	var opaque any
+	if cmd.Usage != nil && len(cmd.Usage.OpaqueState) > 0 {
+		opaque = cmd.Usage.OpaqueState
+	}
+	var inserted sql.Result
+	err = insertWithOpaqueStateFallback(ctx, tx, []any{opaque}, 0, func(args []any) error {
+		if args[0] == nil && opaque != nil {
+			cmd.Usage.OpaqueState = nil
+			if payload, err = json.Marshal(cmd); err != nil {
+				return err
+			}
+		}
+		var execErr error
+		inserted, execErr = tx.ExecContext(ctx, `
 		INSERT INTO usage_billing_intents (request_id, api_key_id, user_id, request_fingerprint, command)
 		VALUES ($1, $2, $3, $4, $5::jsonb)
 		ON CONFLICT (request_id, api_key_id) DO NOTHING
 	`, cmd.RequestID, cmd.APIKeyID, cmd.UserID, cmd.RequestFingerprint, string(payload))
+		return execErr
+	})
 	if err != nil {
 		return nil, fmt.Errorf("persist billing intent: %w", err)
 	}

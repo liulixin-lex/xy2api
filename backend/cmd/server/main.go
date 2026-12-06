@@ -158,6 +158,7 @@ func runMainServer() {
 		log.Fatalf("Failed to initialize logger: %v", err)
 	}
 	defer resilience.StartDiagnosticReceiptLoggerFromEnv()()
+	defer resilience.StartOpaqueStateCountWriter()()
 	if cfg.RunMode == config.RunModeSimple {
 		log.Println("⚠️  WARNING: Running in SIMPLE mode - billing and quota checks are DISABLED")
 	}
@@ -234,6 +235,8 @@ func waitAndShutdown(srv *http.Server, quit <-chan os.Signal, restart <-chan str
 	if err := srv.Shutdown(ctx); err != nil {
 		log.Printf("Server forced to shutdown: %v", err)
 	}
+	// Keep the last, partial window of the opaque-state coverage counts.
+	resilience.WriteOpaqueStateCounts(time.Now())
 
 	log.Println("Server exited")
 }

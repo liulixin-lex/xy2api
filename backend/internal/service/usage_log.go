@@ -107,6 +107,7 @@ func ApplyLegacyRequestFields(requestType RequestType, fallbackStream bool, fall
 type UsageLog struct {
 	// CollabObservation is internal accounting metadata; only the admin DTO exposes it.
 	CollabObservation    json.RawMessage `json:"collab_observation,omitempty"`
+	OpaqueState          json.RawMessage `json:"opaque_state,omitempty"` // opaque-state record: counts, enumerations and digests only; admin DTO only
 	MeteringAdjustment   json.RawMessage `json:"metering_adjustment,omitempty"`
 	SupplierCostEstimate *float64        `json:"supplier_cost_estimate,omitempty"`
 	ProfitBasis          json.RawMessage

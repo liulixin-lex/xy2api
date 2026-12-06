@@ -300,6 +300,7 @@ func (h *SettingHandler) GetRectifierSettings(c *gin.Context) {
 		ThinkingBudgetEnabled:    settings.ThinkingBudgetEnabled,
 		APIKeySignatureEnabled:   settings.APIKeySignatureEnabled,
 		APIKeySignaturePatterns:  patterns,
+		APIKeySignatureEffective: settings.APIKeySignatureEffective(),
 	})
 }
 
@@ -371,6 +372,7 @@ func (h *SettingHandler) UpdateRectifierSettings(c *gin.Context) {
 		ThinkingBudgetEnabled:    updatedSettings.ThinkingBudgetEnabled,
 		APIKeySignatureEnabled:   updatedSettings.APIKeySignatureEnabled,
 		APIKeySignaturePatterns:  updatedPatterns,
+		APIKeySignatureEffective: updatedSettings.APIKeySignatureEffective(),
 	})
 }
 

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/lib/pq"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/pagination"
 	"github.com/liulixin-lex/xy2api/internal/pkg/usagestats"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
@@ -28,7 +29,7 @@ const adminRequestsCTE = `WITH requests AS (
 		upstream_model_mismatch, origin_group_id, upstream_model, model_mapping_chain, image_count,
 		end_to_end_first_output_ms, first_token_ms, duration_ms, input_tokens, output_tokens, cache_read_tokens,
 		cache_creation_tokens, total_cost, actual_cost, account_stats_cost, account_rate_multiplier,
-		inbound_endpoint, upstream_endpoint, collab_observation, supplier_cost_estimate
+		inbound_endpoint, upstream_endpoint, collab_observation, supplier_cost_estimate, opaque_state
 	FROM usage_logs
 	UNION ALL
 	SELECT 'unbilled', id, request_id, result, switches, fallback, takeover,
@@ -36,7 +37,7 @@ const adminRequestsCTE = `WITH requests AS (
 		request_type, stream, request_type=3, NULL, NULL, NULL,
 		NULL, NULL, NULL, NULL, 0,
 		first_output_ms, NULL, duration_ms, input_tokens, NULL, cache_read_tokens,
-		cache_creation_tokens, NULL, NULL, NULL, NULL, NULL, NULL, collab_observation, NULL::numeric
+		cache_creation_tokens, NULL, NULL, NULL, NULL, NULL, NULL, collab_observation, NULL::numeric, opaque_state
 	FROM gateway_unbilled_requests
 ) `
 
@@ -75,7 +76,7 @@ func (r *usageLogRepository) ListAdminRequests(ctx context.Context, params pagin
 	}
 	query := adminRequestsCTE + `SELECT source, id, gateway_request_id, result, switches, fallback, takeover,
 		created_at, user_id, api_key_id, account_id, group_id, model, request_type, stream,
-		end_to_end_first_output_ms, first_token_ms, duration_ms, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, collab_observation
+		end_to_end_first_output_ms, first_token_ms, duration_ms, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, collab_observation, opaque_state
 		FROM requests ` + where + " ORDER BY " + adminRequestOrderBy(params)
 	query += fmt.Sprintf(" LIMIT $%d OFFSET $%d", len(args)+1, len(args)+2)
 	rows, err := r.sql.QueryContext(ctx, query, append(args, limit+1, params.Offset())...)
@@ -272,14 +273,15 @@ func scanAdminUsageRequest(scanner interface{ Scan(...any) error }) (service.Adm
 	var row service.AdminUsageRecord
 	var accountID *int64
 	var requestType *int16
-	var collabObservation []byte
+	var collabObservation, opaqueState []byte
 	l := &row.Log
 	if err := scanner.Scan(&row.Source, &l.ID, &row.GatewayRequestID, &row.Result, &row.Switches, &row.Fallback, &row.Takeover,
 		&l.CreatedAt, &l.UserID, &l.APIKeyID, &accountID, &l.GroupID, &l.Model, &requestType, &l.Stream,
-		&l.EndToEndFirstOutputMs, &l.FirstTokenMs, &l.DurationMs, &row.InputTokens, &row.OutputTokens, &row.CacheReadTokens, &row.CacheCreationTokens, &collabObservation); err != nil {
+		&l.EndToEndFirstOutputMs, &l.FirstTokenMs, &l.DurationMs, &row.InputTokens, &row.OutputTokens, &row.CacheReadTokens, &row.CacheCreationTokens, &collabObservation, &opaqueState); err != nil {
 		return service.AdminUsageRecord{}, err
 	}
 	l.CollabObservation = resilience.NormalizeCollabObservationJSON(collabObservation)
+	l.OpaqueState = opaquestate.NormalizeJSON(opaqueState)
 	if accountID != nil {
 		l.AccountID = *accountID
 	}

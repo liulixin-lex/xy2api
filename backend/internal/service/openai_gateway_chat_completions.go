@@ -64,6 +64,8 @@ func (s *OpenAIGatewayService) ForwardAsChatCompletions(
 	promptCacheKey string,
 	defaultMappedModel string,
 ) (result *OpenAIForwardResult, forwardErr error) {
+	// This account attempt's dispatch state (observation only).
+	ctx = withOpaqueAttempt(ctx, account)
 	defer startOpaqueMarkerHTTP(ctx, c, body, s.opaqueMarkerAlert(ctx, account))(&forwardErr)
 	ctx, tierAttempt := withOpenAITierAttempt(ctx, body)
 	defer func() {

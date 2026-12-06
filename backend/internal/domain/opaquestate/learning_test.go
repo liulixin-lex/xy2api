@@ -370,10 +370,13 @@ func TestOpaqueStateRecorderSeal(t *testing.T) {
 	r := NewRecorder()
 	seq := r.BeginDispatch(DispatchStart{AccountID: 1})
 	r.AddOutputItems(CategoryReasoning, 1)
-	before, err := r.JSON()
-	require.NoError(t, err)
 	r.Seal()
 	require.True(t, r.Sealed())
+	// Sealing applies the export's caps (here: no session source reported
+	// becomes unknown); what is sealed is what later reads see.
+	before, err := r.JSON()
+	require.NoError(t, err)
+	require.Contains(t, string(before), `"session_source":"unknown"`)
 	start := WritesAfterSeal()
 	r.AddOutputItems(CategoryReasoning, 1)
 	r.FinishDispatch(seq, DispatchResult{HTTPStatus: 200})

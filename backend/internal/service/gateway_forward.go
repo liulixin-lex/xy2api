@@ -117,6 +117,8 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 	if parsed == nil {
 		return nil, fmt.Errorf("parse request: empty request")
 	}
+	// This account attempt's dispatch state (observation only).
+	ctx = withOpaqueAttempt(ctx, account)
 	// Account-specific body normalization and cache generation belong to this
 	// attempt. A fresh BodyRef shares immutable bytes without copying the body.
 	err = beginAnthropicForwardAttempt(ctx, c, account, parsed.Body.Bytes())
@@ -379,7 +381,9 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 	// genuine ones additionally for passback-required upstreams). See
 	// FilterWebSearchHistoryBlocks. reqModel 此时已是映射后的模型 ID。
 
-	if err := replaceBody(FilterWebSearchHistoryBlocks(body, reqModel)); err != nil {
+	filteredHistory := FilterWebSearchHistoryBlocks(body, reqModel)
+	noteOpaqueWebsearchFilter(ctx, body, filteredHistory)
+	if err := replaceBody(filteredHistory); err != nil {
 		return nil, err
 	}
 
@@ -507,6 +511,9 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 					observedError = resp
 				}
 				if rectify {
+					// The gateway decided to rectify: record the refusal that
+					// triggered it (unconfirmed unless the error confirms a kind).
+					recordClaudeRectifyTrigger(ctx, account, respBody, signatureMatch == signatureRectificationCustom)
 					profile := resilience.StateFrom(ctx).AttemptProfile()
 					profile.Warm = false
 					resilience.StateFrom(ctx).SetAttemptProfile(profile)
@@ -542,6 +549,7 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 
 					elapsed := time.Since(retryStart)
 					if signatureObservation.rec != nil {
+						signatureObservation.entry.Seq = opaquestate.SeqRef(resilience.DispatchPlanFrom(upstreamReq.Context()).Seq())
 						signatureObservation.entry.ElapsedMS = elapsed.Milliseconds()
 						signatureObservation.entry.PastFixedWindow = elapsed >= maxRetryElapsed
 						signatureObservation.entry.Builtin = signatureMatch == signatureRectificationBuiltin
@@ -586,11 +594,13 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 					//    also downgrade tool_use/tool_result blocks to text.
 
 					filteredBody := FilterThinkingBlocksForRetry(body, reqModel)
+					retrySent := noteClaudeRectify(ctx, opaquestate.ActionClaudeRetryText, body, filteredBody)
 					retryCtx, releaseRetryCtx := detachStreamUpstreamContext(ctx, reqStream)
 					retryReq, retryWireBody, buildErr := s.buildUpstreamRequest(retryCtx, c, account, filteredBody, token, tokenType, reqModel, reqStream, shouldMimicClaudeCode)
 					releaseRetryCtx()
 					if buildErr == nil {
 						retryResp, retryErr := s.httpUpstream.DoWithTLS(retryReq, proxyURL, account.ID, account.Concurrency, tlsProfile)
+						retrySent()
 						if retryErr == nil {
 							if retryResp.StatusCode < 400 {
 								// 重试请求被上游接受后同步 ParsedRequest，保证 usage/日志看到真实请求体。
@@ -606,11 +616,15 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 
 							retryRespBody, retryReadErr := s.readUpstreamErrorBody(retryResp)
 							_ = retryResp.Body.Close()
-							signaturePattern := retryReadErr == nil && retryResp.StatusCode == 400 && s.isSignatureErrorPattern(ctx, account, retryRespBody)
-							if retryReadErr == nil {
-								observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, retryResp, retryReq, retryRespBody, PreOutputProtocolAnthropic, claudeSignatureLegacyVersion, signaturePattern)
+							retryMatched, retryCustom := false, false
+							if retryReadErr == nil && retryResp.StatusCode == 400 {
+								retryMatched, retryCustom = s.signaturePatternMatch(ctx, account, retryRespBody)
 							}
-							if signaturePattern {
+							if retryReadErr == nil {
+								observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, retryResp, retryReq, retryRespBody, PreOutputProtocolAnthropic, claudeSignatureLegacyVersion, retryMatched)
+							}
+							if retryMatched {
+								recordClaudeRectifyTrigger(ctx, account, retryRespBody, retryCustom)
 								appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 									ProxyID:            opsUpstreamProxyID(account),
 									ProxyName:          opsUpstreamProxyName(account),
@@ -634,11 +648,13 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 								if looksLikeToolSignatureError(msg2) && time.Since(retryStart) < maxRetryElapsed {
 									logger.LegacyPrintf("service.gateway", "Account %d: signature retry still failing and looks tool-related, retrying with tool blocks downgraded", account.ID)
 									filteredBody2 := FilterSignatureSensitiveBlocksForRetry(body, reqModel)
+									retrySent2 := noteClaudeRectify(ctx, opaquestate.ActionClaudeToolText, body, filteredBody2)
 									retryCtx2, releaseRetryCtx2 := detachStreamUpstreamContext(ctx, reqStream)
 									retryReq2, retryWireBody2, buildErr2 := s.buildUpstreamRequest(retryCtx2, c, account, filteredBody2, token, tokenType, reqModel, reqStream, shouldMimicClaudeCode)
 									releaseRetryCtx2()
 									if buildErr2 == nil {
 										retryResp2, retryErr2 := s.httpUpstream.DoWithTLS(retryReq2, proxyURL, account.ID, account.Concurrency, tlsProfile)
+										retrySent2()
 										if retryErr2 == nil {
 											if retryResp2.StatusCode < 400 {
 												// 二阶段工具块降级成功时也必须更新当前 body。
@@ -1013,6 +1029,7 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 	if reqStream {
 		streamResult, err := s.handleStreamingResponse(ctx, resp, c, account, startTime, originalModel, reqModel, shouldMimicClaudeCode, &late)
 		if err != nil {
+			finishClaudeStreamFailure(ctx, streamResult, err)
 			if late.original != nil && late.canceledPrelude == nil && !openAIStreamClientOutputStarted(c, false) && !IsResponseCommitted(c) {
 				// The resend already consumed the sole extra dispatch. A
 				// failed handoff before output retains the original 400.
@@ -1041,6 +1058,7 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 		}
 	}
 
+	finishClaudeDispatch(ctx, reqStream, clientDisconnect)
 	return &ForwardResult{
 		RequestID:                     resp.Header.Get("x-request-id"),
 		UpstreamHeaders:               resp.Header,

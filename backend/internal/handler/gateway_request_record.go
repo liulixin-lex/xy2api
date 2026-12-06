@@ -47,6 +47,7 @@ func beginGatewayRequestWithScope(c *gin.Context, key func() *service.APIKey, mo
 	st.EnableGatewayRequest(time.Now(), scope)
 	if auth := key(); auth != nil {
 		st.BindDiagnosticTenant(auth.UserID)
+		beginOpaqueRequestTurn(c, auth, scope)
 	}
 	return func() { finishUnbilledGatewayRequest(c, key(), model, stream, false, writer) }
 }
@@ -86,6 +87,7 @@ func finishUnbilledGatewayRequest(c *gin.Context, key *service.APIKey, model str
 		ProfitBasis:       profitBasis,
 		CollabObservation: resilience.NormalizeCollabObservationJSON(meta.CollabObservation),
 		DispatchPhases:    resilience.StateFrom(c.Request.Context()).Timing().DispatchPhases,
+		OpaqueState:       meta.ExportOpaqueState(),
 		RequestScope:      meta.RequestScope, UsageObserved: meta.UsageObserved, UsageSource: meta.UsageSource, TerminalEventSeen: meta.TerminalEventSeen, TerminalEventValid: meta.TerminalEventValid, ResponseBodyType: meta.ResponseBodyType, ConversionNotices: meta.ConversionNotices,
 		RequestID: meta.RequestID, CreatedAt: meta.StartedAt, UserID: key.UserID, APIKeyID: key.ID, GroupID: key.GroupID,
 		Model: model, Stream: stream, RequestType: &requestType, Result: meta.Result, ErrorClass: meta.ErrorClass,

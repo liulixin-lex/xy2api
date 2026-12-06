@@ -8,17 +8,26 @@ import "encoding/json"
 type Census struct {
 	Items     CategoryCounts
 	Protected ProtectedCounts
+	// State says whether the counts are complete (zero), lower bounds
+	// (CensusPartial) or unknown (CensusUnknown). It is written as the
+	// record's in_state, not inside "in".
+	State CensusState
 }
 
-// MarshalJSON writes {"reasoning":3,...,"protected":{"checkpoint":1}}.
+// MarshalJSON writes {"reasoning":3,...,"protected":{"checkpoint":1}}. A
+// census that is not complete writes "protected":null: its protected slots
+// are not reported (null is "not known", never "none"), and its counts are
+// lower bounds or nothing, as its state says.
 func (c Census) MarshalJSON() ([]byte, error) {
 	items, err := c.Items.MarshalJSON()
 	if err != nil {
 		return nil, err
 	}
-	protected, err := c.Protected.MarshalJSON()
-	if err != nil {
-		return nil, err
+	protected := []byte("null")
+	if c.Complete() {
+		if protected, err = c.Protected.MarshalJSON(); err != nil {
+			return nil, err
+		}
 	}
 	out := append([]byte(nil), items[:len(items)-1]...)
 	if len(items) > 2 {
@@ -46,6 +55,12 @@ type DispatchStart struct {
 	// only for this same slice passed back to Dispatched; do not modify it
 	// in place after sending. Optional: without it there is no evidence.
 	Body []byte
+
+	// OutState says how complete Out is: zero when the sender counted the
+	// bytes it sent, CensusPartial when the count stopped at its budget,
+	// CensusUnknown when the bytes were not in hand (Out is then ignored and
+	// written as null).
+	OutState CensusState
 }
 
 // DispatchResult is how a dispatch ended. Zero fields leave the current value.
@@ -79,9 +94,45 @@ type Dispatch struct {
 	Outcome           DispatchOutcome `json:"outcome"`
 	Delivery          Delivery        `json:"delivery"`
 	UpstreamRequestID Digest          `json:"upstream_request_id_hash,omitzero"`
+	OutState          CensusState     `json:"out_state,omitzero"`
 
 	credential CredentialDigest
 	body       bodyIdentity
+}
+
+// dispatchWire is Dispatch's JSON form: out is null when the outbound count
+// is unknown, so "not counted" never reads as "zero items".
+type dispatchWire struct {
+	Seq               int             `json:"seq"`
+	AccountID         int64           `json:"account_id"`
+	CV8               ShortDigest     `json:"cv8"`
+	Sent              SentState       `json:"sent"`
+	Receipts          int             `json:"receipts"`
+	ReceiptsExact     bool            `json:"receipts_exact"`
+	Out               *CategoryCounts `json:"out"`
+	OutState          CensusState     `json:"out_state,omitzero"`
+	Pre               PreCounts       `json:"pre"`
+	Applied           []ActionID      `json:"applied"`
+	Conv              []Conversion    `json:"conv"`
+	VendorDropped     *CategoryCounts `json:"vendor_dropped"`
+	HTTPStatus        int             `json:"http_status"`
+	StreamStatus      StreamStatus    `json:"stream_status"`
+	Outcome           DispatchOutcome `json:"outcome"`
+	Delivery          Delivery        `json:"delivery"`
+	UpstreamRequestID Digest          `json:"upstream_request_id_hash,omitzero"`
+}
+
+// MarshalJSON writes the dispatch with out null when it was not counted.
+func (d Dispatch) MarshalJSON() ([]byte, error) {
+	w := dispatchWire{Seq: d.Seq, AccountID: d.AccountID, CV8: d.CV8, Sent: d.Sent, Receipts: d.Receipts,
+		ReceiptsExact: d.ReceiptsExact, OutState: d.OutState, Pre: d.Pre, Applied: d.Applied, Conv: d.Conv,
+		VendorDropped: d.VendorDropped, HTTPStatus: d.HTTPStatus, StreamStatus: d.StreamStatus, Outcome: d.Outcome,
+		Delivery: d.Delivery, UpstreamRequestID: d.UpstreamRequestID}
+	if d.OutState != CensusUnknown {
+		out := d.Out
+		w.Out = &out
+	}
+	return json.Marshal(w)
 }
 
 // Credential returns the full credential digest for in-process equality; it
@@ -368,7 +419,9 @@ type Assignment struct {
 type Snapshot struct {
 	V                 int                   `json:"v"`
 	Record            RecordState           `json:"record"`
+	Platform          Platform              `json:"platform,omitzero"` // ingress platform of the census
 	In                *Census               `json:"in"`
+	InState           CensusState           `json:"in_state,omitzero"`
 	SessionSource     SessionSource         `json:"session_source,omitzero"`
 	Assignments       []Assignment          `json:"assignments,omitempty"`
 	NotSent           int                   `json:"not_sent"`
@@ -386,6 +439,7 @@ type Snapshot struct {
 	OriginClues       []OriginClue          `json:"origin_clues,omitempty"`
 	Plaintext         *PlaintextEntry       `json:"plaintext,omitempty"`
 	Continuation      []ContinuationFailure `json:"continuation,omitempty"`
+	Chain             *Chain                `json:"chain,omitempty"`
 	Final             *Final                `json:"final,omitempty"`
 	Dropped           int                   `json:"dropped,omitempty"` // entries dropped by limits
 	Invalid           int                   `json:"invalid,omitempty"` // inputs refused by validation
@@ -410,4 +464,17 @@ func (s Snapshot) DispatchLossy(seq int) bool {
 		}
 	}
 	return false
+}
+
+// Chain links the requests of one logical turn (a client resending the same
+// turn after a failure) for the V1/VR proxy chain: tenant digests of the
+// session key and of the inbound body's fingerprint, never the values.
+// Trusted is derived by the recorder from the record's session source: true
+// only when the client named the session in a request header. Body keys,
+// parent response IDs, content seeds and fallback keys are not session
+// evidence, so such chains are reported as unknown rather than merged.
+type Chain struct {
+	Session Digest `json:"session,omitzero"`
+	Body    Digest `json:"body,omitzero"`
+	Trusted bool   `json:"trusted"`
 }

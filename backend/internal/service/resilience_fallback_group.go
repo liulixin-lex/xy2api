@@ -124,7 +124,8 @@ func (r *ResilienceService) AvailabilityFallbackGroup(ctx context.Context, apiKe
 			cleared, clearErr := r.store.ClearFallbackKeyIfStable(ctx, primary.ID, apiKey.ID, since)
 			if cleared {
 				resilience.Count(resilience.MetricFallbackReturn, primary.ID, 0, "")
-				slog.Warn("resilience.fallback_return", "group_id", primary.ID, "api_key_id", apiKey.ID, "reason", "fallback_return")
+				slog.Warn("resilience.fallback_return", "group_id", primary.ID, "api_key_id", apiKey.ID, "reason", "fallback_return",
+					"gateway_request_id", resilience.StateFrom(ctx).GatewayRequestID())
 				r.fallbackMovedKeys.Delete(localKey)
 				return nil
 			}
@@ -174,7 +175,8 @@ func (r *ResilienceService) AvailabilityFallbackGroup(ctx context.Context, apiKe
 				break
 			}
 		}
-		slog.Warn("resilience.fallback_group", "group_id", primary.ID, "fallback_group_id", fallback.ID, "api_key_id", apiKey.ID, "reason", reason)
+		slog.Warn("resilience.fallback_group", "group_id", primary.ID, "fallback_group_id", fallback.ID, "api_key_id", apiKey.ID, "reason", reason,
+			"gateway_request_id", resilience.StateFrom(ctx).GatewayRequestID())
 	}
 	return fallback
 }

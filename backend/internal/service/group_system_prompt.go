@@ -8,7 +8,9 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/antigravity"
+	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 )
@@ -200,10 +202,37 @@ func PrependGroupSystemPrompt(body []byte, protocol GroupPromptProtocol, prompt 
 	}
 }
 
+// newGroupPromptUpstreamRequest builds the upstream request of a sender that
+// sends the built request unchanged: the request body is the slice the
+// dispatch registers (resilience.NewDispatchRequest), and the logical
+// request is the whole body.
 func newGroupPromptUpstreamRequest(ctx context.Context, method, url string, body []byte, protocol GroupPromptProtocol) (*http.Request, error) {
 	body, err := ApplyGroupSystemPrompt(ctx, body, protocol)
 	if err != nil {
 		return nil, err
 	}
-	return http.NewRequestWithContext(ctx, method, url, bytes.NewReader(body))
+	return resilience.NewDispatchRequest(ctx, method, url, body, opaquestate.DispatchRootRequest)
+}
+
+// newGroupPromptEnvelopeRequest is newGroupPromptUpstreamRequest for a
+// Gemini Code Assist envelope the caller built ({"request":{...}}): the
+// caller says where the request sits, so nothing reads the body to find it.
+func newGroupPromptEnvelopeRequest(ctx context.Context, method, url string, body []byte) (*http.Request, error) {
+	body, err := ApplyGroupSystemPrompt(ctx, body, GroupPromptGemini)
+	if err != nil {
+		return nil, err
+	}
+	return resilience.NewDispatchRequest(ctx, method, url, body, opaquestate.DispatchRootGeminiRequest)
+}
+
+// newGroupPromptUnregisteredRequest builds the upstream request of a sender
+// that may still rewrite it after it is built (identity rotation, GPT-5.5
+// Lite compatibility, replays): nothing is registered, and the dispatch
+// keeps only its send count and transport facts.
+func newGroupPromptUnregisteredRequest(ctx context.Context, method, url string, body []byte, protocol GroupPromptProtocol) (*http.Request, error) {
+	body, err := ApplyGroupSystemPrompt(ctx, body, protocol)
+	if err != nil {
+		return nil, err
+	}
+	return http.NewRequestWithContext(resilience.PlanUnregisteredDispatch(ctx), method, url, bytes.NewReader(body))
 }

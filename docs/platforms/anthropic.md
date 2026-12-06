@@ -183,7 +183,7 @@ Fable 5.2、Mythos 5.2 与 5.5 相同：`/v1/chat/completions`、`/v1/responses`
 | 步骤 | 请求 | 通过条件 |
 |---|---|---|
 | 第 1 步 `adapted_turn` | 开启 thinking（Claude 4.6 及以后为 adaptive、effort `high`，更早的模型为 enabled、`budget_tokens` 1024），提供一个无参数工具并要求调用 | 响应完整结束，并返回带签名的 thinking |
-| 第 2 步 `signed_continuation` | 带上第 1 步完整的 assistant 内容（含 thinking 签名）与工具结果继续；模型没有调用工具时，改为带完整 assistant 内容的普通追问 | 响应完整结束 |
+| 第 2 步 `signed_continuation` | 带上第 1 步完整的 assistant 内容（含 thinking 签名）与工具结果继续；模型没有调用工具时，改为带完整 assistant 内容的普通追问 | 响应完整结束，且第 1 步调用了工具（只有进行中的工具轮才要求原样带回签名）、上游没有报告改写输入（`input_transformations`）。通过只说明上游接受了带签名的历史，不证明它用到了签名块 |
 
 失败时测试停在该步，并显示错误原文：
 
@@ -195,6 +195,8 @@ Fable 5.2、Mythos 5.2 与 5.5 相同：`/v1/chat/completions`、`/v1/responses`
 | 第 1 步 `the model did not return thinking in this turn` | 模型这次没有思考，或上游不返回 thinking | 重试；反复出现时不要开放该模型 |
 | 第 1 步 `model returned thinking without signed history` | thinking 没有签名，后续轮次无法续接 | 不要开放该模型 |
 | 第 2 步 `API returned <状态码>: …` | 上游不接受它自己刚返回的签名历史，多轮 thinking 对话会失败 | 不要开放该模型 |
+| 第 2 步 `the model made no tool call, …` | 模型这次没调用工具，续接没有经过进行中的工具轮，无法说明签名历史可用 | 重试 |
+| 第 2 步 `the upstream reported input transformations, …` | 上游报告改写了带回的历史，签名块没有按原样使用 | 不要开放该模型，或与上游确认 |
 | 任一步 `upstream diagnostic error: …` | 上游在流中返回了错误事件 | 按错误原文处理 |
 | 任一步 `request failed: …`，或流不完整（如 `compatibility diagnostic ended without a complete Anthropic terminal event`） | 连不上上游、上游断流或 SSE 不完整 | 重试；持续出现时检查上游与代理 |
 

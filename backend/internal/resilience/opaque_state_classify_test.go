@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net/http"
 	"strings"
 	"sync"
 	"testing"
@@ -467,6 +468,34 @@ func TestOpaqueClassifierUnknownSequenceLeavesDispatchLedgerAlone(t *testing.T) 
 	encoded, err := rec.JSON()
 	require.NoError(t, err)
 	require.Contains(t, string(encoded), `"classify_diff":[{"seq":null,`)
+}
+
+func TestOpaqueClassifierUsesRegisteredHTTPDispatch(t *testing.T) {
+	ctx, rec := opaqueTurnContext(t)
+	client := &http.Client{Transport: ObserveDispatchTransport(roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusBadRequest, Body: http.NoBody, Request: req}, nil
+	}), "direct")}
+	wire := []byte(`{"input":[{"type":"reasoning","id":"rs_sent","encrypted_content":"fixture"}]}`)
+	req, err := NewDispatchRequest(WithDispatchAccount(ctx, 7), http.MethodPost, "http://upstream.invalid", wire, opaquestate.DispatchRootRequest)
+	require.NoError(t, err)
+	req.Header.Set("Authorization", "Bearer synthetic")
+	resp, err := client.Do(req)
+	require.NoError(t, err)
+	require.NoError(t, resp.Body.Close())
+
+	turn := OpaqueTurnFrom(ctx)
+	raw := []byte(`{"error":{"code":"invalid_encrypted_content","item_id":"rs_sent"}}`)
+	turn.ObserveHTTPDispatchRejection(resp.Request.Context(), OpaqueStateRejectionInput{
+		Platform: opaquestate.PlatformOpenAI, HTTPStatus: resp.StatusCode, ErrorBody: raw,
+	}, 1, false, "", "")
+	clear(raw)
+
+	require.Eventually(t, func() bool { return !rec.ClassifierObservationsPending() }, time.Second, time.Millisecond)
+	snap := rec.Snapshot()
+	require.Len(t, snap.Dispatch, 1)
+	require.Len(t, snap.ClassifyDiffs, 1)
+	require.Equal(t, opaquestate.SeqRef(snap.Dispatch[0].Seq), snap.ClassifyDiffs[0].Seq)
+	require.Equal(t, opaquestate.FormNamedID, snap.ClassifyDiffs[0].Form)
 }
 
 type opaqueClassifierValueFault struct{ context.Context }

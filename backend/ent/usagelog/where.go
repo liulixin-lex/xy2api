@@ -1170,6 +1170,16 @@ func CollabObservationNotNil() predicate.UsageLog {
 	return predicate.UsageLog(sql.FieldNotNull(FieldCollabObservation))
 }
 
+// OpaqueStateIsNil applies the IsNil predicate on the "opaque_state" field.
+func OpaqueStateIsNil() predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldIsNull(FieldOpaqueState))
+}
+
+// OpaqueStateNotNil applies the NotNil predicate on the "opaque_state" field.
+func OpaqueStateNotNil() predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNotNull(FieldOpaqueState))
+}
+
 // ServiceTierDetailsIsNil applies the IsNil predicate on the "service_tier_details" field.
 func ServiceTierDetailsIsNil() predicate.UsageLog {
 	return predicate.UsageLog(sql.FieldIsNull(FieldServiceTierDetails))

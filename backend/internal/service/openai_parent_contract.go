@@ -164,7 +164,8 @@ func (o OpenAIHTTPParentOwner) allows(stored OpenAIHTTPParentOwner) bool {
 	return o.Group >= 0 && o.Key > 0 && o.User > 0 && o.Group == stored.Group && (stored.User == o.User || (stored.User == 0 && stored.Key == o.Key))
 }
 
-func (s *OpenAIGatewayService) ResolveOpenAIHTTPParent(ctx context.Context, owner OpenAIHTTPParentOwner, id string) (*OpenAIHTTPParent, error) {
+func (s *OpenAIGatewayService) ResolveOpenAIHTTPParent(ctx context.Context, owner OpenAIHTTPParentOwner, id string) (parent *OpenAIHTTPParent, err error) {
+	defer func() { recordOpaqueContinuationFailure(ctx, err) }()
 	store := s.getOpenAIWSStateStore()
 	if store == nil {
 		return nil, ErrOpenAIParentUnknown

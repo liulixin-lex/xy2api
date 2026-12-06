@@ -28,7 +28,12 @@ func (s *GeminiMessagesCompatService) ForwardAsChatCompletions(
 	c *gin.Context,
 	account *Account,
 	body []byte,
-) (*ForwardResult, error) {
+) (opaqueResult *ForwardResult, opaqueErr error) {
+	// This account attempt's dispatch state (observation only).
+	ctx = withOpaqueAttempt(ctx, account)
+	opaqueStream := &opaqueStreamFacts{}
+	ctx = context.WithValue(ctx, opaqueStreamFactsKey{}, opaqueStream)
+	defer func() { finishOpaqueAttemptDispatch(ctx, c, opaqueResult, opaqueErr, *opaqueStream) }()
 	startTime := time.Now()
 
 	var ccReq apicompat.ChatCompletionsRequest
@@ -318,6 +323,9 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 		if err != nil && streamRes == nil {
 			return nil, err
 		}
+		if facts, ok := ctx.Value(opaqueStreamFactsKey{}).(*opaqueStreamFacts); ok {
+			*facts = opaqueStreamFacts{stream: true, terminal: geminiCompatStreamTerminal(resp, streamRes.terminal)}
+		}
 		responseErr = err
 		usage = streamRes.usage
 		firstTokenMs = streamRes.firstTokenMs
@@ -353,6 +361,13 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 		}
 		responseErr = err
 		usage = usageResp
+	}
+	// A merged upstream stream keeps only a selected candidate. Its original
+	// identity across frames is unknown to this reader.
+	if !clientStream && !useUpstreamStream {
+		if facts, ok := ctx.Value(opaqueStreamFactsKey{}).(*opaqueStreamFacts); ok {
+			facts.terminal, _ = geminiAttemptOf(resp).opaqueDelivery()
+		}
 	}
 
 	if usage == nil {
@@ -463,7 +478,7 @@ func (s *GeminiMessagesCompatService) buildGeminiChatCompletionsUpstreamRequestF
 					"request": inner,
 				})
 
-				upstreamReq, err := newGroupPromptUpstreamRequest(ctx, http.MethodPost, fullURL, wrappedBytes, GroupPromptGemini)
+				upstreamReq, err := newGroupPromptEnvelopeRequest(ctx, http.MethodPost, fullURL, wrappedBytes)
 				if err != nil {
 					return nil, "", err
 				}
@@ -660,6 +675,11 @@ func (s *GeminiMessagesCompatService) handleChatCompletionsStreamingResponseFrom
 	}()
 	firstChunk := true
 	finishReason := ""
+	defer func() {
+		if result != nil && retErr == nil {
+			result.terminal = geminiFinishedReason(finishReason)
+		}
+	}()
 	var terminalResponse map[string]any
 	sawToolUse := false
 

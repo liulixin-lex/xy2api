@@ -6,18 +6,23 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/apicompat"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
 )
 
-func (s *OpenAIGatewayService) stripHTTPEncryptedContentForAttempt(c *gin.Context, account *Account, body []byte, credentialVersion string) []byte {
+// stripHTTPEncryptedContentForAttempt returns the body with items earlier
+// evidence marked unreadable on this account removed, and how many it
+// removed.
+func (s *OpenAIGatewayService) stripHTTPEncryptedContentForAttempt(c *gin.Context, account *Account, body []byte, credentialVersion string) ([]byte, int) {
 	if !resilience.CollabAttemptFrom(httpEncryptedRepairContext(c)).AccountEffectsAllowed() {
-		return body
+		return body, 0
 	}
+	removed := 0
 	if lineage := s.beginOpenAIM3(c, body); lineage != nil && account != nil {
-		body, _ = s.stripHTTPInvalidEncryptedContent(body, lineage.encryptedLineageGroup, lineage.session, account.ID, credentialVersion)
+		body, removed = s.stripHTTPInvalidEncryptedContent(body, lineage.encryptedLineageGroup, lineage.session, account.ID, credentialVersion)
 	}
-	return body
+	return body, removed
 }
 
 func isHTTPEncryptedContentFailure(body, payload []byte, message string, status int) bool {
@@ -27,10 +32,16 @@ func isHTTPEncryptedContentFailure(body, payload []byte, message string, status 
 // httpEncryptedRepairPlan is one same-account replay for an encrypted
 // rejection; Selected is the selection the terminal error also reports.
 type httpEncryptedRepairPlan struct {
-	Selected httpRejectedEncryptedItem
-	Next     []byte
-	Digests  []string
-	Bulk     bool
+	Selected   httpRejectedEncryptedItem
+	Next       []byte
+	Digests    []string
+	KindCounts httpEncryptedItemKindCounts
+	Bulk       bool
+}
+
+type httpEncryptedItemKindCounts struct {
+	reasoning  int
+	compaction int
 }
 
 // planHTTPEncryptedContentRepair consumes the shared in-place budget only
@@ -57,11 +68,13 @@ func planHTTPEncryptedContentRepair(ctx context.Context, c *gin.Context, account
 		if selected.ItemIndex >= 0 && !selected.Changed {
 			return plan, false
 		}
-		next, digests, err := stripHTTPTopLevelEncryptedItems(body)
+		// The item types are kept only for the opaque-state record (and only
+		// when the turn records one).
+		next, digests, kindCounts, err := stripHTTPTopLevelEncryptedItems(body, opaquestate.FromContext(ctx) != nil)
 		if err != nil || len(digests) == 0 {
 			return plan, false
 		}
-		plan.Next, plan.Digests, plan.Bulk = next, digests, true
+		plan.Next, plan.Digests, plan.KindCounts, plan.Bulk = next, digests, kindCounts, true
 	}
 	if !resilience.StateFrom(ctx).Budget().ConsumeInPlaceRetry(account.ID, false, time.Now()) {
 		return plan, false
@@ -74,6 +87,7 @@ func (r *openAIRequestRepair) noteHTTPEncryptedRepair(ctx context.Context, plan 
 		return
 	}
 	r.encryptedTried = true
+	recordOpenAIEncryptedRepair(ctx, plan)
 	if plan.Bulk {
 		r.encryptedBulkTried = true
 		// Clearing items the upstream did not name drops their context.
@@ -86,6 +100,11 @@ func newHTTPEncryptedContentRepairSignal(ctx context.Context, c *gin.Context, ac
 	if !isHTTPEncryptedContentFailure(body, payload, message, status) {
 		return nil
 	}
+	carrier := opaquestate.CarrierHTTP
+	if sse {
+		carrier = opaquestate.CarrierSSEFailed
+	}
+	recordOpenAIEncryptedRejection(ctx, account, payload, status, carrier, opaquestate.DeliveryNone)
 	plan, ok := planHTTPEncryptedContentRepair(ctx, c, account, openAIRequestRepairFrom(c), body, payload)
 	if ok {
 		openAICheckpointAtRepair(ctx, c, account, body, payload, plan, openAIRouteOther)
@@ -113,6 +132,14 @@ func terminateHTTPEncryptedContentWith(ctx context.Context, c *gin.Context, acco
 			path = "passthrough_sse"
 		}
 	}
+	carrier, delivery := opaquestate.CarrierHTTP, opaquestate.DeliveryNone
+	if sse || outputStarted {
+		carrier = opaquestate.CarrierSSEFailed
+	}
+	if outputStarted {
+		delivery = opaquestate.DeliverySemanticOutput
+	}
+	recordOpenAIEncryptedRejection(ctx, account, payload, status, carrier, delivery)
 	openAICheckpointAtTerminal(ctx, c, account, body, payload, selected, outputStarted, openAIRouteOther)
 	captureOpenAIStateRejection(c, account, payload, message, path, outputStarted, body, status)
 	rejection := newOpenAIEncryptedContentRejection(ctx, c, account, body, payload, selected)

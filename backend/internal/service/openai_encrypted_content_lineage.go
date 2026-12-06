@@ -20,6 +20,7 @@ type httpRejectedEncryptedItem struct {
 	Body                     []byte
 	ItemIndex                int
 	ItemType, ItemID, Digest string
+	family                   httpEncryptedItemFamily
 	Changed                  bool
 	// Unlocated: several top-level encrypted items and no usable location.
 	Unlocated bool
@@ -162,7 +163,8 @@ func httpEncryptedItemNameMatchesType(name, kind string) bool {
 func repairHTTPEncryptedItem(body []byte, input, item gjson.Result, selected int) (httpRejectedEncryptedItem, error) {
 	result := httpRejectedEncryptedItem{Body: body, ItemIndex: -1}
 	kind, id := item.Get("type").String(), item.Get("id").String()
-	if !item.IsObject() || !codexCollabUniqueObject(item) || !openAIEncryptedLineageItemType(kind) {
+	result.family = httpEncryptedFamily(kind)
+	if !item.IsObject() || !codexCollabUniqueObject(item) || result.family == 0 {
 		return result, nil
 	}
 	result.ItemIndex, result.ItemType, result.ItemID = selected, kind, id
@@ -229,34 +231,49 @@ func (s *OpenAIGatewayService) markHTTPInvalidEncryptedContent(group encryptedLi
 // stripHTTPTopLevelEncryptedItems clears every remaining top-level
 // reasoning/compaction ciphertext. It is used only after a single-item repair
 // was rejected again for another item; nested M3 slots are left untouched.
-func stripHTTPTopLevelEncryptedItems(body []byte) ([]byte, []string, error) {
+// With observe it also returns fixed-size type counts for the opaque-state
+// record; without it nothing extra is kept.
+func stripHTTPTopLevelEncryptedItems(body []byte, observe bool) ([]byte, []string, httpEncryptedItemKindCounts, error) {
 	root := gjson.ParseBytes(body)
 	if !gjson.ValidBytes(body) || !root.IsObject() || !codexCollabUniqueObject(root) {
-		return body, nil, nil
+		return body, nil, httpEncryptedItemKindCounts{}, nil
 	}
 	input := root.Get("input")
 	items := input.Array()
 	if input.IsObject() {
 		items = []gjson.Result{input}
 	} else if !input.IsArray() {
-		return body, nil, nil
+		return body, nil, httpEncryptedItemKindCounts{}, nil
 	}
 	next := body
 	var digests []string
+	var kindCounts httpEncryptedItemKindCounts
 	for i := len(items) - 1; i >= 0; i-- {
 		if !httpEncryptedRepairCandidate(items[i]) {
 			continue
 		}
 		selected, err := repairHTTPEncryptedItem(next, input, items[i], i)
 		if err != nil {
-			return body, nil, err
+			return body, nil, httpEncryptedItemKindCounts{}, err
 		}
 		if selected.Changed {
 			next = selected.Body
 			digests = append(digests, selected.Digest)
+			if observe {
+				kindCounts.add(selected.family)
+			}
 		}
 	}
-	return next, digests, nil
+	return next, digests, kindCounts, nil
+}
+
+func (counts *httpEncryptedItemKindCounts) add(family httpEncryptedItemFamily) {
+	switch family {
+	case httpEncryptedReasoning:
+		counts.reasoning++
+	case httpEncryptedCompaction:
+		counts.compaction++
+	}
 }
 
 func (s *OpenAIGatewayService) stripHTTPInvalidEncryptedContent(body []byte, group encryptedLineageGroup, session string, accountID int64, credentialVersion string) ([]byte, int) {
@@ -333,11 +350,24 @@ func openAIEncryptedContentDigest(encrypted string) string {
 // sanitizeEncryptedReasoningInputItem 能处理的类型对称；其他类型即使携带
 // encrypted_content 也不收摘要，避免记入永远剥不掉的摘要后每轮空转解码。
 func openAIEncryptedLineageItemType(itemType string) bool {
+	return httpEncryptedFamily(itemType) != 0
+}
+
+type httpEncryptedItemFamily uint8
+
+const (
+	httpEncryptedReasoning httpEncryptedItemFamily = iota + 1
+	httpEncryptedCompaction
+)
+
+func httpEncryptedFamily(itemType string) httpEncryptedItemFamily {
 	switch strings.TrimSpace(itemType) {
-	case "reasoning", "compaction", "compaction_summary":
-		return true
+	case "reasoning":
+		return httpEncryptedReasoning
+	case "compaction", "compaction_summary":
+		return httpEncryptedCompaction
 	default:
-		return false
+		return 0
 	}
 }
 

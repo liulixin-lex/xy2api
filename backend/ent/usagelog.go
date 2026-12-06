@@ -64,6 +64,8 @@ type UsageLog struct {
 	PricingSource jsontext.Value `json:"pricing_source,omitempty"`
 	// CollabObservation holds the value of the "collab_observation" field.
 	CollabObservation jsontext.Value `json:"collab_observation,omitempty"`
+	// OpaqueState holds the value of the "opaque_state" field.
+	OpaqueState jsontext.Value `json:"opaque_state,omitempty"`
 	// ServiceTierDetails holds the value of the "service_tier_details" field.
 	ServiceTierDetails jsontext.Value `json:"service_tier_details,omitempty"`
 	// ProfitBasis holds the value of the "profit_basis" field.
@@ -283,7 +285,7 @@ func (*UsageLog) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case usagelog.FieldDegradations, usagelog.FieldMeteringAdjustment, usagelog.FieldPricingSource, usagelog.FieldCollabObservation, usagelog.FieldServiceTierDetails, usagelog.FieldProfitBasis, usagelog.FieldDispatchPhases, usagelog.FieldImageSizeBreakdown:
+		case usagelog.FieldDegradations, usagelog.FieldMeteringAdjustment, usagelog.FieldPricingSource, usagelog.FieldCollabObservation, usagelog.FieldOpaqueState, usagelog.FieldServiceTierDetails, usagelog.FieldProfitBasis, usagelog.FieldDispatchPhases, usagelog.FieldImageSizeBreakdown:
 			values[i] = new([]byte)
 		case usagelog.FieldFallback, usagelog.FieldTakeover, usagelog.FieldUsageObserved, usagelog.FieldTerminalEventSeen, usagelog.FieldTerminalEventValid, usagelog.FieldUpstreamModelMismatch, usagelog.FieldLongContextBillingApplied, usagelog.FieldStream, usagelog.FieldAnthropicCacheTTLApplied, usagelog.FieldCacheTTLOverridden, usagelog.FieldAnchorEligible:
 			values[i] = new(sql.NullBool)
@@ -454,6 +456,14 @@ func (_m *UsageLog) assignValues(columns []string, values []any) error {
 			} else if value != nil && len(*value) > 0 {
 				if err := json.Unmarshal(*value, &_m.CollabObservation); err != nil {
 					return fmt.Errorf("unmarshal field collab_observation: %w", err)
+				}
+			}
+		case usagelog.FieldOpaqueState:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field opaque_state", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.OpaqueState); err != nil {
+					return fmt.Errorf("unmarshal field opaque_state: %w", err)
 				}
 			}
 		case usagelog.FieldServiceTierDetails:
@@ -1059,6 +1069,9 @@ func (_m *UsageLog) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("collab_observation=")
 	builder.WriteString(fmt.Sprintf("%v", _m.CollabObservation))
+	builder.WriteString(", ")
+	builder.WriteString("opaque_state=")
+	builder.WriteString(fmt.Sprintf("%v", _m.OpaqueState))
 	builder.WriteString(", ")
 	builder.WriteString("service_tier_details=")
 	builder.WriteString(fmt.Sprintf("%v", _m.ServiceTierDetails))

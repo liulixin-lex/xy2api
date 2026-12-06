@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"io"
 	"log/slog"
 	"net/http"
@@ -21,6 +20,7 @@ import (
 	"unsafe"
 
 	"github.com/liulixin-lex/xy2api/internal/config"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
 	"github.com/liulixin-lex/xy2api/internal/pkg/xai"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
@@ -864,8 +864,17 @@ func NewGatewayService(
 
 // GenerateSessionHash 从预解析请求计算粘性会话 hash
 func (s *GatewayService) GenerateSessionHash(parsed *ParsedRequest) string {
+	hash, _ := s.GenerateSessionHashWithSource(parsed)
+	return hash
+}
+
+// GenerateSessionHashWithSource is GenerateSessionHash that also says which
+// branch chose the hash (observation only: a fixed value per branch, no
+// extra work): metadata.user_id is a key in the body, the stable anchor a
+// content seed, no hash none.
+func (s *GatewayService) GenerateSessionHashWithSource(parsed *ParsedRequest) (string, opaquestate.SessionSource) {
 	if parsed == nil {
-		return ""
+		return "", opaquestate.SessionNone
 	}
 
 	// 1. 最高优先级：从 metadata.user_id 提取 session_xxx
@@ -878,7 +887,7 @@ func (s *GatewayService) GenerateSessionHash(parsed *ParsedRequest) string {
 				"device_id", uid.DeviceID,
 				"is_new_format", uid.IsNewFormat,
 			)
-			return uid.SessionID
+			return uid.SessionID, opaquestate.SessionBodyKey
 		}
 		slog.Info("sticky.hash_metadata_parse_failed",
 			"metadata_user_id", parsed.MetadataUserID,
@@ -888,10 +897,10 @@ func (s *GatewayService) GenerateSessionHash(parsed *ParsedRequest) string {
 
 	if hash := s.stableSessionAnchorHash(parsed); hash != "" {
 		slog.Info("sticky.hash_source", "source", "stable_anchor", "hash", hash)
-		return hash
+		return hash, opaquestate.SessionContentSeed
 	}
 
-	return ""
+	return "", opaquestate.SessionNone
 }
 
 // BindStickySession creates an absent binding or renews the observed owner.

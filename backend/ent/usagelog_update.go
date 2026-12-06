@@ -423,6 +423,24 @@ func (_u *UsageLogUpdate) ClearCollabObservation() *UsageLogUpdate {
 	return _u
 }
 
+// SetOpaqueState sets the "opaque_state" field.
+func (_u *UsageLogUpdate) SetOpaqueState(v jsontext.Value) *UsageLogUpdate {
+	_u.mutation.SetOpaqueState(v)
+	return _u
+}
+
+// AppendOpaqueState appends value to the "opaque_state" field.
+func (_u *UsageLogUpdate) AppendOpaqueState(v jsontext.Value) *UsageLogUpdate {
+	_u.mutation.AppendOpaqueState(v)
+	return _u
+}
+
+// ClearOpaqueState clears the value of the "opaque_state" field.
+func (_u *UsageLogUpdate) ClearOpaqueState() *UsageLogUpdate {
+	_u.mutation.ClearOpaqueState()
+	return _u
+}
+
 // SetServiceTierDetails sets the "service_tier_details" field.
 func (_u *UsageLogUpdate) SetServiceTierDetails(v jsontext.Value) *UsageLogUpdate {
 	_u.mutation.SetServiceTierDetails(v)
@@ -2195,6 +2213,17 @@ func (_u *UsageLogUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if _u.mutation.CollabObservationCleared() {
 		_spec.ClearField(usagelog.FieldCollabObservation, field.TypeJSON)
 	}
+	if value, ok := _u.mutation.OpaqueState(); ok {
+		_spec.SetField(usagelog.FieldOpaqueState, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedOpaqueState(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, usagelog.FieldOpaqueState, value)
+		})
+	}
+	if _u.mutation.OpaqueStateCleared() {
+		_spec.ClearField(usagelog.FieldOpaqueState, field.TypeJSON)
+	}
 	if value, ok := _u.mutation.ServiceTierDetails(); ok {
 		_spec.SetField(usagelog.FieldServiceTierDetails, field.TypeJSON, value)
 	}
@@ -3196,6 +3225,24 @@ func (_u *UsageLogUpdateOne) AppendCollabObservation(v jsontext.Value) *UsageLog
 // ClearCollabObservation clears the value of the "collab_observation" field.
 func (_u *UsageLogUpdateOne) ClearCollabObservation() *UsageLogUpdateOne {
 	_u.mutation.ClearCollabObservation()
+	return _u
+}
+
+// SetOpaqueState sets the "opaque_state" field.
+func (_u *UsageLogUpdateOne) SetOpaqueState(v jsontext.Value) *UsageLogUpdateOne {
+	_u.mutation.SetOpaqueState(v)
+	return _u
+}
+
+// AppendOpaqueState appends value to the "opaque_state" field.
+func (_u *UsageLogUpdateOne) AppendOpaqueState(v jsontext.Value) *UsageLogUpdateOne {
+	_u.mutation.AppendOpaqueState(v)
+	return _u
+}
+
+// ClearOpaqueState clears the value of the "opaque_state" field.
+func (_u *UsageLogUpdateOne) ClearOpaqueState() *UsageLogUpdateOne {
+	_u.mutation.ClearOpaqueState()
 	return _u
 }
 
@@ -5000,6 +5047,17 @@ func (_u *UsageLogUpdateOne) sqlSave(ctx context.Context) (_node *UsageLog, err 
 	}
 	if _u.mutation.CollabObservationCleared() {
 		_spec.ClearField(usagelog.FieldCollabObservation, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.OpaqueState(); ok {
+		_spec.SetField(usagelog.FieldOpaqueState, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedOpaqueState(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, usagelog.FieldOpaqueState, value)
+		})
+	}
+	if _u.mutation.OpaqueStateCleared() {
+		_spec.ClearField(usagelog.FieldOpaqueState, field.TypeJSON)
 	}
 	if value, ok := _u.mutation.ServiceTierDetails(); ok {
 		_spec.SetField(usagelog.FieldServiceTierDetails, field.TypeJSON, value)

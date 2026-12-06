@@ -15,6 +15,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/liulixin-lex/xy2api/internal/config"
 	"github.com/liulixin-lex/xy2api/internal/domain"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/domain/schedquality"
 	"github.com/liulixin-lex/xy2api/internal/pkg/openai"
 	"github.com/liulixin-lex/xy2api/internal/pkg/xai"
@@ -120,13 +121,25 @@ func explicitOpenAIRequestSession(c *gin.Context, body []byte) (string, openAISe
 // explicitOpenAIRequestSessionID uses the normalized sticky routing seed.
 // Grok also accepts previous_response_id as a last-resort routing hint.
 func explicitOpenAIRequestSessionID(c *gin.Context, body []byte) string {
-	if session, source := explicitOpenAIRequestSession(c, body); source != openAISessionNone {
-		return strings.TrimSpace(session)
+	session, _ := explicitOpenAIRequestSessionIDWithSource(c, body)
+	return session
+}
+
+// explicitOpenAIRequestSessionIDWithSource reports which routing input supplied the seed.
+func explicitOpenAIRequestSessionIDWithSource(c *gin.Context, body []byte) (string, opaquestate.SessionSource) {
+	session, source := explicitOpenAIRequestSession(c, body)
+	switch source {
+	case openAISessionHeader, openAISessionGrokHeader:
+		return strings.TrimSpace(session), opaquestate.SessionHeader
+	case openAISessionBody:
+		return strings.TrimSpace(session), opaquestate.SessionBodyKey
 	}
 	if c != nil && isGrokRequestContext(c) && len(body) > 0 {
-		return grokPreviousResponseSessionSeed(body)
+		if seed := grokPreviousResponseSessionSeed(body); seed != "" {
+			return seed, opaquestate.SessionParentResponse
+		}
 	}
-	return ""
+	return "", opaquestate.SessionNone
 }
 
 // grokPreviousResponseSessionSeed returns a stable sticky seed from a Responses
@@ -202,13 +215,16 @@ func (s *OpenAIGatewayService) GenerateSessionHash(c *gin.Context, body []byte) 
 		return ""
 	}
 
-	sessionID := explicitOpenAIRequestSessionID(c, body)
+	sessionID, source := explicitOpenAIRequestSessionIDWithSource(c, body)
 	if sessionID == "" && len(body) > 0 {
 		sessionID = deriveOpenAIContentSessionSeed(body)
+		source = opaquestate.SessionContentSeed
 	}
 	if sessionID == "" {
+		noteOpaqueSessionSource(c, opaquestate.SessionNone)
 		return ""
 	}
+	noteOpaqueSessionSource(c, source)
 
 	if isGrokRequestContext(c) {
 		sessionID = grokStickyAffinitySeed(sessionID, body)
@@ -264,6 +280,7 @@ func (s *OpenAIGatewayService) GenerateSessionHashWithFallback(c *gin.Context, b
 	if seed == "" {
 		return ""
 	}
+	noteOpaqueSessionSource(c, opaquestate.SessionFallback)
 
 	seed = s.scopedOpenAISessionSeed(c, body, seed)
 	currentHash, legacyHash := deriveOpenAISessionHashes(seed)

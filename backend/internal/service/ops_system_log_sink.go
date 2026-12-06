@@ -13,6 +13,7 @@ import (
 
 	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
+	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 )
 
@@ -150,7 +151,8 @@ func (s *OpsSystemLogSink) WriteLogEvent(event *logger.LogEvent) {
 }
 
 // SetPersistAccessLogs controls whether high-volume request access logs are
-// copied into PostgreSQL. Warning/error, audit and sched_quality events are retained.
+// copied into PostgreSQL. Warning/error, audit, sched_quality and opaque_state
+// events are retained.
 func (s *OpsSystemLogSink) SetPersistAccessLogs(enabled bool) {
 	if s == nil {
 		return
@@ -184,7 +186,7 @@ func (s *OpsSystemLogSink) shouldIndex(event *logger.LogEvent) bool {
 	if strings.Contains(component, "http.access") {
 		return s.persistAccessLogs.Load()
 	}
-	if strings.Contains(component, "audit") || strings.Contains(component, "sched_quality") {
+	if strings.Contains(component, "audit") || strings.Contains(component, "sched_quality") || component == resilience.OpaqueStateLogComponent {
 		return true
 	}
 	return false

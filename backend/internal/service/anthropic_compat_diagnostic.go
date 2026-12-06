@@ -98,6 +98,9 @@ func (s *AccountTestService) testAnthropicCompatConnection(c *gin.Context, accou
 		s.sendAnthropicCompatDiagnosticComplete(c, false, clientErrorText(err))
 		return err
 	}
+	// transformed reports whether the latest turn's upstream said it altered
+	// the input it was sent (input_transformations).
+	transformed := false
 	sendTurn := func() ([]json.RawMessage, error) {
 		payload["messages"] = messages
 		body, err := json.Marshal(payload)
@@ -122,7 +125,9 @@ func (s *AccountTestService) testAnthropicCompatConnection(c *gin.Context, accou
 		if err != nil {
 			return nil, fmt.Errorf("request failed: %w", err)
 		}
-		return s.readAnthropicCompatDiagnosticTurn(c, resp)
+		blocks, turnTransformed, err := s.readAnthropicCompatDiagnosticTurn(c, resp)
+		transformed = turnTransformed
+		return blocks, err
 	}
 	if profile == nil {
 		if _, err := sendTurn(); err != nil {
@@ -172,6 +177,17 @@ func (s *AccountTestService) testAnthropicCompatConnection(c *gin.Context, accou
 	if _, err := sendTurn(); err != nil {
 		return fail("signed_continuation", err)
 	}
+	// Passing needs a tool call (only then is the signed history part of an
+	// active tool turn), the signed blocks sent back unchanged (the request
+	// above carries them as returned) and no reported input transformation.
+	// Even then it shows the upstream accepted the history, not that it used
+	// the signed block.
+	if len(results) == 0 {
+		return fail("signed_continuation", fmt.Errorf("the model made no tool call, so the continuation does not show that signed history is required"))
+	}
+	if transformed {
+		return fail("signed_continuation", fmt.Errorf("the upstream reported input transformations, so the signed history was not used as sent"))
+	}
 	s.sendEvent(c, TestEvent{Type: "compat_step", Code: "signed_continuation", Status: "passed"})
 	s.sendAnthropicCompatDiagnosticComplete(c, true, "")
 	return nil
@@ -196,21 +212,21 @@ func (s *AccountTestService) sendAnthropicCompatDiagnosticComplete(c *gin.Contex
 
 // readAnthropicCompatDiagnosticTurn retains assistant blocks and validates the
 // terminal event without depending on gateway response observers.
-func (s *AccountTestService) readAnthropicCompatDiagnosticTurn(c *gin.Context, resp *http.Response) ([]json.RawMessage, error) {
+func (s *AccountTestService) readAnthropicCompatDiagnosticTurn(c *gin.Context, resp *http.Response) (_ []json.RawMessage, transformed bool, _ error) {
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 		if err != nil {
-			return nil, err
+			return nil, transformed, err
 		}
-		return nil, upstreamErrorWithProjection(fmt.Sprintf("API returned %d: ", resp.StatusCode), string(body), logredact.OpaqueErrorBody(body, opaqueDiagnosticTenant(c)))
+		return nil, transformed, upstreamErrorWithProjection(fmt.Sprintf("API returned %d: ", resp.StatusCode), string(body), logredact.OpaqueErrorBody(body, opaqueDiagnosticTenant(c)))
 	}
 	stream, err := io.ReadAll(io.LimitReader(resp.Body, (8<<20)+1))
 	if err != nil {
-		return nil, fmt.Errorf("diagnostic stream read error: %w", err)
+		return nil, transformed, fmt.Errorf("diagnostic stream read error: %w", err)
 	}
 	if len(stream) > 8<<20 {
-		return nil, fmt.Errorf("diagnostic SSE stream is too large")
+		return nil, transformed, fmt.Errorf("diagnostic SSE stream is too large")
 	}
 	blocks := []json.RawMessage{}
 	omit := make(map[int]bool)
@@ -227,6 +243,7 @@ func (s *AccountTestService) readAnthropicCompatDiagnosticTurn(c *gin.Context, r
 			consumeErr = fmt.Errorf("invalid diagnostic SSE JSON")
 			return
 		}
+		transformed = transformed || anthropicDiagnosticFrameTransformed(data)
 		kind := gjson.GetBytes(data, "type").String()
 		if kind == "" {
 			kind = event
@@ -317,10 +334,10 @@ func (s *AccountTestService) readAnthropicCompatDiagnosticTurn(c *gin.Context, r
 		}
 	})
 	if consumeErr != nil {
-		return nil, consumeErr
+		return nil, transformed, consumeErr
 	}
 	if !stopped {
-		return nil, fmt.Errorf("compatibility diagnostic ended without a complete Anthropic terminal event")
+		return nil, transformed, fmt.Errorf("compatibility diagnostic ended without a complete Anthropic terminal event")
 	}
 	content := make([]json.RawMessage, 0, len(blocks))
 	for i, block := range blocks {
@@ -328,5 +345,17 @@ func (s *AccountTestService) readAnthropicCompatDiagnosticTurn(c *gin.Context, r
 			content = append(content, block)
 		}
 	}
-	return content, nil
+	return content, transformed, nil
+}
+
+// anthropicDiagnosticFrameTransformed reports a non-empty
+// input_transformations array in one frame of a diagnostic stream (read in
+// the turn reader's own frame callback).
+func anthropicDiagnosticFrameTransformed(data []byte) bool {
+	for _, path := range []string{"input_transformations", "message.input_transformations", "delta.input_transformations"} {
+		if v := gjson.GetBytes(data, path); v.IsArray() && len(v.Array()) > 0 {
+			return true
+		}
+	}
+	return false
 }

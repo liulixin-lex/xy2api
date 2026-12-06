@@ -53,7 +53,7 @@ func TestAnthropicCompatDiagnosticTwoTurns(t *testing.T) {
 	for _, tc := range []struct {
 		name, model                                                       string
 		tool, failSecond, truncated, unsigned, unknownDelta, nonEndSecond bool
-		budget                                                            bool
+		budget, transformedSecond                                         bool
 	}{
 		{name: "tool_continuation", model: "claude-opus-5-5", tool: true},
 		{name: "no_tool_followup", model: "claude-opus-5-5"},
@@ -69,6 +69,7 @@ func TestAnthropicCompatDiagnosticTwoTurns(t *testing.T) {
 		{name: "unknown_delta_is_omitted", model: "claude-opus-5-5", tool: true, unknownDelta: true},
 		{name: "continuation_non_end_terminal", model: "claude-opus-5-5", tool: true, nonEndSecond: true},
 		{name: "upstream_rejects_signature", model: "claude-opus-5-5", tool: true, failSecond: true},
+		{name: "upstream_transforms_input", model: "claude-opus-5-5", tool: true, transformedSecond: true},
 		{name: "truncated_first_turn", model: "claude-opus-5-5", truncated: true},
 		{name: "unsigned_first_turn", model: "claude-opus-5-5", unsigned: true},
 	} {
@@ -103,6 +104,9 @@ func TestAnthropicCompatDiagnosticTwoTurns(t *testing.T) {
 						status = 400
 						stream = `{"error":{"message":"invalid signature"}}`
 					}
+					if tc.transformedSecond {
+						stream = strings.Replace(stream, `"content":[]`, `"content":[],"input_transformations":[{"type":"thinking","action":"removed"}]`, 1)
+					}
 				}
 				if tc.truncated {
 					stream = stream[:strings.LastIndex(stream, "event: message_stop")]
@@ -114,7 +118,9 @@ func TestAnthropicCompatDiagnosticTwoTurns(t *testing.T) {
 			c, _ := gin.CreateTestContext(rec)
 			c.Request = httptest.NewRequest("POST", "/test", nil)
 			err := svc.TestAccountConnection(c, account.ID, "chosen", "", "")
-			failed := tc.failSecond || tc.truncated || tc.unsigned
+			// A continuation without a tool call, or one whose input the upstream
+			// reports transforming, does not show the signed history was used.
+			failed := tc.failSecond || tc.truncated || tc.unsigned || !tc.tool || tc.transformedSecond
 			if failed {
 				require.Error(t, err)
 			} else {
@@ -158,10 +164,17 @@ func TestAnthropicCompatDiagnosticTwoTurns(t *testing.T) {
 			require.Len(t, steps, 2)
 			require.Equal(t, "passed", steps[0].Status)
 			require.Equal(t, "signed_continuation", steps[1].Code)
-			if tc.failSecond {
+			switch {
+			case tc.failSecond:
 				require.Equal(t, "failed", steps[1].Status)
 				require.Equal(t, `API returned 400: {"error":{"message":"invalid signature"}}`, steps[1].Error)
-			} else {
+			case !tc.tool:
+				require.Equal(t, "failed", steps[1].Status)
+				require.Contains(t, steps[1].Error, "no tool call")
+			case tc.transformedSecond:
+				require.Equal(t, "failed", steps[1].Status)
+				require.Contains(t, steps[1].Error, "input transformations")
+			default:
 				require.Equal(t, "passed", steps[1].Status)
 				require.Empty(t, steps[1].Error)
 			}
@@ -262,4 +275,22 @@ func TestAnthropicCompatDiagnosticOffAndLegacyControls(t *testing.T) {
 			require.Contains(t, rec.Body.String(), `"success":true`)
 		})
 	}
+}
+
+func TestRectifierAPIKeySignatureEffective(t *testing.T) {
+	var none *RectifierSettings
+	require.False(t, none.APIKeySignatureEffective())
+	def := DefaultRectifierSettings()
+	require.True(t, def.Enabled && def.ThinkingSignatureEnabled && def.ThinkingBudgetEnabled)
+	require.False(t, def.APIKeySignatureEnabled, "API-key signature rectification is off by default")
+	require.False(t, def.APIKeySignatureEffective())
+	require.False(t, (&RectifierSettings{APIKeySignatureEnabled: true}).APIKeySignatureEffective(), "the master switch is required")
+	require.True(t, (&RectifierSettings{Enabled: true, APIKeySignatureEnabled: true}).APIKeySignatureEffective())
+}
+
+func TestAnthropicDiagnosticInputTransformed(t *testing.T) {
+	require.False(t, anthropicDiagnosticFrameTransformed([]byte(`{"type":"content_block_delta","delta":{"type":"text_delta","text":"OK"}}`)))
+	require.False(t, anthropicDiagnosticFrameTransformed([]byte(`{"message":{"input_transformations":[]}}`)))
+	require.True(t, anthropicDiagnosticFrameTransformed([]byte(`{"message":{"input_transformations":[{"type":"thinking"}]}}`)))
+	require.True(t, anthropicDiagnosticFrameTransformed([]byte(`{"delta":{"input_transformations":[{}]}}`)))
 }

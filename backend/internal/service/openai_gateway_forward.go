@@ -5,13 +5,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"io"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/apicompat"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
 	"github.com/liulixin-lex/xy2api/internal/pkg/openai"
@@ -24,6 +24,8 @@ import (
 
 // Forward forwards request to OpenAI API
 func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, account *Account, body []byte) (result *OpenAIForwardResult, forwardErr error) {
+	// This account attempt's dispatch state (observation only).
+	ctx = withOpaqueAttempt(ctx, account)
 	defer startOpaqueMarkerHTTP(ctx, c, body, s.opaqueMarkerAlert(ctx, account))(&forwardErr)
 	shadow := resilience.OpaqueClassifierTurnFrom(ctx)
 	if err := s.CheckBackgroundAccount(c, account); err != nil {
@@ -288,6 +290,9 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		if normalized, changed, normalizeErr := normalizeOpenAIAPIKeyStoreFalseReasoningReplay(body, isOpenAIResponsesCompactPath(c)); normalizeErr != nil {
 			return nil, normalizeErr
 		} else if changed {
+			// The step changed this body (1: applied; its items are not
+			// counted, which would read the body again).
+			noteOpaquePre(ctx, opaquestate.PreStoreFalseNormalize, 1)
 			body = normalized
 			originalBody = normalized
 		}
@@ -898,6 +903,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		}
 		if resilience.CollabAttemptFrom(ctx).AccountEffectsAllowed() {
 			if stripped, count := s.stripHTTPInvalidEncryptedContent(body, lineageGroup, lineageSessionHash, account.ID, credentialVersion); count > 0 {
+				noteOpaquePre(ctx, opaquestate.PreNegativeHit, count)
 				body, requestView, reqBody = stripped, newOpenAIRequestView(stripped), nil
 			}
 		}
@@ -1361,6 +1367,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			legacyOpaque := (resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusBadGateway) && isHTTPReasoningEncryptedRejection(body, encryptedErrorPayload, upstreamMsg)
 			observeOpenAIHTTPRejection(shadow, account, resp, upstreamReq, encryptedErrorPayload, legacyOpaque)
 			if legacyOpaque {
+				recordOpenAIEncryptedRejection(ctx, account, encryptedErrorPayload, resp.StatusCode, opaquestate.CarrierHTTP, opaquestate.DeliveryNone)
 				plan, ok := planHTTPEncryptedContentRepair(ctx, c, account, requestRepair, body, encryptedErrorPayload)
 				if ok {
 					openAICheckpointAtRepair(ctx, c, account, body, encryptedErrorPayload, plan, openAIRouteNativeHTTP)
@@ -1811,7 +1818,11 @@ func (s *OpenAIGatewayService) buildUpstreamRequestWithBody(ctx context.Context,
 	if err := validateOpenAIHTTPParentRoute(ctx, c, account, wire, gjson.GetBytes(wire, "model").String()); err != nil {
 		return nil, nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, bytes.NewReader(wire))
+	// Identity rotation, GPT-5.5 Lite compatibility, function-output rewrites
+	// and conversion replays may still replace this request's body after it
+	// is built: the dispatch registers nothing and keeps only its send count
+	// and transport facts.
+	req, err := http.NewRequestWithContext(resilience.PlanUnregisteredDispatch(ctx), http.MethodPost, targetURL, bytes.NewReader(wire))
 	if err != nil {
 		return nil, nil, err
 	}

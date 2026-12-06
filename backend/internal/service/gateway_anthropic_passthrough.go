@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"io"
 	"net/http"
@@ -20,6 +19,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/apicompat"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
@@ -302,6 +302,7 @@ func (s *GatewayService) forwardAnthropicAPIKeyPassthroughWithInput(
 	if input.RequestStream {
 		streamResult, err := s.handleStreamingResponseAnthropicAPIKeyPassthrough(ctx, resp, c, account, input.StartTime, input.RequestModel)
 		if err != nil {
+			finishClaudeStreamFailure(ctx, streamResult, err)
 			err = s.anthropicStreamEventError(ctx, c, resp, account, input.RequestModel, err)
 			// 流中断时保留已观测到的 usage 与错误一起返回，避免上游已计量的请求
 			// 完全漏记漏计费（issue #5148）。
@@ -322,6 +323,7 @@ func (s *GatewayService) forwardAnthropicAPIKeyPassthroughWithInput(
 	if usage == nil {
 		usage = &ClaudeUsage{}
 	}
+	finishClaudeDispatch(ctx, input.RequestStream, clientDisconnect)
 
 	return &ForwardResult{
 		RequestID:                     resp.Header.Get("x-request-id"),
@@ -390,7 +392,9 @@ func (s *GatewayService) buildUpstreamRequestAnthropicAPIKeyPassthrough(
 		return nil, nil, err
 	}
 	body = s.finalizeAnthropicCache(ctx, account, body, gjson.GetBytes(body, "model").String())
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, bytes.NewReader(body))
+	// The request sends exactly these bytes, unchanged afterwards: the
+	// dispatch registers them (and counts them) as it builds the request.
+	req, err := resilience.NewDispatchRequest(ctx, http.MethodPost, targetURL, body, opaquestate.DispatchRootRequest)
 	if err != nil {
 		return nil, nil, err
 	}
