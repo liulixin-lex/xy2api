@@ -548,6 +548,7 @@ import { useSwipeSelect, type SwipeSelectVirtualContext } from '@/composables/us
 import { useTableSelection } from '@/composables/useTableSelection'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
+import { recallAccountsOverflow, rememberAccountsFit } from '@/utils/accountsFitMemory'
 import { useGroupCategoriesStore } from '@/stores/groupCategories'
 import type { Account, AccountListItem, AccountPlatform, AccountType, AccountUsageInfo, AdminGroup, ClaudeModel, IQRunAccount, IQRunTarget, IQTargetSummary, Proxy as AccountProxy, UpstreamBillingProbeSnapshot } from '@/types'
 import type { SelectOption } from '@/components/common/Select.vue'
@@ -1072,7 +1073,7 @@ const fitColumns = computed(() => columnKeys(cols.value))
  * The page mode's lasting overflow: the paper (fitPaper) and the box it had, by how much, with which columns, and whether
  * it was owed (the columns fitted; only DataTable's gaps overflowed until the 2 s deadline).
  */
-let overflowed: { paper: number; box: number; by: number; head: string; owed: boolean; early?: boolean } | null = null
+let overflowed: { paper: number; box: number; by: number; head: string; owed: boolean; early?: boolean; recalled?: boolean } | null = null
 /** An overflow the page mode has seen whose columns need more than the box: the narrowest need since, and whether the browser has been idle since. */
 let settling: { need: number; ready: boolean } | null = null
 /**
@@ -1153,6 +1154,62 @@ const statusGiveBack = (table: HTMLTableElement) => {
  * it back (see `sure` in measureFit). The few pixels cover rounding between engines and scales.
  */
 const SURE_OVERFLOW_PX = 8
+/**
+ * Round 21 (F5, the owner's 1707px start: the first rows fit the page mode's box, and the values a round trip later —
+ * today's stats, balances, quality — widen them past it; the page mode painted those rows for 3–6 frames, then the
+ * region). No measure of the drawn table can tell that before the values come, so what settled last time is remembered
+ * (accountsFitMemory: per user and set of columns, in this browser): an overflow, with the paper it was seen on. The next
+ * visit starts in the region, before its first frame, while the paper is not wider by that overflow (the same data
+ * still overflows there). While this visit's values are still coming (its first load and the follow-ups, rowsCompleting)
+ * the region does not leave: a table that fits only until they land would alternate. Then the rule above decides; data
+ * that fits now goes back to the page mode once, and that fit is remembered (nothing kept).
+ */
+const fitUser = () => authStore.user?.id
+/** This visit's first measure may start from the remembered fit (once). */
+let fitRecall = true
+/** A load has ended in this visit. */
+let fitLoaded = false
+watch(loading, (on) => {
+  if (!on) fitLoaded = true
+}, { flush: 'sync' })
+/** The rows' values are still coming: this visit's first load, a load, or its follow-ups. */
+const lateValuesPending = () => !fitLoaded || loading.value || rowsCompleting.value
+const recallFit = (box: HTMLElement) => {
+  if (!fitRecall || !box.clientWidth) return false
+  fitRecall = false
+  if (!tableFits.value || overflowed) return false
+  const memo = recallAccountsOverflow(fitUser(), fitColumns.value)
+  if (!memo) return false
+  const paper = fitPaper()
+  if (!(paper > 0) || paper >= memo.paper + memo.by) return false
+  clearFitWaits()
+  // The remembered anchor as it was (paper, the page mode's box then, by): the way back is the remembered region's, at
+  // any paper. Not today's box: read over the loading skeleton (no page scrollbar yet), it is wider than the page mode's
+  // box with rows, and the region left one step early on a sweep and bounced. `early`: its `by` is read again once every
+  // row is drawn (as a sure overflow's).
+  overflowed = { paper: memo.paper, box: memo.box, by: memo.by, head: fitColumns.value, owed: false, early: true, recalled: true }
+  tableFits.value = false
+  return true
+}
+/** The last fit remembered this visit (columns, anchor): a settled fit is written once, not on every measure. */
+let fitNoted = ''
+/**
+ * Remember a settled fit: null for the page mode (or columns that fit), else the region's own anchor (the paper it
+ * overflowed on and by how much: the paper it goes back at), so a visit started from it leaves at the same width as
+ * the region it remembers. Not a region's own reading of its drawn rows: windowed, they need less than every row (a
+ * sweep from such a start went back a step early and bounced). Settled: on a desktop, the page shown, this visit's
+ * values in, no switch pending, records drawn.
+ */
+const noteFit = (table: HTMLTableElement | null, anchor: { paper: number; box: number; by: number } | null) => {
+  if (!desktop.value || document.visibilityState !== 'visible' || lateValuesPending() || settling || owing) return
+  if (!table?.querySelector(':scope > tbody > tr[data-row-id]')) return
+  const round = (px: number) => Math.round(px * 100) / 100
+  const memo = anchor && { paper: round(anchor.paper), box: round(anchor.box), by: Math.ceil(anchor.by) }
+  const note = `${fitColumns.value}|${memo ? `${memo.paper}|${memo.box}|${memo.by}` : '-'}`
+  if (note === fitNoted) return
+  fitNoted = note
+  rememberAccountsFit(fitUser(), fitColumns.value, memo)
+}
 const measureFit = () => {
   fitFrame = 0
   if (!desktop.value) return
@@ -1166,8 +1223,10 @@ const measureFit = () => {
   const drawn = !!table && !drawnScaled(box)
   const width = drawn ? table.getBoundingClientRect().width : box.scrollWidth
   if (tableFits.value) {
+    if (recallFit(box)) return
     if (width - box.clientWidth <= 1) {
       clearFitWaits()
+      noteFit(table, null)
       return
     }
     const need = drawn ? tableNeed(box, table) : width
@@ -1203,11 +1262,18 @@ const measureFit = () => {
     // Overflowing still: for real, or DataTable has not fitted its gaps in time (the region's box makes it fit them).
     // A sure overflow taken as the rows are drawn (`early`): its reasons not yet folded, the overflow is read again once
     // every row is drawn in the region (below).
-    overflowed = { paper: fitPaper(), box: box.clientWidth, by: Math.max(1, Math.ceil((owed ? width : need) - box.clientWidth)), head, owed, early: sure }
+    const paper = fitPaper()
+    overflowed = { paper, box: box.clientWidth, by: Math.max(1, Math.ceil((owed ? width : need) - box.clientWidth)), head, owed, early: sure }
     tableFits.value = false
+    if (!sure) noteFit(table, owed ? null : overflowed)
     return
   }
   if (overflowed) {
+    // Round 21 (F5): a region started from the remembered fit stays while this visit's values are still coming.
+    if (overflowed.recalled) {
+      if (lateValuesPending()) return
+      overflowed.recalled = false
+    }
     const paper = fitPaper()
     // The page mode's box now: the one the table overflowed, as much wider as the paper is. The region's own box is
     // narrower by its gutter, or wider where the page's scrollbar is wider than that gutter (bars not reserved).
@@ -1227,12 +1293,16 @@ const measureFit = () => {
       // Other columns: the page mode if they fit its box; else the region, now for these columns.
       if (!fitsPage) {
         overflowed = { paper, box: pageBox, by: Math.max(1, Math.ceil(need - pageBox)), head, owed: false }
+        noteFit(table, overflowed)
         return
       }
     } else if (!fitsPage || (paper < overflowed.paper + overflowed.by && (overflowed.owed || !drawsAllRows(table)))) {
       // The same columns: back once the paper has grown by the overflow (whatever the region's narrower box shows), or,
       // when the columns overflowed, once every row is drawn (the whole table is the drawn one; tableNeed is at most the
       // table's width). An owed overflow's columns fitted all along: only the wider paper.
+      // Round 21 (F5): settled so (an anchor still to be read again once every row is drawn is not settled).
+      if (overflowed.owed) noteFit(table, null)
+      else if (!overflowed.early) noteFit(table, overflowed)
       return
     }
   } else if (width - box.clientWidth > 1) return
@@ -1284,6 +1354,14 @@ useMutationObserver(fitBox, (records) => {
 // Another set of columns measures again: hiding one can leave the box and the table their sizes (the blank takes the
 // room), so no observer reports it.
 watch(fitColumns, () => void nextTick(scheduleFit))
+// Round 21 (F5): the remembered fit, as the table's box is first laid out (before its first frame is painted); and the
+// region it started looks again once this visit's values are in (no observer may report it).
+watch(fitBox, (box) => {
+  if (box) recallFit(box)
+}, { flush: 'post' })
+watch([loading, rowsCompleting], () => {
+  if (overflowed?.recalled && !lateValuesPending()) void nextTick(scheduleFit)
+}, { flush: 'post' })
 onUnmounted(() => {
   if (fitFrame) cancelAnimationFrame(fitFrame)
   clearFitWaits()

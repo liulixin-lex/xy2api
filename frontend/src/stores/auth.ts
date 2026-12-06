@@ -6,6 +6,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed, readonly } from 'vue'
 import { authAPI, isTotp2FARequired, passkeyAPI, type LoginResponse } from '@/api'
+import { forgetAccountsFit } from '@/utils/accountsFitMemory'
 import type {
   User,
   LoginRequest,
@@ -482,6 +483,8 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.removeItem(REFRESH_TOKEN_KEY)
     localStorage.removeItem(TOKEN_EXPIRES_AT_KEY)
     localStorage.removeItem('admin_access_is_super_cached')
+    // Round 21 (F5): the accounts table's remembered fits (per user) go with the session.
+    forgetAccountsFit()
 
     if (options?.preservePendingAuthSession) {
       pendingAuthSession.value = getPersistedPendingAuthSession()
