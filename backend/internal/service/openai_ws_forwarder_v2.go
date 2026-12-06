@@ -87,11 +87,7 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 			}
 		}
 	}
-	strategyAttempt := attempt
-	if lastFailureReason == "previous_response_not_found" {
-		strategyAttempt = 1
-	}
-	payloadStrategy, removedKeys := applyOpenAIWSRetryPayloadStrategy(payload, strategyAttempt)
+	payloadStrategy, removedKeys := applyOpenAIWSRetryPayloadStrategy(payload, attempt)
 	turnState := ""
 	turnMetadata := ""
 	if c != nil && c.Request != nil {

@@ -17,6 +17,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/liulixin-lex/xy2api/internal/config"
 	"github.com/liulixin-lex/xy2api/internal/pkg/tlsfingerprint"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
 )
@@ -877,10 +878,11 @@ func TestOpenAIGatewayService_Forward_WSv2StreamEarlyCloseFallbackHTTP(t *testin
 func TestOpenAIGatewayService_Forward_WSv2RetryFiveTimesThenFallbackHTTP(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
+	include := []any{"reasoning.encrypted_content", "web_search_call.action.sources"}
 	var wsAttempts atomic.Int32
 	upgrader := websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return true }}
 	wsServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		wsAttempts.Add(1)
+		attempt := wsAttempts.Add(1)
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			t.Errorf("upgrade websocket failed: %v", err)
@@ -895,6 +897,7 @@ func TestOpenAIGatewayService_Forward_WSv2RetryFiveTimesThenFallbackHTTP(t *test
 			t.Errorf("read ws request failed: %v", err)
 			return
 		}
+		assert.Equal(t, include, req["include"], "include on websocket attempt %d", attempt)
 		closePayload := websocket.FormatCloseMessage(websocket.CloseInternalServerErr, "")
 		_ = conn.WriteControl(websocket.CloseMessage, closePayload, time.Now().Add(time.Second))
 	}))
@@ -948,7 +951,7 @@ func TestOpenAIGatewayService_Forward_WSv2RetryFiveTimesThenFallbackHTTP(t *test
 		},
 	}
 
-	body := []byte(`{"model":"gpt-5.3-codex","stream":true,"input":[{"type":"input_text","text":"hello"}]}`)
+	body := []byte(`{"model":"gpt-5.3-codex","stream":true,"include":["reasoning.encrypted_content","web_search_call.action.sources"],"input":[{"type":"input_text","text":"hello"}]}`)
 	result, err := svc.Forward(context.Background(), c, account, body)
 	require.Error(t, err)
 	require.Nil(t, result)
@@ -1688,7 +1691,7 @@ func TestOpenAIGatewayService_Forward_WSv2InvalidEncryptedContentRecoversOnce(t 
 	configureOpenAIWSForwardFixtureContext(c, account)
 	issueOpenAIWSForwardFixtureParent(t, svc, account, "resp_prev_encrypted", "gpt-5.3-codex")
 
-	body := []byte(`{"model":"gpt-5.3-codex","stream":false,"previous_response_id":"resp_prev_encrypted","input":[{"type":"reasoning","encrypted_content":"gAAA"},{"type":"compaction","encrypted_content":"cAAA"},{"type":"input_text","text":"hello"}]}`)
+	body := []byte(`{"model":"gpt-5.3-codex","stream":false,"previous_response_id":"resp_prev_encrypted","include":["reasoning.encrypted_content"],"input":[{"type":"reasoning","encrypted_content":"gAAA"},{"type":"compaction","encrypted_content":"cAAA"},{"type":"input_text","text":"hello"}]}`)
 	result, err := svc.Forward(context.Background(), c, account, body)
 	require.NoError(t, err)
 	require.NotNil(t, result)
@@ -1702,6 +1705,9 @@ func TestOpenAIGatewayService_Forward_WSv2InvalidEncryptedContentRecoversOnce(t 
 	requests := append([][]byte(nil), wsRequestPayloads...)
 	wsRequestMu.Unlock()
 	require.Len(t, requests, 2)
+	for _, request := range requests {
+		require.JSONEq(t, `["reasoning.encrypted_content"]`, gjson.GetBytes(request, "include").Raw)
+	}
 	require.True(t, gjson.GetBytes(requests[0], "previous_response_id").Exists(), "首轮请求应保留 previous_response_id")
 	require.True(t, gjson.GetBytes(requests[0], `input.0.encrypted_content`).Exists(), "首轮请求应保留 encrypted reasoning")
 	require.True(t, gjson.GetBytes(requests[0], `input.1.encrypted_content`).Exists(), "首轮请求应保留 encrypted compaction")

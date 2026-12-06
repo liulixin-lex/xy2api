@@ -164,6 +164,8 @@ goals = true
 
 ## Responses WebSocket 配置
 
+HTTP Responses 请求经 WebSocket 转发到上游时，每次重连都保留客户端指定的 `include` 列表及其顺序，包括 `reasoning.encrypted_content`。
+
 以下配置位于 `config.yaml` 的 `gateway.openai_ws`，也可用对应环境变量设置（键名大写、`.` 换成 `_`）：
 
 | 配置键 | 默认 | 说明 |
