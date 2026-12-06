@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -130,15 +131,22 @@ func TestHTTPEncryptedRepairMultipleRejectedItems(t *testing.T) {
 				cfg := &config.Config{}
 				cfg.JWT.Secret = "fixture-jwt-secret"
 				svc := &OpenAIGatewayService{cfg: cfg, httpUpstream: upstream, cache: &stubGatewayCache{}, openaiWSResolver: NewOpenAIWSProtocolResolver(cfg), toolCorrector: NewCodexToolCorrector()}
-				for turn, sends := range []int{3, 1} {
+				for turn, sends := range []int{3, 1, 1} {
 					req := newWebSearchReplayRequest(t)
 					before := len(upstream.bodies)
-					_, err := svc.Forward(req.ctx, req.c, webSearchReplayAccount(pass), []byte(tc.body))
+					input := tc.body
+					if turn > 0 {
+						input = strings.Replace(input, `{"role":"user","content":"q"}`, `{"type":"reasoning","summary":[],"encrypted_content":"fresh"},{"role":"user","content":"q"}`, 1)
+					}
+					_, err := svc.Forward(req.ctx, req.c, webSearchReplayAccount(pass), []byte(input))
 					require.NoError(t, err, "turn %d", turn+1)
 					require.Equal(t, http.StatusOK, req.rec.Code, "turn %d", turn+1)
 					require.Len(t, upstream.bodies[before:], sends, "turn %d", turn+1)
 					last := upstream.bodies[len(upstream.bodies)-1]
-					require.NotContains(t, string(last), "encrypted_content")
+					require.Equal(t, turn > 0, strings.Contains(string(last), `"encrypted_content":"fresh"`))
+					for c := range tc.bad {
+						require.NotContains(t, string(last), `"encrypted_content":"`+c+`"`)
+					}
 					require.Equal(t, `"q"`, gjson.GetBytes(last, "input.#(role==\"user\").content").Raw)
 					require.Empty(t, req.session.failures)
 				}

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 )
@@ -215,13 +216,13 @@ func httpEncryptedLineageKey(session string, accountID int64, credentialVersion 
 	return openAIEncryptedLineageVersionedSession(session, strconv.FormatInt(accountID, 10)+":"+credentialVersion)
 }
 
-func (s *OpenAIGatewayService) markHTTPInvalidEncryptedContent(groupID int64, session string, accountID int64, credentialVersion string, digests []string) {
+func (s *OpenAIGatewayService) markHTTPInvalidEncryptedContent(group encryptedLineageGroup, session string, accountID int64, credentialVersion string, digests []string) {
 	if s == nil || len(digests) == 0 || credentialVersion == "" {
 		return
 	}
 	key := httpEncryptedLineageKey(session, accountID, credentialVersion)
 	if key != "" {
-		s.markOpenAIWSInvalidEncryptedContentLineage(groupID, key, digests)
+		s.markOpenAIWSInvalidEncryptedContentLineage(group, key, digests)
 	}
 }
 
@@ -258,12 +259,12 @@ func stripHTTPTopLevelEncryptedItems(body []byte) ([]byte, []string, error) {
 	return next, digests, nil
 }
 
-func (s *OpenAIGatewayService) stripHTTPInvalidEncryptedContent(body []byte, groupID int64, session string, accountID int64, credentialVersion string) ([]byte, int) {
+func (s *OpenAIGatewayService) stripHTTPInvalidEncryptedContent(body []byte, group encryptedLineageGroup, session string, accountID int64, credentialVersion string) ([]byte, int) {
 	if s == nil || credentialVersion == "" {
 		return body, 0
 	}
 	key := httpEncryptedLineageKey(session, accountID, credentialVersion)
-	invalid := s.sessionInvalidEncryptedContentDigests(groupID, key)
+	invalid := s.sessionInvalidEncryptedContentDigests(group, key)
 	if len(invalid) == 0 {
 		return body, 0
 	}
@@ -562,7 +563,7 @@ func stripOpenAIInvalidEncryptedContentRaw(payload []byte, invalid map[string]st
 
 // markOpenAIWSInvalidEncryptedContentLineage 把本次被上游拒绝的密文摘要写入
 // 会话 lineage。digests 须在剥离前收集。
-func (s *OpenAIGatewayService) markOpenAIWSInvalidEncryptedContentLineage(groupID int64, sessionHash string, digests []string) {
+func (s *OpenAIGatewayService) markOpenAIWSInvalidEncryptedContentLineage(group encryptedLineageGroup, sessionHash string, digests []string) {
 	if s == nil || len(digests) == 0 || strings.TrimSpace(sessionHash) == "" {
 		return
 	}
@@ -570,12 +571,13 @@ func (s *OpenAIGatewayService) markOpenAIWSInvalidEncryptedContentLineage(groupI
 	if stateStore == nil {
 		return
 	}
-	stateStore.MarkSessionInvalidEncryptedContent(groupID, sessionHash, digests, s.openAIWSSessionStickyTTL())
+	stateStore.MarkSessionInvalidEncryptedContent(group, sessionHash, digests, s.openAIWSSessionStickyTTL())
+	resilience.CountEncryptedCompatibility(resilience.EncryptedTopLevelLearn)
 }
 
 // sessionInvalidEncryptedContentDigests 返回会话已知失效密文摘要；全局无记录
 // 时（常态）零成本返回 nil。
-func (s *OpenAIGatewayService) sessionInvalidEncryptedContentDigests(groupID int64, sessionHash string) map[string]struct{} {
+func (s *OpenAIGatewayService) sessionInvalidEncryptedContentDigests(group encryptedLineageGroup, sessionHash string) map[string]struct{} {
 	if s == nil || strings.TrimSpace(sessionHash) == "" {
 		return nil
 	}
@@ -583,7 +585,7 @@ func (s *OpenAIGatewayService) sessionInvalidEncryptedContentDigests(groupID int
 	if stateStore == nil || !stateStore.HasAnySessionInvalidEncryptedContent() {
 		return nil
 	}
-	return stateStore.GetSessionInvalidEncryptedContentDigests(groupID, sessionHash)
+	return stateStore.GetSessionInvalidEncryptedContentDigests(group, sessionHash)
 }
 
 // openAIWSLineageSessionHashFromContext 取 lineage 会话键：优先 ingress 循环
@@ -611,7 +613,7 @@ func (s *OpenAIGatewayService) markOpenAIWSInvalidEncryptedContentLineageFromPay
 		return
 	}
 	s.markOpenAIWSInvalidEncryptedContentLineage(
-		getOpenAIGroupIDFromContext(c),
+		encryptedLineageGroupFrom(c),
 		s.openAIWSLineageSessionHashFromContext(c, payload),
 		digests,
 	)
@@ -649,4 +651,15 @@ func (s *OpenAIGatewayService) stripSessionInvalidEncryptedContentLogged(
 		)
 	}
 	return strippedPayload, strippedCount
+}
+
+func encryptedLineageGroupFrom(c *gin.Context) encryptedLineageGroup {
+	if c == nil {
+		return encryptedLineageGroup{}
+	}
+	group := encryptedLineageGroup{groupID: getOpenAIGroupIDFromContext(c)}
+	if key := getAPIKeyFromContext(c); key != nil && key.UserID > 0 {
+		group.userID = key.UserID
+	}
+	return group
 }

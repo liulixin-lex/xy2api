@@ -322,7 +322,7 @@ func runOriginRetryForward(t *testing.T, mode resilience.OriginRetryMode, sc ori
 		run.bodies = append(run.bodies, string(b))
 	}
 	key := httpEncryptedLineageKey(svc.GenerateSessionHash(c, []byte(sc.body)), account.ID, svc.UpstreamCredentialVersion(account, account.GetCredential("api_key")))
-	for digest := range svc.sessionInvalidEncryptedContentDigests(getOpenAIGroupIDFromContext(c), key) {
+	for digest := range svc.sessionInvalidEncryptedContentDigests(encryptedLineageGroupFrom(c), key) {
 		run.lineage = append(run.lineage, digest)
 	}
 	sort.Strings(run.lineage)
@@ -461,7 +461,7 @@ func TestOriginRetryCurrentTaskIsUnchangedInEveryMode(t *testing.T) {
 		var signal *openAIRequestRepairSignal
 		require.ErrorAs(t, err, &signal)
 		bad := func() int {
-			return len(svc.getOpenAIWSStateStore().GetSessionBadEncryptedSlots(a.request.groupID, openAIEncryptedLineageVersionedSession(a.request.session, a.credentialVersion), account.ID))
+			return len(svc.getOpenAIWSStateStore().GetSessionBadEncryptedSlots(a.request.encryptedLineageGroup, openAIEncryptedLineageVersionedSession(a.request.session, a.credentialVersion), account.ID))
 		}
 		out := m3Run{next: string(signal.next), replaced: len(a.state.replaced), badNow: bad()}
 		a.succeeded(ctx)

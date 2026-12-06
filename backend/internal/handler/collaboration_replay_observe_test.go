@@ -28,25 +28,28 @@ func replayLearning(gateway *service.OpenAIGatewayService) []string {
 	}
 	store = store.Elem().Elem()
 	for _, name := range []string{"sessionInvalidEncrypted", "sessionBadEncrypted"} {
-		entries := store.FieldByName(name)
-		for _, key := range entries.MapKeys() {
-			value := entries.MapIndex(key)
-			scope := ""
-			if key.Kind() == reflect.String {
-				scope = key.String()
-			} else {
-				scope = fmt.Sprintf("%d:%s:%d", key.FieldByName("groupID").Int(), key.FieldByName("session").String(), key.FieldByName("accountID").Int())
-			}
-			field := "digests"
-			if name == "sessionBadEncrypted" {
-				field = "slots"
-			}
-			for _, learned := range value.FieldByName(field).MapKeys() {
-				payload := learned.String()
-				if learned.Kind() == reflect.Struct {
-					payload = learned.FieldByName("kind").String() + ":" + learned.FieldByName("ref").String() + ":" + learned.FieldByName("digest").String()
+		pools := store.FieldByName(name)
+		for i := 0; i < pools.Len(); i++ {
+			entries := pools.Index(i)
+			for _, key := range entries.MapKeys() {
+				value := entries.MapIndex(key)
+				scope := ""
+				if name == "sessionInvalidEncrypted" {
+					scope = key.FieldByName("groupSession").String()
+				} else {
+					scope = fmt.Sprintf("%d:%s:%d", key.FieldByName("groupID").Int(), key.FieldByName("session").String(), key.FieldByName("accountID").Int())
 				}
-				out = append(out, replayDigest([]byte(name+":"+scope+":"+payload)))
+				field := "digests"
+				if name == "sessionBadEncrypted" {
+					field = "slots"
+				}
+				for _, learned := range value.FieldByName(field).MapKeys() {
+					payload := learned.String()
+					if learned.Kind() == reflect.Struct {
+						payload = learned.FieldByName("kind").String() + ":" + learned.FieldByName("ref").String() + ":" + learned.FieldByName("digest").String()
+					}
+					out = append(out, replayDigest([]byte(name+":"+scope+":"+payload)))
+				}
 			}
 		}
 	}

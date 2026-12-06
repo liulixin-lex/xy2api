@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/liulixin-lex/xy2api/internal/service"
 	"go.uber.org/zap"
 )
@@ -51,6 +52,7 @@ func (h *OpenAIGatewayHandler) deriveOpenAIForwardAttemptBody(
 	if !changed {
 		return canonicalBody
 	}
+	resilience.CountEncryptedCompatibility(resilience.EncryptedCrossModeStrip)
 	if reqLog != nil {
 		reqLog.Info("openai.failover_cross_mode_reasoning_stripped",
 			zap.Int64("account_id", account.ID),
