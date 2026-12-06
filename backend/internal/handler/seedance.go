@@ -16,13 +16,13 @@ func (h *OpenAIGatewayHandler) SeedanceTasks(c *gin.Context) {
 	if c.Request.Method == http.MethodPost && c.GetHeader("Content-Type") != "" {
 		mediaType, _, err := mime.ParseMediaType(c.GetHeader("Content-Type"))
 		if err != nil || mediaType != "application/json" {
-			h.errorResponse(c, http.StatusUnsupportedMediaType, "invalid_request_error", "Seedance requires application/json")
+			h.errorResponse(c, http.StatusUnsupportedMediaType, "invalid_request_error", service.MarkOpsGatewayTerminalError(c, "Seedance requires application/json"))
 			return
 		}
 	}
 	key, ok := middleware.GetAPIKeyFromContext(c)
 	if !ok || key.Group == nil || (key.Group.Platform != service.PlatformOpenAI && key.Group.Platform != service.PlatformComposite) {
-		h.errorResponse(c, http.StatusForbidden, "permission_error", "Seedance requires an OpenAI or composite group")
+		h.errorResponse(c, http.StatusForbidden, "permission_error", service.MarkOpsGatewayTerminalError(c, "Seedance requires an OpenAI or composite group"))
 		return
 	}
 	endpoint := service.SeedanceEndpointCreate

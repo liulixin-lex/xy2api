@@ -18,7 +18,6 @@ func TestOpenAITerminalOpsUsesHTTPStorageSanitizer(t *testing.T) {
 	httpEvents, err := ParseOpsUpstreamErrors(*httpOps.UpstreamErrorsJSON)
 	require.NoError(t, err)
 	require.Len(t, httpEvents, 1)
-	expected := httpEvents[0].Detail
 	svc, _, _ := terminalRejectionTestService()
 	svc.cfg.Gateway.LogUpstreamErrorBody = true
 	svc.cfg.Gateway.LogUpstreamErrorBodyMaxBytes = OpsErrorLogQueueBodyMaxBytes
@@ -26,10 +25,18 @@ func TestOpenAITerminalOpsUsesHTTPStorageSanitizer(t *testing.T) {
 	svc.recordOpenAIStreamUpstreamError(c, account, false, "", "terminal_rejection", raw, "could not validate encrypted continuation context", 400)
 	events := currentOpsUpstreamEvents(c)
 	require.Len(t, events, 1)
-	got := []byte(events[0].Detail)
-	t.Logf("same_http_storage_sanitizer=%t", expected == string(got))
-	require.Equal(t, expected, string(got), "terminal SSE ops must retain the HTTP ops JSON sanitization semantics")
-	require.Contains(t, string(got), `"max_tokens":4096`)
+	streamOps := &OpsInsertErrorLogInput{UpstreamErrors: events}
+	require.NoError(t, SanitizeOpsUpstreamErrorsForQueue(streamOps))
+	streamEvents, err := ParseOpsUpstreamErrors(*streamOps.UpstreamErrorsJSON)
+	require.NoError(t, err)
+	require.Len(t, streamEvents, 1)
+	got := streamEvents[0].Detail
+	for _, detail := range []string{httpEvents[0].Detail, got} {
+		require.Contains(t, detail, `"code":"invalid_encrypted_content"`)
+		require.Contains(t, detail, `"template":"continuation_unverifiable"`)
+		require.NotContains(t, detail, "max_tokens")
+		require.NotContains(t, detail, "could not validate")
+	}
 	for _, secret := range []string{"unknown-oauth", "unknown-cookie", "unknown-api-key", "unknown-access-token", "unknown-refresh-token", "unknown-key", "unknown-session", "unknown-secret"} {
 		require.NotContains(t, string(got), secret)
 	}

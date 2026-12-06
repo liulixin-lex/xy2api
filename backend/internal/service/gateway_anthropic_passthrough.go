@@ -11,6 +11,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"io"
 	"net/http"
 	"net/url"
@@ -183,7 +185,7 @@ func (s *GatewayService) forwardAnthropicAPIKeyPassthroughWithInput(
 					Message:            extractUpstreamErrorMessage(respBody),
 					Detail: func() string {
 						if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-							return truncateString(string(respBody), s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes)
+							return string(respBody)
 						}
 						return ""
 					}(),
@@ -217,11 +219,13 @@ func (s *GatewayService) forwardAnthropicAPIKeyPassthroughWithInput(
 			respBody := cachedErrorBody
 			resp.Body = io.NopCloser(bytes.NewReader(respBody))
 
+			diagnostic := projectOpsBodyAtSource(string(respBody), opaquestate.DigesterFromContext(ctx))
 			logger.LegacyPrintf("service.gateway", "[Anthropic Passthrough] Upstream error (retry exhausted, failover): Account=%d(%s) Status=%d RequestID=%s Body=%s",
-				account.ID, account.Name, resp.StatusCode, resp.Header.Get("x-request-id"), truncateString(string(respBody), 1000))
+				account.ID, account.Name, resp.StatusCode, logredact.UpstreamRequestID(resp.Header.Get("x-request-id"), opaquestate.DigesterFromContext(ctx)), diagnostic.projected)
 
 			s.handleRetryExhaustedSideEffects(ctx, resp, account)
 			appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
+				bodyDiagnostic:     diagnostic,
 				ProxyID:            opsUpstreamProxyID(account),
 				ProxyName:          opsUpstreamProxyName(account),
 				Platform:           account.Platform,
@@ -234,7 +238,7 @@ func (s *GatewayService) forwardAnthropicAPIKeyPassthroughWithInput(
 				Message:            extractUpstreamErrorMessage(respBody),
 				Detail: func() string {
 					if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-						return truncateString(string(respBody), s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes)
+						return string(respBody)
 					}
 					return ""
 				}(),
@@ -259,11 +263,13 @@ func (s *GatewayService) forwardAnthropicAPIKeyPassthroughWithInput(
 		resp.Body = io.NopCloser(bytes.NewReader(respBody))
 		if s.shouldFailoverUpstreamError(resp.StatusCode) || shouldFailoverClassifiedUpstreamError(resp.StatusCode, resp.Header, respBody) {
 
+			diagnostic := projectOpsBodyAtSource(string(respBody), opaquestate.DigesterFromContext(ctx))
 			logger.LegacyPrintf("service.gateway", "[Anthropic Passthrough] Upstream error (failover): Account=%d(%s) Status=%d RequestID=%s Body=%s",
-				account.ID, account.Name, resp.StatusCode, resp.Header.Get("x-request-id"), truncateString(string(respBody), 1000))
+				account.ID, account.Name, resp.StatusCode, logredact.UpstreamRequestID(resp.Header.Get("x-request-id"), opaquestate.DigesterFromContext(ctx)), diagnostic.projected)
 
 			s.handleFailoverSideEffectsWithBody(ctx, account, resp.StatusCode, resp.Header, respBody, input.OriginalModel)
 			appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
+				bodyDiagnostic:     diagnostic,
 				ProxyID:            opsUpstreamProxyID(account),
 				ProxyName:          opsUpstreamProxyName(account),
 				Platform:           account.Platform,
@@ -276,7 +282,7 @@ func (s *GatewayService) forwardAnthropicAPIKeyPassthroughWithInput(
 				Message:            extractUpstreamErrorMessage(respBody),
 				Detail: func() string {
 					if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-						return truncateString(string(respBody), s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes)
+						return string(respBody)
 					}
 					return ""
 				}(),

@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
+
 	"io"
 	"net/http"
 	"sort"
@@ -549,7 +551,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 			return resultWithUsage(), fmt.Errorf("stream usage incomplete: missing terminal event")
 		}
 		if sawFailedEvent {
-			return resultWithUsage(), fmt.Errorf("upstream response failed: %s", failedMessage)
+			return resultWithUsage(), newUpstreamError("upstream response failed: ", failedMessage, opaquestate.DigesterFromContext(ctx))
 		}
 		logOpenAISuccessMissingUsage(ctx, c, account, resp, usage, terminalEventType, clientDisconnected, usageSource != "missing")
 		return resultWithUsage(), nil
@@ -841,7 +843,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 							// heartbeats committed 200 the rule's error ends the stream
 							// as the Responses terminal event instead of a bare JSON body.
 							writeOpenAIStreamRuleError(ctx, c, status, errType, errMsg)
-							streamEarlyErr = fmt.Errorf("upstream response failed: passthrough rule matched message=%s", errMsg)
+							streamEarlyErr = newUpstreamError("upstream response failed: passthrough rule matched message=", errMsg, opaquestate.DigesterFromContext(ctx))
 							return
 						}
 					}
@@ -897,7 +899,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 			restoredData = restoreCodexToolNamesFromSSEContext(c, restoredData, eventType)
 			restoredData, restoreErr = restoreOpenAICollaboration(c, eventType, restoredData, true)
 			if restoreErr != nil {
-				writeOpenAIStreamRuleError(ctx, c, http.StatusBadGateway, "upstream_error", openAICollabRestoreMessage)
+				writeOpenAIStreamRuleError(ctx, c, http.StatusBadGateway, "upstream_error", MarkOpsGatewayTerminalError(c, openAICollabRestoreMessage))
 				streamEarlyErr = restoreErr
 				return
 			}
@@ -1108,7 +1110,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 		if strings.TrimSpace(frame.Data) == "[DONE]" && !observedTerminal.Valid && !sawFailedEvent && !tailEvidence.complete() && !tailMetered {
 			streamEarlyErr = newOpenAIUpstreamStreamReadError(ErrOpenAIUpstreamStreamTruncated)
 			if !clientDisconnected {
-				WriteTargetProtocolError(c, PreOutputProtocolResponses, http.StatusBadGateway, "upstream_error", OpenAIUpstreamStreamTruncatedCode, "", "Upstream response stream ended before completion")
+				WriteTargetProtocolError(c, PreOutputProtocolResponses, http.StatusBadGateway, "upstream_error", OpenAIUpstreamStreamTruncatedCode, "", MarkOpsGatewayTerminalError(c, "Upstream response stream ended before completion"))
 			}
 			return
 		}
@@ -1298,7 +1300,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 		defer func() {
 			if recovered := recover(); recovered != nil {
 				resilience.NoteCollabWorkerPanic(recovered)
-				logger.L().With(zap.String("component", "openai.responses.sse_reader"), zap.Any("panic", recovered)).Error("gateway.sse_reader_panic")
+				logger.L().With(zap.String("component", "openai.responses.sse_reader"), zap.String("panic", logger.PanicDiagnostic(recovered))).Error("gateway.sse_reader_panic")
 			}
 		}()
 		defer putSSEScannerBuf64K(scanBuf)
@@ -1357,7 +1359,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 
 		case <-intervalCh:
 			if failureDelivered {
-				return resultWithUsage(), fmt.Errorf("upstream response failed: %s", failedMessage)
+				return resultWithUsage(), newUpstreamError("upstream response failed: ", failedMessage, opaquestate.DigesterFromContext(ctx))
 			}
 			lastRead := relayLive.lastActivity(time.Unix(0, atomic.LoadInt64(&lastReadAt)))
 			stallThreshold := resilienceStallThreshold(streamInterval, openAIStreamClientOutputStarted(c, clientOutputStarted) && !imageGenerationSeen)
@@ -2038,7 +2040,7 @@ func (s *OpenAIGatewayService) bindHTTPResponseAccount(ctx context.Context, c *g
 	groupID := getOpenAIGroupIDFromContext(c)
 	ttl := s.openAIWSResponseStickyTTL()
 	accountErr := store.BindResponseAccount(bindCtx, groupID, responseID, account.ID, ttl)
-	logOpenAIWSBindResponseAccountWarn(groupID, account.ID, responseID, accountErr)
+	logOpenAIWSBindResponseAccountWarn(ctx, groupID, account.ID, responseID, accountErr)
 	if rawOwner, ok := c.Get(openAIHTTPResponseOwnerContextKey); ok {
 		if owner, ok := rawOwner.(openAIHTTPResponseOwner); ok && owner.userID > 0 && owner.apiKeyID > 0 {
 			if err := s.BindOpenAIHTTPResponseOwner(bindCtx, groupID, responseID, owner.userID, owner.apiKeyID); err != nil {
@@ -2048,7 +2050,7 @@ func (s *OpenAIGatewayService) bindHTTPResponseAccount(ctx context.Context, c *g
 					zap.Int64("account_id", account.ID),
 					zap.Int64("user_id", owner.userID),
 					zap.Int64("api_key_id", owner.apiKeyID),
-					zap.String("response_id", truncateOpenAIWSLogValue(responseID, openAIWSIDValueMaxLen)),
+					zap.String("response_id", openAIWSIdentifierForLog(responseID, ctx)),
 					zap.Error(err),
 				)
 			} else if openAIHTTPParentWriter && accountErr == nil {
@@ -2238,7 +2240,7 @@ func (s *OpenAIGatewayService) handleNonStreamingResponse(ctx context.Context, r
 			message = "Upstream response failed"
 		}
 		setOpsUpstreamError(c, http.StatusBadGateway, message, "")
-		return nil, fmt.Errorf("upstream response failed: %s", message)
+		return nil, newUpstreamError("upstream response failed: ", message, opaquestate.DigesterFromContext(ctx))
 	}
 	if !writeOpenAICompactSSEBridge(c, resp.StatusCode, body) {
 		c.Data(resp.StatusCode, contentType, body)
@@ -2347,7 +2349,7 @@ func (s *OpenAIGatewayService) handleSSEToJSON(resp *http.Response, c *gin.Conte
 		if failoverErr := s.nonStreamingTerminalFailureFailover(c, resp, account, false, terminalType, terminalSSEEvent, terminalPayload, msg, mappedModel); failoverErr != nil {
 			return nil, failoverErr
 		}
-		return nil, s.writeOpenAINonStreamingProtocolError(resp, c, msg, openAIStreamErrorField(terminalPayload, "code").String())
+		return nil, s.writeOpenAIProtocolError(resp, c, msg, true, openAIStreamErrorField(terminalPayload, "code").String())
 	}
 	finalResponse, ok := openAIResponsesTerminalResponse(terminal, terminalPayload)
 	if !ok {
@@ -2649,16 +2651,28 @@ func sanitizeOpenAIResponseFailedEventForClient(payload []byte, eventType string
 }
 
 func (s *OpenAIGatewayService) writeOpenAINonStreamingProtocolError(resp *http.Response, c *gin.Context, message string, code ...string) error {
+	return s.writeOpenAIProtocolError(resp, c, message, false, code...)
+}
+
+func (s *OpenAIGatewayService) writeOpenAIProtocolError(resp *http.Response, c *gin.Context, message string, fromUpstream bool, code ...string) error {
 	message = sanitizeUpstreamErrorMessage(strings.TrimSpace(message))
 	if message == "" {
 		message = "Upstream returned an invalid non-streaming response"
 	}
-	setOpsUpstreamError(c, http.StatusBadGateway, message, "")
+	var protocolErr error
+	if fromUpstream {
+		protocolErr = newUpstreamError("non-streaming openai protocol error: ", message, opaqueDiagnosticTenant(c))
+		setOpsUpstreamError(c, http.StatusBadGateway, message, "")
+	} else {
+		protocolErr = fmt.Errorf("non-streaming openai protocol error: %s", message)
+		SetOpsGatewayUpstreamError(c, http.StatusBadGateway, message)
+		MarkOpsGatewayTerminalError(c, message)
+	}
 	// body-signal compact 心跳可能已把响应头提交为 200，此时只能以
 	// response.failed 终止事件回传错误，不能再写 JSON+状态码。
 	if openAICompactClientWantsStream(c) && StopOpenAICompactSSEKeepaliveCommitted(c) {
 		writeOpenAICompactSSEFailureMessage(c, http.StatusBadGateway, "upstream_error", message)
-		return fmt.Errorf("non-streaming openai protocol error: %s", message)
+		return protocolErr
 	}
 	responseheaders.WriteFilteredHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
 	c.Writer.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -2668,7 +2682,7 @@ func (s *OpenAIGatewayService) writeOpenAINonStreamingProtocolError(resp *http.R
 		errType, errorCode = "server_error", code[0]
 	}
 	WriteTargetProtocolError(c, PreOutputProtocolResponses, http.StatusBadGateway, errType, errorCode, "", message)
-	return fmt.Errorf("non-streaming openai protocol error: %s", message)
+	return protocolErr
 }
 
 func extractCodexFinalResponse(body string) ([]byte, bool) {

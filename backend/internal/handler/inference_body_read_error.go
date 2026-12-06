@@ -20,6 +20,7 @@ func WriteInferenceBodyReadError(c *gin.Context, err error) {
 		c.Abort()
 		return
 	}
+	service.MarkOpsGatewayTerminalError(c, message)
 	path := c.Request.URL.Path
 	if strings.HasPrefix(path, "/v1beta") || strings.HasPrefix(path, "/antigravity/v1beta") {
 		middleware.GoogleErrorWriter(c, status, message)

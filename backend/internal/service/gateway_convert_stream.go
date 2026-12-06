@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"io"
 	"net/http"
 	"strings"
@@ -304,7 +306,7 @@ func (st *gatewayConvertStream) onEvent(name, payload string) (gatewayConvertOut
 	var event apicompat.AnthropicStreamEvent
 	if err := json.Unmarshal([]byte(payload), &event); err != nil {
 		logger.L().Warn("gateway convert stream: failed to parse event", zap.Error(err),
-			zap.String("request_id", st.requestID), zap.String("protocol", st.protocol), zap.String("event_type", name))
+			zap.String("request_id", st.requestID), zap.String("protocol", st.protocol), zap.String("event_type", inferenceEventTypeForLog(name)))
 		return gatewayConvertOutcome{}, false
 	}
 	if st.hooks.observeUsage != nil {
@@ -382,7 +384,7 @@ func (st *gatewayConvertStream) onErrorEvent(event *apicompat.AnthropicStreamEve
 	if !st.strict {
 		st.sawFailure = true
 		st.terminal(body)
-		return gatewayConvertOutcome{err: fmt.Errorf("upstream stream error: %s", extractUpstreamErrorMessage(body))}, true
+		return gatewayConvertOutcome{err: fmt.Errorf("upstream stream error: %s", logredact.OpaqueText(extractUpstreamErrorMessage(body), opaquestate.DigesterFromContext(st.ctx())))}, true
 	}
 	outputStarted := st.outputStarted()
 	st.recordStreamError(body, outputStarted)
@@ -392,10 +394,10 @@ func (st *gatewayConvertStream) onErrorEvent(event *apicompat.AnthropicStreamEve
 	message := sanitizeUpstreamErrorMessage(strings.TrimSpace(extractUpstreamErrorMessage(body)))
 	if st.gone {
 		MarkResponseCommitted(st.c)
-		return gatewayConvertOutcome{err: fmt.Errorf("stream usage incomplete after disconnect: upstream error: %s", message)}, true
+		return gatewayConvertOutcome{err: newUpstreamError("stream usage incomplete after disconnect: upstream error: ", message, opaquestate.DigesterFromContext(st.ctx()))}, true
 	}
 	st.terminal(body)
-	return gatewayConvertOutcome{err: fmt.Errorf("upstream stream error: %s", message)}, true
+	return gatewayConvertOutcome{err: newUpstreamError("upstream stream error: ", message, opaquestate.DigesterFromContext(st.ctx()))}, true
 }
 
 // onEnd handles the end of the upstream: EOF (cause nil) or a read error.
@@ -521,17 +523,14 @@ func (st *gatewayConvertStream) recordStreamError(body []byte, outputWritten boo
 	}
 	detail := ""
 	if cfg := st.s.cfg; cfg != nil && cfg.Gateway.LogUpstreamErrorBody {
-		maxBytes := cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-		if maxBytes <= 0 {
-			maxBytes = 2048
-		}
-		detail = truncateString(string(body), maxBytes)
+		detail = string(body)
 	}
 	appendOpsUpstreamError(st.c, OpsUpstreamErrorEvent{
 		ProxyID: opsUpstreamProxyID(st.account), ProxyName: opsUpstreamProxyName(st.account),
 		Platform: st.account.Platform, AccountID: st.account.ID, AccountName: st.account.Name,
 		UpstreamStatusCode: status, UpstreamRequestID: st.requestID, Kind: "stream_error",
-		Message: sanitizeUpstreamErrorMessage(strings.TrimSpace(extractUpstreamErrorMessage(body))), Detail: detail,
+		Message: sanitizeUpstreamErrorMessage(strings.TrimSpace(extractUpstreamErrorMessage(body))), ruleBodyLimit: opsRuleBodyLimit(st.s.cfg),
+		Detail: detail,
 	})
 	return status
 }
@@ -762,7 +761,7 @@ func (st *gatewayConvertStream) conversionFailed(err error) gatewayConvertOutcom
 	st.released = true
 	st.held = nil
 	st.sawFailure = true
-	writeUpstreamConversionError(st.c, st.resp, "anthropic", st.protocol, "server_error", "", err.Error(), err)
+	writeUpstreamConversionError(st.c, st.resp, "anthropic", st.protocol, "server_error", "", conversionErrorText(err), err)
 	if beforeOutput {
 		_ = st.resp.Body.Close()
 	}

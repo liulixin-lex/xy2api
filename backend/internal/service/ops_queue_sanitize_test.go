@@ -45,7 +45,7 @@ func TestSanitizeOpsUpstreamErrorsForQueueBoundsAndRedacts(t *testing.T) {
 		if len(event.Platform) > 32 || len(event.AccountName) > 128 || len(event.UpstreamURL) > 2048 || len(event.Message) > 2048 {
 			t.Fatalf("event fields were not bounded: %+v", event)
 		}
-		if i < 4 && (len(event.UpstreamURL) > opsUpstreamErrorsOlderURLMaxLen || len(event.Message) > opsUpstreamErrorsOlderMessageMaxLen) {
+		if i < 4 && (len(event.UpstreamURL) > opsUpstreamErrorsOlderURLMaxLen || len(event.Message) > 512) {
 			t.Fatalf("older event %d kept a full-size url/message: url=%d message=%d", i, len(event.UpstreamURL), len(event.Message))
 		}
 		if event.DroppedEarlierAttempts != 0 {
@@ -100,40 +100,23 @@ func TestSanitizeOpsUpstreamErrorsForQueueHardBoundsEventCount(t *testing.T) {
 }
 
 func TestSanitizeOpsUpstreamErrorsForQueueHardBoundsSerializedBytes(t *testing.T) {
-	entry := &OpsInsertErrorLogInput{}
-	// Every bounded field at its cap: the 16 newest attempts weigh ~20KB each
-	// (8KB body + 8KB detail + 2KB url + 2KB message), older ones ~2KB. At the
-	// count cap that is well past the byte budget, so bytes must win here.
 	const total = opsUpstreamErrorsMaxEvents
-	for i := 0; i < total; i++ {
-		entry.UpstreamErrors = append(entry.UpstreamErrors, &OpsUpstreamErrorEvent{
-			AtUnixMs:           int64(i + 1),
-			Platform:           strings.Repeat("p", 40),
-			AccountName:        strings.Repeat("a", 200),
-			ProxyName:          strings.Repeat("n", 200),
-			UpstreamRequestID:  strings.Repeat("r", 200),
-			UpstreamStatusCode: 502,
-			UpstreamURL:        "https://example.com/" + strings.Repeat("u", 3000),
-			// Plain-text payloads are truncated, not JSON-trimmed, so they keep
-			// their full queue-limit weight.
-			UpstreamResponseBody: strings.Repeat("b", 10_000),
-			Kind:                 strings.Repeat("k", 80),
-			Stage:                strings.Repeat("s", 80),
-			Scope:                strings.Repeat("c", 80),
-			Reason:               strings.Repeat("e", 200),
-			Message:              strings.Repeat("m", 3000),
-			Detail:               strings.Repeat("d", 10_000),
+	eventsForBudget := make([]*OpsUpstreamErrorEvent, 0, total)
+	// Projections are compact. Exercise the byte envelope directly with
+	// already prepared events larger than the current projection permits.
+	for i := range total {
+		eventsForBudget = append(eventsForBudget, &OpsUpstreamErrorEvent{
+			AtUnixMs: int64(i + 1), UpstreamStatusCode: 502, Detail: strings.Repeat("x", 10_000),
 		})
 	}
-	if err := SanitizeOpsUpstreamErrorsForQueue(entry); err != nil {
-		t.Fatal(err)
-	}
+	kept, _ := boundOpsUpstreamErrors(eventsForBudget)
+	serialized := marshalOpsUpstreamErrors(kept)
 	// The newest event is always kept even when it alone exceeds the remaining
 	// budget, so allow one max-size event of slack.
-	if len(*entry.UpstreamErrorsJSON) > opsUpstreamErrorsQueueMaxBytes+24*1024 {
-		t.Fatalf("serialized upstream_errors = %d bytes, budget %d", len(*entry.UpstreamErrorsJSON), opsUpstreamErrorsQueueMaxBytes)
+	if len(*serialized) > opsUpstreamErrorsQueueMaxBytes+24*1024 {
+		t.Fatalf("serialized upstream_errors = %d bytes, budget %d", len(*serialized), opsUpstreamErrorsQueueMaxBytes)
 	}
-	events, err := ParseOpsUpstreamErrors(*entry.UpstreamErrorsJSON)
+	events, err := ParseOpsUpstreamErrors(*serialized)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,5 +180,31 @@ func TestSanitizeOpsUpstreamErrorsForQueueIgnoresCallerSuppliedDropCount(t *test
 	}
 	if len(events) != 1 || events[0].DroppedEarlierAttempts != 0 {
 		t.Fatalf("caller-supplied drop count must be reset: %+v", events[0])
+	}
+}
+
+func TestSanitizeOpsUpstreamErrorsForQueueBoundsFullEntry(t *testing.T) {
+	entry := &OpsInsertErrorLogInput{}
+	for i := 0; i < opsUpstreamErrorsMaxEvents*2; i++ {
+		entry.UpstreamErrors = append(entry.UpstreamErrors, &OpsUpstreamErrorEvent{
+			AtUnixMs: int64(i + 1), UpstreamStatusCode: 502, GatewayMessage: true,
+			Message:  strings.Repeat("<transport unavailable>", 96),
+			Platform: strings.Repeat("p", 32), AccountName: strings.Repeat("a", 128),
+			ProxyName: strings.Repeat("p", 128), UpstreamURL: strings.Repeat("u", 2048),
+			Stage: strings.Repeat("s", 64), Scope: strings.Repeat("s", 64), Reason: strings.Repeat("r", 128),
+		})
+	}
+	if err := SanitizeOpsUpstreamErrorsForQueue(entry); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(*entry.UpstreamErrorsJSON); got > opsUpstreamErrorsQueueMaxBytes {
+		t.Fatalf("serialized attempts used %d bytes, limit %d", got, opsUpstreamErrorsQueueMaxBytes)
+	}
+	events, err := ParseOpsUpstreamErrors(*entry.UpstreamErrorsJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) == 0 || events[len(events)-1].AtUnixMs != int64(opsUpstreamErrorsMaxEvents*2) || events[0].DroppedEarlierAttempts == 0 {
+		t.Fatal("queue must retain the last attempt and count dropped attempts")
 	}
 }

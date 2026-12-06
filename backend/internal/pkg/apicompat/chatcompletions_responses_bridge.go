@@ -1074,7 +1074,7 @@ func responsesContentToChatContent(raw json.RawMessage, role string) (json.RawMe
 		return responsesContentPartsToChatContent([]json.RawMessage{raw}, role)
 	}
 
-	return nil, unsupportedConversion("content", "expected text or content parts")
+	return nil, gatewayUnsupportedConversion("content", "expected text or content parts")
 }
 
 func responsesContentPartsToChatContent(rawParts []json.RawMessage, role string) (json.RawMessage, error) {
@@ -1085,7 +1085,7 @@ func responsesContentPartsToChatContent(rawParts []json.RawMessage, role string)
 	for _, rawPart := range rawParts {
 		var part map[string]json.RawMessage
 		if err := json.Unmarshal(rawPart, &part); err != nil {
-			return nil, unsupportedConversion("content", "expected content part objects")
+			return nil, gatewayUnsupportedConversion("content", "expected content part objects")
 		}
 		partType := rawString(part["type"])
 		switch partType {
@@ -1098,21 +1098,21 @@ func responsesContentPartsToChatContent(rawParts []json.RawMessage, role string)
 			chatParts = append(chatParts, ChatContentPart{Type: "text", Text: text})
 		case "input_image", "image_url":
 			if rawString(part["file_id"]) != "" {
-				return nil, unsupportedConversion("content.file_id", "Chat image parts require a URL or data URI")
+				return nil, gatewayUnsupportedConversion("content.file_id", "Chat image parts require a URL or data URI")
 			}
 			imageURL := rawString(part["image_url"])
 			if imageURL == "" {
 				imageURL = rawNestedString(part["image_url"], "url")
 			}
 			if imageURL == "" {
-				return nil, unsupportedConversion("content.image_url", "missing image source")
+				return nil, gatewayUnsupportedConversion("content.image_url", "missing image source")
 			}
 			detail := rawString(part["detail"])
 			if detail == "" {
 				detail = rawNestedString(part["image_url"], "detail")
 			}
 			if detail != "" && detail != "auto" && detail != "low" && detail != "high" {
-				return nil, unsupportedConversion("content.image_url.detail", "expected auto, low or high")
+				return nil, gatewayUnsupportedConversion("content.image_url.detail", "expected auto, low or high")
 			}
 			hasNonText = true
 			chatParts = append(chatParts, ChatContentPart{
@@ -1121,11 +1121,11 @@ func responsesContentPartsToChatContent(rawParts []json.RawMessage, role string)
 			})
 		case "input_file":
 			if rawString(part["file_url"]) != "" || rawString(part["detail"]) != "" {
-				return nil, unsupportedConversion("content.input_file", "Chat file parts cannot represent file_url or detail")
+				return nil, gatewayUnsupportedConversion("content.input_file", "Chat file parts cannot represent file_url or detail")
 			}
 			file := &ChatFile{Filename: rawString(part["filename"]), FileData: rawString(part["file_data"]), FileID: rawString(part["file_id"])}
 			if (file.FileData == "") == (file.FileID == "") {
-				return nil, unsupportedConversion("content.input_file", "expected exactly one file_data or file_id source")
+				return nil, gatewayUnsupportedConversion("content.input_file", "expected exactly one file_data or file_id source")
 			}
 			hasNonText = true
 			chatParts = append(chatParts, ChatContentPart{Type: "file", File: file})
@@ -1134,7 +1134,7 @@ func responsesContentPartsToChatContent(rawParts []json.RawMessage, role string)
 			textParts = append(textParts, text)
 			chatParts = append(chatParts, ChatContentPart{Type: "text", Text: text})
 		default:
-			return nil, unsupportedConversion("content.type", "unsupported Responses content part")
+			return nil, gatewayUnsupportedConversion("content.type", "unsupported Responses content part")
 		}
 	}
 
@@ -1143,7 +1143,7 @@ func responsesContentPartsToChatContent(rawParts []json.RawMessage, role string)
 		return joined, nil
 	}
 	if role != "user" {
-		return nil, unsupportedConversion("content", "Chat media parts require a user message")
+		return nil, gatewayUnsupportedConversion("content", "Chat media parts require a user message")
 	}
 	if len(chatParts) == 0 {
 		empty, _ := json.Marshal("")

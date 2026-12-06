@@ -20,10 +20,11 @@ const OpenAIConversionIdentityReason GatewayFailureReason = "openai_conversion_i
 type openAIConversionRetryKey struct{}
 type openAIConversionRetryState struct {
 	openAIConversionWire
-	used, resent, logged, replayOutput   bool
-	protocolRejected, wireRejected       atomic.Bool
-	failure                              *UpstreamFailoverError
-	dispatchModel, model, param, message string
+	used, resent, logged, replayOutput bool
+	protocolRejected, wireRejected     atomic.Bool
+	failure                            *UpstreamFailoverError
+	dispatchModel, model, param        string
+	message                            conversionTerminalText
 }
 
 // WithOpenAIConversionRetry gives the Chat handler ownership of a single replay.
@@ -36,7 +37,7 @@ func openAIConversionRetryFrom(ctx context.Context) *openAIConversionRetryState 
 	return state
 }
 
-func openAIConversionRetryError(c *gin.Context, resp *http.Response, account *Account, model string, usage bool, param, message string, err error) *UpstreamFailoverError {
+func openAIConversionRetryError(c *gin.Context, resp *http.Response, account *Account, model string, usage bool, param string, message conversionTerminalText, err error) *UpstreamFailoverError {
 	var conversion *apicompat.UpstreamConversionError
 	if !errors.As(err, &conversion) || conversion == nil || conversion.SourceProtocol != "responses" || conversion.Reason != "conflicting output identity" || c == nil || c.Request == nil {
 		return nil

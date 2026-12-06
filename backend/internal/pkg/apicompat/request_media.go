@@ -14,17 +14,17 @@ func validRemoteMediaURL(value string) bool {
 func anthropicMediaToResponses(b AnthropicContentBlock) (ResponsesContentPart, error) {
 	part := ResponsesContentPart{CacheControl: b.CacheControl}
 	if b.Source == nil || (b.Source.Type != "url" && b.Source.Type != "base64") {
-		return part, unsupportedConversion("content.source", "expected a base64 or URL media source")
+		return part, gatewayUnsupportedConversion("content.source", "expected a base64 or URL media source")
 	}
 	if b.Source.Type == "url" && (!validRemoteMediaURL(b.Source.URL) || b.Source.Data != "" || b.Source.MediaType != "") {
-		return part, unsupportedConversion("content.source", "invalid or ambiguous URL source")
+		return part, gatewayUnsupportedConversion("content.source", "invalid or ambiguous URL source")
 	}
 	if b.Source.Type == "base64" && b.Source.URL != "" {
-		return part, unsupportedConversion("content.source", "ambiguous base64 source")
+		return part, gatewayUnsupportedConversion("content.source", "ambiguous base64 source")
 	}
 	reference := anthropicImageToDataURI(b.Source)
 	if reference == "" {
-		return part, unsupportedConversion("content.source", "empty or invalid media source")
+		return part, gatewayUnsupportedConversion("content.source", "empty or invalid media source")
 	}
 	if b.Type == "image" {
 		part.Type, part.ImageURL = "input_image", reference
@@ -52,19 +52,19 @@ func responsesMediaToAnthropicWithOptions(p ResponsesContentPart, opts Conversio
 	}
 
 	if p.FileID != "" {
-		return block, unsupportedConversion("content.file_id", "provider-scoped file IDs cannot be transferred to Anthropic")
+		return block, gatewayUnsupportedConversion("content.file_id", "provider-scoped file IDs cannot be transferred to Anthropic")
 	}
 	var reference string
 	switch p.Type {
 	case "input_image":
 		if p.FileData != "" || p.FileURL != "" || p.Filename != "" {
-			return block, unsupportedConversion("content.input_image", "unexpected file fields on an image")
+			return block, gatewayUnsupportedConversion("content.input_image", "unexpected file fields on an image")
 		}
 		block.Type, reference = "image", p.ImageURL
 	case "input_file":
 		block.Type, block.Title = "document", p.Filename
 		if p.FileData != "" && p.FileURL != "" {
-			return block, unsupportedConversion("content.input_file", "multiple file sources are ambiguous")
+			return block, gatewayUnsupportedConversion("content.input_file", "multiple file sources are ambiguous")
 		}
 		reference = p.FileData
 		if p.FileURL != "" {
@@ -82,13 +82,13 @@ func responsesMediaToAnthropicWithOptions(p ResponsesContentPart, opts Conversio
 	}
 	if block.Type == "document" {
 		if source.MediaType != "application/pdf" {
-			return block, unsupportedConversion("content.file_data", "only PDF data URIs have a supported document representation")
+			return block, gatewayUnsupportedConversion("content.file_data", "only PDF data URIs have a supported document representation")
 		}
 	} else {
 		switch source.MediaType {
 		case "image/jpeg", "image/png", "image/gif", "image/webp":
 		default:
-			return block, unsupportedConversion("content.image_url", "unsupported Anthropic image media type")
+			return block, gatewayUnsupportedConversion("content.image_url", "unsupported Anthropic image media type")
 		}
 	}
 	block.Source = source
@@ -180,7 +180,7 @@ func rewriteChatToolOutputMedia(value any) (any, []ChatContentPart, error) {
 			}
 			return map[string]any{"type": "input_text", "text": toolOutputMediaMarker}, parts, nil
 		case "input_audio", "input_video":
-			return nil, nil, unsupportedConversion("input.output", "unsupported tool output media")
+			return nil, nil, gatewayUnsupportedConversion("input.output", "unsupported tool output media")
 		}
 		if content, ok := v["content"]; ok {
 			rewritten, parts, err := rewriteChatToolOutputMedia(content)

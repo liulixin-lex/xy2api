@@ -134,11 +134,7 @@ func (s *OpenAIGatewayService) failoverOpenAIUpstreamHTTPError(
 	}
 	upstreamDetail := ""
 	if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-		maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-		if maxBytes <= 0 {
-			maxBytes = 2048
-		}
-		upstreamDetail = truncateString(string(respBody), maxBytes)
+		upstreamDetail = string(respBody)
 	}
 	appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 		ProxyID:            opsUpstreamProxyID(account),
@@ -151,6 +147,7 @@ func (s *OpenAIGatewayService) failoverOpenAIUpstreamHTTPError(
 		UpstreamRequestID:  resp.Header.Get("x-request-id"),
 		Kind:               "failover",
 		Message:            upstreamMsg,
+		ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 		Detail:             upstreamDetail,
 	})
 	shouldDisable := tempUnscheduled
@@ -447,7 +444,7 @@ func writeCCStreamReadError(c *gin.Context, protocol string, err error, response
 	code, message := classifyOpenAIUpstreamStreamReadError(err)
 	var conversion *apicompat.UpstreamConversionError
 	if errors.As(err, &conversion) {
-		message = "Invalid upstream Chat Completions stream"
+		const conversionMessage = "Invalid upstream Chat Completions stream"
 		errType := "server_error"
 		if protocol == PreOutputProtocolAnthropic {
 			errType = "api_error"
@@ -456,14 +453,14 @@ func writeCCStreamReadError(c *gin.Context, protocol string, err error, response
 		if len(responses) > 0 {
 			resp = responses[0]
 		}
-		writeUpstreamConversionError(c, resp, "chat", protocol, errType, "", message, err)
+		writeUpstreamConversionError(c, resp, "chat", protocol, errType, "", gatewayConversionText(conversionMessage), err)
 		return
 	}
 	errType := "server_error"
 	if protocol == PreOutputProtocolAnthropic {
 		errType = "api_error"
 	}
-	WriteTargetProtocolError(c, protocol, http.StatusBadGateway, errType, code, "", message)
+	WriteTargetProtocolError(c, protocol, http.StatusBadGateway, errType, code, "", MarkOpsGatewayTerminalError(c, message))
 }
 
 // logCCStreamMissingDoneSentinel 记录"上游未发 [DONE] 哨兵即结束"的 debug 日志。

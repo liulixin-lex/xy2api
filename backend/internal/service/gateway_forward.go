@@ -16,6 +16,7 @@ import (
 	"github.com/liulixin-lex/xy2api/internal/pkg/claude"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
@@ -233,7 +234,7 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 
 	// === DEBUG: 打印客户端原始请求（headers + body 摘要）===
 	if c != nil {
-		s.debugLogGatewaySnapshot("CLIENT_ORIGINAL", c.Request.Header, body, map[string]string{
+		s.debugLogGatewaySnapshot(ctx, "CLIENT_ORIGINAL", c.Request.Header, body, map[string]string{
 			"account":      fmt.Sprintf("%d(%s)", account.ID, account.Name),
 			"account_type": string(account.Type),
 			"model":        reqModel,
@@ -510,9 +511,10 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 						UpstreamURL:        safeUpstreamURL(upstreamReq.URL.String()),
 						Kind:               "signature_error",
 						Message:            extractUpstreamErrorMessage(respBody),
+						ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 						Detail: func() string {
 							if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-								return truncateString(string(respBody), s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes)
+								return string(respBody)
 							}
 							return ""
 						}(),
@@ -606,9 +608,10 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 									UpstreamURL:        safeUpstreamURL(retryReq.URL.String()),
 									Kind:               "signature_retry_thinking",
 									Message:            extractUpstreamErrorMessage(retryRespBody),
+									ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 									Detail: func() string {
 										if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-											return truncateString(string(retryRespBody), s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes)
+											return string(retryRespBody)
 										}
 										return ""
 									}(),
@@ -695,9 +698,10 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 						UpstreamURL:        safeUpstreamURL(upstreamReq.URL.String()),
 						Kind:               "budget_constraint_error",
 						Message:            errMsg,
+						ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 						Detail: func() string {
 							if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-								return truncateString(string(respBody), s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes)
+								return string(respBody)
 							}
 							return ""
 						}(),
@@ -775,9 +779,10 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 					UpstreamURL:        safeUpstreamURL(upstreamReq.URL.String()),
 					Kind:               "retry",
 					Message:            extractUpstreamErrorMessage(respBody),
+					ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 					Detail: func() string {
 						if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-							return truncateString(string(respBody), s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes)
+							return string(respBody)
 						}
 						return ""
 					}(),
@@ -822,11 +827,13 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 			resp.Body = io.NopCloser(bytes.NewReader(respBody))
 
 			// 调试日志：打印重试耗尽后的错误响应
+			diagnostic := projectOpsBodyAtSource(string(respBody), opaquestate.DigesterFromContext(ctx))
 			logger.LegacyPrintf("service.gateway", "[Forward] Upstream error (retry exhausted, failover): Account=%d(%s) Status=%d RequestID=%s Body=%s",
-				account.ID, account.Name, resp.StatusCode, resp.Header.Get("x-request-id"), truncateString(string(respBody), 1000))
+				account.ID, account.Name, resp.StatusCode, logredact.UpstreamRequestID(resp.Header.Get("x-request-id"), opaquestate.DigesterFromContext(ctx)), diagnostic.projected)
 
 			s.handleRetryExhaustedSideEffects(ctx, resp, account)
 			appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
+				bodyDiagnostic:     diagnostic,
 				ProxyID:            opsUpstreamProxyID(account),
 				ProxyName:          opsUpstreamProxyName(account),
 				Platform:           account.Platform,
@@ -836,9 +843,10 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 				UpstreamRequestID:  resp.Header.Get("x-request-id"),
 				Kind:               "retry_exhausted_failover",
 				Message:            extractUpstreamErrorMessage(respBody),
+				ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 				Detail: func() string {
 					if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-						return truncateString(string(respBody), s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes)
+						return string(respBody)
 					}
 					return ""
 				}(),
@@ -866,11 +874,13 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 		if failoverRoute == upstreamHTTPClassifiedFailover {
 
 			// 调试日志：打印上游错误响应
+			diagnostic := projectOpsBodyAtSource(string(respBody), opaquestate.DigesterFromContext(ctx))
 			logger.LegacyPrintf("service.gateway", "[Forward] Upstream error (failover): Account=%d(%s) Status=%d RequestID=%s Body=%s",
-				account.ID, account.Name, resp.StatusCode, resp.Header.Get("x-request-id"), truncateString(string(respBody), 1000))
+				account.ID, account.Name, resp.StatusCode, logredact.UpstreamRequestID(resp.Header.Get("x-request-id"), opaquestate.DigesterFromContext(ctx)), diagnostic.projected)
 
 			s.handleFailoverSideEffectsWithBody(ctx, account, resp.StatusCode, resp.Header, respBody, originalModel)
 			appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
+				bodyDiagnostic:     diagnostic,
 				ProxyID:            opsUpstreamProxyID(account),
 				ProxyName:          opsUpstreamProxyName(account),
 				Platform:           account.Platform,
@@ -879,9 +889,10 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 				UpstreamRequestID:  resp.Header.Get("x-request-id"),
 				Kind:               "failover",
 				Message:            extractUpstreamErrorMessage(respBody),
+				ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 				Detail: func() string {
 					if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-						return truncateString(string(respBody), s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes)
+						return string(respBody)
 					}
 					return ""
 				}(),
@@ -907,11 +918,7 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 				upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 				upstreamDetail := ""
 				if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-					maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-					if maxBytes <= 0 {
-						maxBytes = 2048
-					}
-					upstreamDetail = truncateString(string(respBody), maxBytes)
+					upstreamDetail = string(respBody)
 				}
 				appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 					ProxyID:            opsUpstreamProxyID(account),
@@ -923,6 +930,7 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 					UpstreamRequestID:  resp.Header.Get("x-request-id"),
 					Kind:               "failover_on_400",
 					Message:            upstreamMsg,
+					ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 					Detail:             upstreamDetail,
 				})
 
@@ -930,7 +938,7 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 					logger.LegacyPrintf("service.gateway",
 						"Account %d: 400 error, attempting failover: %s",
 						account.ID,
-						truncateForLog(respBody, s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes),
+						logredact.OpaqueErrorBody(respBody, opaquestate.DigesterFromContext(ctx)),
 					)
 				} else {
 					logger.LegacyPrintf("service.gateway", "Account %d: 400 error, attempting failover", account.ID)

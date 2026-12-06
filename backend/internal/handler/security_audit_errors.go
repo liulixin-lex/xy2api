@@ -19,7 +19,7 @@ func (h *OpenAIGatewayHandler) openAISecurityAuditError(c *gin.Context, decision
 		return
 	}
 	if decision.Legacy != nil && decision.Legacy.Blocked {
-		h.errorResponse(c, securityAuditStatus(decision), securityAuditErrorCode(decision), securityAuditMessage(decision))
+		h.errorResponse(c, securityAuditStatus(decision), securityAuditErrorCode(decision), securityAuditMessage(c, decision))
 		return
 	}
 	errType := "api_error"
@@ -27,7 +27,7 @@ func (h *OpenAIGatewayHandler) openAISecurityAuditError(c *gin.Context, decision
 		errType = "permission_error"
 	}
 	c.JSON(securityAuditStatus(decision), gin.H{"error": gin.H{
-		"type": errType, "code": securityAuditErrorCode(decision), "message": securityAuditMessage(decision),
+		"type": errType, "code": securityAuditErrorCode(decision), "message": securityAuditMessage(c, decision),
 	}})
 }
 
@@ -36,7 +36,7 @@ func (h *GatewayHandler) openAISecurityAuditError(c *gin.Context, decision *secu
 		return
 	}
 	if decision.Legacy != nil && decision.Legacy.Blocked {
-		h.chatCompletionsErrorResponse(c, securityAuditStatus(decision), securityAuditErrorCode(decision), securityAuditMessage(decision))
+		h.chatCompletionsErrorResponse(c, securityAuditStatus(decision), securityAuditErrorCode(decision), securityAuditMessage(c, decision))
 		return
 	}
 	errType := "api_error"
@@ -44,7 +44,7 @@ func (h *GatewayHandler) openAISecurityAuditError(c *gin.Context, decision *secu
 		errType = "permission_error"
 	}
 	c.JSON(securityAuditStatus(decision), gin.H{"error": gin.H{
-		"type": errType, "code": securityAuditErrorCode(decision), "message": securityAuditMessage(decision),
+		"type": errType, "code": securityAuditErrorCode(decision), "message": securityAuditMessage(c, decision),
 	}})
 }
 
@@ -53,11 +53,11 @@ func (h *GatewayHandler) responsesSecurityAuditError(c *gin.Context, decision *s
 		return
 	}
 	if decision.Legacy != nil && decision.Legacy.Blocked {
-		h.responsesErrorResponse(c, securityAuditStatus(decision), securityAuditErrorCode(decision), securityAuditMessage(decision))
+		h.responsesErrorResponse(c, securityAuditStatus(decision), securityAuditErrorCode(decision), securityAuditMessage(c, decision))
 		return
 	}
 	c.JSON(securityAuditStatus(decision), gin.H{"error": gin.H{
-		"type": "api_error", "code": securityAuditErrorCode(decision), "message": securityAuditMessage(decision),
+		"type": "api_error", "code": securityAuditErrorCode(decision), "message": securityAuditMessage(c, decision),
 	}})
 }
 
@@ -66,7 +66,7 @@ func (h *GatewayHandler) anthropicSecurityAuditError(c *gin.Context, decision *s
 		return
 	}
 	if decision.Legacy != nil && decision.Legacy.Blocked {
-		h.errorResponse(c, securityAuditStatus(decision), securityAuditErrorCode(decision), securityAuditMessage(decision))
+		h.errorResponse(c, securityAuditStatus(decision), securityAuditErrorCode(decision), securityAuditMessage(c, decision))
 		return
 	}
 	errType := "api_error"
@@ -74,7 +74,7 @@ func (h *GatewayHandler) anthropicSecurityAuditError(c *gin.Context, decision *s
 		errType = "permission_error"
 	}
 	c.JSON(securityAuditStatus(decision), gin.H{"type": "error", "error": gin.H{
-		"type": errType, "code": securityAuditErrorCode(decision), "message": securityAuditMessage(decision),
+		"type": errType, "code": securityAuditErrorCode(decision), "message": securityAuditMessage(c, decision),
 	}})
 }
 
@@ -83,7 +83,7 @@ func (h *OpenAIGatewayHandler) anthropicSecurityAuditError(c *gin.Context, decis
 		return
 	}
 	if decision.Legacy != nil && decision.Legacy.Blocked {
-		h.anthropicErrorResponse(c, securityAuditStatus(decision), securityAuditErrorCode(decision), securityAuditMessage(decision))
+		h.anthropicErrorResponse(c, securityAuditStatus(decision), securityAuditErrorCode(decision), securityAuditMessage(c, decision))
 		return
 	}
 	errType := "api_error"
@@ -91,7 +91,7 @@ func (h *OpenAIGatewayHandler) anthropicSecurityAuditError(c *gin.Context, decis
 		errType = "permission_error"
 	}
 	c.JSON(securityAuditStatus(decision), gin.H{"type": "error", "error": gin.H{
-		"type": errType, "code": securityAuditErrorCode(decision), "message": securityAuditMessage(decision),
+		"type": errType, "code": securityAuditErrorCode(decision), "message": securityAuditMessage(c, decision),
 	}})
 }
 
@@ -100,7 +100,7 @@ func googleSecurityAuditError(c *gin.Context, decision *securityaudit.Decision) 
 		return
 	}
 	if decision.Legacy != nil && decision.Legacy.Blocked {
-		googleError(c, securityAuditStatus(decision), securityAuditMessage(decision))
+		googleError(c, securityAuditStatus(decision), securityAuditMessage(c, decision))
 		return
 	}
 	status := securityAuditStatus(decision)
@@ -113,7 +113,7 @@ func googleSecurityAuditError(c *gin.Context, decision *securityaudit.Decision) 
 		requestID = contentModerationRequestID(c.Request.Context())
 	}
 	c.JSON(status, gin.H{"error": gin.H{
-		"code": status, "message": securityAuditMessage(decision), "status": googleStatus,
+		"code": status, "message": securityAuditMessage(c, decision), "status": googleStatus,
 		"details": []gin.H{{
 			"@type":  "type.googleapis.com/google.rpc.ErrorInfo",
 			"reason": securityAuditErrorCode(decision), "domain": "sub2api.securityaudit",
@@ -136,7 +136,7 @@ func writeSecurityAuditWSError(ctx context.Context, conn *coderws.Conn, decision
 	}
 	payload, err := json.Marshal(gin.H{
 		"event_id": "evt_prompt_guard_rejected", "type": "error",
-		"error": gin.H{"type": "invalid_request_error", "code": securityAuditErrorCode(decision), "message": securityAuditMessage(decision)},
+		"error": gin.H{"type": "invalid_request_error", "code": securityAuditErrorCode(decision), "message": securityAuditMessage(nil, decision)},
 	})
 	if err != nil {
 		return

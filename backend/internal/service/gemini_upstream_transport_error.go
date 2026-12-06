@@ -29,7 +29,7 @@ func (s *GeminiMessagesCompatService) handleUpstreamTransportError(ctx context.C
 		return err
 	}
 	safeErr := sanitizeUpstreamErrorMessage(err.Error())
-	setOpsUpstreamError(c, 0, safeErr, "")
+	SetOpsGatewayUpstreamError(c, 0, safeErr)
 	event := OpsUpstreamErrorEvent{
 		Platform:           account.Platform,
 		AccountID:          account.ID,
@@ -39,7 +39,7 @@ func (s *GeminiMessagesCompatService) handleUpstreamTransportError(ctx context.C
 		Message:            safeErr,
 	}
 	event.ProxyID, event.ProxyName = opsUpstreamProxyAttribution(account)
-	appendOpsUpstreamError(c, event)
+	appendOpsGatewayError(c, event)
 
 	if errors.Is(err, context.Canceled) || (errors.Is(err, context.DeadlineExceeded) && errors.Is(ctx.Err(), context.DeadlineExceeded)) {
 		return err

@@ -197,7 +197,7 @@ func validateAnthropicN(req *ResponsesRequest, _ *AnthropicRequest) error {
 	}
 	var n int
 	if json.Unmarshal(req.anthropicN, &n) != nil || n != 1 {
-		return unsupportedConversion("n", "Anthropic supports exactly one completion; omit n or set it to 1")
+		return gatewayUnsupportedConversion("n", "Anthropic supports exactly one completion; omit n or set it to 1")
 	}
 	return nil
 }
@@ -241,7 +241,7 @@ func mapAnthropicSampling(req *ResponsesRequest, out *AnthropicRequest) error {
 	if temperature != nil {
 		v := *temperature
 		if v < 0 || math.IsNaN(v) || math.IsInf(v, 0) {
-			return unsupportedConversion("temperature", "expected a nonnegative finite value")
+			return gatewayUnsupportedConversion("temperature", "expected a nonnegative finite value")
 		}
 		v = min(v, 1)
 		temperature = &v
@@ -451,7 +451,7 @@ func mapAnthropicToolChoiceWithOptions(req *ResponsesRequest, out *AnthropicRequ
 		return nil
 	}
 	if droppedAnthropicToolChoice(req) {
-		return unsupportedConversion("tool_choice", "the selected tool was dropped because Anthropic does not support its tool type")
+		return gatewayUnsupportedConversion("tool_choice", "the selected tool was dropped because Anthropic does not support its tool type")
 	}
 	choice, err := convertResponsesToAnthropicToolChoice(req.ToolChoice)
 	if err != nil {
@@ -471,10 +471,10 @@ func mapAnthropicToolChoiceWithOptions(req *ResponsesRequest, out *AnthropicRequ
 		}
 	}
 	if spec, ok := claude.Claude55(req.Model); ok && !spec.ForcedToolChoice && (value.Type == "any" || value.Type == "tool") {
-		return unsupportedConversion("tool_choice", "this model does not support forced tool_choice; use auto or none")
+		return gatewayUnsupportedConversion("tool_choice", "this model does not support forced tool_choice; use auto or none")
 	}
 	if spec, ok := claude.Claude52(req.Model); ok && !spec.ForcedToolChoice && (value.Type == "any" || value.Type == "tool") {
-		return unsupportedConversion("tool_choice", "this model does not support forced tool_choice; use auto or none")
+		return gatewayUnsupportedConversion("tool_choice", "this model does not support forced tool_choice; use auto or none")
 	}
 	out.ToolChoice = choice
 	return nil

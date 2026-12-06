@@ -65,8 +65,8 @@ func TestOpenAIImagesJSONKeepalive_FastErrorPreservesStatus(t *testing.T) {
 	stop := StartOpenAIImagesJSONKeepalive(c, time.Second)
 	wrote := writeOpenAIImagesUpstreamErrorResponse(c, &OpenAIImagesUpstreamError{
 		StatusCode: http.StatusBadRequest,
-		ErrorType:  "invalid_request_error",
-		Message:    "invalid size",
+		rawType:    "invalid_request_error",
+		rawMessage: "invalid size",
 	})
 	stop()
 
@@ -88,9 +88,9 @@ func TestOpenAIImagesJSONKeepalive_LateErrorRemainsJSON(t *testing.T) {
 
 	wrote := writeOpenAIImagesUpstreamErrorResponse(c, &OpenAIImagesUpstreamError{
 		StatusCode: http.StatusBadRequest,
-		ErrorType:  "image_generation_user_error",
-		Code:       "moderation_blocked",
-		Message:    "request rejected",
+		rawType:    "image_generation_user_error",
+		rawCode:    "moderation_blocked",
+		rawMessage: "request rejected",
 	})
 
 	require.True(t, wrote)

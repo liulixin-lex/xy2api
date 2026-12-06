@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"net/http"
 	"sort"
 	"strings"
@@ -15,9 +17,10 @@ import (
 const openAIEncryptedCredentialsUnavailable = "[redacted: credentials unavailable]"
 
 // This is a terminal request error, never an account failover signal.
-type openAIEncryptedContentRejectionError struct{ Param, Message string }
-
-func (e *openAIEncryptedContentRejectionError) Error() string { return e.Message }
+type openAIEncryptedContentRejectionError struct {
+	*upstreamError
+	Param string
+}
 
 func openAIHTTPErrorProtocol(c *gin.Context) string {
 	if c != nil && c.Request != nil && c.Request.URL != nil {
@@ -49,7 +52,7 @@ func writeOpenAIEncryptedContentRejection(c *gin.Context, protocol string, rejec
 		return false
 	}
 	suppressHTTPStateRejectionRetry(c)
-	return WriteTargetProtocolError(c, protocol, http.StatusBadRequest, "invalid_request_error", "encrypted_content_rejected", rejection.Param, rejection.Message)
+	return WriteTargetProtocolError(c, protocol, http.StatusBadRequest, "invalid_request_error", "encrypted_content_rejected", rejection.Param, rejection.rawUpstreamMessage())
 }
 
 func isHTTPReasoningEncryptedRejection(body, payload []byte, message string) bool {
@@ -180,8 +183,13 @@ func newOpenAIEncryptedContentRejection(ctx context.Context, c *gin.Context, acc
 		}
 	}
 	message := "The upstream rejected an encrypted item in the request. The gateway could not identify a single item to repair safely. Rebuild the request from complete readable history, or start a new conversation."
+	diagnostic := message
+	tenant := opaquestate.DigesterFromContext(ctx)
 	if locator != "" {
-		message = "The upstream rejected encrypted content at " + locator + ". The gateway could not repair this item safely. Remove only the identified encrypted item and retry, or start a new conversation."
+		const before = "The upstream rejected encrypted content at "
+		const after = ". The gateway could not repair this item safely. Remove only the identified encrypted item and retry, or start a new conversation."
+		message = before + locator + after
+		diagnostic = before + logredact.OpaqueText(locator, tenant) + after
 	}
 	var details []string
 	for _, field := range []string{"code", "message", "param", "item_id"} {
@@ -191,6 +199,9 @@ func newOpenAIEncryptedContentRejection(ctx context.Context, c *gin.Context, acc
 	}
 	if len(details) > 0 {
 		message += " Upstream detail: " + strings.Join(details, "; ")
+		diagnostic += " Upstream detail: " + logredact.OpaqueErrorBody(payload, tenant)
 	}
-	return &openAIEncryptedContentRejectionError{Param: param, Message: message}
+	return &openAIEncryptedContentRejectionError{Param: param, upstreamError: upstreamErrorWithProjection(
+		"", message, diagnostic,
+	)}
 }

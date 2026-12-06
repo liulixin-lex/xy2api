@@ -24,7 +24,7 @@ func runDurableUsageRecordTask(parent context.Context, task service.UsageRecordT
 	defer cancel()
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			logger.L().With(zap.String("component", component), zap.Any("panic", recovered)).Error("billing.usage_task_panic")
+			logger.L().With(zap.String("component", component), zap.String("panic", logger.PanicDiagnostic(recovered))).Error("billing.usage_task_panic")
 		}
 	}()
 	task(ctx)

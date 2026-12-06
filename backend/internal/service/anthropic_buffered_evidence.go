@@ -2,7 +2,9 @@ package service
 
 import (
 	"errors"
-	"fmt"
+
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
+
 	"io"
 
 	"github.com/liulixin-lex/xy2api/internal/pkg/apicompat"
@@ -46,7 +48,7 @@ func (e *anthropicBufferedEvidence) observe(name, payload string) {
 	}
 	if kind == "error" {
 		e.terminalSeen, e.terminalValid = true, root.Get("error").IsObject()
-		e.err = fmt.Errorf("anthropic upstream error: %s", extractUpstreamErrorMessage([]byte(payload)))
+		e.err = newUpstreamError("anthropic upstream error: ", extractUpstreamErrorMessage([]byte(payload)), opaquestate.TenantDigester{})
 		return
 	}
 	switch kind {

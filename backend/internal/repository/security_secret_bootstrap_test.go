@@ -14,6 +14,7 @@ import (
 	"github.com/liulixin-lex/xy2api/ent/enttest"
 	"github.com/liulixin-lex/xy2api/ent/securitysecret"
 	"github.com/liulixin-lex/xy2api/internal/config"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/stretchr/testify/require"
 
 	"entgo.io/ent/dialect"
@@ -334,4 +335,28 @@ func TestGenerateHexSecretLengths(t *testing.T) {
 	require.NoError(t, err)
 
 	require.NotEqual(t, v1, v2)
+}
+
+func TestBootstrapRuntimeSecretsInstallEffectiveDiagnosticDigester(t *testing.T) {
+	prior := opaquestate.DefaultDigester()
+	t.Cleanup(func() { opaquestate.SetDefaultDigester(prior) })
+	installOpaqueDiagnosticDigester("")
+	require.False(t, opaquestate.DefaultDigester().Usable())
+
+	ctx := context.Background()
+	client := newSecuritySecretTestClient(t)
+	empty := &config.Config{}
+	require.NoError(t, bootstrapRuntimeSecrets(ctx, client, empty))
+	require.NotEmpty(t, empty.JWT.Secret)
+	want, err := opaquestate.NewDigester([]byte(empty.JWT.Secret))
+	require.NoError(t, err)
+	parts := []opaquestate.DigestPart{opaquestate.StringPart("fixture request")}
+	first := opaquestate.Credential(parts...)
+	require.False(t, first.IsZero())
+	require.True(t, first.Equal(want.Credential(parts...)))
+
+	second := &config.Config{JWT: config.JWTConfig{Secret: "alternate-configured-secret-for-fixture"}}
+	require.NoError(t, bootstrapRuntimeSecrets(ctx, client, second))
+	require.Equal(t, empty.JWT.Secret, second.JWT.Secret)
+	require.True(t, first.Equal(opaquestate.Credential(parts...)))
 }

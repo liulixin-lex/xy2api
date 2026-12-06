@@ -3,12 +3,14 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"io"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 )
 
 const (
@@ -224,11 +226,11 @@ func (s *AntigravityGatewayService) handleCreditsRetryFailure(
 	if shouldMarkCreditsExhausted(creditsResp, creditsRespBody, reqErr) && account != nil {
 		s.setCreditsExhausted(ctx, account)
 		logger.LegacyPrintf("service.antigravity_gateway", "%s credit_overages_failed model=%s account=%d marked_exhausted=true status=%d body=%s",
-			prefix, modelKey, account.ID, creditsStatusCode, truncateForLog(creditsRespBody, 200))
+			prefix, modelKey, account.ID, creditsStatusCode, logredact.OpaqueErrorBody(creditsRespBody, opaquestate.DigesterFromContext(ctx)))
 		return
 	}
 	if account != nil {
 		logger.LegacyPrintf("service.antigravity_gateway", "%s credit_overages_failed model=%s account=%d marked_exhausted=false status=%d err=%v body=%s",
-			prefix, modelKey, account.ID, creditsStatusCode, reqErr, truncateForLog(creditsRespBody, 200))
+			prefix, modelKey, account.ID, creditsStatusCode, reqErr, logredact.OpaqueErrorBody(creditsRespBody, opaquestate.DigesterFromContext(ctx)))
 	}
 }

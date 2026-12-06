@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"log/slog"
 	"math/rand"
 	"net/http"
@@ -964,7 +965,7 @@ func resolveOpenAIWSFallbackErrorResponse(err error) (statusCode int, errType st
 	}
 
 	if upstreamMessage == "" && fallbackErr.Err != nil {
-		upstreamMessage = sanitizeUpstreamErrorMessage(strings.TrimSpace(fallbackErr.Err.Error()))
+		upstreamMessage = sanitizeUpstreamErrorMessage(strings.TrimSpace(rawUpstreamErrorMessage(fallbackErr.Err)))
 	}
 	if upstreamMessage == "" {
 		switch reason {
@@ -1246,11 +1247,17 @@ func appendCodexCLIOnlyRejectedRequestFields(fields []zap.Field, c *gin.Context,
 	}
 
 	req := c.Request
+	query := strings.TrimSpace(req.URL.RawQuery)
+	switch query {
+	case "", "trace=0", "trace=1":
+	default:
+		query = logredact.OpaqueText(query, logredact.Tenant(req))
+	}
 	requestModel, requestStream, promptCacheKey := extractOpenAIRequestMetaFromBody(body)
 	fields = append(fields,
 		zap.String("request_method", strings.TrimSpace(req.Method)),
 		zap.String("request_path", strings.TrimSpace(req.URL.Path)),
-		zap.String("request_query", strings.TrimSpace(req.URL.RawQuery)),
+		zap.String("request_query", query),
 		zap.String("request_host", strings.TrimSpace(req.Host)),
 		zap.String("request_client_ip", strings.TrimSpace(ip.GetClientIP(c))),
 		zap.String("request_remote_addr", strings.TrimSpace(req.RemoteAddr)),

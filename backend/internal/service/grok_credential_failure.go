@@ -646,7 +646,7 @@ func (s *OpenAIGatewayService) newGrokCredentialFailover(c *gin.Context, account
 	if strings.TrimSpace(class.message) == "" {
 		class.message = "Grok OAuth credentials are unavailable"
 	}
-	appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
+	appendOpsGatewayError(c, OpsUpstreamErrorEvent{
 		// Credential acquisition happens before the inference transport opens,
 		// so the account binding is not evidence of an inference proxy route.
 		ProxyID:   nil,

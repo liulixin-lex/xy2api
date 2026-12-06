@@ -77,6 +77,13 @@ type RelayExit struct {
 	WroteDownstream bool
 }
 
+// UsageParseFailure contains only locally classified metadata about an invalid usage value.
+type UsageParseFailure struct {
+	EventCategory string
+	Kind          string
+	Bytes         int
+}
+
 type RelayOptions struct {
 	WriteTimeout                    time.Duration
 	IdleTimeout                     time.Duration
@@ -86,7 +93,7 @@ type RelayOptions struct {
 	FirstMessageType                coderws.MessageType
 	FirstMessageSent                bool
 	StartClientAfterFirstDownstream bool
-	OnUsageParseFailure             func(eventType string, usageRaw string)
+	OnUsageParseFailure             func(UsageParseFailure)
 	OnTurnComplete                  func(turn RelayTurnResult)
 	BeforeWriteClient               func(msgType coderws.MessageType, payload []byte, wroteDownstream bool) error
 	BeforeClientWrite               func(msgType coderws.MessageType, payload []byte)
@@ -537,7 +544,7 @@ func runUpstreamToClient(
 	startAt time.Time,
 	nowFn func() time.Time,
 	state *relayState,
-	onUsageParseFailure func(eventType string, usageRaw string),
+	onUsageParseFailure func(UsageParseFailure),
 	onTurnComplete func(turn RelayTurnResult),
 	beforeWriteClient func(msgType coderws.MessageType, payload []byte, wroteDownstream bool) error,
 	beforeClientWrite func(msgType coderws.MessageType, payload []byte),
@@ -556,24 +563,25 @@ func runUpstreamToClient(
 		if err != nil {
 			emitTurnComplete(onTurnComplete, state, finalizePendingBareError(state, nowFn()))
 			graceful := isDisconnectError(err)
+			diagnostic := ProjectReadError(ctx, err)
 			// A clean WebSocket close only describes the transport handshake. Once
 			// the upstream has started a Responses turn, success still requires a
 			// terminal protocol event. Treat an early 1000/EOF as a relay failure so
 			// the adapter does not report relay_completed with an active turn.
 			if graceful && state.hasUnfinishedTurn() {
 				graceful = false
-				err = errors.New("upstream websocket closed before terminal event: " + err.Error())
+				diagnostic = errors.New("upstream websocket closed before terminal event: " + diagnostic.Error())
 			}
 			emitRelayTrace(onTrace, RelayTraceEvent{
 				Stage:           "read_upstream_failed",
 				Direction:       "upstream_to_client",
-				Error:           err.Error(),
+				Error:           diagnostic.Error(),
 				Graceful:        graceful,
 				WroteDownstream: wroteDownstream,
 			})
 			exitCh <- relayExitSignal{
 				stage:           "read_upstream",
-				err:             err,
+				err:             diagnostic,
 				graceful:        graceful,
 				wroteDownstream: wroteDownstream,
 			}
@@ -758,7 +766,7 @@ func observeUpstreamMessage(
 	message []byte,
 	startAt time.Time,
 	nowFn func() time.Time,
-	onUsageParseFailure func(eventType string, usageRaw string),
+	onUsageParseFailure func(UsageParseFailure),
 ) observedUpstreamEvent {
 	if state == nil || len(message) == 0 {
 		return observedUpstreamEvent{}
@@ -1100,7 +1108,7 @@ func parseUsageAndAccumulate(
 	state *relayState,
 	message []byte,
 	eventType string,
-	onParseFailure func(eventType string, usageRaw string),
+	onParseFailure func(UsageParseFailure),
 ) Usage {
 	if state == nil || len(message) == 0 || !shouldParseUsage(eventType) || !bytes.Contains(message, []byte(`"usage"`)) {
 		return Usage{}
@@ -1116,7 +1124,7 @@ func parseUsageAndAccumulate(
 	if usageRaw == "" || !strings.HasPrefix(usageRaw, "{") {
 		recordUsageParseFailure()
 		if onParseFailure != nil {
-			onParseFailure(eventType, usageRaw)
+			onParseFailure(UsageParseFailure{usageEventCategory(eventType), "expected_object", len(usageRaw)})
 		}
 		return Usage{}
 	}
@@ -1160,7 +1168,7 @@ func parseUsageAndAccumulate(
 	if !inputOK || !outputOK || !cachedOK {
 		recordUsageParseFailure()
 		if onParseFailure != nil {
-			onParseFailure(eventType, usageRaw)
+			onParseFailure(UsageParseFailure{usageEventCategory(eventType), "invalid_token_count", len(usageRaw)})
 		}
 		// 解析失败时不做部分字段累加，避免计费 usage 出现“半有效”状态。
 		return Usage{}
@@ -1309,6 +1317,9 @@ func (s *relayState) currentRequestModel() string {
 }
 
 func isDisconnectError(err error) bool {
+	if diagnostic, ok := err.(*PeerCloseDiagnostic); ok {
+		err = diagnostic.Unwrap()
+	}
 	if err == nil {
 		return false
 	}
@@ -1337,6 +1348,13 @@ func isTerminalEvent(eventType string) bool {
 	default:
 		return false
 	}
+}
+
+func usageEventCategory(eventType string) string {
+	if isTerminalEvent(eventType) {
+		return "terminal"
+	}
+	return "progress"
 }
 
 func shouldParseUsage(eventType string) bool {

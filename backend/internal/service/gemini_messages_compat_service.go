@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"io"
 	"log"
 	"math"
@@ -27,6 +28,7 @@ import (
 	"github.com/liulixin-lex/xy2api/internal/pkg/googleapi"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"github.com/liulixin-lex/xy2api/internal/util/responseheaders"
 	"github.com/liulixin-lex/xy2api/internal/util/urlvalidator"
 
@@ -888,11 +890,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 				upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 				upstreamDetail := ""
 				if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-					maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-					if maxBytes <= 0 {
-						maxBytes = 2048
-					}
-					upstreamDetail = truncateString(string(respBody), maxBytes)
+					upstreamDetail = string(respBody)
 				}
 				appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 					ProxyID:            opsUpstreamProxyID(account),
@@ -904,6 +902,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 					UpstreamRequestID:  upstreamReqID,
 					Kind:               "signature_error",
 					Message:            upstreamMsg,
+					ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 					Detail:             upstreamDetail,
 				})
 
@@ -981,11 +980,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 				upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 				upstreamDetail := ""
 				if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-					maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-					if maxBytes <= 0 {
-						maxBytes = 2048
-					}
-					upstreamDetail = truncateString(string(respBody), maxBytes)
+					upstreamDetail = string(respBody)
 				}
 				appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 					ProxyID:            opsUpstreamProxyID(account),
@@ -997,6 +992,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 					UpstreamRequestID:  upstreamReqID,
 					Kind:               "retry",
 					Message:            upstreamMsg,
+					ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 					Detail:             upstreamDetail,
 				})
 
@@ -1052,11 +1048,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 				upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 				upstreamDetail := ""
 				if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-					maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-					if maxBytes <= 0 {
-						maxBytes = 2048
-					}
-					upstreamDetail = truncateString(string(respBody), maxBytes)
+					upstreamDetail = string(respBody)
 				}
 				appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 					ProxyID:            opsUpstreamProxyID(account),
@@ -1068,6 +1060,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 					UpstreamRequestID:  upstreamReqID,
 					Kind:               "failover",
 					Message:            upstreamMsg,
+					ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 					Detail:             upstreamDetail,
 				})
 				return nil, &UpstreamFailoverError{StatusCode: resp.StatusCode, ResponseBody: respBody, ResponseHeaders: resp.Header.Clone()}
@@ -1087,13 +1080,9 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 				upstreamMsg := sanitizeUpstreamErrorMessage(strings.TrimSpace(extractUpstreamErrorMessage(respBody)))
 				upstreamDetail := ""
 				if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-					maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-					if maxBytes <= 0 {
-						maxBytes = 2048
-					}
-					upstreamDetail = truncateString(string(respBody), maxBytes)
+					upstreamDetail = string(respBody)
 				}
-				log.Printf("[Gemini] status=400 google_config_error failover=true upstream_message=%q account=%d", upstreamMsg, account.ID)
+				log.Printf("[Gemini] status=400 google_config_error failover=true upstream_message=%q account=%d", logredact.OpaqueText(upstreamMsg, opaquestate.DigesterFromContext(ctx)), account.ID)
 				appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 					ProxyID:            opsUpstreamProxyID(account),
 					ProxyName:          opsUpstreamProxyName(account),
@@ -1104,6 +1093,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 					UpstreamRequestID:  upstreamReqID,
 					Kind:               "failover",
 					Message:            upstreamMsg,
+					ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 					Detail:             upstreamDetail,
 				})
 				return nil, &UpstreamFailoverError{StatusCode: resp.StatusCode, ResponseBody: respBody, ResponseHeaders: resp.Header.Clone(), RetryableOnSameAccount: true}
@@ -1118,11 +1108,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 			upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 			upstreamDetail := ""
 			if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-				maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-				if maxBytes <= 0 {
-					maxBytes = 2048
-				}
-				upstreamDetail = truncateString(string(respBody), maxBytes)
+				upstreamDetail = string(respBody)
 			}
 			appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 				ProxyID:            opsUpstreamProxyID(account),
@@ -1134,6 +1120,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 				UpstreamRequestID:  upstreamReqID,
 				Kind:               "failover",
 				Message:            upstreamMsg,
+				ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 				Detail:             upstreamDetail,
 			})
 			return nil, &UpstreamFailoverError{StatusCode: resp.StatusCode, ResponseBody: respBody, ResponseHeaders: resp.Header.Clone()}
@@ -1526,11 +1513,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 				upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 				upstreamDetail := ""
 				if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-					maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-					if maxBytes <= 0 {
-						maxBytes = 2048
-					}
-					upstreamDetail = truncateString(string(respBody), maxBytes)
+					upstreamDetail = string(respBody)
 				}
 				appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 					ProxyID:            opsUpstreamProxyID(account),
@@ -1542,6 +1525,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 					UpstreamRequestID:  upstreamReqID,
 					Kind:               "retry",
 					Message:            upstreamMsg,
+					ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 					Detail:             upstreamDetail,
 				})
 
@@ -1636,11 +1620,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 				upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 				upstreamDetail := ""
 				if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-					maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-					if maxBytes <= 0 {
-						maxBytes = 2048
-					}
-					upstreamDetail = truncateString(string(evBody), maxBytes)
+					upstreamDetail = string(evBody)
 				}
 				appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 					ProxyID:            opsUpstreamProxyID(account),
@@ -1653,6 +1633,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 					Kind:               "failover",
 					ResilienceCategory: category,
 					Message:            upstreamMsg,
+					ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 					Detail:             upstreamDetail,
 				})
 				return nil, &UpstreamFailoverError{StatusCode: resp.StatusCode, ResponseBody: respBody, ResponseHeaders: resp.Header.Clone(), NonInference: action == "countTokens"}
@@ -1669,13 +1650,9 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 				upstreamMsg := sanitizeUpstreamErrorMessage(strings.TrimSpace(extractUpstreamErrorMessage(evBody)))
 				upstreamDetail := ""
 				if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-					maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-					if maxBytes <= 0 {
-						maxBytes = 2048
-					}
-					upstreamDetail = truncateString(string(evBody), maxBytes)
+					upstreamDetail = string(evBody)
 				}
-				log.Printf("[Gemini] status=400 google_config_error failover=true upstream_message=%q account=%d", upstreamMsg, account.ID)
+				log.Printf("[Gemini] status=400 google_config_error failover=true upstream_message=%q account=%d", logredact.OpaqueText(upstreamMsg, opaquestate.DigesterFromContext(ctx)), account.ID)
 				appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 					ProxyID:            opsUpstreamProxyID(account),
 					ProxyName:          opsUpstreamProxyName(account),
@@ -1687,6 +1664,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 					Kind:               "failover",
 					ResilienceCategory: category,
 					Message:            upstreamMsg,
+					ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 					Detail:             upstreamDetail,
 				})
 				return nil, &UpstreamFailoverError{StatusCode: resp.StatusCode, ResponseBody: evBody, ResponseHeaders: resp.Header.Clone(), RetryableOnSameAccount: true, NonInference: action == "countTokens"}
@@ -1698,11 +1676,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 			upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 			upstreamDetail := ""
 			if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-				maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-				if maxBytes <= 0 {
-					maxBytes = 2048
-				}
-				upstreamDetail = truncateString(string(evBody), maxBytes)
+				upstreamDetail = string(evBody)
 			}
 			appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 				ProxyID:            opsUpstreamProxyID(account),
@@ -1715,6 +1689,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 				Kind:               "failover",
 				ResilienceCategory: category,
 				Message:            upstreamMsg,
+				ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 				Detail:             upstreamDetail,
 			})
 			return nil, &UpstreamFailoverError{StatusCode: resp.StatusCode, ResponseBody: evBody, ResponseHeaders: resp.Header.Clone(), NonInference: action == "countTokens"}
@@ -1862,7 +1837,8 @@ func (s *GeminiMessagesCompatService) skippedErrorPolicyFailoverError(c *gin.Con
 		category = opsHTTPResilienceCategory(statusCode, headers, respBody, "", account)
 	}
 	upstreamMsg := sanitizeUpstreamErrorMessage(strings.TrimSpace(extractUpstreamErrorMessage(respBody)))
-	upstreamDetail := s.upstreamErrorDetail(respBody)
+	diagnostic := s.upstreamErrorDiagnostic(respBody, opaqueDiagnosticTenant(c))
+	upstreamDetail := diagnostic.sample
 	appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 		ProxyID:            opsUpstreamProxyID(account),
 		ProxyName:          opsUpstreamProxyName(account),
@@ -1875,6 +1851,9 @@ func (s *GeminiMessagesCompatService) skippedErrorPolicyFailoverError(c *gin.Con
 		ResilienceCategory: category,
 		Message:            upstreamMsg,
 		Detail:             upstreamDetail,
+		bodyDiagnostic:     diagnostic,
+		classificationBody: respBody,
+		ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 	})
 	return &UpstreamFailoverError{
 		StatusCode:             statusCode,
@@ -1889,17 +1868,11 @@ func (s *GeminiMessagesCompatService) skippedErrorPolicyFailoverError(c *gin.Con
 // 与 OpenAI 网关路径同场景的文案一致。
 const geminiCustomCodeSkippedClientMessage = "Upstream gateway error"
 
-// upstreamErrorDetail 按配置截断上游错误响应体，用于 ops 错误日志的 Detail 字段；
-// 未开启 LogUpstreamErrorBody 时返回空。
-func (s *GeminiMessagesCompatService) upstreamErrorDetail(body []byte) string {
+func (s *GeminiMessagesCompatService) upstreamErrorDiagnostic(body []byte, tenant opaquestate.TenantDigester) opsBodyDiagnostic {
 	if s.cfg == nil || !s.cfg.Gateway.LogUpstreamErrorBody {
-		return ""
+		return opsBodyDiagnostic{}
 	}
-	maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-	if maxBytes <= 0 {
-		maxBytes = 2048
-	}
-	return truncateString(string(body), maxBytes)
+	return projectOpsBytesAtSource(body, tenant)
 }
 
 // writeGeminiCustomCodeSkippedError 处理自定义错误码未命中且不可 failover 的上游错误：
@@ -1907,8 +1880,9 @@ func (s *GeminiMessagesCompatService) upstreamErrorDetail(body []byte) string {
 // 上游真实状态码与错误信息仅记录到 ops 错误日志。
 func (s *GeminiMessagesCompatService) writeGeminiCustomCodeSkippedError(c *gin.Context, account *Account, upstreamStatus int, upstreamRequestID string, body []byte, write func()) error {
 	upstreamMsg := sanitizeUpstreamErrorMessage(strings.TrimSpace(extractUpstreamErrorMessage(body)))
-	upstreamDetail := s.upstreamErrorDetail(body)
-	setOpsUpstreamError(c, upstreamStatus, upstreamMsg, upstreamDetail)
+	diagnostic := s.upstreamErrorDiagnostic(body, opaqueDiagnosticTenant(c))
+	upstreamDetail := diagnostic.sample
+	setOpsUpstreamErrorWithDiagnostic(c, upstreamStatus, upstreamMsg, upstreamDetail, diagnostic)
 	appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 		ProxyID:            opsUpstreamProxyID(account),
 		ProxyName:          opsUpstreamProxyName(account),
@@ -1920,12 +1894,15 @@ func (s *GeminiMessagesCompatService) writeGeminiCustomCodeSkippedError(c *gin.C
 		Kind:               "http_error",
 		Message:            upstreamMsg,
 		Detail:             upstreamDetail,
+		bodyDiagnostic:     diagnostic,
+		classificationBody: body,
+		ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 	})
 	write()
 	if upstreamMsg == "" {
 		return fmt.Errorf("gemini upstream error: %d (not in custom error codes)", upstreamStatus)
 	}
-	return fmt.Errorf("gemini upstream error: %d (not in custom error codes) message=%s", upstreamStatus, upstreamMsg)
+	return newUpstreamError(fmt.Sprintf("gemini upstream error: %d (not in custom error codes) message=", upstreamStatus), upstreamMsg, opaqueDiagnosticTenant(c))
 }
 
 // writeGeminiNativeUpstreamError 将不可 failover 的上游错误按原始状态码与响应体透传给客户端，
@@ -1934,11 +1911,12 @@ func (s *GeminiMessagesCompatService) writeGeminiNativeUpstreamError(c *gin.Cont
 	respBody = unwrapIfNeeded(isOAuth, respBody)
 	upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(respBody))
 	upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
-	upstreamDetail := s.upstreamErrorDetail(respBody)
-	if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-		logger.LegacyPrintf("service.gemini_messages_compat", "[Gemini] native upstream error %d: %s", resp.StatusCode, truncateForLog(respBody, s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes))
+	diagnostic := s.upstreamErrorDiagnostic(respBody, opaqueDiagnosticTenant(c))
+	upstreamDetail := diagnostic.sample
+	if diagnostic.projected != "" {
+		logger.LegacyPrintf("service.gemini_messages_compat", "[Gemini] native upstream error %d: %s", resp.StatusCode, diagnostic.projected)
 	}
-	setOpsUpstreamError(c, resp.StatusCode, upstreamMsg, upstreamDetail)
+	setOpsUpstreamErrorWithDiagnostic(c, resp.StatusCode, upstreamMsg, upstreamDetail, diagnostic)
 	appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 		ProxyID:            opsUpstreamProxyID(account),
 		ProxyName:          opsUpstreamProxyName(account),
@@ -1950,6 +1928,9 @@ func (s *GeminiMessagesCompatService) writeGeminiNativeUpstreamError(c *gin.Cont
 		Kind:               "http_error",
 		Message:            upstreamMsg,
 		Detail:             upstreamDetail,
+		bodyDiagnostic:     diagnostic,
+		classificationBody: respBody,
+		ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 	})
 
 	contentType := resp.Header.Get("Content-Type")
@@ -1962,7 +1943,7 @@ func (s *GeminiMessagesCompatService) writeGeminiNativeUpstreamError(c *gin.Cont
 	if upstreamMsg == "" {
 		return fmt.Errorf("gemini upstream error: %d", resp.StatusCode)
 	}
-	return fmt.Errorf("gemini upstream error: %d message=%s", resp.StatusCode, upstreamMsg)
+	return newUpstreamError(fmt.Sprintf("gemini upstream error: %d message=", resp.StatusCode), upstreamMsg, opaqueDiagnosticTenant(c))
 }
 
 // sleepGeminiBackoffCtx waits the exponential back-off of an in-place retry
@@ -2046,15 +2027,9 @@ func (s *GeminiMessagesCompatService) writeGeminiMappedError(c *gin.Context, acc
 	MarkResponseCommitted(c)
 	upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(body))
 	upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
-	upstreamDetail := ""
-	if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-		maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-		if maxBytes <= 0 {
-			maxBytes = 2048
-		}
-		upstreamDetail = truncateString(string(body), maxBytes)
-	}
-	setOpsUpstreamError(c, upstreamStatus, upstreamMsg, upstreamDetail)
+	diagnostic := s.upstreamErrorDiagnostic(body, opaqueDiagnosticTenant(c))
+	upstreamDetail := diagnostic.sample
+	setOpsUpstreamErrorWithDiagnostic(c, upstreamStatus, upstreamMsg, upstreamDetail, diagnostic)
 	appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 		ProxyID:            opsUpstreamProxyID(account),
 		ProxyName:          opsUpstreamProxyName(account),
@@ -2066,10 +2041,13 @@ func (s *GeminiMessagesCompatService) writeGeminiMappedError(c *gin.Context, acc
 		Kind:               "http_error",
 		Message:            upstreamMsg,
 		Detail:             upstreamDetail,
+		bodyDiagnostic:     diagnostic,
+		classificationBody: body,
+		ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 	})
 
 	if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-		logger.LegacyPrintf("service.gemini_messages_compat", "[Gemini] upstream error %d: %s", upstreamStatus, truncateForLog(body, s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes))
+		logger.LegacyPrintf("service.gemini_messages_compat", "[Gemini] upstream error %d: %s", upstreamStatus, diagnostic.projected)
 	}
 
 	if status, errType, errMsg, matched := applyErrorPassthroughRule(
@@ -2092,7 +2070,7 @@ func (s *GeminiMessagesCompatService) writeGeminiMappedError(c *gin.Context, acc
 		if upstreamMsg == "" {
 			return fmt.Errorf("upstream error: %d (passthrough rule matched)", upstreamStatus)
 		}
-		return fmt.Errorf("upstream error: %d (passthrough rule matched) message=%s", upstreamStatus, upstreamMsg)
+		return newUpstreamError(fmt.Sprintf("upstream error: %d (passthrough rule matched) message=", upstreamStatus), upstreamMsg, opaqueDiagnosticTenant(c))
 	}
 
 	var statusCode int
@@ -2209,7 +2187,7 @@ func (s *GeminiMessagesCompatService) writeGeminiMappedError(c *gin.Context, acc
 	if upstreamMsg == "" {
 		return fmt.Errorf("upstream error: %d", upstreamStatus)
 	}
-	return fmt.Errorf("upstream error: %d message=%s", upstreamStatus, upstreamMsg)
+	return newUpstreamError(fmt.Sprintf("upstream error: %d message=", upstreamStatus), upstreamMsg, opaqueDiagnosticTenant(c))
 }
 
 type claudeErrorMapping struct {
@@ -3671,7 +3649,7 @@ func writeGeminiCompatConversionError(c *gin.Context, resp *http.Response, proto
 	if protocol == PreOutputProtocolAnthropic {
 		errType = "api_error"
 	}
-	writeUpstreamConversionError(c, resp, "gemini", protocol, errType, "", err.Error(), err)
+	writeUpstreamConversionError(c, resp, "gemini", protocol, errType, "", conversionErrorText(err), err)
 }
 
 func convertClaudeMessagesToGeminiGenerateContent(body []byte) ([]byte, error) {

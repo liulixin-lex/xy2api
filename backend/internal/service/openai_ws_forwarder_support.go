@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"net/http"
 	"strings"
 	"time"
@@ -57,7 +58,7 @@ func (s *OpenAIGatewayService) performOpenAIWSGeneratePrewarm(
 			"prewarm_skip account_id=%d conn_id=%s reason=has_previous_response_id previous_response_id=%s",
 			account.ID,
 			connID,
-			truncateOpenAIWSLogValue(previousResponseID, openAIWSIDValueMaxLen),
+			openAIWSIdentifierForLog(previousResponseID, ctx),
 		)
 		return nil
 	}
@@ -85,9 +86,9 @@ func (s *OpenAIGatewayService) performOpenAIWSGeneratePrewarm(
 			"prewarm_write_fail account_id=%d conn_id=%s cause=%s",
 			account.ID,
 			connID,
-			truncateOpenAIWSLogValue(err.Error(), openAIWSLogValueMaxLen),
+			truncateOpenAIWSLogValue(WSReadErrorForDiagnostics(ctx, err).Error(), openAIWSLogValueMaxLen),
 		)
-		return wrapOpenAIWSFallback("prewarm_write", err)
+		return wrapOpenAIWSFallback("prewarm_write", WSReadErrorForDiagnostics(ctx, err))
 	}
 	logOpenAIWSModeInfo("prewarm_write_sent account_id=%d conn_id=%s payload_bytes=%d", account.ID, connID, len(prewarmPayloadJSON))
 
@@ -98,17 +99,17 @@ func (s *OpenAIGatewayService) performOpenAIWSGeneratePrewarm(
 		message, readErr := lease.ReadMessageWithContextTimeout(ctx, s.openAIWSReadTimeout())
 		if readErr != nil {
 			lease.MarkBroken()
-			closeStatus, closeReason := summarizeOpenAIWSReadCloseError(readErr)
+			closeStatus, closeReason, safeErr := projectWSReadClose(ctx, readErr)
 			logOpenAIWSModeInfo(
 				"prewarm_read_fail account_id=%d conn_id=%s close_status=%s close_reason=%s cause=%s events=%d",
 				account.ID,
 				connID,
 				closeStatus,
 				closeReason,
-				truncateOpenAIWSLogValue(readErr.Error(), openAIWSLogValueMaxLen),
+				truncateOpenAIWSLogValue(safeErr.Error(), openAIWSLogValueMaxLen),
 				prewarmEventCount,
 			)
-			return wrapOpenAIWSFallback("prewarm_"+classifyOpenAIWSReadFallbackReason(readErr), readErr)
+			return wrapOpenAIWSFallback("prewarm_"+classifyOpenAIWSReadFallbackReason(readErr), safeErr)
 		}
 
 		eventType, eventResponseID, _ := parseOpenAIWSEventEnvelope(message)
@@ -125,7 +126,7 @@ func (s *OpenAIGatewayService) performOpenAIWSGeneratePrewarm(
 				account.ID,
 				connID,
 				prewarmEventCount,
-				truncateOpenAIWSLogValue(eventType, openAIWSLogValueMaxLen),
+				normalizeOpenAIWSLogValue(inferenceEventTypeForLog(eventType)),
 				len(message),
 			)
 		}
@@ -139,7 +140,7 @@ func (s *OpenAIGatewayService) performOpenAIWSGeneratePrewarm(
 				errMsg = "OpenAI websocket prewarm error"
 			}
 			fallbackReason, canFallback := classifyOpenAIWSErrorEventFromRaw(errCodeRaw, errTypeRaw, errMsgRaw)
-			errCode, errType, errMessage := summarizeOpenAIWSErrorEventFieldsFromRaw(errCodeRaw, errTypeRaw, errMsgRaw)
+			errCode, errType, errMessage := summarizeOpenAIWSErrorEventFieldsFromRaw(opaquestate.DigesterFromContext(ctx), errCodeRaw, errTypeRaw, errMsgRaw)
 			logOpenAIWSModeInfo(
 				"prewarm_error_event account_id=%d conn_id=%s idx=%d fallback_reason=%s can_fallback=%v err_code=%s err_type=%s err_message=%s",
 				account.ID,
@@ -153,9 +154,9 @@ func (s *OpenAIGatewayService) performOpenAIWSGeneratePrewarm(
 			)
 			lease.MarkBroken()
 			if canFallback {
-				return wrapOpenAIWSFallback("prewarm_"+fallbackReason, errors.New(errMsg))
+				return wrapOpenAIWSFallback("prewarm_"+fallbackReason, upstreamErrorWithProjection("", errMsg, errMessage))
 			}
-			return wrapOpenAIWSFallback("prewarm_error_event", errors.New(errMsg))
+			return wrapOpenAIWSFallback("prewarm_error_event", upstreamErrorWithProjection("", errMsg, errMessage))
 		}
 
 		if isOpenAIWSTerminalEvent(eventType) {
@@ -167,14 +168,14 @@ func (s *OpenAIGatewayService) performOpenAIWSGeneratePrewarm(
 	lease.MarkPrewarmed()
 	if prewarmResponseID != "" && stateStore != nil {
 		ttl := s.openAIWSResponseStickyTTL()
-		logOpenAIWSBindResponseAccountWarn(groupID, account.ID, prewarmResponseID, stateStore.BindResponseAccount(ctx, groupID, prewarmResponseID, account.ID, ttl))
+		logOpenAIWSBindResponseAccountWarn(ctx, groupID, account.ID, prewarmResponseID, stateStore.BindResponseAccount(ctx, groupID, prewarmResponseID, account.ID, ttl))
 		stateStore.BindResponseConn(prewarmResponseID, lease.ConnID(), ttl)
 	}
 	logOpenAIWSModeInfo(
 		"prewarm_done account_id=%d conn_id=%s response_id=%s events=%d terminal_events=%d duration_ms=%d",
 		account.ID,
 		connID,
-		truncateOpenAIWSLogValue(prewarmResponseID, openAIWSIDValueMaxLen),
+		openAIWSIdentifierForLog(prewarmResponseID, ctx),
 		prewarmEventCount,
 		prewarmTerminalCount,
 		time.Since(prewarmStart).Milliseconds(),
@@ -488,6 +489,7 @@ func (s *OpenAIGatewayService) selectAccountByPreviousResponseIDForCapability(
 				}
 			}
 			logOpenAIWSBindResponseAccountWarn(
+				ctx,
 				derefGroupID(groupID),
 				accountID,
 				responseID,

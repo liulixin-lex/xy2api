@@ -42,7 +42,7 @@ func TestCollabReaderPanicIsLoggedAndCounted(t *testing.T) {
 	case event := <-logs:
 		require.Equal(t, "error", event.Level)
 		require.Equal(t, "openai.responses.sse_reader", event.Fields["component"])
-		require.Equal(t, "synthetic reader failure", event.Fields["panic"])
+		require.Equal(t, "string (len=24)", event.Fields["panic"])
 	case <-time.After(time.Second):
 		t.Fatal("missing reader panic log")
 	}

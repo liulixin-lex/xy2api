@@ -100,12 +100,12 @@ func responsesTextFormatToAnthropic(raw json.RawMessage) (json.RawMessage, error
 		if description := rawString(obj["description"]); description != "" {
 			schema, _ := rawJSONObject(obj["schema"])
 			if existing, exists := schema["description"]; exists && rawString(existing) != description {
-				return nil, unsupportedConversion("text.format.description", "format and schema descriptions conflict")
+				return nil, gatewayUnsupportedConversion("text.format.description", "format and schema descriptions conflict")
 			}
 			schema["description"] = obj["description"]
 			obj["schema"], _ = json.Marshal(schema)
 		}
 		return json.Marshal(map[string]json.RawMessage{"type": rawJSONString("json_schema"), "schema": obj["schema"]})
 	}
-	return nil, unsupportedConversion("text.format", "unknown output format")
+	return nil, gatewayUnsupportedConversion("text.format", "unknown output format")
 }

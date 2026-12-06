@@ -2020,6 +2020,7 @@ func newOpenAIWSHandlerTestServer(t *testing.T, h *OpenAIGatewayHandler, subject
 }
 
 type openAIResponsesWSUsageLogCase struct {
+	upstreamCloseReason    string
 	seedQualityParent      bool
 	admissionPanicExpected string
 	configureAdmission     func(*openAIWSUsageHandlerAccountRepoStub, *concurrencyCacheMock)
@@ -3227,6 +3228,14 @@ func runOpenAIResponsesWebSocketUsageLogCase(t *testing.T, tc openAIResponsesWSU
 				continue
 			}
 			upstreamPayloadCh <- payload
+			if tc.upstreamCloseReason != "" {
+				if err := conn.Write(r.Context(), coderws.MessageText, []byte(`{"type":"response.output_text.delta","delta":"fixture"}`)); err != nil {
+					upstreamErrCh <- err
+					return
+				}
+				upstreamErrCh <- conn.Close(coderws.StatusPolicyViolation, tc.upstreamCloseReason)
+				return
+			}
 			if turn == 1 && tc.afterFirstUpstreamRequest != nil {
 				if callbackErr := tc.afterFirstUpstreamRequest(channelSvc); callbackErr != nil {
 					upstreamErrCh <- callbackErr
@@ -3478,6 +3487,23 @@ func runOpenAIResponsesWebSocketUsageLogCase(t *testing.T, tc openAIResponsesWSU
 	}
 	if tc.closeStatus == 0 {
 		tc.closeStatus = coderws.StatusPolicyViolation
+	}
+	if tc.upstreamCloseReason != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_, frame, err := clientConn.Read(ctx)
+		require.NoError(t, err)
+		require.Contains(t, string(frame), "fixture")
+		_, _, err = clientConn.Read(ctx)
+		require.Error(t, err)
+		require.NotEqual(t, coderws.StatusCode(-1), coderws.CloseStatus(err))
+		select {
+		case <-handlerDone:
+		case <-ctx.Done():
+			t.Fatal("gateway did not close the upstream turn")
+		}
+		require.Len(t, upstreamPayloadCh, 1)
+		return openAIResponsesWSUsageLogResult{}
 	}
 	if tc.firstFrameCloseExpected {
 		readCtx, cancelRead := context.WithTimeout(context.Background(), 3*time.Second)

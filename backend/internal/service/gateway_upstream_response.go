@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"io"
 	"net"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"github.com/liulixin-lex/xy2api/internal/util/responseheaders"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -449,9 +451,13 @@ func (s *GatewayService) handleErrorResponse(ctx context.Context, resp *http.Res
 			account.ID, account.Name, resp.StatusCode, readErr)
 	}
 
+	diagnostic := projectOpsBytesAtSource(body, opaquestate.DigesterFromContext(ctx))
+	if s.cfg == nil || !s.cfg.Gateway.LogUpstreamErrorBody {
+		diagnostic.sample = ""
+	}
 	// 调试日志：打印上游错误响应
 	logger.LegacyPrintf("service.gateway", "[Forward] Upstream error (non-retryable): Account=%d(%s) Status=%d RequestID=%s Body=%s",
-		account.ID, account.Name, resp.StatusCode, resp.Header.Get("x-request-id"), truncateString(string(body), 1000))
+		account.ID, account.Name, resp.StatusCode, logredact.UpstreamRequestID(resp.Header.Get("x-request-id"), opaquestate.DigesterFromContext(ctx)), diagnostic.projected)
 
 	upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(body))
 	upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
@@ -463,7 +469,7 @@ func (s *GatewayService) handleErrorResponse(ctx context.Context, resp *http.Res
 			if line, ok := v.(string); ok && strings.TrimSpace(line) != "" {
 				logger.LegacyPrintf("service.gateway", "[ClaudeMimicDebugOnError] status=%d request_id=%s %s",
 					resp.StatusCode,
-					resp.Header.Get("x-request-id"),
+					logredact.UpstreamRequestID(resp.Header.Get("x-request-id"), opaquestate.DigesterFromContext(ctx)),
 					line,
 				)
 			}
@@ -471,15 +477,8 @@ func (s *GatewayService) handleErrorResponse(ctx context.Context, resp *http.Res
 	}
 
 	// Enrich Ops error logs with upstream status + message, and optionally a truncated body snippet.
-	upstreamDetail := ""
-	if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-		maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-		if maxBytes <= 0 {
-			maxBytes = 2048
-		}
-		upstreamDetail = truncateString(string(body), maxBytes)
-	}
-	setOpsUpstreamError(c, resp.StatusCode, upstreamMsg, upstreamDetail)
+	upstreamDetail := diagnostic.sample
+	setOpsUpstreamErrorWithDiagnostic(c, resp.StatusCode, upstreamMsg, upstreamDetail, diagnostic)
 	appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 		ProxyID:            opsUpstreamProxyID(account),
 		ProxyName:          opsUpstreamProxyName(account),
@@ -490,6 +489,9 @@ func (s *GatewayService) handleErrorResponse(ctx context.Context, resp *http.Res
 		Kind:               "http_error",
 		Message:            upstreamMsg,
 		Detail:             upstreamDetail,
+		bodyDiagnostic:     diagnostic,
+		classificationBody: body,
+		ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 	})
 
 	// 处理上游错误，标记账号状态
@@ -515,7 +517,7 @@ func (s *GatewayService) handleErrorResponse(ctx context.Context, resp *http.Res
 			account.ID,
 			account.Platform,
 			account.Type,
-			truncateForLog(body, s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes),
+			diagnostic.projected,
 		)
 	}
 
@@ -544,7 +546,7 @@ func (s *GatewayService) handleErrorResponse(ctx context.Context, resp *http.Res
 		if summary == "" {
 			return nil, fmt.Errorf("upstream error: %d (passthrough rule matched)", resp.StatusCode)
 		}
-		return nil, fmt.Errorf("upstream error: %d (passthrough rule matched) message=%s", resp.StatusCode, summary)
+		return nil, newUpstreamError(fmt.Sprintf("upstream error: %d (passthrough rule matched) message=", resp.StatusCode), summary, opaquestate.DigesterFromContext(ctx))
 	}
 
 	// 根据状态码返回适当的自定义错误响应（不透传上游详细信息）
@@ -561,7 +563,7 @@ func (s *GatewayService) handleErrorResponse(ctx context.Context, resp *http.Res
 		if summary == "" {
 			return nil, fmt.Errorf("upstream error: %d", resp.StatusCode)
 		}
-		return nil, fmt.Errorf("upstream error: %d message=%s", resp.StatusCode, summary)
+		return nil, newUpstreamError(fmt.Sprintf("upstream error: %d message=", resp.StatusCode), summary, opaquestate.DigesterFromContext(ctx))
 	case 401:
 		statusCode = http.StatusBadGateway
 		errType = "upstream_error"
@@ -592,6 +594,7 @@ func (s *GatewayService) handleErrorResponse(ctx context.Context, resp *http.Res
 	}
 
 	// 返回自定义错误响应
+	MarkOpsGatewayTerminalError(c, errMsg)
 	c.JSON(statusCode, gin.H{
 		"type": "error",
 		"error": gin.H{
@@ -603,7 +606,7 @@ func (s *GatewayService) handleErrorResponse(ctx context.Context, resp *http.Res
 	if upstreamMsg == "" {
 		return nil, fmt.Errorf("upstream error: %d", resp.StatusCode)
 	}
-	return nil, fmt.Errorf("upstream error: %d message=%s", resp.StatusCode, upstreamMsg)
+	return nil, newUpstreamError(fmt.Sprintf("upstream error: %d message=", resp.StatusCode), upstreamMsg, opaquestate.DigesterFromContext(ctx))
 }
 
 func (s *GatewayService) handleRetryExhaustedSideEffects(ctx context.Context, resp *http.Response, account *Account) {
@@ -647,28 +650,25 @@ func (s *GatewayService) handleRetryExhaustedError(ctx context.Context, resp *ht
 
 	upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(respBody))
 	upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
+	var diagnostic opsBodyDiagnostic
+	if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
+		diagnostic = projectOpsBytesAtSource(respBody, opaquestate.DigesterFromContext(ctx))
+	}
+	upstreamDetail := diagnostic.sample
 
 	if isClaudeCodeCredentialScopeError(upstreamMsg) && c != nil {
 		if v, ok := c.Get(claudeMimicDebugInfoKey); ok {
 			if line, ok := v.(string); ok && strings.TrimSpace(line) != "" {
 				logger.LegacyPrintf("service.gateway", "[ClaudeMimicDebugOnError] status=%d request_id=%s %s",
 					resp.StatusCode,
-					resp.Header.Get("x-request-id"),
+					logredact.UpstreamRequestID(resp.Header.Get("x-request-id"), opaquestate.DigesterFromContext(ctx)),
 					line,
 				)
 			}
 		}
 	}
 
-	upstreamDetail := ""
-	if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-		maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-		if maxBytes <= 0 {
-			maxBytes = 2048
-		}
-		upstreamDetail = truncateString(string(respBody), maxBytes)
-	}
-	setOpsUpstreamError(c, resp.StatusCode, upstreamMsg, upstreamDetail)
+	setOpsUpstreamErrorWithDiagnostic(c, resp.StatusCode, upstreamMsg, upstreamDetail, diagnostic)
 	appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 		ProxyID:            opsUpstreamProxyID(account),
 		ProxyName:          opsUpstreamProxyName(account),
@@ -679,6 +679,9 @@ func (s *GatewayService) handleRetryExhaustedError(ctx context.Context, resp *ht
 		Kind:               "retry_exhausted",
 		Message:            upstreamMsg,
 		Detail:             upstreamDetail,
+		bodyDiagnostic:     diagnostic,
+		classificationBody: respBody,
+		ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 	})
 
 	if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
@@ -688,7 +691,7 @@ func (s *GatewayService) handleRetryExhaustedError(ctx context.Context, resp *ht
 			account.ID,
 			account.Platform,
 			account.Type,
-			truncateForLog(respBody, s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes),
+			diagnostic.projected,
 		)
 	}
 
@@ -716,7 +719,7 @@ func (s *GatewayService) handleRetryExhaustedError(ctx context.Context, resp *ht
 		if summary == "" {
 			return nil, fmt.Errorf("upstream error: %d (retries exhausted, passthrough rule matched)", resp.StatusCode)
 		}
-		return nil, fmt.Errorf("upstream error: %d (retries exhausted, passthrough rule matched) message=%s", resp.StatusCode, summary)
+		return nil, newUpstreamError(fmt.Sprintf("upstream error: %d (retries exhausted, passthrough rule matched) message=", resp.StatusCode), summary, opaquestate.DigesterFromContext(ctx))
 	}
 
 	// 返回统一的重试耗尽错误响应
@@ -731,7 +734,7 @@ func (s *GatewayService) handleRetryExhaustedError(ctx context.Context, resp *ht
 	if upstreamMsg == "" {
 		return nil, fmt.Errorf("upstream error: %d (retries exhausted)", resp.StatusCode)
 	}
-	return nil, fmt.Errorf("upstream error: %d (retries exhausted) message=%s", resp.StatusCode, upstreamMsg)
+	return nil, newUpstreamError(fmt.Sprintf("upstream error: %d (retries exhausted) message=", resp.StatusCode), upstreamMsg, opaquestate.DigesterFromContext(ctx))
 }
 
 // streamingResult 流式响应结果

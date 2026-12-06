@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"io"
 	"log/slog"
 	"net/http"
@@ -233,20 +235,18 @@ func (s *GatewayService) anthropicStreamEventError(ctx context.Context, c *gin.C
 	if headers != nil && s.rateLimitService != nil {
 		s.rateLimitService.HandleUpstreamError(ctx, account, status, headers, body, model)
 	}
+	diagnostic := projectOpsBodyAtSource(eventErr.RawData, opaquestate.DigesterFromContext(ctx))
 	detail := ""
 	if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-		maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-		if maxBytes <= 0 {
-			maxBytes = 2048
-		}
-		detail = truncateString(eventErr.RawData, maxBytes)
+		detail = eventErr.RawData
 	}
 	appendOpsUpstreamError(c, OpsUpstreamErrorEvent{ProxyID: opsUpstreamProxyID(account), ProxyName: opsUpstreamProxyName(account),
 		Platform: account.Platform, AccountID: account.ID, AccountName: account.Name, UpstreamStatusCode: status,
 		UpstreamRequestID: resp.Header.Get("x-request-id"), Kind: "stream_error",
-		Message: sanitizeUpstreamErrorMessage(strings.TrimSpace(extractUpstreamErrorMessage(body))), Detail: detail})
+		Message: sanitizeUpstreamErrorMessage(strings.TrimSpace(extractUpstreamErrorMessage(body))), ruleBodyLimit: opsRuleBodyLimit(s.cfg),
+		Detail: detail, bodyDiagnostic: diagnostic})
 	logger.LegacyPrintf("service.gateway", "[Forward] SSE error event in stream: Account=%d(%s) RequestID=%s Body=%s",
-		account.ID, account.Name, resp.Header.Get("x-request-id"), truncateString(eventErr.RawData, 1000))
+		account.ID, account.Name, logredact.UpstreamRequestID(resp.Header.Get("x-request-id"), opaquestate.DigesterFromContext(ctx)), diagnostic.projected)
 	if !output && ctx.Err() == nil && anthropicEventClass("error", eventErr.RawData).Retryable {
 		return &UpstreamFailoverError{StatusCode: status, ResponseBody: body, ResponseHeaders: resp.Header.Clone(), SafeToFailoverAfterWrite: true}
 	}

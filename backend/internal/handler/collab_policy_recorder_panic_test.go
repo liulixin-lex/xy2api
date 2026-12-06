@@ -45,7 +45,7 @@ func TestCollabPolicyRecorderPanicIsLoggedAndCounted(t *testing.T) {
 	case event := <-logs:
 		require.Equal(t, "error", event.Level)
 		require.Equal(t, "openai.policy_recorder", event.Fields["component"])
-		require.Equal(t, "synthetic policy recorder failure", event.Fields["panic"])
+		require.Equal(t, "string (len=33)", event.Fields["panic"])
 	case <-time.After(time.Second):
 		t.Fatal("missing policy recorder panic log")
 	}

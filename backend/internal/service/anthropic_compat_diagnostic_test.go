@@ -160,7 +160,7 @@ func TestAnthropicCompatDiagnosticTwoTurns(t *testing.T) {
 			require.Equal(t, "signed_continuation", steps[1].Code)
 			if tc.failSecond {
 				require.Equal(t, "failed", steps[1].Status)
-				require.Contains(t, steps[1].Error, "invalid signature")
+				require.Equal(t, `API returned 400: {"error":{"message":"invalid signature"}}`, steps[1].Error)
 			} else {
 				require.Equal(t, "passed", steps[1].Status)
 				require.Empty(t, steps[1].Error)

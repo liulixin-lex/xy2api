@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
+
 	"io"
 	"log/slog"
 	"net/http"
@@ -1524,7 +1526,7 @@ func (s *OpenAIGatewayService) describeGrokComposerImage(
 				SameAccountRetryMax:      retryMax,
 			}
 		}
-		return "", OpenAIUsage{}, fmt.Errorf("grok composer image bridge upstream error: %s", upstreamMsg)
+		return "", OpenAIUsage{}, newUpstreamError("grok composer image bridge upstream error: ", upstreamMsg, opaquestate.DigesterFromContext(ctx))
 	}
 
 	s.updateGrokUsageFromResponse(withGrokTeamRateLimitModel(ctx, grokComposerImageBridgeVisionModel), account, resp.Header, resp.StatusCode)
@@ -2206,6 +2208,6 @@ func (s *OpenAIGatewayService) tempUnscheduleGrok(ctx context.Context, account *
 	if s.accountRepo != nil {
 		stateCtx, cancel := openAIAccountStateContext(ctx)
 		defer cancel()
-		_ = s.accountRepo.SetTempUnschedulable(stateCtx, account.ID, until, reason)
+		_ = s.accountRepo.SetTempUnschedulable(stateCtx, account.ID, until, accountReasonForStorage(stateCtx, reason, gatewayAccountReason))
 	}
 }

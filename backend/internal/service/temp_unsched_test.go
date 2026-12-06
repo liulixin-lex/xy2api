@@ -3,9 +3,11 @@
 package service
 
 import (
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"testing"
 	"time"
 
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"github.com/stretchr/testify/require"
 )
 
@@ -258,53 +260,12 @@ func TestTempUnschedulableRule_Parse(t *testing.T) {
 	require.Equal(t, 5, rule.DurationMinutes)
 }
 
-// TestTruncateTempUnschedMessage 测试消息截断
-func TestTruncateTempUnschedMessage(t *testing.T) {
-	tests := []struct {
-		name     string
-		body     []byte
-		maxBytes int
-		want     string
-	}{
-		{
-			name:     "short_message",
-			body:     []byte("short"),
-			maxBytes: 100,
-			want:     "short",
-		},
-		{
-			// 截断后会 TrimSpace，所以末尾的空格会被移除
-			name:     "truncate_long_message",
-			body:     []byte("this is a very long message that needs to be truncated"),
-			maxBytes: 20,
-			want:     "this is a very long", // 截断后 TrimSpace
-		},
-		{
-			name:     "empty_body",
-			body:     []byte{},
-			maxBytes: 100,
-			want:     "",
-		},
-		{
-			name:     "zero_max_bytes",
-			body:     []byte("test"),
-			maxBytes: 0,
-			want:     "",
-		},
-		{
-			name:     "whitespace_trimmed",
-			body:     []byte("  test  "),
-			maxBytes: 100,
-			want:     "test",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := truncateTempUnschedMessage(tt.body, tt.maxBytes)
-			require.Equal(t, tt.want, got)
-		})
-	}
+func TestTempUnschedUpstreamDiagnostic(t *testing.T) {
+	body := []byte(`{"error":{"code":"invalid_encrypted_content","message":"fixture payload must never persist"}}`)
+	diagnostic := logredact.OpaqueErrorBody(body, opaquestate.TenantDigester{})
+	require.Contains(t, diagnostic, `"code":"invalid_encrypted_content"`)
+	require.NotContains(t, diagnostic, "fixture payload")
+	require.Empty(t, logredact.OpaqueErrorBody(nil, opaquestate.TenantDigester{}))
 }
 
 // TestTempUnschedState 测试临时限流状态结构

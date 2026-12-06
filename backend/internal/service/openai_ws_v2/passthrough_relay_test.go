@@ -286,7 +286,7 @@ func TestOpenAICacheWSUsageAliasesAndExplicitZero(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			state := &relayState{}
 			failed := false
-			usage := parseUsageAndAccumulate(state, []byte(`{"type":"response.completed","response":{"usage":{"input_tokens":2048,"output_tokens":2,"cache_write_tokens":100,`+tc.fields+`}}}`), "response.completed", func(string, string) { failed = true })
+			usage := parseUsageAndAccumulate(state, []byte(`{"type":"response.completed","response":{"usage":{"input_tokens":2048,"output_tokens":2,"cache_write_tokens":100,`+tc.fields+`}}}`), "response.completed", func(UsageParseFailure) { failed = true })
 			require.False(t, failed)
 			require.Equal(t, tc.read, usage.CacheReadInputTokens)
 			require.Equal(t, tc.source, usage.CacheReadSource)
@@ -1507,4 +1507,28 @@ func TestRelay_OnTurnComplete_RealOpenAIStream_FirstTokenMs(t *testing.T) {
 
 	require.NotNil(t, result.FirstTokenMs)
 	require.Greater(t, *result.FirstTokenMs, 0)
+}
+
+func TestRelayUsageParseFailureMetadata(t *testing.T) {
+	const value = `"synthetic-usage-76419"`
+	const invalidCounts = `{"input_tokens":` + value + `,"output_tokens":3}`
+	progress := []byte(`{"type":"response.synthetic-usage-76419","usage":` + value + `}`)
+	terminal := []byte(`{"type":"response.completed","response":{"id":"resp_fixture","usage":` + invalidCounts + `}}`)
+	client := newPassthroughTestFrameConn(nil, false)
+	upstream := newPassthroughTestFrameConn([]passthroughTestFrame{{coderws.MessageText, progress}, {coderws.MessageText, terminal}}, true)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	var failures []UsageParseFailure
+	var turns []RelayTurnResult
+	result, exit := RunEntry(EntryInput{Ctx: ctx, ClientConn: client, UpstreamConn: upstream, FirstClientMessage: []byte(`{"type":"response.create","model":"fixture"}`), Options: RelayOptions{
+		OnUsageParseFailure: func(f UsageParseFailure) { failures = append(failures, f) },
+		OnTurnComplete:      func(turn RelayTurnResult) { turns = append(turns, turn) },
+	}})
+	require.Nil(t, exit)
+	require.Equal(t, []UsageParseFailure{{"progress", "expected_object", len(value)}, {"terminal", "invalid_token_count", len(invalidCounts)}}, failures)
+	require.Equal(t, Usage{}, result.Usage)
+	require.Len(t, turns, 1)
+	require.Equal(t, Usage{}, turns[0].Usage)
+	require.Equal(t, "response.completed", turns[0].TerminalEventType)
+	require.Equal(t, terminal, client.Writes()[1].payload)
 }

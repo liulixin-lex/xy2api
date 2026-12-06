@@ -14,7 +14,7 @@ func bridgeEnabled(bridge *BridgeOptions) bool { return bridge != nil && bridge.
 // Historical identities never become declarations.
 func BuildBridgeToolNames(tools []ResponsesTool, input json.RawMessage, target string) (*BridgeToolNameMap, error) {
 	if target != "chat" && target != "anthropic" {
-		return nil, unsupportedConversion("tools", "unknown bridge target")
+		return nil, gatewayUnsupportedConversion("tools", "unknown bridge target")
 	}
 	identities := make(map[ToolNameIdentity]bool)
 	var visit func([]ResponsesTool, string)

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"io"
 	"net/http"
 	"net/url"
@@ -470,7 +471,7 @@ func (c *openAIWSPassthroughFirstOutputFrameConn) ReadFrame(ctx context.Context)
 		defer resilience.RecoverCollabWorker()
 
 		msgType, payload, err := c.inner.ReadFrame(readCtx)
-		readResultCh <- readResult{msgType: msgType, payload: payload, err: err}
+		readResultCh <- readResult{msgType: msgType, payload: payload, err: WSReadErrorForDiagnostics(readCtx, err)}
 	}()
 
 	var timer *time.Timer
@@ -819,7 +820,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 		"relay_start account_id=%d model=%s previous_response_id=%s first_message_type=%s first_message_bytes=%d",
 		account.ID,
 		truncateOpenAIWSLogValue(requestModel, openAIWSLogValueMaxLen),
-		truncateOpenAIWSLogValue(requestPreviousResponseID, openAIWSIDValueMaxLen),
+		openAIWSIdentifierForLog(requestPreviousResponseID, ctx),
 		openaiwsv2RelayMessageTypeName(coderws.MessageText),
 		len(firstClientMessage),
 	)
@@ -1054,7 +1055,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 		"relay_dial_ok account_id=%d status_code=%d upstream_request_id=%s",
 		account.ID,
 		statusCode,
-		openAIWSHeaderValueForLog(handshakeHeaders, "x-request-id"),
+		openAIWSHeaderValueForLog(handshakeHeaders, "x-request-id", ctx),
 	)
 
 	upstreamFrameConn, ok := upstreamConn.(openaiwsv2.FrameConn)
@@ -1456,12 +1457,8 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 			FirstMessageSent:                upstreamFirstMessageSent,
 			StartClientAfterFirstDownstream: true,
 			ReadClientFrame:                 readNextClientFrame,
-			OnUsageParseFailure: func(eventType string, usageRaw string) {
-				logOpenAIWSV2Passthrough(
-					"usage_parse_failed event_type=%s usage_raw=%s",
-					truncateOpenAIWSLogValue(eventType, openAIWSLogValueMaxLen),
-					truncateOpenAIWSLogValue(usageRaw, openAIWSLogValueMaxLen),
-				)
+			OnUsageParseFailure: func(failure openaiwsv2.UsageParseFailure) {
+				logOpenAIWSV2Passthrough("usage_parse_failed event_category=%s kind=%s usage_bytes=%d", failure.EventCategory, failure.Kind, failure.Bytes)
 			},
 			OnTurnComplete: func(turn openaiwsv2.RelayTurnResult) {
 				markers.Swap(nil).finish(turn.ClientWriteError != nil)
@@ -1517,7 +1514,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 					"relay_turn_completed account_id=%d turn=%d request_id=%s terminal_event=%s turn_requested_model=%s turn_upstream_model=%s duration_ms=%d first_token_ms=%d input_tokens=%d output_tokens=%d cache_read_tokens=%d",
 					account.ID,
 					turnNo,
-					truncateOpenAIWSLogValue(turnResult.RequestID, openAIWSIDValueMaxLen),
+					openAIWSIdentifierForLog(turnResult.RequestID, ctx),
 					truncateOpenAIWSLogValue(turn.TerminalEventType, openAIWSLogValueMaxLen),
 					truncateOpenAIWSLogValue(turnRequestModel, openAIWSLogValueMaxLen),
 					truncateOpenAIWSLogValue(turnUpstreamModel, openAIWSLogValueMaxLen),
@@ -1647,12 +1644,13 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 					return nil
 				}
 				s.persistOpenAIWSRateLimitSignal(ctx, account, handshakeHeaders, payload, errCodeRaw, errTypeRaw, errMsgRaw, capturedSessionModel)
+				code, errType, diagnostic := summarizeOpenAIWSErrorEventFieldsFromRaw(opaquestate.DigesterFromContext(ctx), errCodeRaw, errTypeRaw, errMsgRaw)
 				logOpenAIWSV2Passthrough(
 					"relay_rate_limit_failover account_id=%d err_code=%s err_type=%s err_message=%s",
 					account.ID,
-					truncateOpenAIWSLogValue(errCodeRaw, openAIWSLogValueMaxLen),
-					truncateOpenAIWSLogValue(errTypeRaw, openAIWSLogValueMaxLen),
-					truncateOpenAIWSLogValue(errMsgRaw, openAIWSLogValueMaxLen),
+					code,
+					errType,
+					diagnostic,
 				)
 				if completedTurns.Load() > 0 {
 					return NewOpenAIWSClientCloseError(
@@ -1745,7 +1743,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 		logOpenAIWSV2Passthrough(
 			"relay_completed account_id=%d request_id=%s terminal_event=%s duration_ms=%d c2u_frames=%d u2c_frames=%d dropped_frames=%d turns=%d",
 			account.ID,
-			truncateOpenAIWSLogValue(result.RequestID, openAIWSIDValueMaxLen),
+			openAIWSIdentifierForLog(result.RequestID, ctx),
 			truncateOpenAIWSLogValue(relayResult.TerminalEventType, openAIWSLogValueMaxLen),
 			result.Duration.Milliseconds(),
 			relayResult.ClientToUpstreamFrames,

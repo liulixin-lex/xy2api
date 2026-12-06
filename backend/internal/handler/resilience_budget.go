@@ -274,16 +274,16 @@ func resilienceCapacityExhausted(c *gin.Context, failoverErr *service.UpstreamFa
 			c.Set(ginKeyResilienceRetryAfter, 0)
 			c.Header("x-should-retry", "false")
 			resilience.SetRetryAdvice(c.Request.Context(), resilience.RetryAdvice{Suppress: true, Source: resilience.ReasonCapabilityStreamOnly})
-			return http.StatusServiceUnavailable, "api_error", service.CapabilityOnlyMessage
+			return http.StatusServiceUnavailable, "api_error", service.MarkOpsGatewayTerminalError(c, service.CapabilityOnlyMessage)
 		}
-		return http.StatusServiceUnavailable, "api_error", "No available account supports this non-streaming request"
+		return http.StatusServiceUnavailable, "api_error", service.MarkOpsGatewayTerminalError(c, "No available account supports this non-streaming request")
 	}
 	if c == nil || c.Request == nil || failoverErr == nil || status == http.StatusServiceUnavailable ||
 		requestBudget(c.Request.Context()) == nil ||
 		service.ClassifyFailoverError(failoverErr).Category != resilience.CategoryCapacityShed {
 		return status, errType, message
 	}
-	return http.StatusServiceUnavailable, "api_error", "Service temporarily unavailable"
+	return http.StatusServiceUnavailable, "api_error", service.MarkOpsGatewayTerminalError(c, "Service temporarily unavailable")
 }
 
 // resilienceSlotWaitTimeout bounds a slot wait by the remaining pre-output

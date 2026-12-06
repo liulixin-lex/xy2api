@@ -88,7 +88,7 @@ func TestOpenAIUpstreamAccessStateClassification(t *testing.T) {
 			require.False(t, err.RetryableOnSameAccount)
 			require.False(t, err.RequestScopedTransient)
 			require.Equal(t, http.StatusBadGateway, err.ClientStatusCode)
-			require.Equal(t, openAIUpstreamAccessUnavailableClientMessage, err.ClientMessage)
+			require.Equal(t, OpenAIUpstreamAccessUnavailableClientMessage, err.ClientMessage)
 		})
 	}
 }

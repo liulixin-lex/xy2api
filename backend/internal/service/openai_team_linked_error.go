@@ -64,7 +64,7 @@ func (s *RateLimitService) maybeHandleOpenAITeamLinkedError(ctx context.Context,
 	for _, acc := range targets {
 		// 单账户写入失败不中断其余账户；进程内熔断已先行，且该账户仍为 active，
 		// 下一个 402 在去重 TTL 过期后会重新触发 fan-out。
-		if err := s.accountRepo.SetError(opCtx, acc.ID, errorMsg); err != nil {
+		if err := s.accountRepo.SetError(opCtx, acc.ID, accountReasonForStorage(opCtx, errorMsg, gatewayAccountReason)); err != nil {
 			slog.Warn("openai_team_linked_error_set_error_failed", "account_id", acc.ID, "error", err)
 			continue
 		}

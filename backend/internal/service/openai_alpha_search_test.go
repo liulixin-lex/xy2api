@@ -587,7 +587,7 @@ func assertOpenAIAlphaSearchAccessStateFailover(t *testing.T, err error, request
 	require.Equal(t, OpenAIUpstreamAccessStateReason, failoverErr.Reason)
 	require.Equal(t, NextAccountRetry, failoverErr.NextAccountAction)
 	require.Equal(t, http.StatusBadGateway, failoverErr.ClientStatusCode)
-	require.Equal(t, openAIUpstreamAccessUnavailableClientMessage, failoverErr.ClientMessage)
+	require.Equal(t, OpenAIUpstreamAccessUnavailableClientMessage, failoverErr.ClientMessage)
 	require.False(t, failoverErr.RetryableOnSameAccount)
 	require.Equal(t, requestID, failoverErr.ResponseHeaders.Get("x-request-id"))
 }

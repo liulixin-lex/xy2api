@@ -30,7 +30,7 @@ func TestInflightReservationMarksOnlyReservedBalance(t *testing.T) {
 	defer done()
 	require.ErrorIs(t, err, service.ErrInflightBalanceReserved)
 	require.True(t, service.HasOpsClientBusinessLimited(c))
-	status, _, _, retry := billingErrorDetails(err)
+	status, _, _, retry := billingErrorDetails(nil, err)
 	require.Equal(t, http.StatusTooManyRequests, status)
 	require.InDelta(t, 5, retry, 1)
 

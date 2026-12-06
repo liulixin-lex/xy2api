@@ -33,7 +33,7 @@ func inboundOpenAIErrorProtocol(c *gin.Context) string {
 }
 
 func writeHandlerProtocolError(c *gin.Context, protocol string, status int, errType, code, param, message string) bool {
-	if service.ProtocolTerminalClaimed(c) {
+	if c == nil || service.ProtocolTerminalClaimed(c) {
 		return false
 	}
 	if service.OpenAIImagesJSONKeepalivePresent(c) && service.OpenAIImagesJSONKeepaliveAdjustedWrittenSize(c) < 0 && service.ClaimProtocolTerminal(c) {

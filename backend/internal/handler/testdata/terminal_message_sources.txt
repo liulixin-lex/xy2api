@@ -1,0 +1,182 @@
+# Reviewed terminal writes that forward a message or an error object.
+# Count, file, caller, writer, message expression. Gateway-owned values are
+# declared at their producer. Peer, client and mixed-origin values default to
+# projection. The count catches additional writes through an existing alias.
+
+# Upstream, request, or other external text. These sites have no blanket trust.
+1 composite_platform.go respondOpenAIReasoningEffortPolicyError write err.Error()
+3 gateway_handler.go Messages WriteMappedClaudeError promptTooLongErr.Body
+1 gateway_handler.go Messages errorResponse betaBlockedErr.Message
+1 gateway_handler.go Messages handleStreamingAwareError err.Error()
+1 gateway_handler.go checkClaudeCodeVersion errorResponse fmt.Sprintf("Your Claude Code version (%s) exceeds the maximum allowed version (%s). "+ "Please downgrade: npm install -g @anthropic-ai/claude-code@%s && "+ "set CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 to prevent auto-upgrade", clientVersion, maxVersion, maxVersion)
+1 gateway_handler.go checkClaudeCodeVersion errorResponse fmt.Sprintf("Your Claude Code version (%s) is below the minimum required version (%s). Please update: npm update -g @anthropic-ai/claude-code", clientVersion, minVersion)
+1 gateway_handler_chat_completions.go handleCCFailoverExhausted write lastErr.ClientMessage
+1 gateway_systemone.go SystemOne errorResponse err.Error()
+1 gateway_web_search.go WebSearch envelope err.Error()
+1 gateway_web_search.go WebSearch envelope selectErr.Error()
+1 gemini_v1beta_handler.go GeminiV1BetaGetModel googleError "No available Gemini accounts: "+err.Error()
+1 gemini_v1beta_handler.go GeminiV1BetaGetModel googleError err.Error()
+1 gemini_v1beta_handler.go GeminiV1BetaListModels googleError "No available Gemini accounts: "+err.Error()
+1 gemini_v1beta_handler.go GeminiV1BetaListModels googleError err.Error()
+1 grok_audio.go GrokVoice errorResponse err.Error()
+1 image_task_handler.go Submit imageTaskJSONError err.Error()
+1 image_task_handler.go checkSecurityAuditBeforeSubmit imageTaskJSONError err.Error()
+1 openai_chat_completions.go ChatCompletions errorResponse err.Error()
+1 openai_codex_models_handler.go CodexModels errorResponse infraerrors.Message(err)
+1 openai_codex_models_handler.go CodexModels errorResponse infraerrors.Message(lastUpstreamErr)
+1 openai_codex_models_handler.go CodexModels errorResponse infraerrors.Message(pinnedErr)
+1 openai_gateway_count_tokens.go GrokCountTokens anthropicErrorResponse err.Error()
+1 openai_gateway_handler.go Responses errorResponse err.Error()
+1 openai_gateway_handler.go handleAnthropicFailoverExhausted anthropicStreamingAwareError failoverErr.ClientMessage
+1 openai_gateway_handler.go handleAnthropicFailoverExhausted write failoverErr.ClientMessage
+1 openai_gateway_handler.go handleFailoverExhausted WriteOpenAIUpstreamClientError upstreamMsg
+1 openai_gateway_handler.go handleFailoverExhausted handleStreamingAwareError service.SanitizeUpstreamErrorMessage(failoverErr.ClientMessage)
+1 openai_gateway_handler.go handleFailoverExhausted handleStreamingAwareErrorWithCode failoverErr.ClientMessage
+1 openai_gateway_handler.go validateFunctionCallOutputRequest WriteHTTPContinuationError service.NewToolOutputMissingCallIDError(validation.BadItemIndex, validation.BadItem.Get("type").String())
+1 openai_gateway_handler.go validateFunctionCallOutputRequest errorResponse fmt.Sprintf("input[%d] (%s) requires item_reference ids matching call_id, an originating tool call, or previous_response_id", validation.BadItemIndex, strings.TrimSpace(validation.BadItem.Get("type").String()))
+1 openai_images.go Images errorResponse err.Error()
+1 openai_live.go writeLiveCreateError errorResponse attestationErr.Error()
+1 openai_model_availability.go handleOpenAIRequestRejectionExhausted WriteOpenAIUpstreamClientError message
+1 openai_models_handler.go pinnedOpenAIModels writeOpenAIModelsError infraerrors.Message(err)
+1 openai_models_handler.go writeRetrievedModel envelope fmt.Sprintf("Model %q does not exist or is not available for this group", modelID)
+
+# Gateway-owned messages already declared by the constructor or local caller.
+1 gateway_handler.go handleConcurrencyError handleStreamingAwareErrorWithCode message
+1 gateway_handler.go handleFailoverExhaustedSimple handleStreamingAwareError errMsg
+1 gemini_v1beta_handler.go googleConcurrencyError googleError message
+1 inference_body_read_error.go WriteInferenceBodyReadError GoogleErrorWriter message
+1 inference_body_read_error.go WriteInferenceBodyReadError WriteTargetProtocolError message
+1 openai_background_lifecycle_handler.go BackgroundResource WriteBackgroundError service.ErrBackgroundMissing
+1 openai_gateway_handler.go Responses WriteHTTPContinuationError service.NewHTTPContinuationOwnerMismatchError()
+1 openai_gateway_handler.go handleConcurrencyError handleStreamingAwareErrorWithCode message
+1 openai_gateway_handler.go handleFailoverExhausted WriteHTTPContinuationError service.NewHTTPContinuationUnsupportedError()
+1 openai_gateway_handler.go handleFailoverExhaustedSimple handleStreamingAwareError errMsg
+1 openai_gateway_handler.go rejectIfCyberSessionBlocked MarkOpsStreamError cyberSessionBlockedClientMsg
+2 openai_gateway_handler.go rejectIfCyberSessionBlocked envelope cyberSessionBlockedClientMsg
+1 openai_gateway_handler.go rejectIfCyberSessionBlocked writeResponsesFailedSSEWithStatus cyberSessionBlockedClientMsg
+1 openai_gateway_handler.go writeCyberSessionBlockedWSError envelope cyberSessionBlockedClientMsg
+
+# Shared writers, callbacks and mixed branches. Keep the producer declaration
+# when present; upstream messages and undecorated error values use projection.
+1 gateway_handler.go CountTokens errorResponse cls.Message
+1 gateway_handler.go CountTokens errorResponse message
+5 gateway_handler.go Messages handleStreamingAwareError message
+1 gateway_handler.go errorResponse errorResponseWithCode message
+1 gateway_handler.go errorResponseWithCode envelope message
+1 gateway_handler.go errorResponseWithCode writeHandlerProtocolError message
+2 gateway_handler.go handleFailoverExhausted handleStreamingAwareError errMsg
+1 gateway_handler.go handleFailoverExhausted handleStreamingAwareError message
+1 gateway_handler.go handleFailoverExhausted handleStreamingAwareError msg
+1 gateway_handler.go handleFailoverExhausted handleStreamingAwareErrorWithCode msg
+1 gateway_handler.go handleStreamingAwareError handleStreamingAwareErrorWithCode message
+1 gateway_handler.go handleStreamingAwareErrorWithCode writeHandlerProtocolError message
+3 gateway_handler_chat_completions.go ChatCompletions chatCompletionsErrorResponse message
+1 gateway_handler_chat_completions.go chatCompletionsErrorResponse chatCompletionsErrorResponseWithCode message
+1 gateway_handler_chat_completions.go chatCompletionsErrorResponseWithCode MarkOpsStreamError message
+1 gateway_handler_chat_completions.go chatCompletionsErrorResponseWithCode envelope message
+1 gateway_handler_chat_completions.go chatCompletionsErrorResponseWithCode writeChatCompletionsErrorSSE message
+4 gateway_handler_chat_completions.go handleCCFailoverExhausted MarkOpsStreamError message
+2 gateway_handler_chat_completions.go handleCCFailoverExhausted chatCompletionsErrorResponseWithCode message
+1 gateway_handler_chat_completions.go handleCCFailoverExhausted write message
+1 gateway_handler_chat_completions.go handleCCFailoverExhausted write msg
+3 gateway_handler_chat_completions.go handleCCFailoverExhausted writeChatCompletionsErrorSSE message
+1 gateway_handler_chat_completions.go handleCCFailoverExhausted writePostOutputExhaustion message
+1 gateway_handler_responses.go Responses WriteBackgroundError err
+3 gateway_handler_responses.go Responses responsesErrorResponse message
+4 gateway_handler_responses.go handleResponsesFailoverExhausted MarkOpsStreamError message
+2 gateway_handler_responses.go handleResponsesFailoverExhausted responsesErrorResponse message
+1 gateway_handler_responses.go handleResponsesFailoverExhausted writePostOutputExhaustion message
+2 gateway_handler_responses.go handleResponsesFailoverExhausted writeResponsesFailedSSEWithOpeningStatus message
+1 gateway_handler_responses.go handleResponsesFailoverExhausted writeResponsesFailedSSEWithOpeningStatus translatedMessage
+1 gateway_handler_responses.go responsesErrorResponse MarkOpsStreamError message
+1 gateway_handler_responses.go responsesErrorResponse envelope message
+1 gateway_handler_responses.go responsesErrorResponse writeResponsesFailedSSEWithOpeningStatus message
+1 gateway_systemone.go SystemOne errorResponse cls.Message
+2 gateway_systemone.go SystemOne errorResponse message
+2 gateway_web_search.go WebSearch envelope message
+2 gateway_web_search.go WebSearch envelope msg
+3 gemini_v1beta_handler.go GeminiV1BetaModels googleError message
+1 gemini_v1beta_handler.go googleError envelope message
+1 gemini_v1beta_handler.go handleGeminiFailoverExhausted googleError message
+2 gemini_v1beta_handler.go handleGeminiFailoverExhausted googleError msg
+2 grok_audio.go GrokRealtime errorResponse message
+2 grok_audio.go GrokVoice errorResponse message
+3 grok_media.go handleGrokMedia errorResponse cls.Message
+2 grok_media.go handleGrokMedia errorResponse message
+1 image_task_handler.go Submit imageTaskJSONError cls.Message
+1 image_task_handler.go imageTaskCodedErrorPayload envelope message
+1 image_task_handler.go imageTaskError imageTaskJSONError message
+1 image_task_handler.go imageTaskErrorPayload envelope message
+1 image_task_handler.go imageTaskJSONError envelope message
+2 m7_protocol_error.go writeHandlerProtocolError MarkOpsStreamError message
+1 m7_protocol_error.go writeHandlerProtocolError WriteTargetProtocolError message
+2 m7_protocol_error.go writeHandlerProtocolError envelope message
+1 m7_protocol_error.go writePostOutputExhaustion WriteTargetProtocolError message
+1 openai_alpha_search.go AlphaSearch errorResponse cls.Message
+2 openai_alpha_search.go AlphaSearch errorResponse message
+1 openai_background_lifecycle_handler.go BackgroundResource WriteBackgroundError err
+1 openai_chat_completions.go ChatCompletions WriteBackgroundError err
+2 openai_chat_completions.go ChatCompletions handleStreamingAwareError message
+2 openai_embeddings.go Embeddings errorResponse cls.Message
+2 openai_embeddings.go Embeddings errorResponse message
+3 openai_gateway_count_tokens.go CountTokens anthropicErrorResponse cls.Message
+1 openai_gateway_count_tokens.go CountTokens anthropicErrorResponse message
+2 openai_gateway_count_tokens.go ResponsesInputTokens errorResponse cls.Message
+1 openai_gateway_count_tokens.go ResponsesInputTokens errorResponse message
+1 openai_gateway_handler.go Messages anthropicErrorResponse cls.Message
+2 openai_gateway_handler.go Messages anthropicStreamingAwareError cls.Message
+2 openai_gateway_handler.go Messages anthropicStreamingAwareError message
+2 openai_gateway_handler.go Responses WriteBackgroundError err
+1 openai_gateway_handler.go Responses errorResponse cls.Message
+2 openai_gateway_handler.go Responses handleStreamingAwareError message
+1 openai_gateway_handler.go acquireOpenAIAccountSlot deferOpenAIQueueRejection message
+1 openai_gateway_handler.go acquireOpenAIAccountSlot handleStreamingAwareErrorWithCode message
+2 openai_gateway_handler.go acquireOpenAIAccountSlot writeError message
+1 openai_gateway_handler.go acquireOpenAIAccountSlot writeSlotError message
+1 openai_gateway_handler.go anthropicErrorResponse writeHandlerProtocolError message
+1 openai_gateway_handler.go anthropicStreamingAwareError writeHandlerProtocolError message
+1 openai_gateway_handler.go errorResponse envelope message
+1 openai_gateway_handler.go errorResponse writeHandlerProtocolError message
+3 openai_gateway_handler.go handleAnthropicFailoverExhausted anthropicStreamingAwareError message
+2 openai_gateway_handler.go handleAnthropicFailoverExhausted write message
+1 openai_gateway_handler.go handleAnthropicFailoverExhausted write msg
+1 openai_gateway_handler.go handleAnthropicFailoverExhausted writeHandlerProtocolError message
+1 openai_gateway_handler.go handleAnthropicFailoverExhausted writePostOutputExhaustion message
+1 openai_gateway_handler.go handleFailoverExhausted handleStreamingAwareError errMsg
+2 openai_gateway_handler.go handleFailoverExhausted handleStreamingAwareError message
+1 openai_gateway_handler.go handleFailoverExhausted handleStreamingAwareError msg
+1 openai_gateway_handler.go handleFailoverExhausted handleStreamingAwareError service.SanitizeUpstreamErrorMessage(message)
+6 openai_gateway_handler.go handleFailoverExhausted handleStreamingAwareErrorWithCode message
+1 openai_gateway_handler.go handleFailoverExhausted handleStreamingAwareErrorWithCode msg
+1 openai_gateway_handler.go handleStreamingAwareError handleStreamingAwareErrorWithCode message
+1 openai_gateway_handler.go handleStreamingAwareErrorWithCode writeHandlerProtocolError message
+1 openai_gateway_handler.go writeContentModerationWSError envelope message
+1 openai_images.go Images errorResponse cls.Message
+4 openai_images.go Images handleStreamingAwareError message
+1 openai_live.go Live errorResponse message
+1 openai_model_availability.go handleOpenAIRequestRejectionExhausted MarkOpsStreamError message
+1 openai_model_availability.go handleOpenAIRequestRejectionExhausted writeError message
+1 openai_models_handler.go writeOpenAIModelsError envelope message
+1 openai_queue_reselection.go tryOneQueueReselection handleStreamingAwareErrorWithCode rejection.message
+1 protocol_conversion_error.go handleUnsupportedProtocolConversion MarkOpsStreamError message
+2 protocol_conversion_error.go handleUnsupportedProtocolConversion envelope message
+1 protocol_conversion_error.go handleUnsupportedProtocolConversion writeChatCompletionsErrorSSE message
+1 protocol_conversion_error.go handleUnsupportedProtocolConversion writeResponsesFailedSSEWithOpeningStatus message
+1 resilience_keepalive.go writeChatCompletionsErrorSSE writeHandlerProtocolError message
+1 security_audit_errors.go anthropicSecurityAuditError anthropicErrorResponse securityAuditMessage(c, decision)
+2 security_audit_errors.go anthropicSecurityAuditError envelope securityAuditMessage(c, decision)
+1 security_audit_errors.go anthropicSecurityAuditError errorResponse securityAuditMessage(c, decision)
+1 security_audit_errors.go googleSecurityAuditError envelope securityAuditMessage(c, decision)
+1 security_audit_errors.go googleSecurityAuditError googleError securityAuditMessage(c, decision)
+1 security_audit_errors.go openAISecurityAuditError chatCompletionsErrorResponse securityAuditMessage(c, decision)
+2 security_audit_errors.go openAISecurityAuditError envelope securityAuditMessage(c, decision)
+1 security_audit_errors.go openAISecurityAuditError errorResponse securityAuditMessage(c, decision)
+1 security_audit_errors.go responsesSecurityAuditError envelope securityAuditMessage(c, decision)
+1 security_audit_errors.go responsesSecurityAuditError responsesErrorResponse securityAuditMessage(c, decision)
+1 security_audit_errors.go writeSecurityAuditWSError envelope securityAuditMessage(nil, decision)
+1 selection_failure_response.go handleOpenAISelectionError handleStreamingAwareError cls.Message
+1 selection_failure_response.go handleOpenAISelectionError handleStreamingAwareErrorWithCode cls.Message
+1 selection_failure_response.go handleOpenAISelectionError writeHandlerProtocolError message
+1 stream_error_event.go writeResponsesFailedSSEWithOpeningResult writeHandlerProtocolError message
+1 stream_error_event.go writeResponsesFailedSSEWithOpeningStatus writeHandlerProtocolError message
+1 stream_error_event.go writeResponsesFailedSSEWithStatus writeResponsesFailedSSEWithOpeningStatus message

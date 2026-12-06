@@ -494,10 +494,10 @@ func TestOpenAIGatewayService_BuildOpenAIWSHeadersDeviceModePreservesNamespacedC
 
 func TestLogOpenAIWSBindResponseAccountWarn(t *testing.T) {
 	require.NotPanics(t, func() {
-		logOpenAIWSBindResponseAccountWarn(1, 2, "resp_ok", nil)
+		logOpenAIWSBindResponseAccountWarn(context.TODO(), 1, 2, "resp_ok", nil)
 	})
 	require.NotPanics(t, func() {
-		logOpenAIWSBindResponseAccountWarn(1, 2, "resp_err", errors.New("bind failed"))
+		logOpenAIWSBindResponseAccountWarn(context.TODO(), 1, 2, "resp_err", errors.New("bind failed"))
 	})
 }
 
@@ -1982,6 +1982,7 @@ func (d *openAIWSCaptureDialer) DialCount() int {
 }
 
 type openAIWSCaptureConn struct {
+	readEnd    error
 	mu         sync.Mutex
 	readDelays []time.Duration
 	events     [][]byte
@@ -2027,7 +2028,11 @@ func (c *openAIWSCaptureConn) ReadMessage(ctx context.Context) ([]byte, error) {
 		return nil, errOpenAIWSConnClosed
 	}
 	if len(c.events) == 0 {
+		err := c.readEnd
 		c.mu.Unlock()
+		if err != nil {
+			return nil, err
+		}
 		return nil, io.EOF
 	}
 	delay := time.Duration(0)

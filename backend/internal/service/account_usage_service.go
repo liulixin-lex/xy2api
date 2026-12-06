@@ -1385,7 +1385,7 @@ func enrichUsageWithAccountError(info *UsageInfo, account *Account) {
 	info.ForbiddenReason = account.ErrorMessage
 	info.NeedsVerify = fbType == forbiddenTypeValidation
 	info.IsBanned = fbType == forbiddenTypeViolation
-	info.ValidationURL = extractValidationURL(account.ErrorMessage)
+	info.ValidationURL = storedAccountVerificationURL(account.ErrorMessage)
 	info.ErrorCode = errorCodeForbidden
 	info.NeedsReauth = false
 }

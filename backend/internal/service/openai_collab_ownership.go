@@ -28,6 +28,6 @@ func (s *OpenAIGatewayService) collabOwnershipCooldown(ctx context.Context, acco
 	if headers != nil && headers.Get("Retry-After") == "" {
 		headers.Set("Retry-After", "5")
 	}
-	_ = s.accountRepo.SetModelRateLimit(ctx, account.ID, model, time.Now().Add(5*time.Second), "collab_ownership_capacity")
+	_ = s.accountRepo.SetModelRateLimit(ctx, account.ID, model, time.Now().Add(5*time.Second), accountReasonForStorage(ctx, "collab_ownership_capacity", gatewayAccountReason))
 	return true
 }

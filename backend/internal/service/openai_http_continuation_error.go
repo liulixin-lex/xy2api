@@ -14,6 +14,7 @@ type HTTPContinuationError struct {
 	Status               int
 	Code, Message, Param string
 	Family               resilience.StateFamily
+	gatewayMessage       string
 }
 
 func (e *HTTPContinuationError) Error() string {
@@ -23,12 +24,17 @@ func (e *HTTPContinuationError) Error() string {
 	return e.Message
 }
 
+func fixedHTTPContinuationError(rejection HTTPContinuationError) *HTTPContinuationError {
+	rejection.gatewayMessage = rejection.Message
+	return &rejection
+}
+
 func NewHTTPContinuationOwnerMismatchError() *HTTPContinuationError {
-	return &HTTPContinuationError{Status: http.StatusBadRequest, Code: "previous_response_owner_mismatch", Param: "previous_response_id", Message: "previous_response_id is not available for this user", Family: resilience.StateContinuationOwnerMismatch}
+	return fixedHTTPContinuationError(HTTPContinuationError{Status: http.StatusBadRequest, Code: "previous_response_owner_mismatch", Param: "previous_response_id", Message: "previous_response_id is not available for this user", Family: resilience.StateContinuationOwnerMismatch})
 }
 
 func NewHTTPContinuationUnsupportedError() *HTTPContinuationError {
-	return &HTTPContinuationError{Status: http.StatusBadRequest, Code: "http_continuation_unsupported", Param: "previous_response_id", Message: "The selected upstream does not support previous_response_id over HTTP; send complete input history", Family: resilience.StateHTTPContinuationUnsupported}
+	return fixedHTTPContinuationError(HTTPContinuationError{Status: http.StatusBadRequest, Code: "http_continuation_unsupported", Param: "previous_response_id", Message: "The selected upstream does not support previous_response_id over HTTP; send complete input history", Family: resilience.StateHTTPContinuationUnsupported})
 }
 
 func NewToolOutputMissingCallIDError(index int, itemType string) *HTTPContinuationError {
@@ -36,7 +42,7 @@ func NewToolOutputMissingCallIDError(index int, itemType string) *HTTPContinuati
 }
 
 func NewHTTPContinuationExpiredError() *HTTPContinuationError {
-	return &HTTPContinuationError{Status: http.StatusGone, Code: "upstream_continuation_expired", Param: "previous_response_id", Message: "The upstream continuation state is no longer available; send complete input history", Family: resilience.StateUpstreamContinuationExpired}
+	return fixedHTTPContinuationError(HTTPContinuationError{Status: http.StatusGone, Code: "upstream_continuation_expired", Param: "previous_response_id", Message: "The upstream continuation state is no longer available; send complete input history", Family: resilience.StateUpstreamContinuationExpired})
 }
 
 // classifyHTTPContinuationError requires explicit continuation evidence. A
@@ -89,6 +95,9 @@ func writeHTTPContinuationError(c *gin.Context, rejection *HTTPContinuationError
 		return false
 	}
 	suppressHTTPStateRejectionRetry(c)
+	if rejection.gatewayMessage != "" && rejection.Message == rejection.gatewayMessage {
+		MarkOpsGatewayTerminalError(c, rejection.gatewayMessage)
+	}
 	return WriteTargetProtocolError(c, openAIHTTPErrorProtocol(c), rejection.Status, "invalid_request_error", rejection.Code, rejection.Param, rejection.Message)
 }
 

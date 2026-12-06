@@ -105,7 +105,7 @@ func writeOpenAICompactSSEFailure(c *gin.Context, statusCode int, errorBody []by
 		message = sanitizeUpstreamErrorMessage(strings.TrimSpace(extractUpstreamErrorMessage(errorBody)))
 	}
 	if message == "" {
-		message = "Upstream compact request failed with HTTP " + strconv.Itoa(statusCode)
+		message = MarkOpsGatewayTerminalError(c, "Upstream compact request failed with HTTP "+strconv.Itoa(statusCode))
 	}
 	writeOpenAICompactSSEFailureMessage(c, statusCode, "upstream_error", message)
 }

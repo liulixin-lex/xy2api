@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/liulixin-lex/xy2api/internal/resilience"
 	middleware2 "github.com/liulixin-lex/xy2api/internal/server/middleware"
 	"github.com/liulixin-lex/xy2api/internal/service"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"github.com/stretchr/testify/require"
 )
 
@@ -371,7 +373,7 @@ func TestOpsErrorLoggerMiddleware_RecordsRecoveredUpstreamTelemetryOutsideFailur
 	require.Equal(t, http.StatusOK, persisted.StatusCode, "recovered telemetry must remain outside failed-request SLA")
 	require.Equal(t, "upstream", persisted.ErrorPhase)
 	require.Equal(t, "upstream_error", persisted.ErrorType)
-	require.Equal(t, "Recovered upstream error 429: earlier attempt was rate limited", persisted.ErrorMessage)
+	require.Equal(t, "Recovered upstream error 429: "+logredact.OpaqueText("earlier attempt was rate limited", opaquestate.TenantDigester{}), persisted.ErrorMessage)
 	require.NotNil(t, persisted.UpstreamErrorsJSON)
 	persistedEvents, err := service.ParseOpsUpstreamErrors(*persisted.UpstreamErrorsJSON)
 	require.NoError(t, err)
@@ -399,12 +401,12 @@ func TestOpsErrorLoggerMiddleware_RecoveredTelemetryFiltersSkipMonitoringAttempt
 
 	require.Equal(t, int64(1), OpsErrorLogQueueLength())
 	job := <-opsErrorLogQueue
-	require.Equal(t, "Recovered upstream error 429: visible retry", job.entry.ErrorMessage)
+	require.Equal(t, "Recovered upstream error 429: "+logredact.OpaqueText("visible retry", opaquestate.TenantDigester{}), job.entry.ErrorMessage)
 	require.NotNil(t, job.entry.UpstreamErrorsJSON)
 	events, err := service.ParseOpsUpstreamErrors(*job.entry.UpstreamErrorsJSON)
 	require.NoError(t, err)
 	require.Len(t, events, 1)
-	require.Equal(t, "visible retry", events[0].Message)
+	require.JSONEq(t, logredact.OpaqueText("visible retry", opaquestate.TenantDigester{}), events[0].Message)
 }
 
 func TestOpsErrorLoggerMiddleware_RecoveredTelemetrySkipsAllHiddenAttempts(t *testing.T) {
@@ -448,7 +450,7 @@ func TestOpsErrorLoggerMiddleware_IntermediateSkipMonitoringDoesNotHideFinalVisi
 	require.Equal(t, int64(1), OpsErrorLogQueueLength())
 	job := <-opsErrorLogQueue
 	require.Equal(t, http.StatusServiceUnavailable, job.entry.StatusCode)
-	require.Equal(t, "visible final", job.entry.ErrorMessage)
+	require.JSONEq(t, logredact.OpaqueText("visible final", opaquestate.TenantDigester{}), job.entry.ErrorMessage)
 }
 
 func TestOpsErrorLoggerMiddleware_CapturesSplitResponsesFailedSSE(t *testing.T) {
@@ -460,6 +462,7 @@ func TestOpsErrorLoggerMiddleware_CapturesSplitResponsesFailedSSE(t *testing.T) 
 	router.Use(OpsErrorLoggerMiddleware(ops))
 	router.POST("/v1/responses", func(c *gin.Context) {
 		setOpsRequestContext(c, "gpt-5.5", true)
+		service.MarkOpsGatewayTerminalError(c, "Too many pending requests")
 		c.Status(http.StatusOK)
 		_, _ = c.Writer.Write([]byte("event: response."))
 		_, _ = c.Writer.Write([]byte("failed\n"))
@@ -475,7 +478,8 @@ func TestOpsErrorLoggerMiddleware_CapturesSplitResponsesFailedSSE(t *testing.T) 
 	job := <-opsErrorLogQueue
 	require.Equal(t, http.StatusTooManyRequests, job.entry.StatusCode)
 	require.Equal(t, "rate_limit_error", job.entry.ErrorType)
-	require.Contains(t, job.entry.ErrorMessage, "Too many pending requests")
+	require.Equal(t, "Too many pending requests", job.entry.ErrorMessage)
+	require.Contains(t, job.entry.ErrorBody, `"code":"rate_limit_exceeded"`)
 }
 
 func TestOpsCaptureWriter_CapturesSplitDataOnlyTerminalMarkers(t *testing.T) {
@@ -568,7 +572,7 @@ func TestOpsErrorLoggerMiddleware_StreamFailureUsesTerminalErrorOverAttemptConte
 	require.Equal(t, http.StatusBadGateway, *job.entry.UpstreamStatusCode)
 	require.Equal(t, http.StatusOK, job.entry.ClientStatus)
 	require.NotNil(t, job.entry.UpstreamErrorMessage)
-	require.Equal(t, "input exceeds the context window", *job.entry.UpstreamErrorMessage)
+	require.JSONEq(t, logredact.OpaqueText("input exceeds the context window", opaquestate.TenantDigester{}), *job.entry.UpstreamErrorMessage)
 }
 
 func TestOpsErrorLoggerMiddleware_GatewayTerminalUsesWrittenStatus(t *testing.T) {
@@ -700,7 +704,7 @@ func TestLogOpsStreamError_RecordsInBandConcurrencyLimit(t *testing.T) {
 	c.Set(opsModelKey, "test-model")
 
 	service.MarkOpsStreamError(c, "rate_limit_error",
-		"Concurrency limit exceeded for account, please retry later", http.StatusTooManyRequests)
+		service.MarkOpsGatewayTerminalError(c, "Concurrency limit exceeded for account, please retry later"), http.StatusTooManyRequests)
 
 	ops := service.NewOpsService(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	logOpsStreamError(c, ops, http.StatusOK)
@@ -733,7 +737,7 @@ func TestLogOpsStreamError_UpstreamFailureCountsTowardsSLA(t *testing.T) {
 		c,
 		"upstream_error",
 		service.OpenAIUpstreamHTTP2StreamErrorCode,
-		"Upstream HTTP/2 stream failed",
+		service.MarkOpsGatewayTerminalError(c, "Upstream HTTP/2 stream failed"),
 		http.StatusBadGateway,
 	)
 
@@ -827,12 +831,12 @@ func TestLogOpsStreamError_RecordsOneFailurePerWebSocketTurn(t *testing.T) {
 	status, marked := service.OpsGatewayTerminalStatus(c)
 	require.True(t, marked)
 	require.Equal(t, http.StatusTooManyRequests, status)
-	service.MarkOpsStreamFailure(c, "rate_limit_error", "rate_limit_exceeded", "turn one failed", http.StatusTooManyRequests)
+	service.MarkOpsStreamFailure(c, "rate_limit_error", "rate_limit_exceeded", service.MarkOpsGatewayTerminalError(c, "turn one failed"), http.StatusTooManyRequests)
 	service.MarkOpsStreamError(c, "upstream_error", "generic duplicate for turn one", http.StatusBadGateway)
 	service.BeginOpsStreamTurn(c, 2)
 	_, marked = service.OpsGatewayTerminalStatus(c)
 	require.False(t, marked)
-	service.MarkOpsStreamFailure(c, "permission_error", "permission_denied", "turn two failed", http.StatusForbidden)
+	service.MarkOpsStreamFailure(c, "permission_error", "permission_denied", service.MarkOpsGatewayTerminalError(c, "turn two failed"), http.StatusForbidden)
 
 	streamErrors := service.GetOpsStreamErrors(c)
 	require.Len(t, streamErrors, 2)
@@ -2018,7 +2022,7 @@ func TestOpsErrorLoggerMiddleware_LargeTerminalFrameUsesEventFallback(t *testing
 	require.Equal(t, "upstream stream failed", job.entry.ErrorMessage)
 	require.NotContains(t, job.entry.ErrorMessage, "must-not-persist")
 	require.NotContains(t, job.entry.ErrorBody, "must-not-persist")
-	require.Contains(t, job.entry.ErrorBody, `"payload_truncated":true`)
+	require.Contains(t, job.entry.ErrorBody, `"parse":"unparsed"`)
 }
 
 func TestOpsErrorLoggerMiddleware_DetectsTerminalDataAtEOFWithoutBlankLine(t *testing.T) {
@@ -2039,7 +2043,7 @@ func TestOpsErrorLoggerMiddleware_DetectsTerminalDataAtEOFWithoutBlankLine(t *te
 	job := <-opsErrorLogQueue
 	require.Equal(t, http.StatusForbidden, job.entry.StatusCode)
 	require.Equal(t, "permission_error", job.entry.ErrorType)
-	require.Equal(t, "denied", job.entry.ErrorMessage)
+	require.JSONEq(t, logredact.OpaqueText("denied", opaquestate.TenantDigester{}), job.entry.ErrorMessage)
 }
 
 func TestOpsCaptureWriter_DetectsCROnlySSEFrame(t *testing.T) {
@@ -2052,20 +2056,25 @@ func TestOpsCaptureWriter_DetectsCROnlySSEFrame(t *testing.T) {
 	require.Equal(t, "service_unavailable_error", parsed.ErrorType)
 }
 
-func TestSanitizeOpsSSEDataForPersistence_RedactsJSONFields(t *testing.T) {
+func TestOpsTerminalErrorProjection_OmitsJSONFields(t *testing.T) {
 	body := []byte("event: error\ndata: {\"type\":\"error\",\"authorization\":\"Bearer secret\",\ndata: \"nested\":{\"api_key\":\"sk-secret\"}}\n\n")
-	sanitized := sanitizeOpsSSEDataForPersistence(body)
+	entry := &service.OpsInsertErrorLogInput{ErrorBody: opsTerminalErrorPayload(body)}
+	require.NoError(t, service.SanitizeOpsUpstreamErrorsForQueue(entry))
+	sanitized := entry.ErrorBody
 	require.NotContains(t, sanitized, "Bearer secret")
 	require.NotContains(t, sanitized, "sk-secret")
-	require.Contains(t, sanitized, `"authorization":"[REDACTED]"`)
-	require.Contains(t, sanitized, `"api_key":"[REDACTED]"`)
+	require.NotContains(t, sanitized, `"authorization"`)
+	require.Contains(t, sanitized, `"parse":"structured"`)
+	require.NotContains(t, sanitized, `"api_key"`)
 }
 
-func TestSanitizeOpsSSEDataForPersistence_DropsTruncatedJSONFragment(t *testing.T) {
+func TestOpsTerminalErrorProjection_OmitsTruncatedJSONFragment(t *testing.T) {
 	body := []byte("event: error\ndata: {\"type\":\"error\",\"authorization\":\"Bearer leaked")
-	sanitized := sanitizeOpsSSEDataForPersistence(body)
+	entry := &service.OpsInsertErrorLogInput{ErrorBody: opsTerminalErrorPayload(body)}
+	require.NoError(t, service.SanitizeOpsUpstreamErrorsForQueue(entry))
+	sanitized := entry.ErrorBody
 	require.NotContains(t, sanitized, "Bearer leaked")
-	require.Contains(t, sanitized, `data: {"payload_truncated":true}`)
+	require.Contains(t, sanitized, `"parse":"unparsed"`)
 }
 
 func BenchmarkOpsCaptureWriterSuccessfulSSEFrames(b *testing.B) {
@@ -2223,6 +2232,7 @@ func TestLogOpsStreamError_NonStreamInBandContentPolicy(t *testing.T) {
 	service.MarkOpsStreamErrorValue(c, service.OpsStreamError{
 		ErrType:        "invalid_request_error",
 		Code:           "PROHIBITED_CONTENT",
+		GatewayMessage: true,
 		Message:        "Gemini content policy stop (finishReason=PROHIBITED_CONTENT): Response stopped due to prohibited content.",
 		IntendedStatus: http.StatusBadRequest,
 		RequestScoped:  true,
@@ -2266,6 +2276,7 @@ func TestLogOpsStreamError_RequestScopedIgnoresResidualUpstreamContext(t *testin
 	service.MarkOpsStreamErrorValue(c, service.OpsStreamError{
 		ErrType:        "invalid_request_error",
 		Code:           "PROHIBITED_CONTENT",
+		GatewayMessage: true,
 		Message:        "Gemini content policy stop (finishReason=PROHIBITED_CONTENT): Response stopped due to prohibited content.",
 		IntendedStatus: http.StatusBadRequest,
 		RequestScoped:  true,
@@ -2334,7 +2345,7 @@ func TestOpsErrorLoggerMiddleware_RequestScopedInBandErrorKeepsRecoveredTelemetr
 	require.Equal(t, "upstream", recovered.entry.ErrorPhase)
 	require.Equal(t, "provider", recovered.entry.ErrorOwner)
 	require.Equal(t, http.StatusOK, recovered.entry.StatusCode)
-	require.Equal(t, "Recovered upstream error 429: earlier attempt was rate limited", recovered.entry.ErrorMessage)
+	require.Equal(t, "Recovered upstream error 429: "+logredact.OpaqueText("earlier attempt was rate limited", opaquestate.TenantDigester{}), recovered.entry.ErrorMessage)
 }
 
 // 非请求级带内失败（如上游错误信封）仍与既有语义一致：上游上下文参与分类并做归因，只落一行。

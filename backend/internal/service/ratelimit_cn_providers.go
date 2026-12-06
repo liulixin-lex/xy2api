@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -83,7 +85,7 @@ func (s *RateLimitService) handleCNProviderQuotaExhausted403(
 	// 为空时仅存前缀，保证 reason 稳定可检索。
 	reason := cnQuotaExhaustedReasonPrefix
 	if msg := strings.TrimSpace(upstreamMsg); msg != "" {
-		reason += ": " + msg
+		reason += ": " + logredact.OpaqueText(msg, opaquestate.DigesterFromContext(ctx))
 	}
 	until := time.Now().Add(time.Duration(openAI403CooldownMinutesDefault) * time.Minute)
 	s.setCNProviderTempUnschedulable(ctx, account, until, cnQuotaExhaustedReasonPrefix, reason, "cn_quota_exhausted_temp_unschedulable")
@@ -129,7 +131,7 @@ func (s *RateLimitService) handleCNProviderInsufficientBalance(
 	account *Account,
 	upstreamMsg string,
 ) {
-	msg := cnBalanceLowReason(upstreamMsg)
+	msg := cnBalanceLowReason(logredact.OpaqueText(upstreamMsg, opaquestate.DigesterFromContext(ctx)))
 
 	if err := s.accountRepo.UpdateExtra(ctx, account.ID, map[string]any{
 		cnExtraKey(account.Platform, cnBalanceExtraSuffixLow): true,
@@ -139,7 +141,7 @@ func (s *RateLimitService) handleCNProviderInsufficientBalance(
 
 	until := time.Now().Add(s.cnBalanceCooldownDuration())
 	s.notifyAccountSchedulingBlocked(account, until, "cn_insufficient_balance")
-	if err := s.accountRepo.SetTempUnschedulable(ctx, account.ID, until, msg); err != nil {
+	if err := s.accountRepo.SetTempUnschedulable(ctx, account.ID, until, accountReasonForStorage(ctx, msg, gatewayAccountReason)); err != nil {
 		slog.Warn("cn_balance_set_temp_unschedulable_failed", "account_id", account.ID, "error", err)
 		return
 	}
@@ -241,7 +243,7 @@ func (s *RateLimitService) cooldownCNProviderToQuotaSnapshotReset(ctx context.Co
 // 各分支既有日志 key 稳定（<prefix>_set_temp_unschedulable_failed）。
 func (s *RateLimitService) setCNProviderTempUnschedulable(ctx context.Context, account *Account, until time.Time, notifyReason, storeReason, logEvent string) {
 	s.notifyAccountSchedulingBlocked(account, until, notifyReason)
-	if err := s.accountRepo.SetTempUnschedulable(ctx, account.ID, until, storeReason); err != nil {
+	if err := s.accountRepo.SetTempUnschedulable(ctx, account.ID, until, accountReasonForStorage(ctx, storeReason, gatewayAccountReason)); err != nil {
 		slog.Warn(notifyReason+"_set_temp_unschedulable_failed", "account_id", account.ID, "error", err)
 		return
 	}

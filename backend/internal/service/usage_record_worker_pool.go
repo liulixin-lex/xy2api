@@ -332,7 +332,7 @@ func (p *UsageRecordWorkerPool) execute(task UsageRecordTask) {
 		if recovered := recover(); recovered != nil {
 			logger.L().With(
 				zap.String("component", "service.usage_record_worker_pool"),
-				zap.Any("panic", recovered),
+				zap.String("panic", logger.PanicDiagnostic(recovered)),
 			).Error("usage_record.task_panic")
 		}
 	}()

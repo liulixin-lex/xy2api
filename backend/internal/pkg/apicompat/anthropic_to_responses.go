@@ -20,7 +20,7 @@ func AnthropicToResponses(req *AnthropicRequest) (*ResponsesRequest, error) {
 // Zero options preserve the behavior of AnthropicToResponses.
 func AnthropicToResponsesWithOptions(req *AnthropicRequest, opts ConversionOptions) (*ResponsesRequest, error) {
 	if req == nil {
-		return nil, unsupportedConversion("request", "request is nil")
+		return nil, gatewayUnsupportedConversion("request", "request is nil")
 	}
 	if err := openai.ValidateRequiredReasoningEffort(req.Model, gpt61SolAnthropicReasoningEffort(req)); err != nil {
 		return nil, err
@@ -203,7 +203,7 @@ func parseAnthropicSystemContentParts(raw json.RawMessage) ([]ResponsesContentPa
 	var parts []ResponsesContentPart
 	for _, b := range blocks {
 		if b.Type != "text" {
-			return nil, unsupportedConversion("system", "expected text blocks")
+			return nil, gatewayUnsupportedConversion("system", "expected text blocks")
 		}
 		if b.Text != "" {
 			parts = append(parts, ResponsesContentPart{Type: "input_text", Text: b.Text})

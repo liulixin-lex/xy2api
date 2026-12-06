@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
+
 	"io"
 	"net/http"
 	"strings"
@@ -236,7 +238,7 @@ func (s *GatewayService) ForwardAsResponses(
 
 		// Non-failover error: return Responses-formatted error to client
 		writeResponsesError(c, mapUpstreamStatusCode(resp.StatusCode), "server_error", SanitizeUpstreamErrorMessage(upstreamMsg))
-		return nil, fmt.Errorf("upstream error: %d %s", resp.StatusCode, upstreamMsg)
+		return nil, newUpstreamError(fmt.Sprintf("upstream error: %d ", resp.StatusCode), upstreamMsg, opaquestate.DigesterFromContext(ctx))
 	}
 
 	// 13. Handle normal response (convert Anthropic → Responses)
@@ -504,7 +506,7 @@ func (s *GatewayService) handleResponsesBufferedStreamingResponse(
 			logger.L().Warn("forward_as_responses buffered: failed to parse event",
 				zap.Error(err),
 				zap.String("request_id", requestID),
-				zap.String("event_type", eventType),
+				zap.String("event_type", inferenceEventTypeForLog(eventType)),
 			)
 			continue
 		}
@@ -558,7 +560,7 @@ func (s *GatewayService) handleResponsesBufferedStreamingResponse(
 	}
 
 	if err := evidence.finish(readErr, finalResp != nil); err != nil {
-		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolResponses, "server_error", "", "Upstream stream ended without a complete response", nil)
+		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolResponses, "server_error", "", gatewayConversionText("Upstream stream ended without a complete response"), nil)
 		return nil, err
 	}
 
@@ -579,7 +581,7 @@ func (s *GatewayService) handleResponsesBufferedStreamingResponse(
 
 	responsesResp, conversionErr := apicompat.AnthropicToResponsesResponseWithBridgeOptions(finalResp, opts)
 	if conversionErr != nil {
-		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolResponses, "server_error", "", conversionErr.Error(), conversionErr)
+		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolResponses, "server_error", "", conversionErrorText(conversionErr), conversionErr)
 		return nil, conversionErr
 	}
 	responsesResp.Model = originalModel // Use original model name

@@ -53,11 +53,12 @@ var (
 	DomainReasoningText     = DigestDomain{enum: enum{"reasoning_text"}}      // plaintext reasoning cache key; tenant
 	DomainBudgetEvent       = DigestDomain{enum: enum{"budget_event"}}        // stop-line idempotency event ID; process
 	DomainUpstreamHost      = DigestDomain{enum: enum{"upstream_host"}}       // configured upstream hostname; process
+	DomainDiagnosticBody    = DigestDomain{enum: enum{"diagnostic_body"}}     // omitted request and response payloads; tenant
 )
 
 var digestDomains = newRegistry(DomainItemID, DomainCredential, DomainUpstreamRequestID,
 	DomainUnknownText, DomainUnknownCode, DomainChainSession, DomainChainBody,
-	DomainCompactionNotice, DomainReasoningText, DomainBudgetEvent, DomainUpstreamHost)
+	DomainCompactionNotice, DomainReasoningText, DomainBudgetEvent, DomainUpstreamHost, DomainDiagnosticBody)
 
 func DigestDomains() []DigestDomain                   { return digestDomains.list() }
 func ParseDigestDomain(s string) (DigestDomain, bool) { return digestDomains.parse(s) }
@@ -84,7 +85,7 @@ func (d DigestDomain) Scope() DigestScope {
 	case DomainCredential, DomainBudgetEvent, DomainUpstreamHost:
 		return DigestScopeProcess
 	case DomainItemID, DomainUpstreamRequestID, DomainUnknownText, DomainUnknownCode, DomainChainSession,
-		DomainChainBody, DomainCompactionNotice, DomainReasoningText:
+		DomainChainBody, DomainCompactionNotice, DomainReasoningText, DomainDiagnosticBody:
 		return DigestScopeTenant
 	}
 	return DigestScope{}

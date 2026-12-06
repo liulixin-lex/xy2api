@@ -44,7 +44,7 @@ func (h *GatewayHandler) WebSearch(c *gin.Context) {
 	if query == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
 			"type":    "invalid_request_error",
-			"message": "query is required",
+			"message": service.MarkOpsGatewayTerminalError(c, "query is required"),
 		}})
 		return
 	}
@@ -64,7 +64,7 @@ func (h *GatewayHandler) WebSearch(c *gin.Context) {
 	if !ok || apiKey == nil {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": gin.H{
 			"type":    "authentication_error",
-			"message": "API key required",
+			"message": service.MarkOpsGatewayTerminalError(c, "API key required"),
 		}})
 		return
 	}
@@ -72,7 +72,7 @@ func (h *GatewayHandler) WebSearch(c *gin.Context) {
 	if apiKey.Group == nil || apiKey.Group.Platform != "grok" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
 			"type":    "invalid_request_error",
-			"message": searchLabel + " is only supported for grok groups",
+			"message": service.MarkOpsGatewayTerminalError(c, searchLabel+" is only supported for grok groups"),
 		}})
 		return
 	}
@@ -80,7 +80,7 @@ func (h *GatewayHandler) WebSearch(c *gin.Context) {
 	// Billing eligibility (same as other requests)
 	subscription, _ := middleware2.GetSubscriptionFromContext(c)
 	if err := h.billingCacheService.CheckBillingEligibility(c.Request.Context(), apiKey.User, apiKey, apiKey.Group, subscription, service.QuotaPlatform(c.Request.Context(), apiKey)); err != nil {
-		status, code, message, retryAfter := billingErrorDetails(err)
+		status, code, message, retryAfter := billingErrorDetails(c, err)
 		if retryAfter > 0 {
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
 		}
@@ -91,7 +91,7 @@ func (h *GatewayHandler) WebSearch(c *gin.Context) {
 	// 余额模式在途预留（与计费同口径估算；计费任务扣减余额缓存后才释放）。
 	inflightDone, inflightErr := reserveInflightBalance(c, h.billingCacheService, h.gatewayService, apiKey, subscription, service.InflightEstimateRequest{Model: "grok-" + strings.ReplaceAll(searchLabel, "_", "-"), Kind: service.InflightEstimatePerRequest, SearchCalls: 1})
 	if inflightErr != nil {
-		status, code, message, retryAfter := billingErrorDetails(inflightErr)
+		status, code, message, retryAfter := billingErrorDetails(c, inflightErr)
 		if retryAfter > 0 {
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
 		}
@@ -119,7 +119,7 @@ func (h *GatewayHandler) WebSearch(c *gin.Context) {
 		}
 		msg := decision.ClientMessage
 		if msg == "" {
-			msg = "Request blocked by content policy"
+			msg = service.MarkOpsGatewayTerminalError(c, "Request blocked by content policy")
 		}
 		c.JSON(status, gin.H{"error": gin.H{"type": code, "message": msg}})
 		return
@@ -130,7 +130,7 @@ func (h *GatewayHandler) WebSearch(c *gin.Context) {
 	if groupID == nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
 			"type":    "invalid_request_error",
-			"message": "group required",
+			"message": service.MarkOpsGatewayTerminalError(c, "group required"),
 		}})
 		return
 	}
@@ -168,7 +168,7 @@ func (h *GatewayHandler) WebSearch(c *gin.Context) {
 			if attempt == 0 {
 				c.JSON(http.StatusServiceUnavailable, gin.H{"error": gin.H{
 					"type":    "scheduling_error",
-					"message": "No available accounts",
+					"message": service.MarkOpsGatewayTerminalError(c, "No available accounts"),
 				}})
 				return
 			}
@@ -208,9 +208,11 @@ func (h *GatewayHandler) WebSearch(c *gin.Context) {
 		account = nil
 	}
 	if err != nil || nativeResp == nil {
-		msg := "web search failed"
+		var msg string
 		if err != nil {
 			msg = err.Error()
+		} else {
+			msg = service.MarkOpsGatewayTerminalError(c, "web search failed")
 		}
 		c.JSON(http.StatusBadGateway, gin.H{"error": gin.H{"type": "web_search_error", "message": msg}})
 		return
@@ -218,7 +220,7 @@ func (h *GatewayHandler) WebSearch(c *gin.Context) {
 	if account == nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": gin.H{
 			"type":    "scheduling_error",
-			"message": "No available accounts",
+			"message": service.MarkOpsGatewayTerminalError(c, "No available accounts"),
 		}})
 		return
 	}

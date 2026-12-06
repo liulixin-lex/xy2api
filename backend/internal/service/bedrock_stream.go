@@ -6,6 +6,8 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"hash/crc32"
 	"io"
 	"net/http"
@@ -53,6 +55,7 @@ func (s *GatewayService) handleBedrockStreamingResponse(
 	// 但更实用的方式是使用行扫描找 JSON chunks，因为 Bedrock 的响应在二进制帧中。
 	// 我们使用 EventStream decoder 来正确解析。
 	decoder := newBedrockEventStreamDecoder(resp.Body)
+	decoder.tenant = opaquestate.DigesterFromContext(ctx)
 
 	type decodeEvent struct {
 		payload []byte
@@ -239,6 +242,7 @@ func transformBedrockInvocationMetrics(data []byte) []byte {
 //	[payload: variable]
 //	[message_crc: 4 bytes]
 type bedrockEventStreamDecoder struct {
+	tenant opaquestate.TenantDigester
 	reader *bufio.Reader
 }
 
@@ -305,12 +309,12 @@ func (d *bedrockEventStreamDecoder) Decode() ([]byte, error) {
 		// 检查异常事件
 		exceptionType := extractEventStreamHeaderValue(headers, ":exception-type")
 		if exceptionType != "" {
-			return nil, fmt.Errorf("bedrock exception: %s: %s", exceptionType, string(payload))
+			return nil, upstreamErrorWithProjection("bedrock exception: ", string(payload), logredact.OpaqueCode(exceptionType, d.tenant)+": "+logredact.OpaqueErrorBody(payload, d.tenant))
 		}
 
 		messageType := extractEventStreamHeaderValue(headers, ":message-type")
 		if messageType == "exception" || messageType == "error" {
-			return nil, fmt.Errorf("bedrock error: %s", string(payload))
+			return nil, upstreamErrorWithProjection("bedrock error: ", string(payload), logredact.OpaqueErrorBody(payload, d.tenant))
 		}
 
 		// 跳过其他事件类型（如 initial-response）

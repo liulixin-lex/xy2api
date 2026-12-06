@@ -34,12 +34,15 @@ func handleOpenAIRequestRejectionExhausted(c *gin.Context, failure *service.Upst
 	message = service.SanitizeUpstreamErrorMessage(message)
 	message = (resilience.RetryAdvice{Suppress: true}).Message(message)
 	if message == "" {
-		message = "Upstream rejected the request"
+		fallback := "Upstream rejected the request"
 		if failure.IsOpenAIModelUnavailable() {
-			message = "The requested model is unavailable"
+			fallback = "The requested model is unavailable"
 		}
+		message = service.MarkOpsGatewayTerminalError(c, fallback)
+		service.SetOpsGatewayUpstreamError(c, failure.StatusCode, fallback)
+	} else {
+		service.SetOpsUpstreamError(c, failure.StatusCode, message, "")
 	}
-	service.SetOpsUpstreamError(c, failure.StatusCode, message, "")
 	resilience.StateFrom(c.Request.Context()).SetRecoveryOutcome("terminal_rejection")
 	if service.StopOpenAICompactSSEKeepaliveCommitted(c) {
 		streamStarted = true

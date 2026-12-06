@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/liulixin-lex/xy2api/internal/resilience"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"github.com/tidwall/gjson"
 )
 
@@ -104,7 +106,7 @@ func (s *RateLimitService) resilienceHandleUpstreamError(ctx context.Context, ac
 		return false, false
 	}
 	res := classifyUpstreamHTTP(statusCode, headers, responseBody, upstreamMsg)
-	logUnclassified(account, statusCode, responseBody, upstreamMsg, res)
+	logUnclassified(ctx, account, statusCode, responseBody, upstreamMsg, res)
 	switch res.Category {
 	case resilience.CategoryUpstreamRequestRestriction:
 		return true, false
@@ -112,7 +114,7 @@ func (s *RateLimitService) resilienceHandleUpstreamError(ctx context.Context, ac
 		if !cfg.BalanceOn() || !resilienceBalanceEligible(account) {
 			return false, false
 		}
-		evidence := fmt.Sprintf("HTTP %d: %s", statusCode, firstNonEmpty(upstreamMsg, truncateForLog(responseBody, 200)))
+		evidence := fmt.Sprintf("HTTP %d: %s", statusCode, logredact.OpaqueErrorBody(responseBody, opaquestate.DigesterFromContext(ctx)))
 		s.applyBalancePause(ctx, account, evidence)
 		return true, true
 	case resilience.CategoryTransient:
@@ -140,7 +142,7 @@ func (s *RateLimitService) resilienceHandleUpstreamError(ctx context.Context, ac
 				"account_id", account.ID,
 				"platform", account.Platform,
 				"status", statusCode,
-				"message", truncateString(upstreamMsg, 200),
+				"message", logredact.OpaqueText(upstreamMsg, opaquestate.DigesterFromContext(ctx)),
 			)
 			return true, false
 		}
@@ -319,8 +321,8 @@ func (s *RateLimitService) applyBalancePause(ctx context.Context, account *Accou
 // handleCounted403 applies the OpenAI 403 policy (HTML/Cloudflare pages
 // exempt, counted soft cooldowns, error on the third strike) with a
 // platform-neutral reason.
-func (s *RateLimitService) handleCounted403(ctx context.Context, account *Account, upstreamMsg string, responseBody []byte) bool {
-	return s.handleCounted403WithReason(ctx, account, upstreamMsg, responseBody, resilience.Reason403Cooldown)
+func (s *RateLimitService) handleCounted403(ctx context.Context, account *Account, upstreamMsg string, responseBody []byte, diagnostic string) bool {
+	return s.handleCounted403WithReason(ctx, account, upstreamMsg, responseBody, resilience.Reason403Cooldown, diagnostic)
 }
 
 // ResiliencePenaltyStore is the tiered temp_unschedulable storage of the
@@ -352,9 +354,9 @@ type BalancePauseStore interface {
 func (s *RateLimitService) writeTempPenalty(ctx context.Context, accountID int64, until time.Time, reason string) (bool, error) {
 	if store, ok := s.accountRepo.(ResiliencePenaltyStore); ok {
 		hard := resilience.TempUnschedTier(reason) == resilience.TierHard
-		return store.SetTempUnschedulableTiered(ctx, accountID, until, reason, hard, resilience.IsBalancePause(reason), resilience.SoftReasonPrefixes())
+		return store.SetTempUnschedulableTiered(ctx, accountID, until, accountReasonForStorage(ctx, reason, gatewayAccountReason), hard, resilience.IsBalancePause(reason), resilience.SoftReasonPrefixes())
 	}
-	return true, s.accountRepo.SetTempUnschedulable(ctx, accountID, until, reason)
+	return true, s.accountRepo.SetTempUnschedulable(ctx, accountID, until, accountReasonForStorage(ctx, reason, gatewayAccountReason))
 }
 
 func resilienceStateContext(ctx context.Context) (context.Context, context.CancelFunc) {
@@ -613,21 +615,23 @@ func sampleUnclassified(now time.Time) bool {
 // logUnclassified writes a scrubbed, length-limited sample of an upstream 4xx
 // answer that only its status code classified, so new relay wordings can be
 // added to failure.balance_keywords_extra or the built-in rules.
-func logUnclassified(account *Account, statusCode int, body []byte, upstreamMsg string, res resilience.Result) {
+func logUnclassified(ctx context.Context, account *Account, statusCode int, body []byte, upstreamMsg string, res resilience.Result) {
 	// 401 and 402 mean what their status says; a 403 classified by status
 	// alone may be a balance answer in unknown words, so it is sampled.
 	if account == nil || statusCode < 400 || statusCode >= 500 || statusCode == http.StatusUnauthorized ||
 		statusCode == http.StatusPaymentRequired || !res.StatusOnly() || !sampleUnclassified(time.Now()) {
 		return
 	}
+	tenant := opaquestate.DigesterFromContext(ctx)
 	message := SanitizeUpstreamErrorMessage(firstNonEmpty(upstreamMsg, ExtractUpstreamErrorMessage(body)))
+	code, _ := opaquestate.ParseErrorCode(extractUpstreamErrorCode(body))
 	slog.Info("resilience.unclassified",
 		"account_id", account.ID,
 		"platform", account.Platform,
 		"status", statusCode,
 		"category", string(res.Category),
-		"error_type", truncateString(strings.TrimSpace(gjson.GetBytes(body, "error.type").String()), 64),
-		"error_code", truncateString(extractUpstreamErrorCode(body), 64),
-		"message", truncateString(message, 300),
+		"error_type", opaquestate.ParseErrorType(strings.TrimSpace(gjson.GetBytes(body, "error.type").String())).String(),
+		"error_code", code.String(),
+		"message", logredact.OpaqueText(message, tenant),
 	)
 }

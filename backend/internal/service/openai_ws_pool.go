@@ -364,7 +364,7 @@ func (c *openAIWSConn) runReaderLoop() {
 					c.idleDuration(now).Milliseconds(),
 					c.age(now).Milliseconds(),
 					c.upstreamPingCount(),
-					truncateOpenAIWSLogValue(err.Error(), openAIWSLogValueMaxLen),
+					truncateOpenAIWSLogValue(WSReadErrorForDiagnostics(context.Background(), err).Error(), openAIWSLogValueMaxLen),
 				)
 			}
 			c.close()
@@ -1007,7 +1007,7 @@ func (p *openAIWSConnPool) runBackgroundPingSweep() {
 						item.conn.id,
 						idleMs,
 						item.conn.upstreamPingCount(),
-						truncateOpenAIWSLogValue(err.Error(), openAIWSLogValueMaxLen),
+						truncateOpenAIWSLogValue(WSReadErrorForDiagnostics(context.Background(), err).Error(), openAIWSLogValueMaxLen),
 					)
 					return nil
 				}
@@ -1016,7 +1016,7 @@ func (p *openAIWSConnPool) runBackgroundPingSweep() {
 					item.conn.id,
 					idleMs,
 					item.conn.upstreamPingCount(),
-					truncateOpenAIWSLogValue(err.Error(), openAIWSLogValueMaxLen),
+					truncateOpenAIWSLogValue(WSReadErrorForDiagnostics(context.Background(), err).Error(), openAIWSLogValueMaxLen),
 				)
 				p.evictConn(item.accountID, item.conn.id)
 				return nil
