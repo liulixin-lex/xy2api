@@ -44,6 +44,7 @@ func (s *OpenAIGatewayService) handleM7EncryptedFailure(ctx context.Context, c *
 	} else {
 		plan, replay := planHTTPEncryptedContentRepair(ctx, c, account, repair, wire, payload)
 		if replay {
+			openAICheckpointAtRepair(ctx, c, account, wire, payload, plan, openAIRouteOther)
 			// AfterSignal records the same plan once, including bulk state and digests.
 			return &openAIRequestRepairSignal{kind: resilience.ReasonEncryptedContent, next: plan.Next, encrypted: plan}
 		}

@@ -36,6 +36,8 @@ func TestUpdateResilienceSettingsEncryptedState(t *testing.T) {
 		`{"encrypted_state":{"group_overrides":{"x":{}}}}`,
 		`{"encrypted_state":{"error_budget":{"mode":"enforce","unknown":1}}}`,
 		`{"encrypted_state":{"lossy_grants":[{"group_id":4}]}}`,
+		`{"encrypted_state":{"origin_retry":"on"}}`, // not provided by this version
+		`{"encrypted_state":{"group_overrides":{"4":{"origin_retry":"on"}}}}`,
 	} {
 		require.Equal(t, http.StatusBadRequest, putResilienceSettings(t, h, body), body)
 		require.Same(t, live, resilience.Current(), body)
@@ -52,10 +54,10 @@ func TestUpdateResilienceSettingsEncryptedState(t *testing.T) {
 	require.Contains(t, w.Body.String(), `unknown field \"holdout_percent\"`)
 	require.Contains(t, w.Body.String(), "compaction_holdout_percent and current_task_holdout_percent at the same level")
 
-	require.Equal(t, http.StatusOK, putResilienceSettings(t, h, `{"encrypted_state":{"group_overrides":{"4":{"origin_retry":"on","compaction_holdout_percent":5},"5":{"origin_retry":"on"}},"lossy_grants":[`+testLossyGrant+`]}}`))
+	require.Equal(t, http.StatusOK, putResilienceSettings(t, h, `{"encrypted_state":{"group_overrides":{"4":{"origin_retry":"off","compaction_holdout_percent":5},"5":{"origin_retry":"off"}},"lossy_grants":[`+testLossyGrant+`]}}`))
 	es := resilience.Current().EncryptedState
 	require.Len(t, es.GroupOverrides, 2)
-	require.Equal(t, resilience.OriginRetryOn, *es.GroupOverrides[4].OriginRetry)
+	require.Equal(t, resilience.OriginRetryOff, *es.GroupOverrides[4].OriginRetry)
 	require.Len(t, es.LossyGrants, 1)
 	require.Equal(t, resilience.ClaudeSignatureClockFixed10s, es.ClaudeSignatureClock, "omitted keys keep their value")
 
@@ -174,4 +176,51 @@ func TestEncryptedStateCollectionsGiven(t *testing.T) {
 		o, g := encryptedStateCollectionsGiven([]byte(body))
 		require.Equal(t, want, [2]bool{o, g}, body)
 	}
+}
+
+// origin_retry=on is not provided by this version: a save that holds it is
+// rejected with the values it can write, globally and in a group override,
+// including a document that was loaded with a stored on (which runs as
+// shadow until an administrator saves off or shadow).
+func TestUpdateResilienceSettingsRejectsOriginRetryOn(t *testing.T) {
+	orig := resilience.Current().Clone()
+	t.Cleanup(func() { resilience.Publish(orig) })
+	resilience.Publish(resilience.Defaults())
+	h := NewResilienceHandler(service.NewResilienceService(nil, nil))
+	put := func(body string) (int, string) {
+		gin.SetMode(gin.TestMode)
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/admin/settings/gateway-resilience", strings.NewReader(body))
+		h.UpdateSettings(c)
+		return w.Code, w.Body.String()
+	}
+	const why = "origin_retry must be off or shadow: on is not provided by this version"
+
+	live := resilience.Current()
+	code, body := put(`{"encrypted_state":{"origin_retry":"on"}}`)
+	require.Equal(t, http.StatusBadRequest, code)
+	require.Contains(t, body, "encrypted_state."+why)
+	require.Contains(t, body, "GATEWAY_RESILIENCE_SETTINGS_INVALID")
+	code, body = put(`{"encrypted_state":{"group_overrides":{"4":{"origin_retry":"on"}}}}`)
+	require.Equal(t, http.StatusBadRequest, code)
+	require.Contains(t, body, "encrypted_state.group_overrides[4]."+why)
+	require.Same(t, live, resilience.Current())
+
+	// A document loaded with a stored on.
+	loaded, err := resilience.Parse(`{"encrypted_state":{"origin_retry":"on","group_overrides":{"4":{"origin_retry":"on"}}}}`)
+	require.NoError(t, err)
+	resilience.Publish(loaded)
+	live = resilience.Current()
+	require.Equal(t, resilience.OriginRetryShadow, live.EncryptedStateFor(4, "s").OriginRetry)
+	code, body = put(`{"stall":{"text_stall_seconds":100}}`)
+	require.Equal(t, http.StatusBadRequest, code, "the saved document still holds on")
+	require.Contains(t, body, "encrypted_state."+why)
+	require.Contains(t, body, "encrypted_state.group_overrides[4]."+why)
+	require.Same(t, live, resilience.Current())
+
+	code, body = put(`{"encrypted_state":{"origin_retry":"shadow","group_overrides":{"4":{"origin_retry":"off"}}}}`)
+	require.Equal(t, http.StatusOK, code, body)
+	require.Equal(t, resilience.OriginRetryShadow, resilience.Current().EncryptedState.OriginRetry)
+	require.Equal(t, resilience.OriginRetryOff, *resilience.Current().EncryptedState.GroupOverrides[4].OriginRetry)
 }

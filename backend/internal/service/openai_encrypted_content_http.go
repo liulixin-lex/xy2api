@@ -88,6 +88,7 @@ func newHTTPEncryptedContentRepairSignal(ctx context.Context, c *gin.Context, ac
 	}
 	plan, ok := planHTTPEncryptedContentRepair(ctx, c, account, openAIRequestRepairFrom(c), body, payload)
 	if ok {
+		openAICheckpointAtRepair(ctx, c, account, body, payload, plan, openAIRouteOther)
 		return &openAIRequestRepairSignal{kind: resilience.ReasonEncryptedContent, next: plan.Next, encrypted: plan}
 	}
 	return terminateHTTPEncryptedContentWith(ctx, c, account, body, payload, message, status, false, sse, plan.Selected)
@@ -112,6 +113,7 @@ func terminateHTTPEncryptedContentWith(ctx context.Context, c *gin.Context, acco
 			path = "passthrough_sse"
 		}
 	}
+	openAICheckpointAtTerminal(ctx, c, account, body, payload, selected, outputStarted, openAIRouteOther)
 	captureOpenAIStateRejection(c, account, payload, message, path, outputStarted, body, status)
 	rejection := newOpenAIEncryptedContentRejection(ctx, c, account, body, payload, selected)
 	writeOpenAIEncryptedContentRejection(c, openAIHTTPErrorProtocol(c), rejection)

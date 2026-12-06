@@ -193,7 +193,10 @@ type OriginRetryMode string
 const (
 	OriginRetryOff    OriginRetryMode = "off"
 	OriginRetryShadow OriginRetryMode = "shadow"
-	OriginRetryOn     OriginRetryMode = "on"
+	// OriginRetryOn is reserved: this version has no execution for it. A
+	// stored on is read (a document that holds it still loads) and evaluated
+	// as shadow; a save may not write it (CheckEncryptedStateTransition).
+	OriginRetryOn OriginRetryMode = "on"
 )
 
 // CollabLosslessSendMode gates the single verbatim collaboration lossless send.
@@ -370,7 +373,7 @@ func (e EncryptedStateSettings) validate(check func(bool, string, ...any)) {
 	check(encryptedEnum(e.GeminiNativeMissingSignature, GeminiNativePreserve, GeminiNativeSentinel), p+"gemini_native_missing_signature must be preserve or sentinel")
 	check(encryptedEnum(e.GrokCompactFailedStatus, GrokCompactAsUpstream, GrokCompactLegacyCompleted), p+"grok_compact_failed_status must be as_upstream or legacy_completed")
 	check(encryptedEnum(e.ClaudeSignatureClock, ClaudeSignatureClockRequestBudget, ClaudeSignatureClockFixed10s), p+"claude_signature_clock must be request_budget or fixed_10s")
-	check(encryptedEnum(e.OriginRetry, OriginRetryOff, OriginRetryShadow, OriginRetryOn), p+"origin_retry must be off, shadow or on")
+	check(encryptedEnum(e.OriginRetry, OriginRetryOff, OriginRetryShadow, OriginRetryOn), p+"origin_retry must be off or shadow")
 	check(in(e.IssuerWaitSeconds, 0, 30), p+"issuer_wait_seconds must be 0-30")
 	check(encryptedEnum(e.CollabLosslessSend, CollabLosslessSendOff, CollabLosslessSendOn), p+"collab_lossless_send must be off or on")
 
@@ -428,7 +431,7 @@ func (o EncryptedStateOverride) validate(g string, check func(bool, string, ...a
 	check(o.GeminiNativeMissingSignature == nil || encryptedEnum(*o.GeminiNativeMissingSignature, GeminiNativePreserve, GeminiNativeSentinel), g+"gemini_native_missing_signature must be preserve or sentinel")
 	check(o.GrokCompactFailedStatus == nil || encryptedEnum(*o.GrokCompactFailedStatus, GrokCompactAsUpstream, GrokCompactLegacyCompleted), g+"grok_compact_failed_status must be as_upstream or legacy_completed")
 	check(o.ClaudeSignatureClock == nil || encryptedEnum(*o.ClaudeSignatureClock, ClaudeSignatureClockRequestBudget, ClaudeSignatureClockFixed10s), g+"claude_signature_clock must be request_budget or fixed_10s")
-	check(o.OriginRetry == nil || encryptedEnum(*o.OriginRetry, OriginRetryOff, OriginRetryShadow, OriginRetryOn), g+"origin_retry must be off, shadow or on")
+	check(o.OriginRetry == nil || encryptedEnum(*o.OriginRetry, OriginRetryOff, OriginRetryShadow, OriginRetryOn), g+"origin_retry must be off or shadow")
 	check(in(o.IssuerWaitSeconds, 0, 30), g+"issuer_wait_seconds must be 0-30")
 	check(o.CollabLosslessSend == nil || encryptedEnum(*o.CollabLosslessSend, CollabLosslessSendOff, CollabLosslessSendOn), g+"collab_lossless_send must be off or on")
 	if b := o.ErrorBudget; b != nil {
@@ -531,6 +534,12 @@ func (s *Settings) EncryptedStateFor(groupID int64, sessionKey string) Encrypted
 
 	// Experiment switches: sessions outside the rollout get the previous behavior.
 	v.ClaudeSignatureClock, v.ClaudeSignatureClockBucket = experiment(v.ClaudeSignatureClock, ClaudeSignatureClockFixed10s, "claude_signature_clock", sessionKey, rollout)
+	// origin_retry=on has no execution in this version: a stored on is
+	// evaluated as shadow, so it runs and is bucketed exactly like shadow
+	// (no trial of a behavior that does not exist).
+	if v.OriginRetry == OriginRetryOn {
+		v.OriginRetry = OriginRetryShadow
+	}
 	originControl := OriginRetryShadow
 	if v.OriginRetry == OriginRetryOff {
 		originControl = OriginRetryOff
@@ -787,7 +796,8 @@ func EncryptedStateFrom(ctx context.Context) EncryptedStateView {
 // changing a group's effective value counts: writing the override, changing
 // the global value it inherits, deleting the override, and replacing the
 // whole override map. A deployment where every group still has the legacy
-// values has nothing to compare and is unaffected.
+// values has nothing to compare and is unaffected. It also reports the values
+// a save may not write although a stored document may hold them.
 //
 //   - grok_compact_failed_status: a group that reports failed compactions
 //     as_upstream cannot return to legacy_completed (a false success is not a
@@ -795,9 +805,13 @@ func EncryptedStateFrom(ctx context.Context) EncryptedStateView {
 //   - compaction_on_reject and current_task_on_reject: a group that left
 //     legacy_omit or legacy_marker cannot select it again; lossy continuation
 //     is omit or marker with a lossy grant.
+//   - origin_retry: on is not provided by this version, globally or in a
+//     group override, even when the live settings already hold it (a stored
+//     on loads and runs as shadow; a save must write off or shadow).
 func CheckEncryptedStateTransition(prev, next Settings) error {
 	var p []string
 	pe, ne := prev.EncryptedState, next.EncryptedState
+	p = append(p, unsavableOriginRetry(ne)...)
 	groups := map[int64]bool{0: true}
 	for g := range pe.GroupOverrides {
 		groups[g] = true
@@ -834,4 +848,24 @@ func CheckEncryptedStateTransition(prev, next Settings) error {
 		return &ValidationError{Problems: p}
 	}
 	return nil
+}
+
+// unsavableOriginRetry names each origin_retry=on in a document to be saved.
+func unsavableOriginRetry(e EncryptedStateSettings) []string {
+	const why = "origin_retry must be off or shadow: on is not provided by this version (it has no execution yet; a stored on runs as shadow)"
+	var p []string
+	if e.OriginRetry == OriginRetryOn {
+		p = append(p, "encrypted_state."+why)
+	}
+	groups := make([]int64, 0, len(e.GroupOverrides))
+	for g, o := range e.GroupOverrides {
+		if o.OriginRetry != nil && *o.OriginRetry == OriginRetryOn {
+			groups = append(groups, g)
+		}
+	}
+	slices.Sort(groups)
+	for _, g := range groups {
+		p = append(p, fmt.Sprintf("encrypted_state.group_overrides[%d].%s", g, why))
+	}
+	return p
 }

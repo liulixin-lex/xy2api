@@ -63,8 +63,8 @@ func TestEncryptedStateDefaultsKeepPreviousBehavior(t *testing.T) {
 	// The master switch does not change encrypted_state.
 	off := Defaults()
 	off.Enabled = false
-	off.EncryptedState.OriginRetry = OriginRetryOn
-	require.Equal(t, OriginRetryOn, off.EncryptedStateFor(0, "").OriginRetry)
+	off.EncryptedState.OriginRetry = OriginRetryOff
+	require.Equal(t, OriginRetryOff, off.EncryptedStateFor(0, "").OriginRetry)
 }
 
 func TestEncryptedStatePartialDocumentAndUnknownKeys(t *testing.T) {
@@ -98,7 +98,7 @@ func TestEncryptedStateValidation(t *testing.T) {
 		`{"gemini_native_missing_signature":"x"}`:                                        "gemini_native_missing_signature must be preserve or sentinel",
 		`{"grok_compact_failed_status":"completed"}`:                                     "grok_compact_failed_status must be as_upstream or legacy_completed",
 		`{"claude_signature_clock":"10s"}`:                                               "claude_signature_clock must be request_budget or fixed_10s",
-		`{"origin_retry":"yes"}`:                                                         "origin_retry must be off, shadow or on",
+		`{"origin_retry":"yes"}`:                                                         "origin_retry must be off or shadow",
 		`{"issuer_wait_seconds":31}`:                                                     "issuer_wait_seconds must be 0-30",
 		`{"collab_lossless_send":"shadow"}`:                                              "collab_lossless_send must be off or on",
 		`{"compaction_notice_ttl_seconds":59}`:                                           "compaction_notice_ttl_seconds must be 60-86400",
@@ -270,9 +270,8 @@ func TestEncryptedStateExperimentBuckets(t *testing.T) {
 			require.Equal(t, ClaudeSignatureClockFixed10s, v.ClaudeSignatureClock)
 			require.Equal(t, opaquestate.BucketControl, v.ClaudeSignatureClockBucket)
 		}
-		if v.OriginRetry != OriginRetryOn {
-			require.Equal(t, OriginRetryShadow, v.OriginRetry, "the origin retry control keeps shadow observation")
-		}
+		require.Equal(t, OriginRetryShadow, v.OriginRetry, "a stored origin_retry=on runs as shadow")
+		require.True(t, v.OriginRetryBucket.IsZero(), "and takes part in no trial")
 		if v.CollabLosslessSend != CollabLosslessSendOn {
 			require.Equal(t, CollabLosslessSendOff, v.CollabLosslessSend)
 		}
@@ -280,7 +279,7 @@ func TestEncryptedStateExperimentBuckets(t *testing.T) {
 	same := 0
 	for i := 0; i < 1000; i++ {
 		v := s.EncryptedStateFor(64, fmt.Sprintf("session-%d", i))
-		if trial(v) == (v.OriginRetry == OriginRetryOn) {
+		if trial(v) == (v.CollabLosslessSend == CollabLosslessSendOn) {
 			same++
 		}
 	}
@@ -650,4 +649,46 @@ func TestEncryptedStateTransitions(t *testing.T) {
 		var verr *ValidationError
 		require.ErrorAs(t, err, &verr, c.name)
 	}
+}
+
+// origin_retry=on has no execution in this version. A stored document that
+// holds it (globally or in a group override) still loads, and the value runs
+// and is bucketed exactly like shadow; only a save rejects it, naming the
+// values it can write.
+func TestEncryptedStateStoredOriginRetryOn(t *testing.T) {
+	s, err := Parse(`{"encrypted_state":{"origin_retry":"on","rollout_percent":20,"group_overrides":{"7":{"origin_retry":"on","rollout_percent":100},"8":{"origin_retry":"off"}}}}`)
+	require.NoError(t, err, "a stored on loads; the rest of the document is not lost")
+	require.Equal(t, OriginRetryOn, s.EncryptedState.OriginRetry)
+	require.Equal(t, OriginRetryOn, *s.EncryptedState.GroupOverrides[7].OriginRetry)
+	shadow := Defaults()
+	for _, g := range []int64{0, 7, 9} {
+		for i := 0; i < 200; i++ {
+			session := fmt.Sprintf("session-%d", i)
+			v := s.EncryptedStateFor(g, session)
+			require.Equal(t, OriginRetryShadow, v.OriginRetry, "group %d runs as shadow", g)
+			require.True(t, v.OriginRetryBucket.IsZero(), "group %d records no origin_retry trial", g)
+			require.Equal(t, shadow.EncryptedStateFor(g, session).Assignments(), v.Assignments(), "group %d is bucketed like shadow", g)
+		}
+	}
+	require.Equal(t, OriginRetryShadow, s.EncryptedStateFor(7, "").OriginRetry, "full rollout without a session")
+	require.Equal(t, OriginRetryOff, s.EncryptedStateFor(8, "s").OriginRetry)
+
+	// Saving it, even unchanged from the live settings, is rejected.
+	err = CheckEncryptedStateTransition(s, s)
+	require.ErrorContains(t, err, "encrypted_state.origin_retry must be off or shadow: on is not provided by this version")
+	require.ErrorContains(t, err, "encrypted_state.group_overrides[7].origin_retry must be off or shadow: on is not provided by this version")
+	var verr *ValidationError
+	require.ErrorAs(t, err, &verr)
+	require.Len(t, verr.Problems, 2)
+	next := Defaults()
+	next.EncryptedState.GroupOverrides[3] = EncryptedStateOverride{OriginRetry: ptr(OriginRetryOn)}
+	require.ErrorContains(t, CheckEncryptedStateTransition(Defaults(), next), "encrypted_state.group_overrides[3].origin_retry must be off or shadow")
+
+	// Replacing it with off or shadow saves.
+	fixed := s.Clone()
+	fixed.EncryptedState.OriginRetry = OriginRetryShadow
+	o := fixed.EncryptedState.GroupOverrides[7]
+	o.OriginRetry = ptr(OriginRetryOff)
+	fixed.EncryptedState.GroupOverrides[7] = o
+	require.NoError(t, CheckEncryptedStateTransition(s, fixed))
 }
