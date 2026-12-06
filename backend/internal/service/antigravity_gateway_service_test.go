@@ -1037,7 +1037,7 @@ func TestAntigravityGatewayService_ForwardGemini_FallbackReportsActualUpstreamMo
 	require.Contains(t, string(upstream.requestBodies[1]), `"model":"`+fallbackModel+`"`)
 }
 
-func TestAntigravityGatewayService_ForwardGemini_RetriesCorruptedThoughtSignature(t *testing.T) {
+func TestAntigravityGatewayService_ForwardGemini_RepairsMalformedThoughtSignature(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	writer := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(writer)
@@ -1045,8 +1045,8 @@ func TestAntigravityGatewayService_ForwardGemini_RetriesCorruptedThoughtSignatur
 	body, err := json.Marshal(map[string]any{
 		"contents": []map[string]any{
 			{"role": "user", "parts": []map[string]any{{"text": "hello"}}},
-			{"role": "model", "parts": []map[string]any{{"text": "thinking", "thought": true, "thoughtSignature": "sig_bad_1"}}},
-			{"role": "model", "parts": []map[string]any{{"functionCall": map[string]any{"name": "toolA", "args": map[string]any{"x": 1}}, "thoughtSignature": "sig_bad_2"}}},
+			{"role": "model", "parts": []map[string]any{{"text": "thinking", "thought": true, "thoughtSignature": "original"}}},
+			{"role": "model", "parts": []map[string]any{{"functionCall": map[string]any{"name": "toolA", "args": map[string]any{"x": 1}}, "thoughtSignature": 42}}},
 		},
 	})
 	require.NoError(t, err)
@@ -1111,11 +1111,11 @@ func TestAntigravityGatewayService_ForwardGemini_RetriesCorruptedThoughtSignatur
 
 	firstReq := string(upstream.requestBodies[0])
 	secondReq := string(upstream.requestBodies[1])
-	require.Contains(t, firstReq, `"thoughtSignature":"sig_bad_1"`)
-	require.Contains(t, firstReq, `"thoughtSignature":"sig_bad_2"`)
+	require.Contains(t, firstReq, `"thoughtSignature":"original"`)
+	require.Contains(t, firstReq, `"thoughtSignature":42`)
 	require.Contains(t, secondReq, `"thoughtSignature":"skip_thought_signature_validator"`)
-	require.NotContains(t, secondReq, `"thoughtSignature":"sig_bad_1"`)
-	require.NotContains(t, secondReq, `"thoughtSignature":"sig_bad_2"`)
+	require.Contains(t, secondReq, `"thoughtSignature":"original"`)
+	require.NotContains(t, secondReq, `"thoughtSignature":42`)
 
 	raw, ok := c.Get(OpsUpstreamErrorsKey)
 	require.True(t, ok)
@@ -1133,7 +1133,7 @@ func TestAntigravityGatewayService_ForwardGemini_SignatureRetryPropagatesFailove
 	body, err := json.Marshal(map[string]any{
 		"contents": []map[string]any{
 			{"role": "user", "parts": []map[string]any{{"text": "hello"}}},
-			{"role": "model", "parts": []map[string]any{{"text": "thinking", "thought": true, "thoughtSignature": "sig_bad_1"}}},
+			{"role": "model", "parts": []map[string]any{{"text": "thinking", "thought": true, "thoughtSignature": nil}}},
 		},
 	})
 	require.NoError(t, err)

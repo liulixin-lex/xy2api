@@ -527,6 +527,8 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 		c.Request = c.Request.WithContext(ctx)
 	}
 
+	dispatchBody := body
+	var baselineSwitchBody []byte
 	for {
 		selection, err := h.gatewayService.SelectAccountWithLoadAwareness(c.Request.Context(), apiKey.GroupID, sessionKey, modelName, fs.FailedAccountIDs, "", int64(0)) // Gemini 不使用会话限制
 		var accountReleaseFunc func()
@@ -576,15 +578,14 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 		account := selection.Account
 		setOpsSelectedAccount(c, account.ID, account.Platform)
 
-		// 检测账号切换：如果粘性会话绑定的账号与当前选择的账号不同，清除 thoughtSignature
-		// 注意：Gemini 原生 API 的 thoughtSignature 与具体上游账号强相关；跨账号透传会导致 400。
+		// 切换时从入站原件派生，保持已有的真签名。
 		if sessionBoundAccountID > 0 && sessionBoundAccountID != account.ID {
 			reqLog.Info("gemini.sticky_session_account_switched",
 				zap.Int64("from_account_id", sessionBoundAccountID),
 				zap.Int64("to_account_id", account.ID),
 				zap.Bool("clean_thought_signature", true),
 			)
-			body = service.CleanGeminiNativeThoughtSignatures(body)
+			dispatchBody, baselineSwitchBody = service.GeminiPartSignaturesOnAccountSwitch(body)
 			sessionBoundAccountID = account.ID
 		} else if sessionBoundAccountID == 0 {
 			// 缓存 miss 不能证明原签无效，首次保持原签；明确拒绝由 service 有界修复。
@@ -672,6 +673,9 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 		// 5) forward (根据平台分流)
 		var result *service.ForwardResult
 		requestCtx := c.Request.Context()
+		if baselineSwitchBody != nil {
+			requestCtx = service.WithGeminiSignatureSwitchRepair(requestCtx, baselineSwitchBody)
+		}
 		if fs.SwitchCount > 0 {
 			requestCtx = service.WithAccountSwitchCount(requestCtx, fs.SwitchCount, h.metadataBridgeEnabled())
 		}
@@ -684,12 +688,12 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 				modelName,
 				action,
 				stream,
-				body,
+				dispatchBody,
 				hasBoundSession,
 				service.WithForwardGeminiSession(sessionGroupID, sessionKey),
 			)
 		} else {
-			result, err = h.geminiCompatService.ForwardNative(requestCtx, c, account, modelName, action, stream, body)
+			result, err = h.geminiCompatService.ForwardNative(requestCtx, c, account, modelName, action, stream, dispatchBody)
 		}
 		recordGatewayForwardUsage(c, result)
 		recordForwardRecovery(c, err, result != nil && result.ClientDisconnect, result != nil)
@@ -737,7 +741,11 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 		}
 
 		// 使用量记录通过有界 worker 池提交，避免请求热路径创建无界 goroutine。
-		requestPayloadHash := service.HashUsageRequestPayload(body)
+		usageBody := dispatchBody
+		if baselineSwitchBody != nil {
+			usageBody = baselineSwitchBody
+		}
+		requestPayloadHash := service.HashUsageRequestPayload(usageBody)
 		inboundEndpoint := GetInboundEndpoint(c)
 		upstreamEndpoint := GetUpstreamEndpoint(c, account.Platform)
 		// ForceCacheBilling 提前拍成标量，避免 worker 闭包保活 failover 状态里的响应体。

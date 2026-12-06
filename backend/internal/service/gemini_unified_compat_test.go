@@ -23,7 +23,7 @@ const unifiedTestPNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4
 
 func TestGeminiUnifiedSignatures(t *testing.T) {
 	input := []byte(`{"contents":[{"parts":[{"functionCall":{"name":"f","args":{"thoughtSignature":"business","id":9007199254740993,"x":1.234500e+15}},"thoughtSignature":"original"},{"functionCall":{"name":"parallel"}}]},{"parts":[{"functionCall":{"name":"serial"}}]}],"metadata":{"thoughtSignature":"external"}}`)
-	clean := CleanGeminiNativeThoughtSignatures(input)
+	clean := RepairMalformedGeminiPartSignatures(input)
 	patched := ensureGeminiFunctionCallThoughtSignatures(input)
 	for _, b := range [][]byte{clean, patched} {
 		assert.Equal(t, "business", gjson.GetBytes(b, "contents.0.parts.0.functionCall.args.thoughtSignature").String())
@@ -31,7 +31,7 @@ func TestGeminiUnifiedSignatures(t *testing.T) {
 		assert.Equal(t, "9007199254740993", gjson.GetBytes(b, "contents.0.parts.0.functionCall.args.id").Raw)
 		assert.Equal(t, "1.234500e+15", gjson.GetBytes(b, "contents.0.parts.0.functionCall.args.x").Raw)
 	}
-	assert.Equal(t, geminiDummyThoughtSignature, gjson.GetBytes(clean, "contents.0.parts.0.thoughtSignature").String())
+	assert.Equal(t, input, clean)
 	assert.Equal(t, "original", gjson.GetBytes(patched, "contents.0.parts.0.thoughtSignature").String())
 	assert.False(t, gjson.GetBytes(patched, "contents.0.parts.1.thoughtSignature").Exists())
 	assert.Equal(t, geminiDummyThoughtSignature, gjson.GetBytes(patched, "contents.1.parts.0.thoughtSignature").String())

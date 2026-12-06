@@ -126,6 +126,12 @@ GEMINI_QUOTA_POLICY={"tiers":{"LEGACY":{"pro_rpd":50,"flash_rpd":1500,"cooldown_
 
 开启了混合调度的 Antigravity 账号也会参与 Gemini 分组的调度，见 [Antigravity](antigravity.md)。排查上游问题时可短时开启 `gateway.gemini_debug_response_headers`（默认 `false`）记录上游响应头，排障后关闭。
 
+### 签名与重试
+
+Gemini 原生请求换号或被上游拒绝后重试时，网关保留请求里已有的思考签名，不再把它换成占位值。缺失、空串、纯空白或类型不对的签名仍按原规则补位，换号和重试的次数与顺序不变。
+
+影响：以前靠“把已有签名换成占位值”才成功的请求（例如上游明确拒绝另一个账号签发的签名），现在不再成功。客户端收到的错误按既有的错误映射返回，与其它上游错误相同——可能是最后一次上游应答的状态码，也可能按账号的自定义错误策略映射成其它状态码。
+
 ### 兼容入口参数
 
 兼容入口指 Gemini 分组的 `/v1/chat/completions` 与 `/v1/messages`。API Key 账号的兼容请求按最终映射后的模型转换；Chat 请求会先转为 Anthropic 格式，这一步不套用 Claude 的最小思考预算，也不添加默认 thinking，输出上限保持原值，到生成 Gemini 请求时才按实际模型校验和映射：
