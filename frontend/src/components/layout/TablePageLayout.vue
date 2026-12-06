@@ -79,6 +79,12 @@ provide(TABLE_REGION_KEY, computed(() => (props.tableLayout ? region.value : des
 
 .layout-section-scrollable {
   @apply flex-1 min-h-0 flex flex-col;
+  /* Round 20 triage 2: with reduced motion every element eases every property for 0.01ms (styles/motion.css), and this
+     section's flex changes with the mode (none on the page, 1 1 0% in the region). Its first frame in the region then
+     had no room (flex-grow 0: the table's box 0px tall), useTableRegion measured that frame, found no room and went back
+     to the page, which found room again: the accounts page switched every frame (1280–1536 px with layout scrollbars,
+     2,400 switches in 10 s). A layout box never animates. */
+  transition-property: none;
 }
 
 /* 表格滚动容器是一张纸（theme/shell.css、fx-space.css 的 .paper：直角、无框线、宽柔阴影、四角渐隐短线）。
