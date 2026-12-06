@@ -140,6 +140,41 @@ describe('useRoutePrefetch', () => {
     })
   })
 
+  describe('模态层打开时让路（第二十一轮）', () => {
+    it('有模态层打开时不导入，关掉之后再导入', async () => {
+      const { triggerPrefetch, prefetchedRoutes } = useRoutePrefetch(mockRouter)
+      const importFn = mockRouter.getRoutes().find((r) => r.path === '/admin/accounts')!.components!.default as unknown as ReturnType<typeof vi.fn>
+      importFn.mockClear()
+      document.body.classList.add('modal-open')
+      try {
+        triggerPrefetch(createMockRoute('/admin/dashboard'))
+        await new Promise((resolve) => setTimeout(resolve, 30))
+        expect(importFn).not.toHaveBeenCalled()
+        expect(prefetchedRoutes.value.size).toBe(0)
+      } finally {
+        document.body.classList.remove('modal-open')
+      }
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect(importFn).toHaveBeenCalled()
+      expect(prefetchedRoutes.value.has('/admin/dashboard')).toBe(true)
+    })
+
+    it('让路期间换了路由，只预加载新路由的邻接页', async () => {
+      const { triggerPrefetch, prefetchedRoutes } = useRoutePrefetch(mockRouter)
+      document.body.classList.add('modal-open')
+      try {
+        triggerPrefetch(createMockRoute('/admin/dashboard'))
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        triggerPrefetch(createMockRoute('/admin/users'))
+      } finally {
+        document.body.classList.remove('modal-open')
+      }
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect(prefetchedRoutes.value.has('/admin/users')).toBe(true)
+      expect(prefetchedRoutes.value.has('/admin/dashboard')).toBe(false)
+    })
+  })
+
   describe('cancelPendingPrefetch', () => {
     it('应该取消挂起的预加载任务', () => {
       const { triggerPrefetch, cancelPendingPrefetch, prefetchedRoutes } = useRoutePrefetch(mockRouter)

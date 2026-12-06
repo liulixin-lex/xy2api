@@ -63,6 +63,13 @@ const cancelScheduledCallback = (handle: IdleCallbackHandle): void => {
 }
 
 /**
+ * Round 21: while a modal layer is open (utils/scrollLock.ts sets body.modal-open), prefetching waits. The idle callback
+ * after a navigation used to land on a drawer's entrance (a usage record opened right after the rows appeared) and
+ * evaluate the next pages' chunks in that frame: about 470 ms instead of 104–151 ms to show the record.
+ */
+const modalLayerOpen = (): boolean => typeof document !== 'undefined' && document.body.classList.contains('modal-open')
+
+/**
  * 路由预加载组合式函数
  *
  * @param router - Vue Router 实例，用于获取路由组件
@@ -133,30 +140,32 @@ export function useRoutePrefetch(router?: Router) {
     const prefetchPaths = getPrefetchPaths(route)
     if (prefetchPaths.length === 0) return
 
-    pendingPrefetchHandle.value = scheduleIdleCallback(
-      () => {
-        pendingPrefetchHandle.value = null
+    const run = (): void => {
+      pendingPrefetchHandle.value = null
+      if (modalLayerOpen()) {
+        pendingPrefetchHandle.value = scheduleIdleCallback(run, { timeout: 2000 })
+        return
+      }
 
-        const routePath = route.path
-        if (prefetchedRoutes.value.has(routePath)) return
+      const routePath = route.path
+      if (prefetchedRoutes.value.has(routePath)) return
 
-        // 获取需要预加载的组件 import 函数
-        const importFns: ComponentImportFn[] = []
-        for (const path of prefetchPaths) {
-          const importFn = getComponentImporter(path)
-          if (importFn) {
-            importFns.push(importFn)
-          }
+      // 获取需要预加载的组件 import 函数
+      const importFns: ComponentImportFn[] = []
+      for (const path of prefetchPaths) {
+        const importFn = getComponentImporter(path)
+        if (importFn) {
+          importFns.push(importFn)
         }
+      }
 
-        if (importFns.length > 0) {
-          Promise.all(importFns.map(prefetchComponent)).then(() => {
-            prefetchedRoutes.value.add(routePath)
-          })
-        }
-      },
-      { timeout: 2000 }
-    )
+      if (importFns.length > 0) {
+        Promise.all(importFns.map(prefetchComponent)).then(() => {
+          prefetchedRoutes.value.add(routePath)
+        })
+      }
+    }
+    pendingPrefetchHandle.value = scheduleIdleCallback(run, { timeout: 2000 })
   }
 
   /**
