@@ -2718,7 +2718,7 @@ func (r *stubUsageLogRepo) GetRecentRates(context.Context, int64) (*usagestats.U
 	return nil, errors.New("not implemented")
 }
 
-func (r *stubUsageLogRepo) GetUserDashboardStats(ctx context.Context, userID int64) (*usagestats.UserDashboardStats, error) {
+func (r *stubUsageLogRepo) GetUserDashboardStats(ctx context.Context, userID int64, todayOnly bool) (*usagestats.UserDashboardSnapshot, error) {
 	return nil, errors.New("not implemented")
 }
 

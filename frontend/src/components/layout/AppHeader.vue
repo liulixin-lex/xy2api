@@ -384,6 +384,7 @@
  * frosted glass over a fog band that swallows what scrolls under them.
  */
 import { ref, computed, inject, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
+import { useRootClass, ROOT_DOCK_ON } from '@/utils/rootClass'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAppStore, useAuthStore, useOnboardingStore, useSubscriptionStore } from '@/stores'
@@ -440,6 +441,8 @@ function setTarget(key: keyof typeof targets, el: unknown) {
    it is on, a kept action, refresh) that opens in place into a glass block with everything, and the bulk bar drops to
    the bottom edge. ---- */
 const phone = usePhoneShell()
+// The dock is up (theme/phone.css reads it on <html>, no longer through :root:has()).
+useRootClass(ROOT_DOCK_ON, () => !!phone.value && !!state.bulk)
 /** The page's metric: the bars' glass and the sticky fog take its light (data-metric on the bars) */
 const shellMetric = useCurrentShellMetric()
 const barOpen = ref(false)
@@ -753,8 +756,8 @@ function endOverrun(main: HTMLElement) {
   }
   return last === -Infinity ? 0 : last - end
 }
-async function fit() {
-  fitFrame = 0
+/** `inLayout`: run from the layout probe's report, after the frame's layout and before its paint (see fitSoon). */
+async function fit(inLayout = false) {
   const full = fitFull
   fitFull = false
   const main = mainRef.value
@@ -778,6 +781,7 @@ async function fit() {
     if (fits()) return
     from++
   }
+  const startTitle = titleRow.value
   // The chips' "+N" changes while the levels are tried; those changes are this pass's own, not a new fit to run.
   fitting = true
   try {
@@ -786,7 +790,23 @@ async function fit() {
       await nextTick()
       // The chips fold at this level's room (or unfold, below fit-6) before the bar measures: one layout, one answer.
       await state.fitChips?.()
-      if (fits()) return
+      if (fits()) break
+    }
+    // Round 20: run inside the layout probe's report, a fit leaves the bars' height alone. The title taking (or giving
+    // up) its own row changes the page's height there, and the observers of <html> would have that report held back
+    // to the next frame ("ResizeObserver loop completed with undelivered notifications"). The bar keeps its row count
+    // at the nearest level for this frame, and the next frame's callback fits it from scratch, as every fit ran before.
+    if (inLayout && titleRow.value !== startTitle) {
+      fitLevel.value = startTitle ? list.length - 1 : list.length - 2
+      await nextTick()
+      await state.fitChips?.()
+      fitFull = true
+      if (!fitFrame) {
+        fitFrame = requestAnimationFrame(() => {
+          fitFrame = 0
+          void fit()
+        })
+      }
     }
   } finally {
     chipObserver?.takeRecords()
@@ -799,21 +819,60 @@ async function fit() {
  * rows, and reading the bar's width there laid the whole page out on the spot (160–176ms at 4x CPU, admin usage page);
  * once the frame is out the layout is done and the read is free. Widths do not change on a refresh, so nothing shows
  * the wait.
+ *
+ * Round 20 (p2 §4, 顶栏挂载): a full fit reads the bar after the browser has laid that frame out itself, before the
+ * frame is painted. Run from the frame callback, its first read made the browser lay the page out there and then: on a
+ * first open the whole page's first layout (140–190ms at 6x CPU on a phone), and on a list page the rows' first layout
+ * when they arrive together with the bar's stamp and chips (170–250ms at 4–6x CPU, accounts and usage pages) — layout
+ * the browser does in that frame anyway, done inside the header. Now the frame callback starts a ResizeObserver on
+ * <html> (layoutProbe), and a new observation is reported after that frame's layout: there the reads cost nothing, and
+ * the levels the fit changes are laid out again before the paint, so the frame shown is the fitted one, as before.
+ * <html>, the shallowest element, so that what the fit changes under it still reaches its own observers in that frame
+ * (a report on something no deeper than the report being run is held back: "ResizeObserver loop completed with
+ * undelivered notifications"); for that reason too the probe starts only from a frame callback, never inside another
+ * observer's report, and a fit run there leaves the bars' height alone (fit). A frame whose layout does not report it:
+ * the fit runs in the next frame's callback. Without ResizeObserver (tests), in the frame callback, as before.
  */
 let checkTimer: ReturnType<typeof setTimeout> | undefined
 let checkFrame = 0
+let layoutProbe: ResizeObserver | null = null
+/** The probe watches <html>: its report, after this frame's layout, runs the full fit */
+let probing = false
+function stopProbe() {
+  probing = false
+  layoutProbe?.unobserve(document.documentElement)
+}
+function armFit() {
+  fitFrame = 0
+  if (!layoutProbe) return void fit()
+  probing = true
+  layoutProbe.observe(document.documentElement)
+  fitFrame = requestAnimationFrame(() => {
+    fitFrame = 0
+    if (!probing) return
+    stopProbe()
+    void fit()
+  })
+}
+function onLayoutProbe() {
+  if (!probing) return
+  stopProbe()
+  if (fitFrame) cancelAnimationFrame(fitFrame)
+  fitFrame = 0
+  void fit(true)
+}
 const fitSoon = (full: unknown = true) => {
   fitFull = fitFull || full !== false
   if (fitFull) {
-    if (!fitFrame) fitFrame = requestAnimationFrame(() => void fit())
+    if (!fitFrame && !probing) fitFrame = requestAnimationFrame(armFit)
     return
   }
-  if (fitFrame || checkFrame || checkTimer !== undefined) return
+  if (fitFrame || probing || checkFrame || checkTimer !== undefined) return
   checkFrame = requestAnimationFrame(() => {
     checkFrame = 0
     checkTimer = setTimeout(() => {
       checkTimer = undefined
-      if (!fitFrame) void fit()
+      if (!fitFrame && !probing) void fit()
     }, 0)
   })
 }
@@ -839,19 +898,39 @@ let resizeObserver: ResizeObserver | null = null
 let chipObserver: MutationObserver | null = null
 
 /* ---- The bars' real height (one row, or two with the title row) for the layout that sizes pages under them
-   (--bars-h: app.css --shell-top, shellLayout.ts). ---- */
+   (--bars-h: app.css --shell-top, ShellFrame's .app-main, shellLayout.ts). Round 20 (p2 §4): written only when it is
+   not one row, and only when it changes — every reader takes one row (--bar-h) without it — and on the page's <main>,
+   where every reader is, not on <html>: a custom property there restyled the whole document (45–59ms at 6x CPU on a
+   phone, on every first open), the sidebar and the bars included. ---- */
 let barsObserver: ResizeObserver | null = null
+/** What --bars-h holds ('': not written) and where */
+let barsH = ''
+let barsHost: HTMLElement | null = null
+/** The readers' column: the <main> beside the bars (ShellFrame); standing alone (a test), the document. */
+function readersHost(): HTMLElement {
+  return barsRef.value?.parentElement?.querySelector<HTMLElement>(':scope > .app-main') ?? document.documentElement
+}
 function publishBarsHeight() {
-  const h = barsRef.value?.offsetHeight ?? 0
-  const root = document.documentElement
-  const next = h > 0 ? `${h}px` : ''
-  if (root.style.getPropertyValue('--bars-h') === next) return
-  if (next) root.style.setProperty('--bars-h', next)
-  else root.style.removeProperty('--bars-h')
+  const bars = barsRef.value
+  const h = bars?.offsetHeight ?? 0
+  const row = bars ? parseFloat(getComputedStyle(bars).getPropertyValue('--bar-h')) : NaN
+  const next = h > 0 && !(Number.isFinite(row) && h === Math.round(row)) ? `${h}px` : ''
+  const host = next ? readersHost() : barsHost
+  if (next === barsH && host === barsHost) return
+  if (barsHost && barsHost !== host) barsHost.style.removeProperty('--bars-h')
+  barsH = next
+  barsHost = next ? host : null
+  if (next && host) host.style.setProperty('--bars-h', next)
+  else host?.style.removeProperty('--bars-h')
   window.dispatchEvent(new Event(RELAYOUT_EVENT))
 }
 
+/** Web fonts change the title's and the chips' widths without changing the bar's size: fit again once they are in.
+ *  (Round 20: their loadingdone event, not document.fonts.ready, which lays the page out on the spot when it is read.) */
+const onFontsLoaded = () => fitSoon()
+
 onMounted(() => {
+  if (typeof ResizeObserver !== 'undefined') layoutProbe = new ResizeObserver(onLayoutProbe)
   if (typeof ResizeObserver !== 'undefined' && barsRef.value) {
     barsObserver = new ResizeObserver(publishBarsHeight)
     barsObserver.observe(barsRef.value)
@@ -869,15 +948,17 @@ onMounted(() => {
   }
   document.addEventListener('keydown', onKeydown)
   fitSoon()
-  // Web fonts change the title's and the chips' widths without changing the bar's size: fit again once they are in.
-  void document.fonts?.ready.then(() => fitSoon())
+  document.fonts?.addEventListener?.('loadingdone', onFontsLoaded)
 })
 
 onBeforeUnmount(() => {
   resizeObserver?.disconnect()
   chipObserver?.disconnect()
   barsObserver?.disconnect()
-  document.documentElement.style.removeProperty('--bars-h')
+  layoutProbe?.disconnect()
+  probing = false
+  barsHost?.style.removeProperty('--bars-h')
+  document.fonts?.removeEventListener?.('loadingdone', onFontsLoaded)
   document.removeEventListener('keydown', onKeydown)
   document.removeEventListener('pointerdown', onOutside, true)
   window.removeEventListener('scroll', onScroll)

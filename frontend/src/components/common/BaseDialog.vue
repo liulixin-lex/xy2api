@@ -1,7 +1,13 @@
 <template>
   <Teleport to="body">
     <!-- appear：按需挂载（首次打开才渲染）的弹窗也播放进场动画 -->
-    <Transition name="modal" appear>
+    <Transition
+      name="modal"
+      appear
+      @before-leave="layerHooks.onBeforeLeave"
+      @after-leave="layerHooks.onAfterLeave"
+      @leave-cancelled="layerHooks.onLeaveCancelled"
+    >
       <div
         v-if="show"
         ref="rootRef"
@@ -63,6 +69,7 @@ let dialogIdCounter = 0
 
 <script setup lang="ts">
 import { computed, watch, onMounted, onUnmounted, ref, nextTick, useId, getCurrentInstance } from 'vue'
+import { useLayerRootClass, ROOT_LAYER_OPEN } from '@/utils/rootClass'
 import Icon from '@/components/icons/Icon.vue'
 import UiSheetGrab from '@/components/ui/UiSheetGrab.vue'
 import { usePhoneShell } from '@/components/layout/phoneShell'
@@ -123,6 +130,8 @@ const emit = defineEmits<Emits>()
 
 /** A phone (≤820px): every dialog rises from the bottom edge as a sheet (theme/phone.css) */
 const phone = usePhoneShell()
+/** A dialog in <body> is a layer above the page (theme/phone.css: the tab bar steps aside until it has faded out) */
+const layerHooks = useLayerRootClass(ROOT_LAYER_OPEN, () => props.show)
 const asSheet = computed(() => props.placement === 'sheet' || phone.value)
 /** On a phone every dialog is a full-height sheet, its actions at the screen's foot (page guide §4); a sheet placed as
  *  one (filters, column settings) and a confirmation (said by `contentHeight`, never read off the width) keep their

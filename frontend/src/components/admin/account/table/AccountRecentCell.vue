@@ -29,7 +29,12 @@ import { showTipNow, vTip, type TipCard } from '@/utils/tip'
 import { RECENT_DIMS, type RecentQuality, firstOutputMedian, recentRows, recentText, recentTitle, recentTone } from './accountRecent'
 import { useSharedTexts } from './sharedTexts'
 
-const props = defineProps<{ quality: RecentQuality | null }>()
+/**
+ * The account's quality summary, or (round 20) a getter of it read in this cell's own render: the accounts table passes
+ * one, so a new summary re-renders this cell and not its whole row.
+ */
+const props = defineProps<{ quality: RecentQuality | null | (() => RecentQuality | null) }>()
+const quality = computed(() => (typeof props.quality === 'function' ? props.quality() : props.quality))
 const { t } = useI18n()
 // The narrow cell takes the short labels (English "Errors"/"Cache" do not fit); the tip has the full ones. Written once
 // for every row (round 10, T9).
@@ -37,7 +42,7 @@ const shortLabels = useSharedTexts(RECENT_DIMS.map((dim) => `admin.accounts.tabl
 
 /** The values only (round 10, T9): the tip's labels and samples are written when it shows. */
 const lines = computed(() => {
-  const q = props.quality
+  const q = quality.value
   const labels = shortLabels()
   return RECENT_DIMS.map((dim, index) => {
     const label = labels[index]
@@ -59,17 +64,17 @@ const lines = computed(() => {
  * round 12: three labelled dashes a row were most of a screen's "—"); a value or two keep all three readings, the missing
  * one a faint "—".
  */
-const empty = computed(() => lines.value.every((line) => !line.tone && line.text === '—'))
+const empty = computed(() => !quality.value || lines.value.every((line) => !line.tone && line.text === '—'))
 
 /** The window and the four rows; no tip without quality data. */
 function tipCard(): TipCard | '' {
-  const quality = props.quality
-  if (!quality) return ''
+  const summary = quality.value
+  if (!summary) return ''
   return {
-    title: recentTitle(quality, t),
+    title: recentTitle(summary, t),
     // A narrow screen wraps the samples rather than cut a label or a value.
     wrapEnd: true,
-    rows: recentRows(quality, t).map((row) => [row.label, row.muted ? { text: row.text, tone: 'muted' as const } : row.text, row.note])
+    rows: recentRows(summary, t).map((row) => [row.label, row.muted ? { text: row.text, tone: 'muted' as const } : row.text, row.note])
   }
 }
 </script>

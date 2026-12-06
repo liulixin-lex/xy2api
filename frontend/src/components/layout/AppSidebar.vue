@@ -185,6 +185,7 @@
  * drawer over the page. Entries, order, flags and permissions are unchanged (the script below).
  */
 import { computed, defineAsyncComponent, h, inject, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { useRootClass, ROOT_LAYER_OPEN } from '@/utils/rootClass'
 import { useMediaQuery } from '@vueuse/core'
 import { useAppearance } from '@/composables/useAppearance'
 import { flattenNav, registerCommandEntries } from '@/composables/useCommandPalette'
@@ -282,10 +283,12 @@ const adminSettingsStore = useAdminSettingsStore()
 // Sidebar badges show ticket + chat totals.
 const supportBadges = useSupportBadges()
 const adminAccessStore = useAdminAccessStore()
-const { canUseBatchImage, refreshBatchImageAccess } = useBatchImageAccess()
+const { batchImageEntryShown, refreshBatchImageAccess } = useBatchImageAccess()
 
 const sidebarCollapsed = computed(() => appStore.sidebarCollapsed)
 const mobileOpen = computed(() => appStore.mobileOpen)
+// The phone's sidebar ("all") is a layer above the page (theme/phone.css).
+useRootClass(ROOT_LAYER_OPEN, () => mobileOpen.value)
 /** Below 1024px the sidebar is a drawer; closed, it is out of reach (inert, and hidden by the styles). */
 const desktop = useMediaQuery('(min-width: 1024px)')
 /** Folded is the desktop's state alone (AppLayout writes <html class="sidebar-collapsed"> from 1024px): below it the
@@ -776,7 +779,8 @@ const flagRiskControl = makeSidebarFlag(FeatureFlags.riskControl)
 const flagPluginManagement = makeSidebarFlag(FeatureFlags.pluginManagement)
 const flagOpsMonitoring = () => adminSettingsStore.opsMonitoringEnabled
 const flagAdminPayment = () => adminSettingsStore.paymentEnabled
-const flagBatchImageAccess = () => canUseBatchImage.value
+// Round 20 (p2 §3.2 甲): until this user's answer is in, the one this browser last saw for them (useBatchImageAccess).
+const flagBatchImageAccess = () => batchImageEntryShown.value
 
 // buildSelfNavItems 构造用户自己的导航项（用户端主菜单和管理员的"我的账户"子菜单共享这组声明）。
 // withDashboard=true 时包含仪表盘（用户端），false 时不含（管理员的个人区已经有独立仪表盘入口）。

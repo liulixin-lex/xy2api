@@ -17,7 +17,7 @@
       </template>
       <template #actions>
         <UiButton variant="secondary" icon="grid" :label="t('admin.insight.dash.actions.pricing')" data-testid="dash-pricing" @click="router.push('/admin/groups')" />
-        <template v-if="canUseBatchImage">
+        <template v-if="batchImageEntryShown">
           <UiButton
             ref="moreBtn"
             variant="ghost"
@@ -305,7 +305,7 @@ const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
-const { canUseBatchImage, refreshBatchImageAccess } = useBatchImageAccess()
+const { batchImageEntryShown, refreshBatchImageAccess } = useBatchImageAccess()
 
 const REFRESH_MS = 30_000
 const RANGES: RangeId[] = ['today', 'h24', 'd7', 'd30', 'custom']
@@ -486,7 +486,7 @@ const moreAnchor = computed(() => (moreBtn.value?.$el as HTMLElement | undefined
 const moreOpen = ref(false)
 /** Batch images (behind its permission) */
 const moreItems = computed<MenuItem[]>(() =>
-  canUseBatchImage.value ? [{ key: 'batch', label: t('admin.insight.dash.actions.batchImage'), icon: 'sparkles' as const }] : []
+  batchImageEntryShown.value ? [{ key: 'batch', label: t('admin.insight.dash.actions.batchImage'), icon: 'sparkles' as const }] : []
 )
 function onMore(item: MenuItem) {
   if (item.key === 'batch') void router.push('/batch-image')

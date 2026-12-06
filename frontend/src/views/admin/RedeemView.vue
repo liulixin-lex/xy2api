@@ -79,6 +79,7 @@
 
         <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
           <DataTable
+            :head-class="paper.headClass.value"
             ref="tableRef"
             :scroll-label="t('admin.redeem.title')"
             :columns="columns"

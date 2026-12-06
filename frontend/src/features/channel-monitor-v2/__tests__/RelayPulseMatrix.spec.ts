@@ -194,6 +194,32 @@ describe('RelayPulseMatrix wheel ownership (round 19)', () => {
     },
   })
 
+  it('updates the open card on correction or privacy change and closes it when its cell disappears', async () => {
+    const wrapper = mountMatrix()
+    const card = () => document.querySelector('[data-testid="pulse-tooltip"]')
+    try {
+      const cell = wrapper.get('.pulse-cell')
+      await cell.trigger('mouseenter')
+      expect(card()?.textContent).toContain('RPM')
+      await cell.trigger('mouseleave')
+      expect(card()).toBeNull()
+      await cell.trigger('focus')
+      expect(card()?.textContent).toContain('90.0%')
+      const [row] = wrapper.props('rows')
+      const buckets = row.buckets.map((bucket, i) => i === 0 ? { ...bucket, metrics: metrics(20) } : bucket)
+      await wrapper.setProps({ rows: [{ ...row, buckets }], showThroughput: false })
+      expect(card()?.textContent).toContain('95.0%')
+      expect(card()?.textContent).not.toContain('RPM')
+      expect(card()?.textContent).not.toContain('每秒 Token')
+      await wrapper.setProps({ rows: [] })
+      expect(card()).toBeNull()
+      await wrapper.setProps({ rows: [row] })
+      expect(card()).toBeNull()
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('leaves a plain vertical wheel to the page, zooms on Ctrl/⌘ + wheel, pans a zoomed pulse sideways', async () => {
     const wrapper = mountMatrix()
     const reset = () => wrapper.find('.v2-viz__head button.btn').element as HTMLButtonElement

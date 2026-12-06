@@ -387,153 +387,105 @@ type UserDashboardStats = usagestats.UserDashboardStats
 // PlatformDashboardStats 单平台用量明细
 type PlatformDashboardStats = usagestats.PlatformDashboardStats
 
-// GetUserDashboardStats 获取用户专属的仪表盘统计
-func (r *usageLogRepository) GetUserDashboardStats(ctx context.Context, userID int64) (*UserDashboardStats, error) {
-	stats := &UserDashboardStats{}
-	today := timezone.Today()
+// The full read pairs lifetime and today in one statement snapshot. Otherwise a write
+// between the two aggregates would be missing from every delta until the next full read.
+const userDashboardAggregate = `
+    SELECT COUNT(*),
+        COALESCE(SUM(input_tokens), 0), COALESCE(SUM(output_tokens), 0),
+        COALESCE(SUM(cache_creation_tokens), 0), COALESCE(SUM(cache_read_tokens), 0),
+        COALESCE(SUM(total_cost), 0), COALESCE(SUM(actual_cost), 0),
+        COALESCE(SUM(duration_ms), 0), COUNT(duration_ms)`
 
-	// API Key 统计
-	if err := scanSingleRow(
-		ctx,
-		r.sql,
-		"SELECT COUNT(*) FROM api_keys WHERE user_id = $1 AND deleted_at IS NULL",
-		[]any{userID},
-		&stats.TotalAPIKeys,
-	); err != nil {
+const userDashboardFrom = ` FROM usage_logs WHERE user_id = $1`
+
+const userDashboardTodaySQL = userDashboardAggregate + userDashboardFrom + ` AND created_at >= $2`
+
+const userDashboardFullSQL = `SELECT day.*, lifetime.*
+    FROM (` + userDashboardTodaySQL + `) AS day
+    CROSS JOIN (` + userDashboardAggregate + `, COALESCE(AVG(duration_ms), 0)` + userDashboardFrom + `) AS lifetime`
+
+func (r *usageLogRepository) GetUserDashboardStats(ctx context.Context, userID int64, todayOnly bool) (*usagestats.UserDashboardSnapshot, error) {
+	stats := &usagestats.UserDashboardSnapshot{}
+	stats.TodayStart = timezone.Today()
+	if err := scanSingleRow(ctx, r.sql, `
+        SELECT COUNT(*), COUNT(*) FILTER (WHERE status = $2)
+        FROM api_keys WHERE user_id = $1 AND deleted_at IS NULL`, []any{userID, service.StatusActive},
+		&stats.TotalAPIKeys, &stats.ActiveAPIKeys); err != nil {
 		return nil, err
 	}
-	if err := scanSingleRow(
-		ctx,
-		r.sql,
-		"SELECT COUNT(*) FROM api_keys WHERE user_id = $1 AND status = $2 AND deleted_at IS NULL",
-		[]any{userID, service.StatusActive},
-		&stats.ActiveAPIKeys,
-	); err != nil {
-		return nil, err
-	}
 
-	// 累计 Token 统计
-	totalStatsQuery := `
-		SELECT
-			COUNT(*) as total_requests,
-			COALESCE(SUM(input_tokens), 0) as total_input_tokens,
-			COALESCE(SUM(output_tokens), 0) as total_output_tokens,
-			COALESCE(SUM(cache_creation_tokens), 0) as total_cache_creation_tokens,
-			COALESCE(SUM(cache_read_tokens), 0) as total_cache_read_tokens,
-			COALESCE(SUM(total_cost), 0) as total_cost,
-			COALESCE(SUM(actual_cost), 0) as total_actual_cost,
-			COALESCE(AVG(duration_ms), 0) as avg_duration_ms
-		FROM usage_logs
-		WHERE user_id = $1
-	`
-	if err := scanSingleRow(
-		ctx,
-		r.sql,
-		totalStatsQuery,
-		[]any{userID},
-		&stats.TotalRequests,
-		&stats.TotalInputTokens,
-		&stats.TotalOutputTokens,
-		&stats.TotalCacheCreationTokens,
-		&stats.TotalCacheReadTokens,
-		&stats.TotalCost,
-		&stats.TotalActualCost,
-		&stats.AverageDurationMs,
-	); err != nil {
-		return nil, err
+	query := userDashboardTodaySQL
+	dest := []any{
+		&stats.TodayRequests, &stats.TodayInputTokens, &stats.TodayOutputTokens, &stats.TodayCacheCreationTokens,
+		&stats.TodayCacheReadTokens, &stats.TodayCost, &stats.TodayActualCost, &stats.TodayDurationSumMs, &stats.TodayDurationCount,
 	}
-	stats.TotalTokens = stats.TotalInputTokens + stats.TotalOutputTokens + stats.TotalCacheCreationTokens + stats.TotalCacheReadTokens
-
-	// 今日 Token 统计
-	todayStatsQuery := `
-		SELECT
-			COUNT(*) as today_requests,
-			COALESCE(SUM(input_tokens), 0) as today_input_tokens,
-			COALESCE(SUM(output_tokens), 0) as today_output_tokens,
-			COALESCE(SUM(cache_creation_tokens), 0) as today_cache_creation_tokens,
-			COALESCE(SUM(cache_read_tokens), 0) as today_cache_read_tokens,
-			COALESCE(SUM(total_cost), 0) as today_cost,
-			COALESCE(SUM(actual_cost), 0) as today_actual_cost
-		FROM usage_logs
-		WHERE user_id = $1 AND created_at >= $2
-	`
-	if err := scanSingleRow(
-		ctx,
-		r.sql,
-		todayStatsQuery,
-		[]any{userID, today},
-		&stats.TodayRequests,
-		&stats.TodayInputTokens,
-		&stats.TodayOutputTokens,
-		&stats.TodayCacheCreationTokens,
-		&stats.TodayCacheReadTokens,
-		&stats.TodayCost,
-		&stats.TodayActualCost,
-	); err != nil {
+	if !todayOnly {
+		query = userDashboardFullSQL
+		dest = append(dest, &stats.TotalRequests, &stats.TotalInputTokens, &stats.TotalOutputTokens, &stats.TotalCacheCreationTokens,
+			&stats.TotalCacheReadTokens, &stats.TotalCost, &stats.TotalActualCost, &stats.TotalDurationSumMs, &stats.TotalDurationCount,
+			&stats.AverageDurationMs)
+	}
+	if err := scanSingleRow(ctx, r.sql, query, []any{userID, stats.TodayStart}, dest...); err != nil {
 		return nil, err
 	}
 	stats.TodayTokens = stats.TodayInputTokens + stats.TodayOutputTokens + stats.TodayCacheCreationTokens + stats.TodayCacheReadTokens
+	stats.TotalTokens = stats.TotalInputTokens + stats.TotalOutputTokens + stats.TotalCacheCreationTokens + stats.TotalCacheReadTokens
 
-	// 性能指标：RPM 和 TPM（最近1分钟，仅统计该用户的请求）
 	rpm, tpm, err := r.getPerformanceStats(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	stats.Rpm = rpm
-	stats.Tpm = tpm
+	stats.Rpm, stats.Tpm = rpm, tpm
 
-	// 按"有效平台"维度拆分（group.platform 优先，否则 account.platform）。
-	// 与 ops 路径口径一致；HAVING 过滤掉无法确定平台的行（避免出现空字符串平台）。
-	// 与上面 totalStatsQuery/todayStatsQuery 的总值可能略微差异，原因有二：
-	//   1) 无平台归属的极少数行（group/account 都没 platform）会被 HAVING 排除；
-	//   2) usageLogSuccessFilterUL 会把 actual_cost = 0 的失败 placeholder 行排除，
-	//      而 totalStatsQuery/todayStatsQuery 没有这层过滤、会把这些行的 request 计数算进去。
-	platformQuery := `
-		SELECT
-			` + usageLogEffectivePlatformExpr + ` as platform,
-			COUNT(*) as total_requests,
-			COALESCE(SUM(ul.input_tokens + ul.output_tokens + ul.cache_creation_tokens + ul.cache_read_tokens), 0) as total_tokens,
-			COALESCE(SUM(ul.actual_cost), 0) as total_actual_cost,
-			COUNT(*) FILTER (WHERE ul.created_at >= $2) as today_requests,
-			COALESCE(SUM(ul.input_tokens + ul.output_tokens + ul.cache_creation_tokens + ul.cache_read_tokens) FILTER (WHERE ul.created_at >= $2), 0) as today_tokens,
-			COALESCE(SUM(ul.actual_cost) FILTER (WHERE ul.created_at >= $2), 0) as today_actual_cost
-		FROM usage_logs ul
-		LEFT JOIN groups g ON g.id = ul.group_id
-		LEFT JOIN accounts a ON a.id = ul.account_id
-		WHERE ul.user_id = $1
-		  AND ` + usageLogSuccessFilterUL + `
-		GROUP BY ` + usageLogEffectivePlatformExpr + `
-		HAVING ` + usageLogEffectivePlatformExpr + ` IS NOT NULL AND ` + usageLogEffectivePlatformExpr + ` <> ''
-		ORDER BY total_actual_cost DESC
-	`
-	rows, err := r.sql.QueryContext(ctx, platformQuery, userID, today)
+	stats.ByPlatform, err = r.userDashboardPlatforms(ctx, userID, stats.TodayStart, todayOnly)
 	if err != nil {
 		return nil, err
 	}
+	return stats, nil
+}
+
+// Platform rows use the existing positive-charge and effective-platform rules.
+// In today scope the time predicate is on the source rows, before joins and grouping.
+func (r *usageLogRepository) userDashboardPlatforms(ctx context.Context, userID int64, today time.Time, todayOnly bool) ([]PlatformDashboardStats, error) {
+	const tokens = "ul.input_tokens + ul.output_tokens + ul.cache_creation_tokens + ul.cache_read_tokens"
+	const selectPlatform = `SELECT ` + usageLogEffectivePlatformExpr + ` AS platform,
+        COUNT(*), COALESCE(SUM(` + tokens + `), 0), COALESCE(SUM(ul.actual_cost), 0) AS actual_cost`
+	const fromPlatform = `
+        FROM usage_logs ul
+        LEFT JOIN groups g ON g.id = ul.group_id
+        LEFT JOIN accounts a ON a.id = ul.account_id
+        WHERE ul.user_id = $1 AND ` + usageLogSuccessFilterUL
+	const groupPlatform = `
+        GROUP BY ` + usageLogEffectivePlatformExpr + `
+        HAVING ` + usageLogEffectivePlatformExpr + ` IS NOT NULL AND ` + usageLogEffectivePlatformExpr + ` <> ''
+        ORDER BY actual_cost DESC`
+
+	query := selectPlatform + fromPlatform + " AND ul.created_at >= $2" + groupPlatform
+	if !todayOnly {
+		query = selectPlatform + `,
+            COUNT(*) FILTER (WHERE ul.created_at >= $2),
+            COALESCE(SUM(` + tokens + `) FILTER (WHERE ul.created_at >= $2), 0),
+            COALESCE(SUM(ul.actual_cost) FILTER (WHERE ul.created_at >= $2), 0)` + fromPlatform + groupPlatform
+	}
+	rows, err := r.sql.QueryContext(ctx, query, userID, today)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var platforms []PlatformDashboardStats
 	for rows.Next() {
 		var p PlatformDashboardStats
-		if err := rows.Scan(
-			&p.Platform,
-			&p.TotalRequests,
-			&p.TotalTokens,
-			&p.TotalActualCost,
-			&p.TodayRequests,
-			&p.TodayTokens,
-			&p.TodayActualCost,
-		); err != nil {
-			_ = rows.Close()
+		if todayOnly {
+			err = rows.Scan(&p.Platform, &p.TodayRequests, &p.TodayTokens, &p.TodayActualCost)
+		} else {
+			err = rows.Scan(&p.Platform, &p.TotalRequests, &p.TotalTokens, &p.TotalActualCost, &p.TodayRequests, &p.TodayTokens, &p.TodayActualCost)
+		}
+		if err != nil {
 			return nil, err
 		}
-		stats.ByPlatform = append(stats.ByPlatform, p)
+		platforms = append(platforms, p)
 	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	return stats, nil
+	return platforms, rows.Err()
 }
 
 // getPerformanceStatsByAPIKey 获取指定 API Key 的 RPM 和 TPM（近5分钟平均值）

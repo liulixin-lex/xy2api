@@ -388,13 +388,15 @@ describe('touch and phone sizes', () => {
     expect(phone).toMatch(/:deep\(\.sticky-col-right\) \{\s*width: 44px;/)
     // Fix pass (R-render #5, #11): the frozen identity is at least that wide, never capped or clipped (an order
     // number's last character was cut, e-mails took four lines); a wrapped identity may take min(60vw, 260px); where
-    // even that leaves more than two lines the identity scrolls with the table (dt-id-scrolls).
+    // even that leaves more than two lines the identity scrolls with the table (round 20: the fit writes left: auto to
+    // the identity cells in its own sheet; DataTable.boostRefresh.r18.spec covers it).
     const identity = /\.dt-layout-table :deep\(\.sticky-col-left\),\s*\.dt-layout-table :deep\(\.sticky-col-left-second\) \{([^}]*)\}/.exec(phone)![1]
     expect(identity).toMatch(/width: var\(--table-identity-width\);/)
     expect(identity).not.toMatch(/max-width/)
     expect(identity).not.toMatch(/overflow: hidden/)
-    expect(phone).toMatch(/:deep\(:is\(\.sticky-col-left, \.sticky-col-left-second\) > \.dt-wrap\) \{\s*max-width: min\(60vw, 260px\) !important;/)
-    expect(phone).toMatch(/\.dt-layout-table\.dt-id-scrolls :deep\(:is\(td, th\):is\(\.sticky-col-left, \.sticky-col-left-second\)\) \{\s*left: auto;/)
+    // Round 20 (xb): also a sizing row's wrap box, inside its zero-height carrier (DataTableSizerRow).
+    expect(phone).toMatch(/:deep\(:is\(\.sticky-col-left, \.sticky-col-left-second\) > \.dt-wrap\),\s*\.dt-layout-table :deep\(:is\(\.sticky-col-left, \.sticky-col-left-second\) > \.dt-sz-carrier > \.dt-wrap\) \{\s*max-width: min\(60vw, 260px\) !important;/)
+    expect(phone).not.toMatch(/dt-id-scrolls/)
   })
   it('gives the toolbar 16px fields and 40px buttons on a touch primary pointer only', () => {
     const toolbar = read('../../layout/TableToolbar.vue')

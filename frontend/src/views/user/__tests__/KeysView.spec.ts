@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import { nextTick } from 'vue'
+import { defineComponent, h, nextTick, type PropType, type Slots } from 'vue'
 
 import type { ApiKey, Group } from '@/types'
 import { keysAPI } from '@/api'
@@ -167,8 +167,24 @@ const TablePageLayoutStub = {
   `,
 }
 
+/**
+ * A row's usage cell as the table's row renders it: its own component, which renders again only when what its cell read
+ * changed (its props, the row and the table's slots object, stay the same objects). Counts its renders per key.
+ */
+const usageRenders = new Map<number, number>()
+const UsageCellProbe = defineComponent({
+  props: { row: { type: Object as PropType<ApiKey>, required: true }, slots: { type: Object as PropType<Slots>, required: true } },
+  setup(props) {
+    return () => {
+      usageRenders.set(props.row.id, (usageRenders.get(props.row.id) ?? 0) + 1)
+      return h('div', props.slots['cell-usage']?.({ value: undefined, row: props.row }))
+    }
+  },
+})
+
 const DataTableStub = {
   name: 'DataTable',
+  components: { UsageCellProbe },
   props: { columns: Array, data: Array, selectedKeys: Array, selectable: Boolean, sort: Object },
   emits: ['sort', 'update:selectedKeys'],
   template: `
@@ -196,6 +212,9 @@ const DataTableStub = {
           <slot name="cell-group" :value="row.group" :row="row" />
         </div>
         <slot name="cell-actions" :row="row" />
+        <div data-test="key-usage">
+          <UsageCellProbe :row="row" :slots="$slots" />
+        </div>
         <div data-test="current-concurrency">
           <slot name="cell-current_concurrency" :value="row.current_concurrency" :row="row" />
         </div>
@@ -492,6 +511,66 @@ describe('user KeysView column settings', () => {
     await wrapper.get('button[title="Refresh"]').trigger('click')
     await flushPromises()
     expect(table.props('selectedKeys')).toEqual([])
+    wrapper.unmount()
+  })
+
+  // Round 20 (p2 §3.5): a refresh re-renders only what changed. A row whose record is unchanged keeps its object (the
+  // table skips a row whose props are the same), and the page keeps its array when nothing changed.
+  it('keeps unchanged records across a refresh and takes the changed ones', async () => {
+    const page = () => ({ items: [createApiKey(), { ...createApiKey(), id: 2, name: 'Second' }], total: 2, pages: 1 })
+    listKeys.mockResolvedValue(page())
+    const wrapper = await mountView()
+    const table = wrapper.findComponent({ name: 'DataTable' })
+    const first = table.props('data') as ApiKey[]
+    const selected = table.props('selectedKeys')
+
+    listKeys.mockResolvedValue(page())
+    await wrapper.get('button[title="Refresh"]').trigger('click')
+    await flushPromises()
+    expect(table.props('data')).toBe(first)
+    expect(table.props('selectedKeys')).toBe(selected)
+
+    const changed = page()
+    changed.items[1] = { ...changed.items[1], name: 'Renamed' }
+    listKeys.mockResolvedValue(changed)
+    await wrapper.get('button[title="Refresh"]').trigger('click')
+    await flushPromises()
+    const next = table.props('data') as ApiKey[]
+    expect(next).not.toBe(first)
+    expect(next[0]).toBe(first[0])
+    expect(next[1]).not.toBe(first[1])
+    expect(next[1].name).toBe('Renamed')
+    expect(wrapper.text()).toContain('Renamed')
+    wrapper.unmount()
+  })
+
+  it('updates each key\'s usage figures where they changed and drops the figures of keys that left', async () => {
+    listKeys.mockResolvedValue({ items: [createApiKey(), { ...createApiKey(), id: 2, name: 'Second' }], total: 2, pages: 1 })
+    getDashboardApiKeysUsage.mockResolvedValue({ stats: {
+      1: { api_key_id: 1, today_actual_cost: 1, total_actual_cost: 10 },
+      2: { api_key_id: 2, today_actual_cost: 2, total_actual_cost: 20 },
+    } })
+    usageRenders.clear()
+    const wrapper = await mountView()
+    const usage = () => wrapper.findAll('[data-test="key-usage"]').map((cell) => cell.text().replace(/\s+/g, ' '))
+    expect(usage()).toEqual(['keys.today$1.0000keys.total$10.0000', 'keys.today$2.0000keys.total$20.0000'])
+
+    getDashboardApiKeysUsage.mockResolvedValue({ stats: {
+      1: { api_key_id: 1, today_actual_cost: 1, total_actual_cost: 10 },
+      2: { api_key_id: 2, today_actual_cost: 3, total_actual_cost: 21 },
+    } })
+    const rendersBefore = new Map(usageRenders)
+    await wrapper.get('button[title="Refresh"]').trigger('click')
+    await flushPromises()
+    expect(usage()).toEqual(['keys.today$1.0000keys.total$10.0000', 'keys.today$3.0000keys.total$21.0000'])
+    // Only key 2's cell rendered again (review #14: replacing the whole figures map re-renders every row's cell).
+    expect(usageRenders.get(1)).toBe(rendersBefore.get(1))
+    expect(usageRenders.get(2)).toBeGreaterThan(rendersBefore.get(2)!)
+
+    getDashboardApiKeysUsage.mockResolvedValue({ stats: { 2: { api_key_id: 2, today_actual_cost: 3, total_actual_cost: 21 } } })
+    await wrapper.get('button[title="Refresh"]').trigger('click')
+    await flushPromises()
+    expect(usage()).toEqual(['keys.today$0.0000keys.total$0.0000', 'keys.today$3.0000keys.total$21.0000'])
     wrapper.unmount()
   })
 

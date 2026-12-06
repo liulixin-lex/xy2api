@@ -14,7 +14,12 @@
 
     <!-- 公告列表 Modal -->
     <Teleport to="body">
-      <Transition name="modal-fade">
+      <Transition
+        name="modal-fade"
+        @before-leave="listLayerHooks.onBeforeLeave"
+        @after-leave="listLayerHooks.onAfterLeave"
+        @leave-cancelled="listLayerHooks.onLeaveCancelled"
+      >
         <div
           v-if="isModalOpen"
           class="ann-overlay"
@@ -187,7 +192,12 @@
 
     <!-- 公告详情 Modal -->
     <Teleport to="body">
-      <Transition name="modal-fade">
+      <Transition
+        name="modal-fade"
+        @before-leave="detailLayerHooks.onBeforeLeave"
+        @after-leave="detailLayerHooks.onAfterLeave"
+        @leave-cancelled="detailLayerHooks.onLeaveCancelled"
+      >
         <div
           v-if="detailModalOpen && selectedAnnouncement"
           class="ann-overlay"
@@ -326,6 +336,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onBeforeUnmount, watch } from 'vue'
+import { useLayerRootClass, ROOT_LAYER_OPEN } from '@/utils/rootClass'
 import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
 import { marked } from 'marked'
@@ -363,6 +374,10 @@ const detailCardRef = ref<HTMLElement | null>(null)
 const isModalOpen = ref(false)
 const detailModalOpen = ref(false)
 const selectedAnnouncement = ref<UserAnnouncement | null>(null)
+// Either announcement overlay in <body> is a layer above the page (theme/phone.css: the tab bar steps aside until it
+// has faded out).
+const listLayerHooks = useLayerRootClass(ROOT_LAYER_OPEN, () => isModalOpen.value)
+const detailLayerHooks = useLayerRootClass(ROOT_LAYER_OPEN, () => detailModalOpen.value && !!selectedAnnouncement.value)
 
 // Methods
 function renderMarkdown(content: string): string {

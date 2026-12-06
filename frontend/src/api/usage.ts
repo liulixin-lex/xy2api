@@ -20,27 +20,22 @@ import type {
 
 // ==================== Dashboard Types ====================
 
-export interface PlatformDashboardStats {
+export interface PlatformTodayStats {
   platform: string
-  total_requests: number
-  total_tokens: number
-  total_actual_cost: number
   today_requests: number
   today_tokens: number
   today_actual_cost: number
 }
 
-export interface UserDashboardStats {
+export interface PlatformDashboardStats extends PlatformTodayStats {
+  total_requests: number
+  total_tokens: number
+  total_actual_cost: number
+}
+
+interface DashboardCurrentStats {
   total_api_keys: number
   active_api_keys: number
-  total_requests: number
-  total_input_tokens: number
-  total_output_tokens: number
-  total_cache_creation_tokens: number
-  total_cache_read_tokens: number
-  total_tokens: number
-  total_cost: number // 标准计费
-  total_actual_cost: number // 实际扣除
   today_requests: number
   today_input_tokens: number
   today_output_tokens: number
@@ -49,10 +44,37 @@ export interface UserDashboardStats {
   today_tokens: number
   today_cost: number // 今日标准计费
   today_actual_cost: number // 今日实际扣除
-  average_duration_ms: number
   rpm: number // 近5分钟平均每分钟请求数
   tpm: number // 近5分钟平均每分钟Token数
+}
+
+export interface UserDashboardStats extends DashboardCurrentStats {
+  total_requests: number
+  total_input_tokens: number
+  total_output_tokens: number
+  total_cache_creation_tokens: number
+  total_cache_read_tokens: number
+  total_tokens: number
+  total_cost: number // 标准计费
+  total_actual_cost: number // 实际扣除
+  average_duration_ms: number
   by_platform?: PlatformDashboardStats[]
+}
+
+interface DashboardDay {
+  user_id: number
+  today_start: string
+  today_duration_sum_ms: number
+  today_duration_count: number
+}
+
+export interface UserDashboardBaseline extends UserDashboardStats, DashboardDay {
+  total_duration_sum_ms: number
+  total_duration_count: number
+}
+
+export interface UserDashboardTodayStats extends DashboardCurrentStats, DashboardDay {
+  by_platform?: PlatformTodayStats[]
 }
 
 export interface TrendParams {
@@ -148,16 +170,20 @@ export async function list(
   return data
 }
 
+type UsagePageWithoutTotal = Pick<PaginatedResponse<UsageLog>, 'items' | 'page' | 'page_size'> & { has_more: boolean }
+
 /**
  * Get usage logs with advanced query parameters
  * @param params - Query parameters for filtering and pagination
  * @returns Paginated list of usage logs
  */
+export function query(params: UsageQueryParams & { exact_total: false }, config?: { signal?: AbortSignal }): Promise<UsagePageWithoutTotal>
+export function query(params: UsageQueryParams & { exact_total?: true }, config?: { signal?: AbortSignal }): Promise<PaginatedResponse<UsageLog>>
 export async function query(
-  params: UsageQueryParams & { sort_by?: string; sort_order?: 'asc' | 'desc' },
+  params: UsageQueryParams & { exact_total?: boolean },
   config: { signal?: AbortSignal } = {}
-): Promise<PaginatedResponse<UsageLog>> {
-  const { data } = await apiClient.get<PaginatedResponse<UsageLog>>('/usage', {
+): Promise<PaginatedResponse<UsageLog> | UsagePageWithoutTotal> {
+  const { data } = await apiClient.get<PaginatedResponse<UsageLog> | UsagePageWithoutTotal>('/usage', {
     ...config,
     params
   })
@@ -262,8 +288,11 @@ export async function getById(id: number): Promise<UsageLog> {
  * Get user dashboard statistics
  * @returns Dashboard statistics for current user
  */
-export async function getDashboardStats(): Promise<UserDashboardStats> {
-  const { data } = await apiClient.get<UserDashboardStats>('/usage/dashboard/stats')
+export function getDashboardStats(): Promise<UserDashboardStats>
+export function getDashboardStats(scope: 'full'): Promise<UserDashboardBaseline | UserDashboardStats>
+export function getDashboardStats(scope: 'today'): Promise<UserDashboardTodayStats | UserDashboardStats>
+export async function getDashboardStats(scope?: 'today' | 'full'): Promise<UserDashboardStats | UserDashboardTodayStats> {
+  const { data } = await apiClient.get<UserDashboardStats | UserDashboardTodayStats>('/usage/dashboard/stats', { params: { scope } })
   return data
 }
 

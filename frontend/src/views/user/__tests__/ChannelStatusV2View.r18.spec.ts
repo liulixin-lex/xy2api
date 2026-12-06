@@ -3,7 +3,8 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ref } from 'vue'
+import { reactive, ref } from 'vue'
+import * as scheduler from '@/composables/useRefreshScheduler'
 
 import type { MonitorHealth, MonitorMetric } from '@/api/channelMonitorV2'
 import ChannelStatusV2View from '../ChannelStatusV2View.vue'
@@ -27,11 +28,17 @@ const api = vi.hoisted(() => ({
   getErrors: vi.fn(),
   getUsers: vi.fn(),
 }))
-const viewer = vi.hoisted(() => ({ isAdmin: false, throughputHidden: true, tab: 'models' }))
+const initialViewer = { id: 1, isAdmin: false, operator: false, channels: false, throughputHidden: true, tab: 'models' }
+const viewer = reactive({ ...initialViewer })
+const ensureLoaded = vi.fn()
 vi.mock('@/api/channelMonitorV2', () => api)
 vi.mock('vue-router', () => ({ useRoute: () => ({ query: { tab: viewer.tab } }), useRouter: () => ({ replace: vi.fn() }) }))
-vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ isAdmin: viewer.isAdmin, canAccessAdmin: viewer.isAdmin }) }))
-vi.mock('@/stores/adminAccess', () => ({ useAdminAccessStore: () => ({ can: () => viewer.isAdmin, ensureLoaded: vi.fn() }) }))
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({
+  get user() { return { id: viewer.id } },
+  get isAdmin() { return viewer.isAdmin },
+  get canAccessAdmin() { return viewer.isAdmin || viewer.operator },
+}) }))
+vi.mock('@/stores/adminAccess', () => ({ useAdminAccessStore: () => ({ can: () => viewer.channels, ensureLoaded }) }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showError: vi.fn() }) }))
 vi.mock('@/utils/featureFlags', () => ({
   isChannelMonitorThroughputHidden: () => viewer.throughputHidden,
@@ -84,7 +91,7 @@ async function render() {
     global: {
       stubs: {
         AppLayout: { template: '<div><slot /></div>' },
-        PageBar: true,
+        PageBar: { template: '<div><slot name="scope" /><slot name="actions" /></div>' },
         FilterMultiSelect: true,
         Select: true,
         UiSegmented: true,
@@ -102,7 +109,7 @@ async function render() {
 
 afterEach(() => {
   vi.clearAllMocks()
-  Object.assign(viewer, { isAdmin: false, throughputHidden: true, tab: 'models' })
+  Object.assign(viewer, initialViewer)
 })
 
 describe('the KPI band: one track per cell it shows', () => {
@@ -220,5 +227,169 @@ describe('error categories: a category opens only when it has details', () => {
     expect(detail.get('.v2-err__count').text()).toBe('×7')
     expect(rule('.v2-err__detail')).toMatch(/grid-template-columns: subgrid;/)
     wrapper.unmount()
+  })
+})
+
+function pending<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>(done => { resolve = done })
+  return { promise, resolve }
+}
+const catalog = (name: string) => ({ platforms: [{ value: name, label: name }], models: [], groups: [] })
+const ranking = (name: string) => ({ items: [{ rank: 1, user_id: 1, display_label: name, metrics }] })
+
+describe('mounted monitor refreshes', () => {
+  it.each(['permission downgrade', 'account switch'])('clears viewer data and drops late responses on %s', async change => {
+    Object.assign(viewer, { operator: true, channels: true, tab: 'users' })
+    api.getUsers.mockResolvedValueOnce(ranking('Previous viewer'))
+    api.getDimensions.mockResolvedValueOnce(catalog('Previous catalog'))
+    const wrapper = await render()
+    const options = () => wrapper.findAllComponents({ name: 'FilterMultiSelect' })[0].props('options')
+    const oldUsers = pending<ReturnType<typeof ranking>>()
+    const oldCatalog = pending<ReturnType<typeof catalog>>()
+    const newUsers = pending<ReturnType<typeof ranking>>()
+    const newCatalog = pending<ReturnType<typeof catalog>>()
+    try {
+      expect(wrapper.text()).toContain('Previous viewer')
+      expect(options()).toEqual([{ value: 'Previous catalog', label: 'Previous catalog' }])
+      api.getUsers.mockReturnValueOnce(oldUsers.promise).mockReturnValueOnce(newUsers.promise)
+      api.getDimensions.mockReturnValueOnce(oldCatalog.promise).mockReturnValueOnce(newCatalog.promise)
+      await wrapper.get('[data-testid="v2-refresh"]').trigger('click')
+      await flushPromises()
+      expect(api.getUsers).toHaveBeenCalledTimes(2)
+      const oldRankingSignal = api.getUsers.mock.lastCall![2] as AbortSignal
+      const oldCatalogSignal = api.getDimensions.mock.lastCall![2] as AbortSignal
+      if (change === 'account switch') viewer.id++
+      else viewer.channels = false
+      await flushPromises()
+      expect(oldRankingSignal.aborted).toBe(true)
+      expect(oldCatalogSignal.aborted).toBe(true)
+      expect(wrapper.text()).not.toContain('Previous viewer')
+      expect(options()).toEqual([])
+      expect(api.getUsers.mock.lastCall![1]).toBe(change === 'account switch')
+      expect(api.getDimensions.mock.lastCall![1]).toBe(change === 'account switch')
+      newUsers.resolve(ranking('Current viewer'))
+      newCatalog.resolve(catalog('Current catalog'))
+      await flushPromises()
+      oldUsers.resolve(ranking('Late viewer'))
+      oldCatalog.resolve(catalog('Late catalog'))
+      await flushPromises()
+      expect(wrapper.text()).toContain('Current viewer')
+      expect(wrapper.text()).not.toContain('Late viewer')
+      expect(options()).toEqual([{ value: 'Current catalog', label: 'Current catalog' }])
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('starts no request or interval after unmount during the permission lookup', async () => {
+    viewer.operator = true
+    const permissions = pending<void>()
+    ensureLoaded.mockReturnValueOnce(permissions.promise)
+    const timer = vi.spyOn(window, 'setInterval')
+    try {
+      const wrapper = await render()
+      expect(ensureLoaded).toHaveBeenCalledOnce()
+      wrapper.unmount()
+      permissions.resolve()
+      await flushPromises()
+      expect(api.getSnapshot).not.toHaveBeenCalled()
+      expect(api.getMatrix).not.toHaveBeenCalled()
+      expect(api.getDimensions).not.toHaveBeenCalled()
+      expect(timer).not.toHaveBeenCalled()
+    } finally {
+      timer.mockRestore()
+    }
+  })
+
+  it('retains the pending range catalog across metrics reloads, on first load and after a range change', async () => {
+    const initial = pending<ReturnType<typeof catalog>>()
+    const obsolete = pending<ReturnType<typeof catalog>>()
+    const week = pending<ReturnType<typeof catalog>>()
+    api.getDimensions.mockReturnValueOnce(initial.promise).mockReturnValueOnce(obsolete.promise).mockReturnValueOnce(week.promise)
+    const wrapper = await render()
+    const options = () => wrapper.findAllComponents({ name: 'FilterMultiSelect' })[0].props('options')
+    const group = wrapper.getComponent({ name: 'Select' })
+    const range = wrapper.getComponent('[data-testid="v2-range"]')
+    try {
+      const firstSignal = api.getDimensions.mock.lastCall![2] as AbortSignal
+      group.vm.$emit('update:modelValue', 'platform')
+      await flushPromises()
+      expect(firstSignal.aborted).toBe(false)
+      expect(api.getDimensions).toHaveBeenCalledTimes(1)
+      initial.resolve(catalog('90m'))
+      await flushPromises()
+      expect(options()).toEqual([{ value: '90m', label: '90m' }])
+      range.vm.$emit('update:modelValue', '24h')
+      await flushPromises()
+      expect(options()).toEqual([])
+      const obsoleteSignal = api.getDimensions.mock.lastCall![2] as AbortSignal
+      range.vm.$emit('update:modelValue', '7d')
+      await flushPromises()
+      expect(obsoleteSignal.aborted).toBe(true)
+      const [query, , signal] = api.getDimensions.mock.lastCall!
+      expect(query.range).toBe('7d')
+      group.vm.$emit('update:modelValue', 'platform_model')
+      await flushPromises()
+      expect(signal.aborted).toBe(false)
+      expect(api.getDimensions).toHaveBeenCalledTimes(3)
+      week.resolve(catalog('7d'))
+      await flushPromises()
+      obsolete.resolve(catalog('24h'))
+      await flushPromises()
+      expect(options()).toEqual([{ value: '7d', label: '7d' }])
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('retains the displayed snapshot, matrix coverage, buckets and rows when a staged refresh is superseded', async () => {
+    const row = (id: number) => ({
+      group_id: id, platform: 'openai', group_name: 'original', metrics, health,
+      buckets: [{ bucket_start: '2026-11-29T04:00:00Z', metrics, health }],
+    })
+    const original = { items: [row(1), row(2)], coverage: { coverage_complete: true } }
+    api.getMatrix.mockResolvedValueOnce(structuredClone(original))
+    const wrapper = await render()
+    const matrix = wrapper.getComponent({ name: 'RelayPulseMatrix' })
+    const kpi = () => wrapper.get('.v2-kpi__v').text()
+    const before = kpi()
+    let now = 0
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const resume = pending<void>()
+    const yieldTask = vi.spyOn(scheduler, 'yieldToMain').mockReturnValue(resume.promise)
+    try {
+      const changed = {
+        ...row(2), group_name: 'changed',
+        get buckets() {
+          now = 10
+          return [{ ...row(2).buckets[0], metrics: { ...metrics, rpm: 20 } }]
+        },
+      }
+      api.getMatrix.mockResolvedValueOnce({ items: [changed, row(3)], coverage: { coverage_complete: false } })
+      api.getSnapshot.mockResolvedValueOnce({
+        health, config: {}, coverage: { coverage_complete: false }, trend: [], metrics: { ...metrics, error_rate: 0.66 },
+      })
+      await wrapper.get('[data-testid="v2-refresh"]').trigger('click')
+      await flushPromises()
+      expect(yieldTask).toHaveBeenCalledOnce()
+      const unchanged = () => {
+        expect(kpi()).toBe(before)
+        expect(matrix.props('coverage')).toEqual(original.coverage)
+        expect(matrix.props('rows')).toEqual(original.items)
+      }
+      unchanged()
+      api.getSnapshot.mockRejectedValueOnce(new Error('failed replacement'))
+      wrapper.getComponent('[data-testid="v2-range"]').vm.$emit('update:modelValue', '7d')
+      await flushPromises()
+      resume.resolve()
+      await flushPromises()
+      unchanged()
+    } finally {
+      resume.resolve()
+      clock.mockRestore()
+      yieldTask.mockRestore()
+      wrapper.unmount()
+    }
   })
 })

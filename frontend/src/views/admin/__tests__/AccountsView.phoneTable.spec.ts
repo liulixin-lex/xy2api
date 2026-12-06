@@ -183,6 +183,37 @@ describe('AccountsView on a phone (mobile list plan)', () => {
     wrapper.unmount()
   })
 
+  // Round 20, decisions 4 and 5: the phone layout keeps the status's desktop cap (a reason that does not fit folds into
+  // the tip) and draws a page of up to 150 rows whole, so its columns hold the whole page's widths while it scrolls.
+  it('caps the status column and draws up to 150 rows whole in the phone layout', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    const table = wrapper.findComponent({ name: 'DataTable' })
+    expect(table.props('virtualizeThreshold')).toBe(150)
+    const columns = table.props('columns') as Array<{ key: string; wrap?: unknown }>
+    expect(columns.find((column) => column.key === 'status')?.wrap).toBeTruthy()
+    // only the status: the other wrapped columns stay uncapped on a phone, as before
+    expect(columns.filter((column) => column.wrap).map((column) => column.key)).toEqual(['status'])
+    wrapper.unmount()
+  })
+
+  it('windows from 50 rows again on a desktop with a mouse', async () => {
+    window.matchMedia = ((query: string) => ({
+      matches: true,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn()
+    })) as unknown as typeof window.matchMedia
+    const wrapper = mountView()
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'DataTable' }).props('virtualizeThreshold')).toBe(50)
+    wrapper.unmount()
+  })
+
   it('marks a ticked row in the selected background on a phone too', async () => {
     const wrapper = mountView()
     await flushPromises()

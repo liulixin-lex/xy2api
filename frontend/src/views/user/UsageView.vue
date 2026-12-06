@@ -30,7 +30,7 @@
       :trend="trendData"
       :yesterday="yesterdayTrend"
       :range="rangeId"
-      :span="{ start: startDate, end: endDate }"
+      :span="insightSpan"
       :gran="granularity"
       :now="loadedAt"
       :range-text="rangeText"
@@ -38,7 +38,7 @@
       :models-loading="modelStatsLoading"
       :groups="groupStats"
       :endpoints="inboundEndpointStats"
-      :filters="{ model: filters.model, group_id: filters.group_id }"
+      :filters="insightFilters"
       :metric="insightMetric"
       :mode="insightMode"
       :roll="insightRoll"
@@ -217,6 +217,8 @@
           row-open
           :row-class="usageRowClass"
           :data="usageLogs"
+          :result-key="usageAnswerQuery"
+          :inactive="activeTab !== 'usage'"
           :loading="loading"
           :dimmed="usageTransitioning"
           :columns="visibleColumns"
@@ -279,7 +281,7 @@
       :row="openRow"
       :picks="hoverPicks ? undefined : cellPicks"
       @cell-pick="onCellPick"
-      :list="usageLogs.map((r) => r.id)"
+      :list="openList"
       :index="openIndex"
       :show-token-speed="appStore.cachedPublicSettings?.user_usage_token_speed_enabled === true"
       :show-cache-hit-rate="appStore.cachedPublicSettings?.user_usage_cache_hit_rate_enabled === true"
@@ -633,12 +635,22 @@ const buildUsageListParams = (page: number, pageSize: number): UsageQueryParams 
  * (a filter, a page, a sort, the manual refresh) still reads at once. Leaving the page aborts what is in flight.
  */
 const usageTableRef = ref<InstanceType<typeof UsageTable> | null>(null)
+/**
+ * Round 20 (decision 2): the query the rows on screen answer (filters, range, page, size, order), set with the answer
+ * that brings them. The table holds the reader's place through rows for the same query (a refresh) and starts from the
+ * top for another one, also when a refresh leaves none of the old records.
+ */
+const usageListQuery = () => JSON.stringify([normalizedFilters.value, rangeId.value, pagination.page, pagination.page_size, sortState.sort_by, sortState.sort_order])
+const usageAnswerQuery = ref<string | null>(null)
 const liveLogs = useLiveTable<UsageLog>({
   getId: (row) => row.id,
   // Read-only records whose nested values are only replaced whole (round 11, G4): reactive by top-level field.
   shallowRows: true,
   fetchPage: async (signal) => {
+    const query = usageListQuery()
     const res = await usageAPI.query(buildUsageListParams(pagination.page, pagination.page_size), { signal })
+    // The engine aborts what a newer load replaces: an answer that comes back unaborted is the one it takes.
+    if (!signal.aborted) usageAnswerQuery.value = query
     return { items: res.items, total: res.total }
   },
   membershipIntervalMs: REFRESH_MS,
@@ -1107,13 +1119,21 @@ function onBarMore(item: MenuItem) {
 }
 
 /* ---------------- request drawer ---------------- */
+const insightSpan = computed(() => ({ start: startDate.value, end: endDate.value }))
+const insightFilters = computed(() => ({ model: filters.value.model, group_id: filters.value.group_id }))
+/*
+ * Round 20 (review 3, #7): the drawer steps through the rows the table shows, which a refresh joins once measured (and
+ * a scroll has ended), not through an answer the table has not shown yet.
+ */
+const shownLogs = computed<UsageLog[]>(() => (usageTableRef.value?.shownRows as UsageLog[] | undefined) ?? usageLogs.value)
+const openList = computed(() => shownLogs.value.map(row => row.id))
 const openRow = ref<UsageLog | null>(null)
-const openIndex = computed(() => (openRow.value ? usageLogs.value.findIndex((r) => r.id === openRow.value!.id) : -1))
+const openIndex = computed(() => (openRow.value ? shownLogs.value.findIndex((r) => r.id === openRow.value!.id) : -1))
 function openRequest(row: UsageLog) {
   openRow.value = row
 }
 function stepRequest(dir: -1 | 1) {
-  const next = usageLogs.value[openIndex.value + dir]
+  const next = shownLogs.value[openIndex.value + dir]
   if (next) openRow.value = next
 }
 const usageRowClass = (row: UsageLog) => (openRow.value && openRow.value.id === row.id ? 'is-active' : undefined)

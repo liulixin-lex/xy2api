@@ -37,6 +37,12 @@
         :sort="sort"
         :scroll-label="scrollLabel"
         :clickable-rows="rowOpen"
+        window-scroll
+        :virtualize-threshold="40"
+        :overscan="5"
+        :measure-sig="measureSig"
+        :result-key="resultKey"
+        :inactive="inactive"
         @sort="(key, order) => $emit('sort', key, order)"
         @row-click="(row: AdminUsageLog) => rowOpen && $emit('open', row)"
       >
@@ -678,6 +684,13 @@ interface Props {
   headFilters?: Record<string, HeadFilterSpec>
   /** The cells that offer "only this one" (只看此用户 …), with the value each kind filters on now (or none). */
   picks?: CellPicks
+  /**
+   * Round 20 (decision 2): the query the rows answer (passed to DataTable's resultKey). Rows for the same query are a
+   * refresh, even when none of the old records is left; rows for another one are a new result set.
+   */
+  resultKey?: unknown
+  /** Round 20 (review 3, #2): the page hides the list for now (another tab, v-show): passed to DataTable. */
+  inactive?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -708,7 +721,7 @@ const emit = defineEmits<{
   headClear: [columnKey: string]
   cellPick: [kind: CellPickKind, row: AdminUsageLog]
 }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 /**
  * The cells' fixed words (labels, hints, kinds), translated once and then read from a map, not translated again in
  * every row (round 11 review 6: a page is 100 rows of ~18 such words; translating them was ~40% of rendering the cells
@@ -760,9 +773,27 @@ const tableRef = ref<InstanceType<typeof DataTable> | null>(null)
  */
 const isAtTop = () => tableRef.value?.isAtTop() ?? true
 const scrollToTop = () => tableRef.value?.scrollToTop()
-defineExpose({ isAtTop, scrollToTop })
+/**
+ * Round 20 (review 3, #7): the records the table shows, in its order. A refresh's records join the table once measured
+ * (and a scroll under way has ended), so for a moment they are not the page's latest answer: the page's detail drawer
+ * steps through these, the rows the reader sees.
+ */
+const shownRows = computed<AdminUsageLog[]>(() => (tableRef.value?.sortedData as AdminUsageLog[] | undefined) ?? props.data)
+defineExpose({ isAtTop, scrollToTop, shownRows })
 
 const rowKey = (row: AdminUsageLog) => `${row.source ?? 'usage'}:${row.id}`
+
+/*
+ * Round 20: the list windows its rows against the page's scroll above 40 records (DataTable's window-scroll), with the
+ * fully rendered page's columns, heights and reading place. A row's region cell renders the lookup's state, not a field
+ * of the record: the window measures the record again when it changes (measure-sig).
+ */
+const measureSig = (row: AdminUsageLog) => {
+  const look = lookSig.value
+  if (!showIpGeoToolbar.value || !row.ip_address) return look
+  const entry = getEntry(row.ip_address)
+  return `${look}\u0001${entry.status}\u0001${entry.label ?? ''}`
+}
 
 // The region lookup fills the region column (round 18: the IP and its region are two columns).
 const showIpGeoToolbar = computed(() => props.columns.some((col) => col.key === 'ip_geo'))
@@ -843,6 +874,15 @@ const timePart = (value: string) => formatListDateTime(value).split(' ')[1] ?? '
 const datePart = (value: string) => formatListDateTime(value).split(' ')[0] ?? ''
 /** A mouse-first computer (a touch screen beside the mouse included): no "Details" beside the time, as before the plan. */
 const mouseFirst = useMediaQuery(HOVER_PICK_QUERY)
+/*
+ * Round 20 (review 3, #5): what the cells show besides each record's fields: the language and its messages, the page's
+ * display settings (the cache hit rate adds a line to a record whose fields did not change), the phone's identity
+ * column and the detail button's form. Part of every record's measure signature (measureSig): a change measures the
+ * page's records again, off screen too, so a column's widest record and each row's height follow it.
+ */
+const lookSig = computed(() =>
+  [locale?.value ?? '', t('usage.inbound'), props.showCacheHitRate, props.showTokenSpeed, props.showEndToEnd, showFallbackOrigin.value, identityKey.value ?? '', desktop.value, mouseFirst.value].join('\u0001')
+)
 const isAdmin = computed(() => props.viewer === 'admin')
 
 const currentPageIps = computed(() =>

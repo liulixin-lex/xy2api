@@ -1,5 +1,6 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 import { useDebounceFn, useEventListener } from '@vueuse/core'
+import { columnNeedOf } from '@/components/common/dataTable/useColumnFit'
 
 /**
  * A list on paper (batch 3 page guide §1, after the accounts page): from 1024px the whole page scrolls and the table's
@@ -20,8 +21,15 @@ import { useDebounceFn, useEventListener } from '@vueuse/core'
  * after a change (a frame, or more while the browser is busy); until then the table can be wider than its box with
  * columns that fit it (a wider value arriving into the gaps of the narrower one before it). This width is the same
  * before and after the fit.
+ *
+ * Round 20 phase 2: DataTable's fit keeps its gap and boosts in its own stylesheet (dataTable/fitSheet), not on the
+ * wrapper, so the read below finds neither there and would give the drawn width less the blank. The fit's own answer
+ * comes first (columnNeedOf: fitGaps's `need`, read now, by this box); the read from the wrapper stays for a table
+ * whose fit is not attached (and for a table that still carries the values inline).
  */
 export function tableNeed(box: HTMLElement, table: HTMLTableElement): number {
+  const own = columnNeedOf(box)
+  if (own !== null) return own
   const half = parseFloat(box.style.getPropertyValue('--dt-gap-half')) || 0
   let gives = 0
   for (let i = 0; i < box.style.length; i++) {
@@ -317,8 +325,15 @@ export function usePaperList(options: {
     if (rect?.height && rect.top < stickTop()) window.scrollBy({ top: rect.top - stickTop(), behavior: 'auto' })
   }
 
-  /** The layout's classes: the page-scroll mode and the stuck header (listDesk.css). */
-  const layoutClass = computed(() => ({ 'ld-page': pageScroll.value, 'is-head-stuck': pageScroll.value && headStuck.value }))
+  /** The layout's class: the page-scroll mode (listDesk.css). */
+  const layoutClass = computed(() => ({ 'ld-page': pageScroll.value }))
+  /**
+   * The header's class while it is stuck under the bar (listDesk.css), for DataTable's head-class. Round 20 (p2 §3.1):
+   * on the header, not the layout. A class change on the layout restyled the whole list at the moment the header stuck
+   * or came loose (80–170 ms at 4x CPU on 100 rows, a dropped run of frames in mid-scroll); on the header it restyles
+   * the header's cells alone.
+   */
+  const headClass = computed(() => (pageScroll.value && headStuck.value ? 'is-head-stuck' : undefined))
 
-  return { pageScroll, headStuck, layoutClass, scrollToList, remeasure: schedule }
+  return { pageScroll, headStuck, headClass, layoutClass, scrollToList, remeasure: schedule }
 }

@@ -63,7 +63,7 @@ type UsageLogRepository interface {
 	GetRecentRates(ctx context.Context, userID int64) (*usagestats.UsageRates, error)
 
 	// User dashboard stats
-	GetUserDashboardStats(ctx context.Context, userID int64) (*usagestats.UserDashboardStats, error)
+	GetUserDashboardStats(ctx context.Context, userID int64, todayOnly bool) (*usagestats.UserDashboardSnapshot, error)
 	GetAPIKeyDashboardStats(ctx context.Context, apiKeyID int64) (*usagestats.UserDashboardStats, error)
 	GetUserUsageTrendByUserID(ctx context.Context, userID int64, startTime, endTime time.Time, granularity string) ([]usagestats.TrendDataPoint, error)
 	GetUserModelStats(ctx context.Context, userID int64, startTime, endTime time.Time) ([]usagestats.ModelStat, error)

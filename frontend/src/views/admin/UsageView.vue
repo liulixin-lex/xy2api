@@ -132,8 +132,9 @@
         <template #info>
           <template v-if="activeTab !== 'ranking'">
             <span v-if="countShown" data-testid="usage-count">{{ t('common.table.count', { n: (activeTab === 'errors' ? errTotal : usageTotal).toLocaleString() }) }}</span>
+            <span v-else-if="reservedCount !== null" class="usage-count-reserved invisible" aria-hidden="true">{{ t('common.table.count', { n: reservedCount.toLocaleString() }) }}</span>
             <template v-if="hiddenSort">
-              <span v-if="countShown" class="table-toolbar__sep" aria-hidden="true">·</span>
+              <span v-if="countShown || reservedCount !== null" class="table-toolbar__sep" :class="{ invisible: !countShown }" aria-hidden="true">·</span>
               <TableSortHint :label="hiddenSort.label" :order="hiddenSort.order" />
             </template>
           </template>
@@ -167,6 +168,8 @@
           show-end-to-end
           :ip-toolbar-to="desktopView ? '#ux-ipgeo-slot' : undefined"
           :data="usageRows"
+          :result-key="usageAnswer?.query"
+          :inactive="activeTab !== 'usage'"
           :loading="usageLoading"
           :columns="visibleColumns"
           :server-side-sort="true"
@@ -615,6 +618,13 @@ const usageTotalExact = computed(() => {
   return !!answer && usageTotalIsExact(answer.filters, answer)
 })
 const countShown = computed(() => activeTab.value === 'errors' || usageTotalExact.value)
+// Keep the previous count's exact width in the wrapping phone toolbar while its replacement is pending.
+const reservedCount = computed(() => {
+  const last = usageAnswer.value
+  return usageLoading.value && !currentUsageAnswer.value && last && usageTotalIsExact(last.filters, last)
+    ? last.total
+    : null
+})
 /**
  * The pagination's total. While a page is on its way (or failed) it shows the page asked for as an open range, and
  * "next" goes no further than the last answer for this list showed pages for: never past a page not yet answered
@@ -1406,14 +1416,18 @@ const insightSpan = computed(() => ({ start: startDate.value, end: endDate.value
 const insightModels = computed(() => ({ requested: requestedModelStats.value, upstream: upstreamModelStats.value, mapping: mappingModelStats.value }))
 const insightEndpoints = computed(() => ({ inbound: inboundEndpointStats.value, upstream: upstreamEndpointStats.value, path: endpointPathStats.value }))
 const insightWindows = computed(() => ({ model: { ...modelWindows }, group: groupWindow.value, endpoint: endpointWindow.value }))
-const openList = computed(() => usageRows.value.map(usageRowId))
-
-/* The request drawer: the row as the list returned it; J / K walk the page. */
+/*
+ * The request drawer: the row as the list returned it; J / K walk the page. Round 20 (review 3, #7): the rows the table
+ * shows, which a refresh joins once measured (and a scroll has ended): the drawer's list, place and steps are the rows
+ * the reader sees, not an answer the table has not shown yet.
+ */
+const shownUsageRows = computed(() => usageTableRef.value?.shownRows ?? usageRows.value)
+const openList = computed(() => shownUsageRows.value.map(usageRowId))
 const openRow = ref<AdminUsageLog | null>(null)
-const openIndex = computed(() => (openRow.value ? usageRows.value.findIndex((r) => usageRowId(r) === usageRowId(openRow.value!)) : -1))
+const openIndex = computed(() => (openRow.value ? shownUsageRows.value.findIndex((r) => usageRowId(r) === usageRowId(openRow.value!)) : -1))
 const openRequest = (row: AdminUsageLog) => { openRow.value = row }
 const stepRequest = (dir: -1 | 1) => {
-  const next = usageRows.value[openIndex.value + dir]
+  const next = shownUsageRows.value[openIndex.value + dir]
   if (next) openRow.value = next
 }
 
@@ -1449,3 +1463,8 @@ watch(modelDistributionSource, (source) => {
 
 defineExpose({ requestedModelStats, refreshData, applyCustom })
 </script>
+
+<style scoped>
+/* TableToolbar inserts its status separator after a nonempty info slot. Reserve that gap too. */
+.usage-count-reserved + :deep(.table-toolbar__sep) { visibility: hidden; }
+</style>

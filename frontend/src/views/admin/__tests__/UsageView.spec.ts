@@ -5,7 +5,7 @@ vi.mock('@/components/usage/UsageExportTasks.vue', async () => {
 })
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { defineComponent, ref } from 'vue'
+import { defineComponent, h, ref } from 'vue'
 
 import UsageView from '../UsageView.vue'
 // Round 19: the page's reads pass { signal } (aborted when a newer read or leaving the page replaces them); call
@@ -1775,6 +1775,64 @@ describe('admin UsageView · what a reload leaves alone', () => {
     await flushPromises()
     expect(table().props('dimmed')).toBe(true)
     expect(table().props('rowClass')(row, 0) ?? '').not.toContain('opacity-60')
+    w.unmount()
+  })
+})
+
+// Round 20, review 3: #7 the request drawer walks the rows the table shows (a refresh joins the table once measured and
+// once a scroll has ended: for a moment the page's newer answer is not what the reader sees); #2 the table is told when
+// another tab hides it.
+describe('admin UsageView drawer and the rows the table shows', () => {
+  const shownRows = ref<unknown[]>([])
+  const TableShowing = defineComponent({
+    name: 'UsageTable',
+    props: ['columns', 'data', 'inactive', 'headFilters', 'picks', 'showCacheHitRate', 'showTokenSpeed', 'viewer', 'rowOpen'],
+    emits: ['open', 'userClick'],
+    setup(_, { expose }) {
+      expose({ shownRows, isAtTop: () => true, scrollToTop: () => {} })
+      return () => h('div')
+    },
+  })
+  const mountView = () => mount(UsageView, {
+    global: { stubs: {
+      AppLayout: AppLayoutStub, UsageStatsCards: true, UsageInsightPaper: true, UsageRequestDrawer: true, UsageFilters: UsageFiltersStub, UsageTable: TableShowing,
+      UsageExportProgress: true, UsageCleanupDialog: true, UserBalanceHistoryModal: true, Pagination: true, Select: true,
+      DateRangePicker: true, Icon: true, TokenUsageTrend: true, ModelDistributionChart: true, GroupDistributionChart: true,
+      EndpointDistributionChart: true, UserTokenRanking: true, Teleport: true, OpsErrorLogTable: true,
+    } },
+  })
+  const record = (id: number) => ({ id, source: 'usage', created_at: '2026-01-01T00:00:00Z' })
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    list.mockReset().mockResolvedValue({ items: [record(1), record(2)], total: 2, pages: 1 })
+    getStats.mockReset().mockResolvedValue({ total_requests: 0, total_input_tokens: 0, total_output_tokens: 0, total_cache_tokens: 0, total_tokens: 0, total_cost: 0, total_actual_cost: 0, average_duration_ms: 0 })
+    getSnapshotV2.mockReset().mockResolvedValue({ trend: [], models: [], groups: [] })
+    getModelStats.mockReset().mockResolvedValue({ models: [] })
+    listErrorLogs.mockReset().mockResolvedValue({ items: [], total: 0 })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('steps through the rows on screen, and the table hears when the errors tab hides it', async () => {
+    const w = mountView()
+    await flushPromises()
+    const table = w.findComponent(TableShowing)
+    expect(table.props('inactive')).toBe(false)
+    // Record 9 is still on screen; the page's newer answer (records 1 and 2) left it out.
+    shownRows.value = [record(9), record(1), record(2)]
+    table.vm.$emit('open', record(9))
+    await flushPromises()
+    const drawer = w.findComponent({ name: 'UsageRequestDrawer' })
+    expect(drawer.props('list')).toEqual(['usage:9', 'usage:1', 'usage:2'])
+    expect(drawer.props('index')).toBe(0)
+    drawer.vm.$emit('step', 1)
+    await flushPromises()
+    expect(w.findComponent({ name: 'UsageRequestDrawer' }).props('row')).toMatchObject({ id: 1 })
+    ;(w.vm as any).switchTab('errors')
+    await flushPromises()
+    expect(table.props('inactive')).toBe(true)
     w.unmount()
   })
 })

@@ -1,5 +1,5 @@
 <template>
-  <div ref="rootRef" class="account-status" data-test="account-status" :data-state="view.state" v-tip="tip">
+  <div ref="rootRef" class="account-status" data-test="account-status" :data-state="view.state" :data-stop="stopsTap ? '' : undefined" v-tip="tip" @pointerdown="onPress" @click="onTap">
     <span class="status-dot" :class="`status-dot--${view.tone}`" aria-hidden="true"></span>
     <component
       :is="view.state === 'temp' ? 'button' : 'span'"
@@ -17,7 +17,7 @@
     >
       {{ view.label }}<span v-if="view.code" class="account-status__code">{{ view.code }}</span>
     </component>
-    <span v-if="detail" ref="detailRef" class="account-status__detail" :class="{ 'is-folded': detailFolded }">{{ detail }}</span>
+    <span v-if="detail" ref="detailRef" class="account-status__detail" :class="{ 'is-folded': detailFolded, 'is-countdown': !!remaining }">{{ detail }}<span v-if="countdownPad" ref="padRef" class="account-status__pad" aria-hidden="true">{{ countdownPad }}</span></span>
   </div>
 </template>
 
@@ -35,9 +35,10 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { StatusDotTone } from '@/components/common/StatusDot.vue'
 import { currentTime, useLiveClock } from '@/composables/useLiveClock'
+import { usePointerCoarse } from '@/composables/usePointerCoarse'
 import { IQ_GATE_KEY_PREFIX } from '@/components/admin/account/iqCheckPresentation'
 import type { Account } from '@/types'
-import { vTip } from '@/utils/tip'
+import { showTipNow, vTip } from '@/utils/tip'
 import { activeStreamOnly, streamOnlyRemaining, type AccountCapabilityLearned } from '@/utils/accountCapability'
 import { formatRemaining, formatShortTime, msLeft } from './accountTime'
 import { unwatchWidth, watchWidth } from './sharedResize'
@@ -79,24 +80,38 @@ const modelLimits = computed<ModelLimit[]>(() => {
     .map(([model, info]) => ({ model, reset_at: info.rate_limit_reset_at }))
 })
 
+/** The countdown's time left ("1h 9m"), while the state has an end time still ahead. */
+const remaining = computed(() => {
+  if (view.value.state === 'error' || !view.value.until) return ''
+  const ms = left(view.value.until)
+  return ms === null ? '' : formatRemaining(t, ms)
+})
 const detail = computed(() => {
   const state = view.value.state
   if (state === 'error') return props.account.error_message?.trim() ?? ''
-  if (view.value.until) {
-    const ms = left(view.value.until)
-    return ms === null ? '' : t('admin.accounts.table.statusUntil', { time: formatRemaining(t, ms) })
-  }
+  if (view.value.until) return remaining.value ? t('admin.accounts.table.statusUntil', { time: remaining.value }) : ''
   if (modelLimits.value.length) return t('admin.accounts.table.modelLimits', { n: modelLimits.value.length })
   return ''
 })
+/**
+ * Round 20: the countdown keeps its width while it runs, so its column stays still (it ticks on the page's clock, also
+ * while the list scrolls). Its figures are tabular, and each number of the time takes two figures' room: an unseen "0"
+ * at the line's end for each number written with one ("1h 9m" as wide as "1h 10m"). Nothing seen moves; only a change
+ * of unit (an hour or a day left) changes the width.
+ */
+const countdownPad = computed(() => '0'.repeat((remaining.value.match(/\d+/g) ?? []).reduce((n, run) => n + Math.max(0, 2 - run.length), 0)))
 
 const rootRef = ref<HTMLElement | null>(null)
 const detailRef = ref<HTMLElement | null>(null)
+const padRef = ref<HTMLElement | null>(null)
 const detailFolded = ref(false)
-/** Whether the detail line is wider than its column (measured the same folded or not: it keeps its box). */
+/**
+ * Whether the detail line is wider than its column (measured the same folded or not: it keeps its box). The countdown's
+ * unseen pad does not count: the line folds exactly when its words do not fit.
+ */
 const measureDetail = () => {
   const el = detailRef.value
-  detailFolded.value = !!el && el.scrollWidth > el.clientWidth
+  detailFolded.value = !!el && el.scrollWidth - (padRef.value?.offsetWidth ?? 0) > el.clientWidth
 }
 /**
  * Measured in the observer's first report, right after layout: a whole page of these cells mounting at once must not
@@ -124,6 +139,14 @@ onBeforeUnmount(() => {
   watching = false
 })
 
+/**
+ * The learned stream-only entries still ahead (review 3, #12): on the page's shared clock while one is, so the status
+ * stops having a tip (and taking taps) once the last expires; the tip and hasTip read this one answer.
+ */
+const learnedLimits = computed(() => {
+  const learned = (props.account as Account & { capability_learned?: AccountCapabilityLearned[] | null }).capability_learned
+  return activeStreamOnly(learned, currentTime()).length ? activeStreamOnly(learned, now.value) : []
+})
 const tip = () => {
   const lines: string[] = []
   if (view.value.state === 'error' && props.account.error_message) lines.push(props.account.error_message)
@@ -135,12 +158,46 @@ const tip = () => {
   }
   for (const limit of modelLimits.value) lines.push(t('admin.accounts.status.modelRateLimitedUntil', { model: limit.model, time: formatShortTime(limit.reset_at) }))
   // Round 18: a learned stream-only limit is a column of its own (optional, "能力"); the status's tip still says it.
-  const learned = activeStreamOnly((props.account as Account & { capability_learned?: AccountCapabilityLearned[] | null }).capability_learned, currentTime())
+  const learned = learnedLimits.value
   if (learned.length) {
     const { unit, n } = streamOnlyRemaining(learned, currentTime())
     lines.push(`${t('admin.resilience.capability.badge')} · ${t('admin.resilience.capability.left', { time: t(`admin.resilience.capability.${unit}`, { n }) })}`)
   }
   return lines.join('\n')
+}
+/**
+ * Round 20: a tap on the status shows its tip (showTipNow): a touch screen has no hover, and a reason wider than the
+ * cap is folded into the tip (a phone keeps the cap from round 20). While there is a tip, a touch screen's status
+ * carries `data-stop`, so the tap does not open the drawer as well (AccountsView's ROW_CONTROLS). A mouse is as before:
+ * hovering shows the tip and a click opens the drawer. The temp state's own button keeps its dialog.
+ * Review 3 (#13): what counts is the pointer that pressed, not only the device's primary one: a mouse on a touch-first
+ * device clicks as on a desktop (the drawer opens; its press takes `data-stop` off before the click), and only a
+ * touch or pen activation that shows the tip is kept from the row.
+ */
+const coarse = usePointerCoarse()
+/** Whether tip() writes anything, without writing it (a touch screen asks it of every row as the page draws them). */
+const hasTip = computed(() => {
+  const account = props.account
+  const state = view.value.state
+  return (
+    (state === 'error' && !!account.error_message) ||
+    (state === 'temp' && !!account.temp_unschedulable_reason) ||
+    !!view.value.until ||
+    modelLimits.value.length > 0 ||
+    learnedLimits.value.length > 0
+  )
+})
+/** The kind of the last press on the status ('' before any: the device's primary pointer then). */
+const pressedBy = ref('')
+const onPress = (event: PointerEvent) => {
+  pressedBy.value = event.pointerType ?? ''
+}
+const stopsTap = computed(() => coarse.value && hasTip.value && pressedBy.value !== 'mouse')
+const onTap = (event: MouseEvent) => {
+  // The click's own pointer where the browser gives it (a click is a PointerEvent), else the press before it.
+  const by = (event as PointerEvent).pointerType || pressedBy.value
+  if (!coarse.value || by === 'mouse' || !hasTip.value || (event.target as Element | null)?.closest('button')) return
+  showTipNow(event.currentTarget)
 }
 </script>
 
@@ -211,6 +268,14 @@ const tip = () => {
   font-size: var(--font-size-small);
   line-height: var(--line-height-small);
   white-space: nowrap;
+}
+/* Round 20: a countdown's figures are of one width; its pad holds the room of the figures a shorter time leaves out. */
+.account-status__detail.is-countdown {
+  font-variant-numeric: tabular-nums;
+}
+.account-status__pad {
+  visibility: hidden;
+  user-select: none;
 }
 /* Folded: out of the flow and unseen, still laid out in its column's width so it measures the same. */
 .account-status__detail.is-folded {

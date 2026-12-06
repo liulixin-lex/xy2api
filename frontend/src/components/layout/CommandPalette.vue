@@ -1,6 +1,11 @@
 <template>
   <Teleport to="body">
-    <Transition name="modal" @after-leave="restoreFocus">
+    <Transition
+      name="modal"
+      @before-leave="layerHooks.onBeforeLeave"
+      @after-leave="afterLeave"
+      @leave-cancelled="layerHooks.onLeaveCancelled"
+    >
       <div
         v-if="open"
         ref="rootRef"
@@ -81,6 +86,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useLayerRootClass, ROOT_LAYER_OPEN } from '@/utils/rootClass'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/icons/Icon.vue'
@@ -94,6 +100,8 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const { open, entries, closePalette, togglePalette } = useCommandPalette()
+/** The palette in <body> is a layer above the page (theme/phone.css: the tab bar steps aside until it has faded out) */
+const layerHooks = useLayerRootClass(ROOT_LAYER_OPEN, () => open.value)
 /** The page's metric: the scrim and the glass take its light (mounted on body, away from the page's own) */
 const shellMetric = useCurrentShellMetric()
 /** A phone (≤820px): the palette rises from the bottom edge as the shell's sheet; its field still takes focus first */
@@ -136,6 +144,11 @@ watch(activeIndex, async (index) => {
 function restoreFocus() {
   if (previousFocus?.isConnected) previousFocus.focus()
   previousFocus = null
+}
+
+function afterLeave() {
+  layerHooks.onAfterLeave()
+  restoreFocus()
 }
 
 function go(entry: CommandEntry) {

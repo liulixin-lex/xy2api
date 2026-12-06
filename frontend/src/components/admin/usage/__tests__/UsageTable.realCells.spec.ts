@@ -87,7 +87,7 @@ describe('UsageTable real cells: long identities wrap only at their natural poin
     expect(email.element.textContent).toBe(LONG_EMAIL)
     const box = td.querySelector<HTMLElement>('.dt-wrap')!
     expect(box).not.toBeNull()
-    expect(box.style.maxWidth).toMatch(/^calc\(180px \+ var\(--dt-boost-\d+, 0px\)\)$/)
+    expect(box.style.maxWidth).toMatch(/^calc\(180px \+ var\(--dt-boost, 0px\)\)$/)
     expect(getComputedStyle(box).whiteSpace).toBe('normal')
     const bt = email.get('.bt').element
     expect(bt.classList.contains('bt--email')).toBe(true)
@@ -97,7 +97,7 @@ describe('UsageTable real cells: long identities wrap only at their natural poin
     expect(email.findAll('.bt-part').map((p) => p.text())).toEqual([LONG_EMAIL.slice(0, LONG_EMAIL.indexOf('@')), LONG_EMAIL.slice(LONG_EMAIL.indexOf('@'))])
     // the key name, a column further, wraps in its own 150px box, at its natural points only
     const keyTd = w.findAll('tbody tr td')[1].element
-    expect(keyTd.querySelector<HTMLElement>('.dt-wrap')!.style.maxWidth).toMatch(/^calc\(150px \+ var\(--dt-boost-\d+, 0px\)\)$/)
+    expect(keyTd.querySelector<HTMLElement>('.dt-wrap')!.style.maxWidth).toMatch(/^calc\(150px \+ var\(--dt-boost, 0px\)\)$/)
     const key = w.get('[data-testid="usage-key-name"] .bt')
     expect(key.element.textContent).toBe(LONG_KEY)
     expect(key.classes()).toContain('bt--slug')
@@ -109,7 +109,7 @@ describe('UsageTable real cells: long identities wrap only at their natural poin
     const w = await mountTable({ viewer: 'user', columns: USER_COLUMNS, showAccountBilling: false })
     const cells = w.findAll('tbody tr td')
     expect(cells[0].element.classList.contains('sticky-col')).toBe(true)
-    expect(cells[0].element.querySelector<HTMLElement>('.dt-wrap')!.style.maxWidth).toMatch(/^calc\(150px \+ var\(--dt-boost-\d+, 0px\)\)$/)
+    expect(cells[0].element.querySelector<HTMLElement>('.dt-wrap')!.style.maxWidth).toMatch(/^calc\(150px \+ var\(--dt-boost, 0px\)\)$/)
     const key = cells[0].get('[data-testid="usage-key-name"] .bt')
     expect(key.element.textContent).toBe(LONG_KEY)
     expect(getComputedStyle(key.element).wordBreak).toBe('keep-all')

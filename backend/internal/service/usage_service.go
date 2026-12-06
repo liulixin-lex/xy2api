@@ -300,8 +300,8 @@ func (s *UsageService) GetRecentRates(ctx context.Context, userID int64) (*usage
 }
 
 // GetUserDashboardStats returns per-user dashboard summary stats.
-func (s *UsageService) GetUserDashboardStats(ctx context.Context, userID int64) (*usagestats.UserDashboardStats, error) {
-	stats, err := s.usageRepo.GetUserDashboardStats(ctx, userID)
+func (s *UsageService) GetUserDashboardStats(ctx context.Context, userID int64, todayOnly bool) (*usagestats.UserDashboardSnapshot, error) {
+	stats, err := s.usageRepo.GetUserDashboardStats(ctx, userID, todayOnly)
 	if err != nil {
 		return nil, fmt.Errorf("get user dashboard stats: %w", err)
 	}

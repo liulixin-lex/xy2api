@@ -885,14 +885,58 @@ func (s *UsageLogRepoSuite) TestDashboardStatsWithRange_Fallback() {
 func (s *UsageLogRepoSuite) TestGetUserDashboardStats() {
 	user := mustCreateUser(s.T(), s.client, &service.User{Email: "userdash@test.com"})
 	apiKey := mustCreateApiKey(s.T(), s.client, &service.APIKey{UserID: user.ID, Key: "sk-userdash", Name: "k"})
-	account := mustCreateAccount(s.T(), s.client, &service.Account{Name: "acc-userdash"})
+	account := mustCreateAccount(s.T(), s.client, &service.Account{Name: "both", Platform: "anthropic"})
+	historical := mustCreateAccount(s.T(), s.client, &service.Account{Name: "historical", Platform: "gemini"})
+	newToday := mustCreateAccount(s.T(), s.client, &service.Account{Name: "today", Platform: "openai"})
+	start := timezone.Today()
+	before := start.Add(-time.Second)
+	zero, ninety, oneTwenty := 0, 90, 120
+	for _, row := range []struct {
+		accountID int64
+		created   time.Time
+		cost      float64
+		duration  *int
+	}{
+		{account.ID, before, 7, &ninety},
+		{historical.ID, before, 5, nil},
+		{account.ID, start, 1, &zero},
+		{newToday.ID, start, 3, &oneTwenty},
+		{account.ID, start, -0.5, nil},
+		{account.ID, start, 0, nil},
+	} {
+		_, err := s.repo.Create(s.ctx, &service.UsageLog{UserID: user.ID, APIKeyID: apiKey.ID, AccountID: row.accountID,
+			RequestID: uuid.NewString(), Model: "m", CreatedAt: row.created, DurationMs: row.duration, InputTokens: 2,
+			OutputTokens: 3, CacheCreationTokens: 5, CacheReadTokens: 7, TotalCost: row.cost * 2, ActualCost: row.cost})
+		s.Require().NoError(err)
+	}
 
-	s.createUsageLog(user, apiKey, account, 10, 20, 0.5, time.Now())
+	full, err := s.repo.GetUserDashboardStats(s.ctx, user.ID, false)
+	s.Require().NoError(err)
+	tick, err := s.repo.GetUserDashboardStats(s.ctx, user.ID, true)
+	s.Require().NoError(err)
+	s.Require().Equal(start, full.TodayStart)
+	s.Require().Equal(full.DashboardDay, tick.DashboardDay)
+	fullToday, tickToday := full.TodayStats(), tick.TodayStats()
+	s.Require().ElementsMatch(fullToday.ByPlatform, tickToday.ByPlatform)
+	fullToday.ByPlatform, tickToday.ByPlatform = nil, nil
+	s.Require().Equal(fullToday, tickToday)
+	s.Require().Equal(int64(1), tick.TotalAPIKeys)
+	s.Require().Equal(int64(6), full.TotalRequests)
+	s.Require().Equal(int64(4), tick.TodayRequests)
+	s.Require().Equal(int64(68), tick.TodayTokens)
+	s.Require().Equal(7., tick.TodayCost)
+	s.Require().Equal(3.5, tick.TodayActualCost)
+	s.Require().Equal(int64(120), tick.TodayDurationSumMs)
+	s.Require().Equal(int64(2), tick.TodayDurationCount)
+	s.Require().Equal(int64(210), full.TotalDurationSumMs)
+	s.Require().Equal(int64(3), full.TotalDurationCount)
+	s.Require().Equal(70., full.AverageDurationMs)
+	s.Require().Len(full.ByPlatform, 3)
+	s.Require().ElementsMatch([]usagestats.PlatformDashboardToday{
+		{Platform: "anthropic", TodayRequests: 1, TodayTokens: 17, TodayActualCost: 1},
+		{Platform: "openai", TodayRequests: 1, TodayTokens: 17, TodayActualCost: 3},
+	}, tick.TodayStats().ByPlatform)
 
-	stats, err := s.repo.GetUserDashboardStats(s.ctx, user.ID)
-	s.Require().NoError(err, "GetUserDashboardStats")
-	s.Require().Equal(int64(1), stats.TotalAPIKeys)
-	s.Require().Equal(int64(1), stats.TotalRequests)
 }
 
 // --- GetAccountTodayStats ---

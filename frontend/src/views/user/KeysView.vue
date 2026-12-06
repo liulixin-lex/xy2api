@@ -106,6 +106,7 @@
 
         <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
           <DataTable
+            :head-class="paper.headClass.value"
             ref="keysTableRef"
             :scroll-label="t('keys.title')"
             :columns="columns"
@@ -980,9 +981,10 @@
 </template>
 
 <script setup lang="ts">
-	import { ref, reactive, computed, watch, onMounted, onUnmounted, type ComponentPublicInstance } from 'vue'
+	import { ref, reactive, computed, watch, onMounted, onUnmounted, toRaw, type ComponentPublicInstance } from 'vue'
 	import { useRoute, useRouter } from 'vue-router'
 	import { useOverlayLayer } from '@/composables/useOverlayLayer'
+	import { useRootClass, ROOT_LAYER_OPEN } from '@/utils/rootClass'
 	import { useI18n } from 'vue-i18n'
 	import { useAppStore } from '@/stores/app'
 	import { useOnboardingStore } from '@/stores/onboarding'
@@ -1027,6 +1029,7 @@ import '@/components/user/keys/keysDesk.css'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
 import { useTableViewport } from '@/composables/useTableViewport'
+import { sameValue } from '@/composables/useLiveTable'
 import BulkEditKeysModal from '@/components/keys/BulkEditKeysModal.vue'
 	import DataTable from '@/components/common/DataTable.vue'
 	import Pagination from '@/components/common/Pagination.vue'
@@ -1212,7 +1215,9 @@ const selectedApiKeys = computed(() => apiKeys.value.filter((key) => selectedIds
 
 const handleSelectionChange = (ids: Array<string | number>) => {
   const visibleIds = new Set(apiKeys.value.map((key) => key.id))
-  selectedIds.value = [...new Set(ids.map(Number))].filter((id) => visibleIds.has(id))
+  const next = [...new Set(ids.map(Number))].filter((id) => visibleIds.has(id))
+  // Round 20: the same selection stays the same array (a refresh checks it; a new one re-rendered the table).
+  if (!sameValue(next, selectedIds.value)) selectedIds.value = next
 }
 
 const handleBulkUpdated = (succeededIds: number[]) => {
@@ -1267,6 +1272,8 @@ const dropdownRef = ref<HTMLElement | null>(null)
 	// below, re-renders below keep their hands off its focus, and a dialog opening above closes it.
 	const groupSelectorLayer = useOverlayLayer(() => groupSelectorKeyId.value !== null && !!dropdownPosition.value, { root: dropdownRef, modal: false, floor: 100000020, onEscape: () => { groupSelectorKeyId.value = null; dropdownPosition.value = null } })
 const dropdownPosition = ref<{ top?: number; bottom?: number; left: number } | null>(null)
+// The group picker in <body> is a layer above the page (theme/phone.css).
+useRootClass(ROOT_LAYER_OPEN, () => groupSelectorKeyId.value !== null && !!dropdownPosition.value)
 const groupButtonRefs = ref<Map<number, HTMLElement>>(new Map())
 let abortController: AbortController | null = null
 
@@ -1453,6 +1460,28 @@ const isAbortError = (error: unknown) => {
   return name === 'AbortError' || code === 'ERR_CANCELED'
 }
 
+/*
+ * Round 20 (p2 §3.5, the keys page's automatic refresh: 55–73 ms tasks at 6x CPU on a phone): a refresh changes only
+ * what changed. Each key whose record is the same as the one on screen keeps its object, and the page keeps its array
+ * when no record changed, so the table re-renders only the rows that changed (DataTableRow skips a row whose props are
+ * the same). The usage figures are written key by key, only where they changed: a row reads its own key's figures, so
+ * it re-renders for its own (replacing the whole map re-rendered every row). The first load writes everything, as before.
+ */
+const keepRecords = (next: ApiKey[]) => {
+  const before = apiKeys.value.map((key) => toRaw(key))
+  const byId = new Map(before.map((key) => [key.id, key]))
+  const kept = next.map((key) => {
+    const old = byId.get(key.id)
+    return old && sameValue(old, key) ? old : key
+  })
+  if (kept.length !== before.length || kept.some((key, i) => key !== before[i])) apiKeys.value = kept
+}
+const keepStats = (next: Record<string, BatchApiKeyUsageStats>) => {
+  const shown = usageStats.value
+  for (const id of Object.keys(shown)) if (!(id in next)) delete shown[id]
+  for (const [id, stats] of Object.entries(next)) if (!sameValue(shown[id], stats)) shown[id] = stats
+}
+
 const loadApiKeys = async () => {
   abortController?.abort()
   const controller = new AbortController()
@@ -1478,7 +1507,7 @@ const loadApiKeys = async () => {
       signal
     })
     if (signal.aborted) return
-    apiKeys.value = response.items
+    keepRecords(response.items)
     handleSelectionChange(selectedIds.value)
     pagination.value.total = response.total
     pagination.value.pages = response.pages
@@ -1489,7 +1518,7 @@ const loadApiKeys = async () => {
       try {
         const usageResponse = await usageAPI.getDashboardApiKeysUsage(keyIds, { signal })
         if (signal.aborted) return
-        usageStats.value = usageResponse.stats
+        keepStats(usageResponse.stats)
       } catch (e) {
         if (!isAbortError(e)) {
           console.error('Failed to load usage stats:', e)

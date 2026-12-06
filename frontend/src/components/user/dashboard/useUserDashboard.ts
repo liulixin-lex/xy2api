@@ -12,8 +12,11 @@
  * answer for a range that has since changed is dropped. The trend and the models are numbered apart: a refresh tick
  * (trend only) supersedes an earlier trend but never the models a range change is still loading.
  */
-import { computed, reactive, ref, shallowRef } from 'vue'
-import { usageAPI, type UserDashboardStats } from '@/api/usage'
+import { computed, reactive, ref, shallowRef, watch } from 'vue'
+import { usageAPI, type UserDashboardBaseline, type UserDashboardStats, type UserDashboardTodayStats, type PlatformDashboardStats } from '@/api/usage'
+import { useEventListener } from '@vueuse/core'
+import { useAuthStore } from '@/stores/auth'
+import { getStoredUserID } from '@/api/tokenRefresh'
 import { getMyPlatformQuotas } from '@/api/user'
 import type { ModelStat, PlatformQuotaItem, TrendDataPoint, UsageLog } from '@/types'
 import { addDays, buildSlots, granFor, localDate, spanOf, type DateSpan, type Gran, type RangeId } from '@/components/admin/insight/insightTime'
@@ -29,6 +32,41 @@ export interface UserDashState {
 
 /** How many of the range's newest records the dashboard lists */
 export const RECENT_ROWS = 8
+
+function totalWithDelta(total = 0, today = 0, todayAtFullRead = 0) {
+  return total + (today - todayAtFullRead)
+}
+
+function applyToday(base: UserDashboardBaseline, today: UserDashboardTodayStats): UserDashboardStats {
+  const original = new Map(base.by_platform?.map(p => [p.platform, p]))
+  const current = new Map(today.by_platform?.map(p => [p.platform, p]))
+  const platforms: PlatformDashboardStats[] = []
+  for (const platform of new Set([...original.keys(), ...current.keys()])) {
+    const before = original.get(platform)
+    const now = current.get(platform)
+    const requests = totalWithDelta(before?.total_requests, now?.today_requests, before?.today_requests)
+    if (requests === 0) continue // Its only records belonged to today and have since been removed.
+    platforms.push({
+      platform,
+      today_requests: now?.today_requests ?? 0,
+      today_tokens: now?.today_tokens ?? 0,
+      today_actual_cost: now?.today_actual_cost ?? 0,
+      total_requests: requests,
+      total_tokens: totalWithDelta(before?.total_tokens, now?.today_tokens, before?.today_tokens),
+      total_actual_cost: totalWithDelta(before?.total_actual_cost, now?.today_actual_cost, before?.today_actual_cost)
+    })
+  }
+  const sum = totalWithDelta(base.total_duration_sum_ms, today.today_duration_sum_ms, base.today_duration_sum_ms)
+  const count = totalWithDelta(base.total_duration_count, today.today_duration_count, base.today_duration_count)
+  const stats: UserDashboardBaseline = {
+    ...base, ...today, by_platform: platforms,
+    total_duration_sum_ms: sum, total_duration_count: count, average_duration_ms: count ? sum / count : 0
+  }
+  for (const field of ['requests', 'input_tokens', 'output_tokens', 'cache_creation_tokens', 'cache_read_tokens', 'tokens', 'cost', 'actual_cost'] as const) {
+    stats[`total_${field}`] = totalWithDelta(base[`total_${field}`], today[`today_${field}`], base[`today_${field}`])
+  }
+  return stats
+}
 
 export function useUserDashboard(initial: Partial<UserDashState> = {}) {
   const S = reactive<UserDashState>({
@@ -55,16 +93,85 @@ export function useUserDashboard(initial: Partial<UserDashState> = {}) {
   /** What the range's snapshot still waits for: its trend, and the models of the last range asked for */
   const pending = { trend: false, models: false }
 
-  async function loadStats() {
+  const auth = useAuthStore()
+  function signedInUser() {
+    const id = auth.user?.id
+    // The HTTP client uses the shared session even while this tab's /auth/me is in flight.
+    return id && id === getStoredUserID() ? id : null
+  }
+  let userId = signedInUser()
+  let baseline: UserDashboardBaseline | null = null
+
+  function syncUser() {
+    const next = signedInUser()
+    if (userId === next) return false
+    userId = next
+    for (const key of Object.keys(seq) as Array<keyof typeof seq>) seq[key]++
+    baseline = null
+    stats.value = null
+    models.value = null
+    yesterday.value = null
+    recent.value = null
+    quotas.value = null
+    trend.value = []
+    generatedAt.value = null
+    pending.trend = pending.models = false
+    loading.first = true
+    loading.stats = loading.range = loading.recent = false
+    failed.stats = failed.range = failed.recent = false
+    return true
+  }
+
+  function refreshUserDashboard() {
+    if (syncUser() && userId) void loadAll()
+  }
+  watch(() => auth.user?.id, refreshUserDashboard)
+  useEventListener('storage', (event) => {
+    if (event.key === 'auth_user' || event.key === null) refreshUserDashboard()
+  })
+
+  function isCurrent(key: keyof typeof seq, request: number) {
+    refreshUserDashboard()
+    return userId !== null && seq[key] === request
+  }
+
+  async function loadStats(tick = false) {
+    if (syncUser()) tick = false
+    // A timer must never supersede a slow full read (entry, manual refresh or rollover).
+    if (!userId || (tick && loading.stats)) return
     const s = ++seq.stats
     loading.stats = true
     try {
-      const r = await usageAPI.getDashboardStats()
-      if (s !== seq.stats) return
-      stats.value = r
+      if (tick && baseline) {
+        const today = await usageAPI.getDashboardStats('today')
+        if (!isCurrent('stats', s)) return
+        if ('total_requests' in today && !('today_start' in today)) {
+          // A legacy server ignored the scope and already returned all lifetime figures.
+          baseline = null
+          stats.value = today
+          failed.stats = false
+          return
+        }
+        if (!('total_requests' in today) && today.user_id === baseline.user_id && today.today_start === baseline.today_start) {
+          stats.value = applyToday(baseline, today)
+          failed.stats = false
+          return
+        }
+        if ('user_id' in today && today.user_id !== userId) stats.value = null
+      }
+      // Keep the displayed figures on a failed full read, but retry full next time.
+      baseline = null
+      const full = await usageAPI.getDashboardStats('full')
+      if (!isCurrent('stats', s)) return
+      if ('user_id' in full && full.user_id !== userId) {
+        stats.value = null
+        return
+      }
+      baseline = 'today_start' in full && full.today_start && full.user_id === userId ? full : null
+      stats.value = full
       failed.stats = false
     } catch {
-      if (s === seq.stats) failed.stats = true
+      if (isCurrent('stats', s)) failed.stats = true
     } finally {
       if (s === seq.stats) loading.stats = false
     }
@@ -74,7 +181,7 @@ export function useUserDashboard(initial: Partial<UserDashState> = {}) {
   async function loadSnapshot(withModels = true) {
     const s = ++seq.range
     const ms = withModels ? ++seq.models : seq.models
-    const ownsModels = () => withModels && ms === seq.models
+    const ownsModels = () => withModels && isCurrent('models', ms)
     pending.trend = true
     if (withModels) pending.models = true
     loading.range = true
@@ -87,16 +194,16 @@ export function useUserDashboard(initial: Partial<UserDashState> = {}) {
         include_model_stats: withModels,
         include_group_stats: false
       })
-      if (s === seq.range) {
+      if (isCurrent('range', s)) {
         trend.value = r.trend ?? []
         generatedAt.value = r.generated_at ?? generatedAt.value
         failed.range = false
       }
       if (ownsModels()) models.value = r.models ?? []
     } catch {
-      if (s === seq.range) {
+      if (isCurrent('range', s)) {
         failed.range = true
-        trend.value = []
+        if (withModels) trend.value = []
       }
       if (ownsModels()) {
         failed.range = true
@@ -119,9 +226,9 @@ export function useUserDashboard(initial: Partial<UserDashState> = {}) {
     const y = addDays(localDate(new Date(now.value)), -1)
     try {
       const r = await usageAPI.getDashboardTrend({ start_date: y, end_date: y, granularity: 'hour' })
-      if (s === seq.yday) yesterday.value = r.trend ?? []
+      if (isCurrent('yday', s)) yesterday.value = r.trend ?? []
     } catch {
-      if (s === seq.yday) yesterday.value = null
+      if (isCurrent('yday', s)) yesterday.value = null
     }
   }
 
@@ -132,16 +239,17 @@ export function useUserDashboard(initial: Partial<UserDashState> = {}) {
       const r = await usageAPI.query({
         page: 1,
         page_size: RECENT_ROWS,
+        exact_total: false,
         start_date: span.value.start,
         end_date: span.value.end,
         sort_by: 'created_at',
         sort_order: 'desc'
       })
-      if (s !== seq.recent) return
+      if (!isCurrent('recent', s)) return
       recent.value = r.items ?? []
       failed.recent = false
     } catch {
-      if (s !== seq.recent) return
+      if (!isCurrent('recent', s)) return
       failed.recent = true
       recent.value = recent.value ?? []
     } finally {
@@ -153,25 +261,31 @@ export function useUserDashboard(initial: Partial<UserDashState> = {}) {
     const s = ++seq.quotas
     try {
       const r = await getMyPlatformQuotas()
-      if (s === seq.quotas) quotas.value = r.platform_quotas ?? []
+      if (isCurrent('quotas', s)) quotas.value = r.platform_quotas ?? []
     } catch {
-      if (s === seq.quotas) quotas.value = []
+      if (isCurrent('quotas', s)) quotas.value = []
     }
   }
 
   async function loadRange() {
+    if (syncUser()) return loadAll()
+    if (!userId) return
     now.value = Date.now()
     await Promise.allSettled([loadSnapshot(true), loadYesterday(), loadRecent()])
   }
 
   async function loadAll() {
+    syncUser()
+    if (!userId) return
     now.value = Date.now()
     await Promise.allSettled([loadStats(), loadSnapshot(true), loadYesterday(), loadRecent(), loadQuotas()])
   }
 
   async function loadTick() {
+    if (syncUser()) return loadAll()
+    if (!userId) return
     now.value = Date.now()
-    await Promise.allSettled([loadStats(), loadSnapshot(false), loadRecent()])
+    await Promise.allSettled([loadStats(true), loadSnapshot(false), loadRecent()])
   }
 
   /* ---------------- view model ---------------- */

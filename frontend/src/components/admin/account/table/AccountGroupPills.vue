@@ -14,7 +14,7 @@
     :data-groups-cell="account.id"
     :data-quality-opener="openerKey"
     aria-haspopup="dialog"
-    :aria-label="t('admin.accounts.table.groupsSheetOpen', { name: account.name, n: groups.length })"
+    :aria-label="sheetOpenLabel"
     data-test="group-pills"
     @click="openSheet"
   >
@@ -135,7 +135,7 @@
  * quality panel on that group, and managers edit the groups from the sheet's foot (`edit-groups-at`, with the cell as
  * the picker's anchor). Editing also goes through the row menu's "edit groups". A mouse keeps the two zones.
  */
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onScopeDispose, ref, watch, type WatchStopHandle } from 'vue'
 import BottomSheet from '@/components/common/BottomSheet.vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
@@ -158,8 +158,12 @@ const props = defineProps<{
   account: Account
   /** The account's groups, already in the groups page's order. */
   groups: AdminGroup[]
-  /** The account's quality summary; null for accounts without quality data. */
-  quality: AccountQualityView | null
+  /**
+   * The account's quality summary; null for accounts without quality data. Round 20: or a getter of it, read in this
+   * cell's own render: the accounts table passes one, so a new summary re-renders this cell and not its whole row (the
+   * table runs its cell slots in the row's render).
+   */
+  quality: AccountQualityView | null | (() => AccountQualityView | null)
   readonly?: boolean
   /** Quality scheduling is switched off (a fresh summary's global_enabled; a stale one cannot tell): an unknown dot says so. */
   gateOff?: boolean
@@ -180,16 +184,23 @@ const stateLabel = (state: GroupDotState) => t(`admin.accounts.table.dotStates.$
 const TIP_TONES: Record<GroupDotState, TipTone> = { ok: 'ok', back: 'back', exempt: 'exempt', trial: 'info', unknown: 'observe', stopped: 'stopped' }
 const stateCell = (state: GroupDotState): TipCell => ({ text: stateLabel(state), tone: TIP_TONES[state], dot: true })
 
-const stateOf = (group: AdminGroup): GroupDotState | null => (props.quality ? groupDotState(props.quality, group.id) : null)
+const quality = computed(() => (typeof props.quality === 'function' ? props.quality() : props.quality))
+const stateOf = (group: AdminGroup): GroupDotState | null => (quality.value ? groupDotState(quality.value, group.id) : null)
 
-const allPills = computed(() =>
+/** Round 20: each pill's text and both of its widths follow the groups only, not every new summary. */
+const pillTexts = computed(() =>
   props.groups.map((group) => {
     const text = groupPillText(group)
+    return { group, text, latin: isLatinPillText(text), pf: group.platform || undefined, dotWidth: pillWidth(text, true), plainWidth: pillWidth(text, false) }
+  })
+)
+const allPills = computed(() =>
+  pillTexts.value.map(({ group, text, latin, pf, dotWidth, plainWidth }) => {
     const state = stateOf(group)
     // The pill takes its platform's wash, ink and hairline, as every group capsule (round 13, as upstream: a group is
     // its platform's colour); a dot at its left keeps the group's scheduling state (round 10: the pill was neutral
     // beside a dot).
-    return { group, text, latin: isLatinPillText(text), state, pf: group.platform || undefined, width: pillWidth(text, !!state) }
+    return { group, text, latin, state, pf, width: state ? dotWidth : plainWidth }
   })
 )
 const split = computed(() => packPills(allPills.value, (pill) => pill.width, GROUPS_WRAP))
@@ -197,6 +208,8 @@ const shownPills = computed(() => split.value.shown)
 const rest = computed(() => split.value.rest.map((pill) => pill.group))
 
 // ---- Touch: the cell's bottom sheet ----
+/** The cell's name (round 20: kept while the account's name and group count stay, not written again on every summary). */
+const sheetOpenLabel = computed(() => t('admin.accounts.table.groupsSheetOpen', { name: props.account.name, n: props.groups.length }))
 const cellRef = ref<HTMLElement | null>(null)
 const sheetOpen = ref(false)
 /**
@@ -204,7 +217,11 @@ const sheetOpen = ref(false)
  * windows into view while it scrolls must not change <body>.
  */
 const sheetMounted = ref(false)
+let stopPointerWatch: WatchStopHandle | undefined
 const openSheet = () => {
+  // Only an opened sheet needs to react to a pointer change. The component scope owns this synchronous setup watcher
+  // through explicit disposal because it starts in a click handler.
+  stopPointerWatch ??= watch(coarse, (touch) => { if (!touch) sheetOpen.value = false })
   sheetMounted.value = true
   sheetOpen.value = true
 }
@@ -213,7 +230,7 @@ const openerKey = ref<string | undefined>(undefined)
 const sheetItems = computed(() => props.groups.map((group) => ({ group, state: stateOf(group) })))
 // The sheet belongs to the touch layout: leaving it (a mouse becomes the main pointer) closes the sheet, so it does not
 // open again by itself on the next switch back to touch.
-watch(coarse, (touch) => { if (!touch) sheetOpen.value = false })
+onScopeDispose(() => stopPointerWatch?.())
 /** The sheet closes first (focus back on the cell), then the layer it asked for opens. */
 const openGroup = async (groupId: number) => {
   openerKey.value = qualityOpenerKey(props.account.id, groupId)
@@ -227,7 +244,7 @@ const editGroups = async () => {
   if (cellRef.value) emit('edit-groups-at', cellRef.value)
 }
 const restWorst = computed(() => {
-  if (!props.quality) return null
+  if (!quality.value) return null
   const states = rest.value.map((group) => ({ group, state: stateOf(group)! }))
   const worst = worstDotState(states.map((item) => item.state))
   return worst ? states.find((item) => item.state === worst)! : null
@@ -316,20 +333,20 @@ const exemptEnd = (expiresAt: string | null | undefined) => (expiresAt ? formatS
  * other lines under it; a model on trial with its line, start and latest end); the exemption, …
  */
 function stateRows(group: AdminGroup, state: GroupDotState): TipCard['rows'] {
-  const quality = props.quality
-  if (!quality) return []
+  const summary = quality.value
+  if (!summary) return []
   // At the back or on trial: every restricted model of the group, whichever list it came in (a model with one line at
   // the rear and one on trial comes as a rear item; a model only on trial, beside one at the rear, as a trial item).
   if (state === 'back' || state === 'trial') {
     const items = [
-      ...(quality.rear ?? []).filter((item) => item.group_id === group.id).map((item) => ({ item, kind: 'rear' as const })),
-      ...(quality.trial ?? []).filter((item) => item.group_id === group.id).map((item) => ({ item, kind: 'trial' as const }))
+      ...(summary.rear ?? []).filter((item) => item.group_id === group.id).map((item) => ({ item, kind: 'rear' as const })),
+      ...(summary.trial ?? []).filter((item) => item.group_id === group.id).map((item) => ({ item, kind: 'trial' as const }))
     ].sort((a, b) => (a.item.model < b.item.model ? -1 : a.item.model > b.item.model ? 1 : 0))
     const own = ownLines(items.map(({ item }) => item))
     return items.flatMap(({ item, kind }) => modelRows(item, kind, own))
   }
   if (state === 'exempt') {
-    const exemption = exemptionOf(quality, group)
+    const exemption = exemptionOf(summary, group)
     const rows = [[t('admin.accounts.table.tip.exemptUntil'), exemptEnd(exemption?.expires_at)]]
     return exemption?.reason ? [...rows, [t('admin.accounts.table.tip.reason'), exemption.reason]] : rows
   }
@@ -338,12 +355,12 @@ function stateRows(group: AdminGroup, state: GroupDotState): TipCard['rows'] {
   if (state === 'unknown') {
     return [[t('admin.accounts.table.tip.reason'), t(props.gateOff ? 'admin.schedQuality.identity.gateOffGlobal' : 'admin.accounts.table.tip.unknownWhy')]]
   }
-  if (state === 'stopped' && quality.stop) {
+  if (state === 'stopped' && summary.stop) {
     const rows = [
-      [t('admin.accounts.table.tip.reason'), kindName(quality.stop.reason, t, te)],
-      [t('admin.accounts.table.tip.source'), t(`admin.accounts.table.tip.sources.${quality.stop.source === 'manual' ? 'manual' : 'auto'}`)]
+      [t('admin.accounts.table.tip.reason'), kindName(summary.stop.reason, t, te)],
+      [t('admin.accounts.table.tip.source'), t(`admin.accounts.table.tip.sources.${summary.stop.source === 'manual' ? 'manual' : 'auto'}`)]
     ]
-    return quality.stop.until ? [...rows, [t('admin.accounts.table.tip.resume'), formatShortTime(quality.stop.until)]] : rows
+    return summary.stop.until ? [...rows, [t('admin.accounts.table.tip.resume'), formatShortTime(summary.stop.until)]] : rows
   }
   return []
 }
@@ -377,20 +394,20 @@ function pillCard(group: AdminGroup, state: GroupDotState | null): TipCard {
 /** "+N": a row per folded group, with its dot and state and, at the back or on trial, the line that ends last, or when its exemption ends. */
 function moreTip(): TipCard {
   const title = t('admin.accounts.table.pillMore', { n: rest.value.length })
-  if (!props.quality) return { title, chip: { text: t('admin.accounts.table.pillNoQuality'), tone: 'muted' }, rows: rest.value.map((group) => [group.name]) }
-  const quality = props.quality
+  const summary = quality.value
+  if (!summary) return { title, chip: { text: t('admin.accounts.table.pillNoQuality'), tone: 'muted' }, rows: rest.value.map((group) => [group.name]) }
   return {
     title,
     rows: rest.value.map((group) => {
       const state = stateOf(group)!
-      const rear = state === 'back' ? lastOf(quality.rear ?? [], group) : undefined
-      const trial = state === 'trial' ? lastOf(quality.trial ?? [], group) : undefined
+      const rear = state === 'back' ? lastOf(summary.rear ?? [], group) : undefined
+      const trial = state === 'trial' ? lastOf(summary.trial ?? [], group) : undefined
       const end = rear
         ? namedEnd(rear.until_line, rearEnd(rear))
         : trial
           ? namedEnd(trial.until_line, trialEnd(trial))
           : state === 'exempt'
-            ? exemptEnd(exemptionOf(quality, group)?.expires_at)
+            ? exemptEnd(exemptionOf(summary, group)?.expires_at)
             : ''
       return [group.name, stateCell(state), end]
     })

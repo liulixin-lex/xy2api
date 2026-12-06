@@ -1,4 +1,4 @@
-import { computed, defineComponent, h, normalizeClass, renderSlot, toDisplayString, type PropType, type Slots, type VNode } from 'vue'
+import { computed, defineComponent, EffectScope, getCurrentInstance, h, normalizeClass, onBeforeUnmount, renderSlot, toDisplayString, type ComponentInternalInstance, type PropType, type Slots, type VNode } from 'vue'
 import type { Column } from './types'
 
 /**
@@ -63,6 +63,23 @@ export default defineComponent({
     // Round 19: an index change can move a highlight. Equal normalized classes keep the row's render effect asleep.
     const rowClass = computed(() => normalizeClass(props.rowClass?.(props.row, props.place.index)))
 
+    /*
+     * Round 20 (xb, cross-engine): a row the window unmounts while the pointer is on it (a wheel scroll carries it out of
+     * the window) is told the pointer left, as a row scrolled away in the full render is. A removed element gets no
+     * mouseleave, and WebKit unmounted the row before its post-scroll hit test: a cell's hover tip (the usage Token tip,
+     * hidden on mouseleave) stayed on screen without its row. The hovered elements, deepest first, get mouseout (it
+     * bubbles: delegated handlers) and mouseleave each.
+     */
+    const instance = getCurrentInstance()
+    onBeforeUnmount(() => {
+      const tr = instance?.subTree.el as HTMLElement | null
+      if (!tr || !tr.isConnected || !tr.matches(':hover')) return
+      const hovered = [tr, ...Array.from(tr.querySelectorAll<HTMLElement>(':hover'))]
+      const init = { bubbles: false, cancelable: false, view: window }
+      hovered[hovered.length - 1].dispatchEvent(new MouseEvent('mouseout', { ...init, bubbles: true }))
+      for (let i = hovered.length - 1; i >= 0; i--) hovered[i].dispatchEvent(new MouseEvent('mouseleave', init))
+    })
+
     return () => {
       const cells: VNode[] = []
       if (props.selectable) {
@@ -121,7 +138,8 @@ export default defineComponent({
 
 /** What the window of rows shows: the rows in it, and the spacers' heights above and below them. */
 export interface DataTableWindowState {
-  rows: Array<{ index: number; row: any; measure: boolean; place: { index: number } }>
+  /** The rows (and, round 20, the spacer of a gap: { gap: true, key, height }); the sizing rows and sandbox reuse it. */
+  rows: Array<any>
   top: number
   bottom: number
 }
@@ -142,3 +160,124 @@ export const DataTableWindow = defineComponent({
     return () => slots.default?.(props.source())
   }
 })
+
+/**
+ * Round 20: one of the window's sizing rows. A windowed table mounts only the rows near the viewport, so the
+ * browser's auto layout would size its columns from those rows alone. Each column of a sizing row holds the cell of the
+ * record that is widest in that column on the whole page (by min-content in one row, by max-content in the other), drawn
+ * by the same cell slot as a real row. Each cell's content sits in a zero-height carrier (.dt-sz-carrier, see the
+ * table's styles) and the rows are `visibility: hidden`: no height, no paint, no overflow, but still part of the column
+ * width computation, so the columns are the ones the fully rendered page would have. (Round 20, xb: not `visibility:
+ * collapse`, which WebKit and Gecko count in the scroll box's overflow, and under which Gecko collapses flex items.)
+ */
+export const DataTableSizerRow = defineComponent({
+  name: 'DataTableSizerRow',
+  props: {
+    /** The record whose cell sizes each column, by column index (null: an empty cell). */
+    rows: { type: Array as PropType<any[]>, required: true },
+    columns: { type: Array as PropType<Column[]>, required: true },
+    cellClasses: { type: Array as PropType<string[]>, required: true },
+    wrapBoxes: { type: Array as PropType<Array<{ col?: number; cap?: number; class: string; style: Record<string, string> } | null>>, default: () => [] },
+    fillerAt: { type: Number, default: -1 },
+    selectClass: { type: String, default: '' },
+    selectable: { type: Boolean, default: false },
+    cellSlots: { type: Object as PropType<Slots>, required: true }
+  },
+  setup(props) {
+    return () => {
+      const cells: VNode[] = []
+      if (props.selectable) cells.push(h('td', { class: ['dt-select w-11 min-w-11 px-3 py-3 text-center', props.selectClass] }))
+      props.columns.forEach((column, colIndex) => {
+        if (colIndex === props.fillerAt) cells.push(h('td', { key: '\u0000filler', class: 'dt-filler' }))
+        const row = props.rows[colIndex]
+        const box = props.wrapBoxes[colIndex]
+        const content = row == null
+          ? []
+          : [renderSlot(props.cellSlots, `cell-${column.key}`, { row, value: row[column.key] }, () => [
+              toDisplayString(column.formatter ? column.formatter(row[column.key], row) : row[column.key])
+            ])]
+        // Round 20 (xb, cross-engine): the cell's content sits in a zero-height carrier (.dt-sz-carrier: height 0, its
+        // overflow clipped), so the row is 0 tall without visibility: collapse. WebKit and Gecko counted a collapsed
+        // row's content in the scroll box's overflow (the box scrolled vertically; WebKit's classic scrollbar then
+        // narrowed every column), and Gecko collapses flex items under an inherited `collapse` (their width
+        // contribution went to 0). The carrier is the content's only box, so the cell's widths are the content's.
+        const inner = box && row != null ? [h('div', { class: box.class, style: box.style, 'data-wcol': box.col }, content)] : content
+        cells.push(h('td', { key: column.key, class: props.cellClasses[colIndex] }, row == null ? [] : [h('div', { class: 'dt-sz-carrier' }, inner)]))
+      })
+      if (props.fillerAt === props.columns.length) cells.push(h('td', { key: '\u0000filler', class: 'dt-filler' }))
+      return h('tr', { class: 'dt-sizer-row' }, cells)
+    }
+  }
+})
+
+/*
+ * Round 20 phase 2 (Gd, desktop accounts at 60 frames a second): a drawn row that is out of view, or any drawn row while
+ * the page scrolls, is paused. The row and every component inside it keep what they show: a record that changes
+ * meanwhile marks them out of date, and they render the change once resumed (Vue's EffectScope pause: the effects that
+ * would have run are queued and run on resume). A new prop from the table (the columns, the selection) still renders at
+ * once: Vue runs a component's update for its props whatever the pause.
+ *
+ * Each component's own scope is `instance.scope`, which Vue 3.5 keeps on the internal instance but leaves out of its
+ * public types (EffectScope's pause and resume are public). A Vue that renames or reshapes it must not break a table:
+ * pausable() tells whether this Vue has it, and a table whose rows cannot be paused draws as it did before Gd (its
+ * window only, rows coming and going with the scroll). A row with any component without such a scope is not paused.
+ */
+const scopeOf = (instance: ComponentInternalInstance | null | undefined): EffectScope | null => {
+  const scope = (instance as { scope?: unknown } | null | undefined)?.scope
+  return scope instanceof EffectScope && typeof scope.pause === 'function' && typeof scope.resume === 'function' ? scope : null
+}
+
+/** Whether this Vue keeps a pausable effect scope on a component instance (the given one: any of the app's will do). */
+export function rowsPausable(instance: ComponentInternalInstance | null | undefined): boolean {
+  return scopeOf(instance) !== null
+}
+
+/**
+ * Pauses (or resumes) a drawn row and every component inside it. Review 4 (#12): all or nothing. The row's components
+ * are gathered first; if any has no pausable scope, nothing in the row is paused (its text and a control in it never
+ * update on different schedules) and the answer is false. Resuming resumes every scope there is.
+ */
+/** Each component of a row, the row first; a component's own subtree is read after `visit` has run for it. */
+function eachRowComponent(root: ComponentInternalInstance, visit: (instance: ComponentInternalInstance) => void) {
+  const enter = (instance: ComponentInternalInstance) => {
+    visit(instance)
+    walk(instance.subTree)
+  }
+  const walk = (vnode: VNode | null | undefined) => {
+    if (!vnode) return
+    if (vnode.component) return enter(vnode.component)
+    const children = vnode.children
+    if (Array.isArray(children)) for (const child of children) if (child && typeof child === 'object') walk(child as VNode)
+  }
+  enter(root)
+}
+
+export function setRowPaused(row: { $: ComponentInternalInstance } | null | undefined, paused: boolean): boolean {
+  const root = row?.$
+  if (!root) return false
+  const scopes: Array<EffectScope | null> = []
+  eachRowComponent(root, (instance) => scopes.push(scopeOf(instance)))
+  if (paused && scopes.some((scope) => !scope)) return false
+  for (const scope of scopes) {
+    if (!scope) continue
+    if (paused) scope.pause()
+    else scope.resume()
+  }
+  return true
+}
+
+/**
+ * Review 4 (#1): a paused row brought up to date in this task (a press, a key or focus inside it, about to act on what
+ * it shows): resumed, then each of its components a change has marked out of date renders now, the row first, its
+ * children with the props it gave them (Vue's internal `instance.job`, the update it queues, run only when out of date;
+ * a Vue without it renders them in the next flush, as any resume does).
+ */
+export function catchUpRow(row: { $: ComponentInternalInstance } | null | undefined) {
+  const root = row?.$
+  if (!root) return
+  setRowPaused(row, false)
+  eachRowComponent(root, (instance) => {
+    const job = (instance as { job?: unknown }).job
+    if (typeof job === 'function') job()
+  })
+}

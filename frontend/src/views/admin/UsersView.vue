@@ -219,6 +219,7 @@
         <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
           <PendingChangesPill :count="pending" :label="changesText" :tip="t('common.pendingChanges.tip')" @merge="applyPending" />
           <DataTable
+            :head-class="paper.headClass.value"
             ref="usersTableRef"
             :scroll-label="t('admin.users.title')"
             :columns="columns"

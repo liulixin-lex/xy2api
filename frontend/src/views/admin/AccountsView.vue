@@ -125,7 +125,10 @@
             :estimate-row-height="rowEstimate"
             :head-class="headClass"
             :overscan="5"
-            :virtualize-threshold="50"
+            :virtualize-threshold="virtualizeThreshold"
+            :grow-rows="growRows"
+            :grow-hold="growHold"
+            :pause-hold="rowsCompleting"
             @sort="handleSort"
           >
             <template #empty><p class="tbl-empty" data-test="table-empty">{{ t('admin.accounts.tableEmpty') }}</p></template>
@@ -133,7 +136,7 @@
               <label class="acc-hit"><input type="checkbox" class="acc-check" :checked="allVisibleSelected" :indeterminate="someVisibleSelected" :disabled="!canManage" :aria-label="t('common.selectAll')" @click.stop @change="toggleVisible(($event.target as HTMLInputElement).checked)" /></label>
             </template>
             <template #cell-select="{ row }">
-              <div class="acell acell--row"><label class="acc-hit"><input type="checkbox" class="acc-check" :checked="isSelected(row.id)" :disabled="!canManage" :aria-label="row.name" @click="noteRowCheckShift" @change="handleRowCheck(row.id, $event)" /></label></div>
+              <div class="acell acell--row"><label class="acc-hit"><input type="checkbox" class="acc-check" :checked="isSelected(row.id)" :disabled="!canManage" :aria-label="row.name" @click="noteRowCheckShift" @change="handleRowCheck(row.id)" /></label></div>
             </template>
             <template #cell-name="{ row }">
               <div class="acell acell--name">
@@ -171,8 +174,8 @@
               <span v-else v-tip="column.label" class="acol-head" data-test="schedulable-head"><span aria-hidden="true">{{ schedulableHead }}</span><span class="sr-only">{{ column.label }}</span></span>
             </template>
             <template #cell-schedulable="{ row }">
-              <div class="acell">
-                <AccountSchedCell :account="row" :show-priority="false" :disabled="!canManage" :busy="togglingSchedulable.has(row.id)" :save="prioritySaver(row)" @toggle="handleToggleSchedulable(row, $event)" @error="(message: string) => appStore.showError(message)" />
+              <div class="acell acc-sched-switch" data-test="account-sched">
+                <AccountSwitch :checked="row.schedulable" :label="`${rowWords.schedulable} · ${row.name}`" :disabled="!canManage" :busy="togglingSchedulable.has(row.id)" tone="sched" @toggle="handleToggleSchedulable(row)" />
               </div>
             </template>
             <template #header-groups="{ column }">
@@ -183,7 +186,7 @@
                 <AccountGroupPills
                   :account="row"
                   :groups="groupsOf(row)"
-                  :quality="row.platform === 'openai' ? row.quality ?? null : null"
+                  :quality="qualityOf(row)"
                   :readonly="!canPlaceGroups"
                   :gate-off="qualityGateOff"
                   @open-quality="(groupId: number) => openQuality(row, groupId)"
@@ -195,8 +198,8 @@
             <template #cell-sq_recent="{ row }">
               <!-- Only OpenAI accounts are counted: any other shows one "—" that says so (mobile list plan, copy). -->
               <div class="acell">
-                <AccountRecentCell v-if="row.platform === 'openai'" :quality="row.quality ?? null" />
-                <CellEmpty v-else :reason="t('admin.accounts.table.recent.openaiOnly')" />
+                <AccountRecentCell v-if="row.platform === 'openai'" :quality="qualityOf(row)" />
+                <CellEmpty v-else :reason="rowWords.openaiOnly" />
               </div>
             </template>
             <template #cell-iq_check="{ row }">
@@ -225,7 +228,7 @@
               <span data-test="today-head">{{ column.label }}</span>
             </template>
             <template #cell-today_stats="{ row }">
-              <div class="acell"><AccountTodayCell :stats="row.today_stats" /></div>
+              <div class="acell"><AccountTodayCell class="dt-gap-reader" :stats="row.today_stats" /></div>
             </template>
             <template #header-id="{ column }">
               <!-- One line (round 18: the column is as wide as its header; until round 18 a 72px column broke it). -->
@@ -348,15 +351,15 @@
               <!-- A phone, and a touch screen below 1024px (a phone showing the desktop site, 980px wide): only "⋯" in a
                    44px frozen column; editing is the menu's first item (mobile list plan, round 10). -->
               <div v-if="menuOnly" class="acell acell--end acell--more">
-                <button type="button" :aria-label="`${t('common.more')} ${row.name}`" aria-haspopup="menu" class="acc-op acc-op--phone sq-focus" data-test="row-more" @click="openMenu(row, $event)">
+                <button type="button" :aria-label="`${rowWords.more} ${row.name}`" aria-haspopup="menu" class="acc-op acc-op--phone sq-focus" data-test="row-more" @click="openMenu(row, $event)">
                   <Icon name="more" size="sm" />
                 </button>
               </div>
               <div v-else class="acell acell--end">
-                <button v-if="canManage" type="button" v-tip="t('common.edit')" :aria-label="`${t('common.edit')} ${row.name}`" class="acc-op acc-op--edit sq-focus" data-test="row-edit" @click="handleEdit(row)">
+                <button v-if="canManage" type="button" v-tip="rowWords.edit" :aria-label="`${rowWords.edit} ${row.name}`" class="acc-op acc-op--edit sq-focus" data-test="row-edit" @click="handleEdit(row)">
                   <Icon name="edit" size="sm" />
                 </button>
-                <button type="button" v-tip="t('common.more')" :aria-label="`${t('common.more')} ${row.name}`" aria-haspopup="menu" class="acc-op sq-focus" data-test="row-more" @click="openMenu(row, $event)">
+                <button type="button" v-tip="rowWords.more" :aria-label="`${rowWords.more} ${row.name}`" aria-haspopup="menu" class="acc-op sq-focus" data-test="row-more" @click="openMenu(row, $event)">
                   <Icon name="more" size="sm" />
                 </button>
               </div>
@@ -507,7 +510,7 @@ import AccountIQCell from '@/components/admin/account/table/AccountIQCell.vue'
 import AccountNameCell from '@/components/admin/account/table/AccountNameCell.vue'
 import AccountRecentCell from '@/components/admin/account/table/AccountRecentCell.vue'
 import AccountStatusCell from '@/components/admin/account/table/AccountStatusCell.vue'
-import AccountSchedCell from '@/components/admin/account/table/AccountSchedCell.vue'
+import AccountSwitch from '@/components/admin/account/table/AccountSwitch.vue'
 import AccountTodayCell from '@/components/admin/account/table/AccountTodayCell.vue'
 import AccountUsageFit from '@/components/admin/account/table/AccountUsageFit.vue'
 import AccountToolsMenu, { type AccountToolAction } from '@/components/admin/account/table/AccountToolsMenu.vue'
@@ -613,6 +616,21 @@ const groupsOf = (row: Pick<AccountListItem, 'group_ids'>) => {
   return list
 }
 /**
+ * Round 20: the row's quality summary as a getter, one per record (only OpenAI accounts have one). The groups and recent
+ * cells call it in their own render: the table runs every cell slot in its row's render, so a slot that read the
+ * summary made each new summary (every refresh and beat) render every row again, all its cells' slots with it.
+ */
+const qualityGetters = new WeakMap<object, () => NonNullable<LiveAccount['quality']> | null>()
+const qualityOf = (row: LiveAccount) => {
+  const key = toRaw(row) as object
+  let get = qualityGetters.get(key)
+  if (!get) {
+    get = () => (row.platform === 'openai' ? row.quality ?? null : null)
+    qualityGetters.set(key, get)
+  }
+  return get
+}
+/**
  * Round 19: the page's entry and the manual refresh read the catalogue; an equal answer keeps the old one (no row
  * repaints). Round 19 fix pass (A1): only the latest read writes, so an entry read that answers after a refresh does
  * not put the older names back (the api reads take no signal; the older answer is dropped instead).
@@ -663,6 +681,22 @@ const COLUMN_SOURCES: Record<string, string> = { groups: 'quality', sq_recent: '
 const { phone, coarse, desktop } = useTableViewport()
 /** The row's actions are only "⋯" (its menu starting with "edit"): a phone, or touch below 1024px (round 10, 980t). */
 const menuOnly = computed(() => phone.value || (coarse.value && !desktop.value))
+/**
+ * The longest page drawn whole (round 20): in the phone layout at once, with a mouse by Gd's growth. A longer page
+ * windows its rows as before round 20 (review 4, #2: no growth, nothing paused).
+ */
+const WHOLE_PAGE_ROWS = 150
+/**
+ * The rows past which the table windows them. In the phone layout a page of up to WHOLE_PAGE_ROWS is drawn whole, so its
+ * columns hold the whole page's widths while it scrolls (round 20); wider layouts window from 50, as before.
+ */
+const virtualizeThreshold = computed(() => (menuOnly.value ? WHOLE_PAGE_ROWS : 50))
+/**
+ * Round 20 phase 2 (Gd, the owner's 「电脑端账号页改用 Gd」): with a mouse the windowed table goes on to draw the whole
+ * page (up to WHOLE_PAGE_ROWS) in idle time after it opens, and pauses the rows out of view: a scroll then brings no row
+ * in, so it keeps 60 frames a second. The phone layout keeps its whole-page render (virtualizeThreshold above).
+ */
+const growRows = computed(() => (menuOnly.value ? 0 : WHOLE_PAGE_ROWS))
 /** The row height the table windows on before it measures (the --row-height of the page's CSS). */
 const rowEstimate = computed(() => (phone.value ? 78 : 68))
 const toggleableColumnKeys = computed(() => toggleableColumns.value.map((column) => column.key))
@@ -697,6 +731,8 @@ const filters = reactive<Required<ToolbarFilters>>({ platform: '', status: '', g
 const search = ref('')
 const pagination = reactive({ page: 1, page_size: getPersistedPageSize() })
 const listFilters = (): AccountListFilters => ({ ...filters, search: search.value.trim() })
+/** Round 20: the same, kept while the filters stay (the live table asks it once for every row it applies). */
+const rowFilters = computed(listFilters)
 
 const qualityMeta = ref<{ global_enabled: boolean; stale: boolean } | null>(null)
 /** Round 19: what the groups cells read of the flags: one boolean, so a beat with the same flags re-renders no row. */
@@ -742,7 +778,7 @@ const live = useAccountsLiveTable({
     usage: () => isColumnVisible('usage')
   },
   matches: (row) =>
-    accountMatchesFilters(row, listFilters(), { now: () => now.value, currentTime, matchesCategory: groupCategories.matchesFilter, quality: row.quality }),
+    accountMatchesFilters(row, rowFilters.value, { now: () => now.value, currentTime, matchesCategory: groupCategories.matchesFilter, quality: row.quality }),
   onQualityMeta: (meta) => {
     if (!sameValue(qualityMeta.value, meta)) qualityMeta.value = meta
   },
@@ -753,6 +789,8 @@ const live = useAccountsLiveTable({
   tasks: [...schedLayers.tasks, statusCounts.task]
 })
 const table = live.table
+/** Round 20 triage 2: the rows just loaded are still taking the values their follow-up requests bring (Gd pauses none). */
+const rowsCompleting = live.completing
 schedLayers.bind(table)
 const { rows, loading, total, pending, status: liveStatus, transitioning } = table
 // A ticked account reads in the shared table's selected background (12.1-3), at every width.
@@ -957,7 +995,11 @@ const allColumns = computed(() => [
   class: `acol acol-${column.key}`,
   headerClass: `acol acol-${column.key}`,
   ...(ALIGN[column.key] ? { align: ALIGN[column.key] } : {}),
-  ...(WRAP[column.key] && !menuOnly.value ? { wrap: WRAP[column.key] } : {})
+  // Round 20: a phone keeps the status's cap too (STATUS_WRAP): a reason wider than the cap folds whole into the status's
+  // tip, as from 768px (before, a phone's status column took the whole reason on one line, up to 567px wide).
+  ...(WRAP[column.key] && (!menuOnly.value || column.key === 'status') ? { wrap: WRAP[column.key] } : {}),
+  // Review 3 (#11): there the cap holds (a touch tablet's spare room never widens it to the reason's one line).
+  ...(menuOnly.value && column.key === 'status' ? { wrapFixed: true } : {})
 } as Column)))
 const PINNED = new Set(['select', 'name', 'actions'])
 const toggleableColumns = computed(() => allColumns.value.filter((column) => !PINNED.has(column.key)))
@@ -1039,6 +1081,13 @@ let settling: { need: number; ready: boolean } | null = null
  * that fits again ends it.
  */
 let owing: { due: boolean } | null = null
+/**
+ * Round 20 phase 2: a switch from the page mode to the region is pending (`settling` or `owing`). The table holds its
+ * growth (Gd) meanwhile: a growth slice that ran first put the real switch at 1280 and 1024 px 0.6–0.9 s later and made
+ * it 7–15 % dearer (track 辛, §6). Read after each measureFit (measureFitAndHold); below 1024px nothing switches.
+ */
+const switchPending = ref(false)
+const growHold = computed(() => desktop.value && switchPending.value)
 let cancelSettle = () => {}
 let cancelOwing = () => {}
 /** Looks again once the browser is idle (a 250 ms timer without requestIdleCallback). */
@@ -1078,6 +1127,7 @@ const fitPaper = () => (accountTableRef.value?.getBoundingClientRect().width ?? 
 const drawsAllRows = (table: HTMLTableElement | null) => !!table && !table.querySelector(':scope > tbody > tr[aria-hidden="true"]')
 const measureFit = () => {
   fitFrame = 0
+  if (!desktop.value) return
   const box = dataTableRef.value?.tableWrapperEl as HTMLElement | null | undefined
   if (!box || !box.clientWidth) return
   const table = box.querySelector<HTMLTableElement>(':scope > table')
@@ -1147,11 +1197,32 @@ const measureFit = () => {
   overflowed = null
   tableFits.value = true
 }
-const scheduleFit = () => {
-  if (!fitFrame && typeof requestAnimationFrame === 'function') fitFrame = requestAnimationFrame(measureFit)
+/** measureFit, then Gd's hold: on while a switch to the region is pending. */
+const measureFitAndHold = () => {
+  measureFit()
+  const pending = !!(settling || owing)
+  if (switchPending.value !== pending) switchPending.value = pending
 }
-useResizeObserver(() => (dataTableRef.value?.tableWrapperEl as HTMLElement | null | undefined) ?? null, scheduleFit)
-useResizeObserver(() => ((dataTableRef.value?.tableWrapperEl as HTMLElement | null | undefined)?.querySelector(':scope > table') as HTMLElement | null) ?? null, scheduleFit)
+const scheduleFit = () => {
+  if (!fitFrame && typeof requestAnimationFrame === 'function') fitFrame = requestAnimationFrame(measureFitAndHold)
+}
+/**
+ * Round 20 phase 2 (the flip fix's review, finding 1): the region goes back to the page mode once it draws every row and
+ * they fit. A new page or filter draws its window first; Gd then grows it to every row, and it can end the growth at
+ * the size it had, which no ResizeObserver reports: the table tells it (rowsAllDrawn), and the fit is looked at again.
+ */
+watch(() => dataTableRef.value?.rowsAllDrawn, (all) => {
+  if (all && !tableFits.value) scheduleFit()
+})
+// Review 4 (#5): a result replaced in a region that draws every row (the table as tall and as wide as before, its
+// columns the same): no observer reports it, and its rows may fit the page mode now.
+watch(rows, () => {
+  if (!tableFits.value && dataTableRef.value?.rowsAllDrawn) void nextTick(scheduleFit)
+}, { flush: 'post' })
+// Only desktop can switch to page scrolling. A phone keeps the bounded region regardless of its table width.
+const fitBox = computed(() => desktop.value ? dataTableRef.value?.tableWrapperEl as HTMLElement | null : null)
+useResizeObserver(fitBox, scheduleFit)
+useResizeObserver(() => fitBox.value?.querySelector<HTMLElement>(':scope > table') ?? null, scheduleFit)
 // Another set of columns measures again: hiding one can leave the box and the table their sizes (the blank takes the
 // room), so no observer reports it.
 watch(fitColumns, () => void nextTick(scheduleFit))
@@ -1239,7 +1310,7 @@ let rowCheckShift = false
 const noteRowCheckShift = (event: MouseEvent) => {
   rowCheckShift = event.shiftKey
 }
-const handleRowCheck = (id: number, event: Event) => {
+const handleRowCheck = (id: number) => {
   const ids = rows.value.map((account) => account.id)
   const from = selectionAnchor === null ? -1 : ids.indexOf(selectionAnchor)
   const to = ids.indexOf(id)
@@ -1247,7 +1318,9 @@ const handleRowCheck = (id: number, event: Event) => {
   rowCheckShift = false
   if (shift && from !== -1 && to !== -1 && from !== to) {
     const range = ids.slice(Math.min(from, to), Math.max(from, to) + 1)
-    const checked = (event.target as HTMLInputElement).checked
+    // Review 4 (#1): the range takes the clicked row's new state from the selection, not from its box (a row paused
+    // during a scroll may still show a state the selection has left).
+    const checked = !isSelected(id)
     batchUpdate((draft) => range.forEach((rowId) => (checked ? draft.add(rowId) : draft.delete(rowId))))
   } else {
     toggleSel(id)
@@ -1277,7 +1350,9 @@ const handleAccountUpdated = (account: Account) => {
   if (isColumnVisible('upstream_balance')) void table.refresh('balance')
 }
 const togglingSchedulable = reactive(new Set<number>())
-const handleToggleSchedulable = async (row: LiveAccount, next: boolean) => {
+/** Review 4 (#1): the switch turns scheduling to the opposite of the record's, whatever the switch last showed. */
+const handleToggleSchedulable = async (row: LiveAccount) => {
+  const next = !row.schedulable
   togglingSchedulable.add(row.id)
   try {
     await table.edit(row.id, 'schedulable', next, async () => {
@@ -1941,8 +2016,26 @@ const handleToolAction = (action: AccountToolAction) => {
 }
 
 // ---- Cells: small helpers ----
+/**
+ * Round 20: the rows' words that are the same in every row, looked up once per language (a phone draws the whole page:
+ * each lookup was one more per row and render). The type's word, by type and OpenAI sign-in, likewise.
+ */
+const rowWords = computed(() => ({
+  more: t('common.more'),
+  edit: t('common.edit'),
+  schedulable: t('admin.accounts.columns.schedulable'),
+  openaiOnly: t('admin.accounts.table.recent.openaiOnly'),
+  types: new Map<string, string>()
+}))
 const platformText = (row: Account) => platformLabel(row.platform)
-const typeText = (row: Account) => accountTypeText(row.type, getOpenAIAuthMode(row), t)
+const typeText = (row: Account) => {
+  const mode = getOpenAIAuthMode(row)
+  const key = `${row.type}\u0000${mode ?? ''}`
+  const types = rowWords.value.types
+  let text = types.get(key)
+  if (text === undefined) types.set(key, (text = accountTypeText(row.type, mode, t)))
+  return text
+}
 const planOf = (row: Account) => accountPlan(row.platform, getAccountPlanType(row), t)
 /** A string field of the account's free-form extra or credentials (anything else is no value). */
 const textOf = (value: unknown) => (typeof value === 'string' && value ? value : undefined)
@@ -2350,6 +2443,9 @@ onUnmounted(() => cancelModalPrefetch?.())
   }
 }
 /* The account rate: a value in the body text with tabular digits (12.1), written whole. */
+.acc-sched-switch {
+  align-items: flex-start;
+}
 .acc-rate {
   display: inline-flex;
   min-width: 0;

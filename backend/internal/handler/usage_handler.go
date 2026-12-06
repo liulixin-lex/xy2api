@@ -252,6 +252,17 @@ func (h *UsageHandler) List(c *gin.Context) {
 		return
 	}
 
+	parsed.Filters.ExactTotal = true
+	if raw := strings.TrimSpace(c.Query("exact_total")); raw != "" {
+		exact, err := strconv.ParseBool(raw)
+		if err != nil {
+			response.BadRequest(c, "Invalid exact_total value, use true or false")
+			return
+		}
+		parsed.Filters.ExactTotal = exact
+		parsed.Filters.SkipTotal = !exact
+	}
+
 	params := pagination.PaginationParams{
 		Page:      page,
 		PageSize:  pageSize,
@@ -268,6 +279,10 @@ func (h *UsageHandler) List(c *gin.Context) {
 	out := make([]dto.UsageLog, 0, len(records))
 	for i := range records {
 		out = append(out, *dto.UsageLogFromService(&records[i]))
+	}
+	if parsed.Filters.SkipTotal {
+		response.Success(c, gin.H{"items": out, "page": page, "page_size": pageSize, "has_more": result.Pages > page})
+		return
 	}
 	response.Paginated(c, out, result.Total, page, pageSize)
 }
@@ -475,13 +490,26 @@ func (h *UsageHandler) DashboardStats(c *gin.Context) {
 		return
 	}
 
-	stats, err := h.usageService.GetUserDashboardStats(c.Request.Context(), subject.UserID)
+	scope := c.Query("scope")
+	if scope != "" && scope != "today" && scope != "full" {
+		response.BadRequest(c, "Invalid scope, use today or full")
+		return
+	}
+	stats, err := h.usageService.GetUserDashboardStats(c.Request.Context(), subject.UserID, scope == "today")
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}
 
-	response.Success(c, stats)
+	stats.UserID = subject.UserID
+	switch scope {
+	case "today":
+		response.Success(c, stats.TodayStats())
+	case "full":
+		response.Success(c, stats)
+	default:
+		response.Success(c, stats.UserDashboardStats)
+	}
 }
 
 // Rates returns the caller's own RPM / TPM (the last 5 minutes' average): the two figures the usage page shows, without
