@@ -474,7 +474,7 @@
  * dialogs that edit them (each dialog gets its own snapshot or loads the account).
  */
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef, toRaw, watch } from 'vue'
-import { useDebounceFn, useEventListener, useIntersectionObserver, useResizeObserver } from '@vueuse/core'
+import { useDebounceFn, useEventListener, useIntersectionObserver, useMutationObserver, useResizeObserver } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import { IQ_RUN_BATCH_LIMIT } from '@/api/admin/accounts'
@@ -548,6 +548,7 @@ import { useSwipeSelect, type SwipeSelectVirtualContext } from '@/composables/us
 import { useTableSelection } from '@/composables/useTableSelection'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
+import { recallAccountsOverflow, rememberAccountsFit } from '@/utils/accountsFitMemory'
 import { useGroupCategoriesStore } from '@/stores/groupCategories'
 import type { Account, AccountListItem, AccountPlatform, AccountType, AccountUsageInfo, AdminGroup, ClaudeModel, IQRunAccount, IQRunTarget, IQTargetSummary, Proxy as AccountProxy, UpstreamBillingProbeSnapshot } from '@/types'
 import type { SelectOption } from '@/components/common/Select.vue'
@@ -791,6 +792,8 @@ const live = useAccountsLiveTable({
 const table = live.table
 /** Round 20 triage 2: the rows just loaded are still taking the values their follow-up requests bring (Gd pauses none). */
 const rowsCompleting = live.completing
+/** Round 21 (G1): a follow-up of the last load is still on its way, past the rows' 5 s deadline too. */
+const followUpsPending = live.valuesPending
 schedLayers.bind(table)
 const { rows, loading, total, pending, status: liveStatus, transitioning } = table
 // A ticked account reads in the shared table's selected background (12.1-3), at every width.
@@ -1072,7 +1075,7 @@ const fitColumns = computed(() => columnKeys(cols.value))
  * The page mode's lasting overflow: the paper (fitPaper) and the box it had, by how much, with which columns, and whether
  * it was owed (the columns fitted; only DataTable's gaps overflowed until the 2 s deadline).
  */
-let overflowed: { paper: number; box: number; by: number; head: string; owed: boolean } | null = null
+let overflowed: { paper: number; box: number; by: number; head: string; owed: boolean; early?: boolean; recalled?: boolean } | null = null
 /** An overflow the page mode has seen whose columns need more than the box: the narrowest need since, and whether the browser has been idle since. */
 let settling: { need: number; ready: boolean } | null = null
 /**
@@ -1125,6 +1128,111 @@ const clearFitWaits = () => {
 const fitPaper = () => (accountTableRef.value?.getBoundingClientRect().width ?? 0) + window.innerWidth - document.documentElement.clientWidth
 /** The table draws every row: DataTable windows none (no spacer row above or below the drawn ones). */
 const drawsAllRows = (table: HTMLTableElement | null) => !!table && !table.querySelector(':scope > tbody > tr[aria-hidden="true"]')
+/** The status cell's dot column (AccountStatusCell: grid-template-columns 12px auto). */
+const STATUS_DOT_PX = 12
+/**
+ * Round 21 (F4): how much narrower the status column can still get. The one thing in a drawn row that narrows after its
+ * first layout is a status's reason line folding (AccountStatusCell folds a line wider than its column out of the flow,
+ * in its observer's first report); values that arrive later and rows drawn in only widen the table. Folded, the column
+ * needs at least its widest status word (the dot, the word and its code): the most it gives back is its content less
+ * that, read from the words' own text. Unread (no Range boxes), the whole content.
+ */
+const statusGiveBack = (table: HTMLTableElement) => {
+  const line = table.querySelector<HTMLElement>(':scope > tbody > tr > td .account-status__detail:not(.is-folded)')
+  const cell = line?.parentElement
+  if (!cell) return 0
+  const room = cell.getBoundingClientRect().width
+  const range = document.createRange()
+  if (typeof range.getBoundingClientRect !== 'function') return room
+  let word = 0
+  for (const label of table.querySelectorAll(':scope > tbody > tr > td .account-status__label')) {
+    range.selectNodeContents(label)
+    word = Math.max(word, range.getBoundingClientRect().width)
+  }
+  return Math.max(0, room - STATUS_DOT_PX - word)
+}
+/**
+ * Round 21 (F4): past the box by more than this with every reason folded, an overflow is sure: no later settling takes
+ * it back (see `sure` in measureFit). The few pixels cover rounding between engines and scales.
+ */
+const SURE_OVERFLOW_PX = 8
+/**
+ * Round 21 (F5, the owner's 1707px start: the first rows fit the page mode's box, and the values a round trip later —
+ * today's stats, balances, quality — widen them past it; the page mode painted those rows for 3–6 frames, then the
+ * region). No measure of the drawn table can tell that before the values come, so what settled last time is remembered
+ * (accountsFitMemory: per user and set of columns, in this browser): an overflow, with the paper it was seen on. The next
+ * visit starts in the region, before its first frame, while the paper is not wider by that overflow (the same data
+ * still overflows there). While this visit's values are still coming (its first load and the follow-ups, rowsCompleting)
+ * the region does not leave: a table that fits only until they land would alternate. Then the rule above decides; data
+ * that fits now goes back to the page mode once, and that fit is remembered (nothing kept).
+ */
+const fitUser = () => authStore.user?.id
+/** This visit's first measure may start from the remembered fit (once). */
+let fitRecall = true
+/** A load has ended in this visit. */
+let fitLoaded = false
+watch(loading, (on) => {
+  if (!on) fitLoaded = true
+}, { flush: 'sync' })
+/**
+ * The rows' values are still coming: this visit's first load, a load, or its follow-ups — until each has answered or
+ * failed (G1, review RF #1: not until the rows' 5 s pausing deadline, which let a recalled region go while a slow quality
+ * answer was still out, and take the region again once it came: box, page, box).
+ */
+const lateValuesPending = () => !fitLoaded || loading.value || rowsCompleting.value || followUpsPending.value
+/**
+ * Round 21 (G1): a recalled region whose follow-up never answers (it hangs; a failure or a new load ends the wait
+ * anyway) holds no longer than this, and then leaves only for a page mode whose box the drawn table fits with the
+ * remembered overflow to spare (the late values may still widen it by as much).
+ */
+const RECALL_HOLD_MAX_MS = 15_000
+let recallTimer = 0
+let recallExpired = false
+const recallFit = (box: HTMLElement) => {
+  if (!fitRecall || !box.clientWidth) return false
+  fitRecall = false
+  if (!tableFits.value || overflowed) return false
+  // G1 (review RF #3): a page longer than Gd's growth cap keeps windowing its rows in the region (a spacer for good):
+  // there it never draws every row, so a remembered overflow could not be checked against today's whole result (data
+  // that narrowed since would keep the box for good). Such a page starts as without memory: the page mode measures every
+  // row, and its fit forgets the entry.
+  if (pagination.page_size > WHOLE_PAGE_ROWS) return false
+  const memo = recallAccountsOverflow(fitUser(), fitColumns.value)
+  if (!memo) return false
+  const paper = fitPaper()
+  if (!(paper > 0) || paper >= memo.paper + memo.by) return false
+  clearFitWaits()
+  // The remembered anchor as it was (paper, the page mode's box then, by): the way back is the remembered region's, at
+  // any paper. Not today's box: read over the loading skeleton (no page scrollbar yet), it is wider than the page mode's
+  // box with rows, and the region left one step early on a sweep and bounced. `early`: its `by` is read again once every
+  // row is drawn (as a sure overflow's).
+  overflowed = { paper: memo.paper, box: memo.box, by: memo.by, head: fitColumns.value, owed: false, early: true, recalled: true }
+  tableFits.value = false
+  recallTimer = window.setTimeout(() => {
+    recallExpired = true
+    scheduleFit()
+  }, RECALL_HOLD_MAX_MS)
+  return true
+}
+/** The last fit remembered this visit (columns, anchor): a settled fit is written once, not on every measure. */
+let fitNoted = ''
+/**
+ * Remember a settled fit: null for the page mode (or columns that fit), else the region's own anchor (the paper it
+ * overflowed on and by how much: the paper it goes back at), so a visit started from it leaves at the same width as
+ * the region it remembers. Not a region's own reading of its drawn rows: windowed, they need less than every row (a
+ * sweep from such a start went back a step early and bounced). Settled: on a desktop, the page shown, this visit's
+ * values in, no switch pending, records drawn.
+ */
+const noteFit = (table: HTMLTableElement | null, anchor: { paper: number; box: number; by: number } | null) => {
+  if (!desktop.value || document.visibilityState !== 'visible' || lateValuesPending() || settling || owing) return
+  if (!table?.querySelector(':scope > tbody > tr[data-row-id]')) return
+  const round = (px: number) => Math.round(px * 100) / 100
+  const memo = anchor && { paper: round(anchor.paper), box: round(anchor.box), by: Math.ceil(anchor.by) }
+  const note = `${fitColumns.value}|${memo ? `${memo.paper}|${memo.box}|${memo.by}` : '-'}`
+  if (note === fitNoted) return
+  fitNoted = note
+  rememberAccountsFit(fitUser(), fitColumns.value, memo)
+}
 const measureFit = () => {
   fitFrame = 0
   if (!desktop.value) return
@@ -1138,8 +1246,10 @@ const measureFit = () => {
   const drawn = !!table && !drawnScaled(box)
   const width = drawn ? table.getBoundingClientRect().width : box.scrollWidth
   if (tableFits.value) {
+    if (recallFit(box)) return
     if (width - box.clientWidth <= 1) {
       clearFitWaits()
+      noteFit(table, null)
       return
     }
     const need = drawn ? tableNeed(box, table) : width
@@ -1149,6 +1259,11 @@ const measureFit = () => {
     // for the browser's idle lost the race with that answer (it landed a few ms later), and the first page was drawn
     // whole in the page mode, then moved to the region (1920, all 31 columns, 4x: first rows +0.6-0.7 s).
     const headerOnly = drawn && !table.querySelector(':scope > tbody > tr[data-row-id]')
+    // Round 21 (F4, the owner's 1707px: the page mode painted its first rows for 3 frames, 182 ms, before the region):
+    // columns that need more than the box even once every reason line in them has folded overflow for good — nothing
+    // later narrows them (statusGiveBack). The region at once, no wait: measured as the rows are drawn (the observer
+    // below), the first frame with rows is painted in it. Only an overflow within that reach waits for the browser's idle.
+    const sure = drawn && !owed && !headerOnly && need - statusGiveBack(table) - box.clientWidth > SURE_OVERFLOW_PX
     if (owed) {
       // Columns that fit (only DataTable's gaps overflow): DataTable's fit, a moment later, ends it. One deadline from the
       // first time this overflow was seen so; a width that keeps moving does not put it off. Columns that overflow again
@@ -1157,7 +1272,7 @@ const measureFit = () => {
       settling = null
       cancelSettle()
       if (!owing?.due) return
-    } else if (headerOnly) {
+    } else if (headerOnly || sure) {
       // Lasting already (above): no wait.
     } else if (!settling || need < settling.need - 0.5) {
       // Seen now, or the table has narrowed since (it may be settling): looked at again once the browser is idle (the
@@ -1168,8 +1283,12 @@ const measureFit = () => {
     } else if (!settling.ready) return
     clearFitWaits()
     // Overflowing still: for real, or DataTable has not fitted its gaps in time (the region's box makes it fit them).
-    overflowed = { paper: fitPaper(), box: box.clientWidth, by: Math.max(1, Math.ceil((owed ? width : need) - box.clientWidth)), head, owed }
+    // A sure overflow taken as the rows are drawn (`early`): its reasons not yet folded, the overflow is read again once
+    // every row is drawn in the region (below).
+    const paper = fitPaper()
+    overflowed = { paper, box: box.clientWidth, by: Math.max(1, Math.ceil((owed ? width : need) - box.clientWidth)), head, owed, early: sure }
     tableFits.value = false
+    if (!sure) noteFit(table, owed ? null : overflowed)
     return
   }
   if (overflowed) {
@@ -1181,16 +1300,34 @@ const measureFit = () => {
     // table that fits the region's box is as wide as that box, DataTable's blank and gaps filling it).
     const need = drawn ? tableNeed(box, table) : width
     const fitsPage = need - pageBox <= 1
+    // Round 21 (F5): a region started from the remembered fit stays while this visit's values are still coming (G1: each
+    // follow-up answered or failed); past RECALL_HOLD_MAX_MS, only while the drawn table lacks the remembered room.
+    if (overflowed.recalled) {
+      const roomy = recallExpired && drawn && !!table?.querySelector(':scope > tbody > tr[data-row-id]') && need + overflowed.by - pageBox <= 1
+      if (lateValuesPending() && !roomy) return
+      overflowed.recalled = false
+    }
+    if (overflowed.early && overflowed.head === head && drawn && drawsAllRows(table)) {
+      // Round 21 (F4): an overflow taken as the rows were drawn counted the reason lines its rows fold after their first
+      // layout (they fold in that frame's observer reports, before this measure): by as much as every row needs now, as
+      // an overflow seen once the browser was idle had it. The paper's growth that leaves the region is then the same.
+      overflowed.by = Math.max(1, Math.ceil(need - overflowed.box))
+      overflowed.early = false
+    }
     if (overflowed.head !== head) {
       // Other columns: the page mode if they fit its box; else the region, now for these columns.
       if (!fitsPage) {
         overflowed = { paper, box: pageBox, by: Math.max(1, Math.ceil(need - pageBox)), head, owed: false }
+        noteFit(table, overflowed)
         return
       }
     } else if (!fitsPage || (paper < overflowed.paper + overflowed.by && (overflowed.owed || !drawsAllRows(table)))) {
       // The same columns: back once the paper has grown by the overflow (whatever the region's narrower box shows), or,
       // when the columns overflowed, once every row is drawn (the whole table is the drawn one; tableNeed is at most the
       // table's width). An owed overflow's columns fitted all along: only the wider paper.
+      // Round 21 (F5): settled so (an anchor still to be read again once every row is drawn is not settled).
+      if (overflowed.owed) noteFit(table, null)
+      else if (!overflowed.early) noteFit(table, overflowed)
       return
     }
   } else if (width - box.clientWidth > 1) return
@@ -1223,11 +1360,38 @@ watch(rows, () => {
 const fitBox = computed(() => desktop.value ? dataTableRef.value?.tableWrapperEl as HTMLElement | null : null)
 useResizeObserver(fitBox, scheduleFit)
 useResizeObserver(() => fitBox.value?.querySelector<HTMLElement>(':scope > table') ?? null, scheduleFit)
+/**
+ * Round 21 (F4): records drawn into a table that had none (the first answer, a page after the loading skeleton) are
+ * measured at once, before the frame that paints them (a mutation's report comes before the layout): a sure overflow
+ * paints its first rows in the region. The observers' reports come after that layout, and their measure a frame later,
+ * once the page mode's rows were painted; a switch inside a report would resize what it reported (a ResizeObserver loop).
+ */
+let tableHadRows = false
+useMutationObserver(fitBox, (records) => {
+  if (!records.some((record) => (record.target as Element).tagName === 'TBODY')) return
+  const hasRows = !!fitBox.value?.querySelector(':scope > table > tbody > tr[data-row-id]')
+  const first = hasRows && !tableHadRows
+  tableHadRows = hasRows
+  if (!first || !tableFits.value || !desktop.value) return
+  if (fitFrame) cancelAnimationFrame(fitFrame)
+  measureFitAndHold()
+}, { childList: true, subtree: true })
 // Another set of columns measures again: hiding one can leave the box and the table their sizes (the blank takes the
 // room), so no observer reports it.
 watch(fitColumns, () => void nextTick(scheduleFit))
+// Round 21 (F5): the remembered fit, as the table's box is first laid out (before its first frame is painted); and the
+// table looks again once this visit's values are in (no observer may report it): a recalled region decides, and a fit
+// that settled while they were coming is remembered then (G1, review RF #4: a first visit's region that settled before
+// the last answer, which changed nothing, was not remembered until some later resize).
+watch(fitBox, (box) => {
+  if (box) recallFit(box)
+}, { flush: 'post' })
+watch([loading, rowsCompleting, followUpsPending], () => {
+  if (!lateValuesPending()) void nextTick(scheduleFit)
+}, { flush: 'post' })
 onUnmounted(() => {
   if (fitFrame) cancelAnimationFrame(fitFrame)
+  clearTimeout(recallTimer)
   clearFitWaits()
 })
 const pageScroll = computed(() => desktop.value && tableFits.value)

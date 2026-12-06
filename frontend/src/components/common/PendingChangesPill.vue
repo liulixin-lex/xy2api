@@ -3,6 +3,7 @@
     <button
       v-if="count > 0"
       type="button"
+      v-lock-gap
       class="pending-changes"
       v-tip="tip"
       data-test="pending-changes"
@@ -35,6 +36,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { vTip } from '@/utils/tip'
+import { vLockGap } from '@/utils/scrollLock'
 import StatusDot from './StatusDot.vue'
 
 const props = defineProps<{
@@ -63,7 +65,8 @@ export const formatPendingCount = (count: number, more = false) => `${count}${mo
   position: fixed;
   z-index: 30;
   top: calc(var(--table-sticky-top, 4rem) + 8px);
-  left: 50%;
+  /* Centred on the page: less half the room a modal layer's scroll lock gives back (utils/scrollLock.ts). */
+  left: calc(50% - var(--lock-gap, 0px) / 2);
   transform: translateX(-50%);
   display: inline-flex;
   align-items: center;
@@ -85,6 +88,7 @@ export const formatPendingCount = (count: number, more = false) => `${count}${mo
     position: absolute;
     z-index: 240;
     top: calc((var(--header-height) - 24px) / 2);
+    left: 50%;
   }
 }
 .pending-changes__dot {

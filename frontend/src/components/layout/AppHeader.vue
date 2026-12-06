@@ -368,7 +368,7 @@
     <!-- A phone: the bulk bar lands on the bottom edge in the tab bar's place: in #app, out of the column (it contains
          fixed positions), so it stays page content for focus and inert (utils/overlayStack) -->
     <Teleport v-if="phone" :to="dockHost">
-      <div class="m-dock" :class="{ 'is-on': state.bulk }" :data-metric="shellMetric || undefined" role="region" :aria-label="t('nav.bulkActions')" data-test="bulk-dock">
+      <div v-lock-gap class="m-dock" :class="{ 'is-on': state.bulk }" :data-metric="shellMetric || undefined" role="region" :aria-label="t('nav.bulkActions')" data-test="bulk-dock">
         <div ref="bulkInDock" class="cbar__bulk" aria-live="polite" :inert="!state.bulk || undefined"></div>
       </div>
     </Teleport>
@@ -410,6 +410,7 @@ import { usePhoneShell, useUnreadNotice } from './phoneShell'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
 import { anyOverlayOpen } from '@/utils/overlayStack'
 import { useCurrentShellMetric } from '@/composables/useShellMetric'
+import { vLockGap } from '@/utils/scrollLock'
 
 defineProps<{ stuck?: boolean }>()
 

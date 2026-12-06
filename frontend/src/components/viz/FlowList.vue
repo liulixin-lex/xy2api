@@ -135,6 +135,18 @@ function measureWidth() {
   cellW.value = host?.clientWidth ?? 0
 }
 
+/**
+ * A part's height as laid out: its box's computed height, not its rect on screen. The rect goes through every transform
+ * on the way, and a panel still sliding in (motion.css motion-enter, a translate easing out) read a 21px figure as
+ * 21.00003px: the row came out 50px instead of 49 and the page 6px taller on some loads (rounds 19–21). Snapped to the
+ * layout grid (1/64px), so the computed values' decimals add up exactly.
+ */
+function boxHeight(el: Element | null): number {
+  if (!el) return 0
+  const h = parseFloat(getComputedStyle(el).height)
+  return Number.isFinite(h) ? Math.round(h * 64) / 64 : 0
+}
+
 /** The rows' height: two lines of name fit `rowH`; a name that needs a third line (or the figures) makes it taller. */
 const rowHeights = new Map<string, number>()
 async function fit() {
@@ -150,8 +162,8 @@ async function fit() {
     const nm = el.querySelector<HTMLElement>('.mrow__nm')
     const fig = el.querySelector<HTMLElement>('.mrow__v')
     const pc = el.querySelector<HTMLElement>('.mrow__pc')
-    const figs = (fig?.getBoundingClientRect().height ?? 0) + (pc?.getBoundingClientRect().height ?? 0) + 2
-    const height = Math.max(nm?.getBoundingClientRect().height ?? 0, figs)
+    const figs = boxHeight(fig) + boxHeight(pc) + 2
+    const height = Math.max(boxHeight(nm), figs)
     if (rowHeights.size >= 128) rowHeights.clear()
     rowHeights.set(key, height)
     need = Math.max(need, height)

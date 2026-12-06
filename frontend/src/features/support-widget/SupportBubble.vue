@@ -1,7 +1,7 @@
 <template>
   <!-- The lane the bubble moves in (round 10 review #9): fixed, as wide as the page right of the sidebar, cutting what
        lies past its edges. Its edge is the docked bubble's cut: the bubble only slides (translate), the cut never moves. -->
-  <div class="support-bubble-lane" :style="{ '--lane-left': `${bubble.bounds.value.leftInset}px` }" data-testid="support-bubble-lane">
+  <div v-lock-gap class="support-bubble-lane" :style="{ '--lane-left': `${bubble.bounds.value.leftInset}px` }" data-testid="support-bubble-lane">
   <button
     type="button"
     class="support-bubble absolute top-0 flex touch-none select-none items-center justify-center rounded-full bg-primary-700 text-white shadow-[0_6px_16px_rgb(15_23_42/0.18)] hover:bg-primary-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary-300 dark:shadow-[0_6px_16px_rgb(0_0_0/0.5)] dark:ring-1 dark:ring-primary-300/35 dark:focus-visible:ring-4 dark:focus-visible:ring-primary-400/70"
@@ -44,6 +44,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import { useAppearance } from '@/composables/useAppearance'
+import { vLockGap } from '@/utils/scrollLock'
 import type { useFloatingBubble } from './useFloatingBubble'
 
 const props = defineProps<{ bubble: ReturnType<typeof useFloatingBubble>; expanded: boolean; badge: number }>()
@@ -81,14 +82,15 @@ function onClick(event: MouseEvent) {
   right: auto;
   left: -16px;
 }
-/* The lane: the viewport right of the sidebar (and left of a classic scrollbar: a fixed box's right: 0), z 45 as the
-   bubble was. It takes no pointer; the bubble does. overflow: clip, not hidden: it is no scroll container, so a focus
-   on a docked bubble never scrolls it. The bubble keeps the viewport's coordinates (useFloatingBubble's transform):
+/* The lane: the viewport right of the sidebar (and left of a classic scrollbar: a fixed box's right: 0, and of the room
+   a modal layer's scroll lock gives back: --lock-gap, utils/scrollLock.ts), z 45 as the bubble was. It takes no
+   pointer; the bubble does. overflow: clip, not hidden: it is no scroll container, so a focus on a docked bubble never
+   scrolls it. The bubble keeps the viewport's coordinates (useFloatingBubble's transform):
    its left is moved back by the lane's. */
 .support-bubble-lane {
   position: fixed;
   top: 0;
-  right: 0;
+  right: var(--lock-gap, 0px);
   bottom: 0;
   left: var(--lane-left, 0px);
   z-index: 45;

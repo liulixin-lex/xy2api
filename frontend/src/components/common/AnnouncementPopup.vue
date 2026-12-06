@@ -45,7 +45,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { marked } from 'marked'
 import { sanitizeHtml } from '@/utils/sanitize'
@@ -99,7 +99,7 @@ function handleDismiss() {
 
 // The popup can arrive while a form or the step-up dialog is open: it is a modal layer of the overlay stack, drawn
 // above them, with focus and Escape of its own; Escape does what its button does (close, or mark read and close),
-// and focus goes back to the layer below.
+// and focus goes back to the layer below. Being a modal layer also locks the page's scrolling (utils/scrollLock.ts).
 const titleId = `announcement-popup-${useId()}`
 const rootRef = ref<HTMLElement | null>(null)
 const panelRef = ref<HTMLElement | null>(null)
@@ -108,25 +108,6 @@ const layer = useOverlayLayer(() => !!displayedAnnouncement.value, {
   panel: panelRef,
   floor: 120,
   onEscape: handleDismiss
-})
-
-// Manage body overflow — only set, never unset (bell component handles restore)
-watch(
-  displayedAnnouncement,
-  (popup) => {
-    if (popup) {
-      document.body.style.overflow = 'hidden'
-    } else if (props.preview) {
-      document.body.style.overflow = ''
-    }
-  },
-  { immediate: true },
-)
-
-onBeforeUnmount(() => {
-  if (props.preview) {
-    document.body.style.overflow = ''
-  }
 })
 </script>
 

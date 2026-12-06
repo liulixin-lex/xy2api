@@ -1,4 +1,4 @@
-import { nextTick, onMounted, onUnmounted, ref, shallowRef, triggerRef, watch, type ComputedRef, type Ref } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref, shallowRef, toRaw, triggerRef, watch, type ComputedRef, type Ref } from 'vue'
 import type { Virtualizer } from '@tanstack/vue-virtual'
 import type { Column } from '../types'
 import { isNewResult } from '@/utils/resultSwap'
@@ -126,7 +126,7 @@ export type DocumentWindowOptions = {
   fit: ColumnFit
 }
 
-type SandboxRead = { keys: string[]; sigs: string[]; gen: number; hsig: string; heights: number[]; tall: boolean[]; mins: number[][]; maxs: number[][]; wraps: Array<Map<string, number>> }
+type SandboxRead = { keys: string[]; rows: any[]; sigs: string[]; gen: number; hsig: string; heights: number[]; tall: boolean[]; mins: number[][]; maxs: number[][]; wraps: Array<Map<string, number>> }
 type MeasureRequest = { keys: Set<string>; asked: Set<string>; after: number; changed: string[]; resolve: (changed: string[] | null) => void }
 /**
  * The reader's place (round 19's rule by record, decision 2): the rows in view, the round-19 row first (the first whose
@@ -275,6 +275,7 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
     }
     return {
       keys: batch.map(([key]) => key),
+      rows: batch.map(([, row]) => row),
       sigs: batch.map(([, row]) => recordSig(row)),
       gen: widthGen,
       hsig,
@@ -302,16 +303,53 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
     read.wraps = rows.map(wrapWidths)
     return true
   }
-  /** Keeps a batch's reads; returns the keys whose height changed. */
-  function storeRead(read: SandboxRead): string[] {
+  /**
+   * Round 21 (review RB #2): the records a refresh waiting to be shown brings (by key), measured ahead of it: until it is
+   * shown, these, not the page's, are what a measure under their keys must describe.
+   */
+  let staged: Map<string, any> | null = null
+  /** Each key's place on the page shown, by the page's array (checked on use: an array changed in place is indexed again). */
+  const pagePlaces = new WeakMap<readonly any[], Map<string, number>>()
+  /**
+   * Keeps a batch's reads; returns the keys whose height changed, and the keys whose read was not kept, each with the
+   * record a measure under it must describe (that record is not measured yet: its key is still to be answered).
+   */
+  function storeRead(read: SandboxRead): { changed: string[]; unanswered: Map<string, any> } {
     const changed: string[] = []
+    const unanswered = new Map<string, any>()
+    const data = sortedData.value ?? []
+    let places = pagePlaces.get(data)
+    let indexed = false
+    const index = () => {
+      places = new Map(data.map((row, i) => [keyText(row, i), i]))
+      pagePlaces.set(data, places)
+      indexed = true
+    }
+    const pageRow = (key: string) => {
+      for (;;) {
+        const at = places?.get(key)
+        const row = at === undefined ? undefined : data[at]
+        if (row !== undefined && keyText(row, at!) === key) return row
+        if (indexed) return undefined
+        index()
+      }
+    }
     read.keys.forEach((key, i) => {
+      // Round 21 (review RB #2): a read of a record the page no longer shows, nor a waiting refresh will (the old record
+      // under a key a refresh brings anew, queued by a check of the old page), is not kept: it overwrote the refresh's
+      // own measure after it was shown, and nothing measured that record again.
+      const owner = staged?.get(key) ?? pageRow(key)
+      if (owner !== undefined && toRaw(owner) !== toRaw(read.rows[i]) && recordSig(owner) !== read.sigs[i]) {
+        // Review RF #2: nor does it answer that key; its record is measured (unless it already is).
+        if (!isCurrent(owner, measures.get(key))) unanswered.set(key, owner)
+        return
+      }
       const before = measures.get(key)
       if (before && Math.abs(before.h - read.heights[i]) > 0.01) changed.push(key)
       measures.set(key, { sig: read.sigs[i], gen: read.gen, hsig: read.hsig, h: read.heights[i], min: read.mins[i], max: read.maxs[i], wraps: read.wraps[i], idTall: read.tall[i] })
       fit.setRecordWraps(key, read.wraps[i])
     })
-    return changed
+    return { changed, unanswered }
   }
 
   const measureQueue = new Map<string, any>()
@@ -332,12 +370,16 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
    * records waiting to be shown go ahead of a background re-measure. Resolves with the keys whose height changed.
    */
   function requestMeasure(items: Array<{ key: string; row: any }>, first: boolean): Promise<string[] | null> {
+    // Round 21 (review RF #2): a key a waiting refresh brings is measured for the refresh's record. A check of the
+    // page's own record under that key (an edit of the row still shown) took its place in the queue; that read was not
+    // kept, and the refresh was shown as measured, with the sizing rows of the previous widest record.
+    const queue = (key: string, row: any) => measureQueue.set(key, staged?.has(key) ? staged.get(key) : row)
     if (first && measureQueue.size) {
       const rest = [...measureQueue]
       measureQueue.clear()
-      for (const { key, row } of items) measureQueue.set(key, row)
+      for (const { key, row } of items) queue(key, row)
       for (const [key, row] of rest) if (!measureQueue.has(key)) measureQueue.set(key, row)
-    } else for (const { key, row } of items) measureQueue.set(key, row)
+    } else for (const { key, row } of items) queue(key, row)
     return new Promise((resolve) => {
       const keys = new Set(items.map((item) => item.key))
       measureRequests.add({ keys, asked: new Set(keys), after: batchSeq, changed: [], resolve })
@@ -408,11 +450,13 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
           continue
         }
         misses = 0
-        const changed = storeRead(read)
+        const { changed, unanswered } = storeRead(read)
+        // Review RF #2: a key is answered by a read that was kept; one that was not is measured again, for its record.
+        for (const [key, owner] of unanswered) measureQueue.set(key, owner)
         state.typicalHeight = medianHeight([...measures.values()].map((m) => m.h))
         for (const request of measureRequests) {
           if (seq <= request.after) continue
-          for (const [key] of batch) request.keys.delete(key)
+          for (const [key] of batch) if (!unanswered.has(key)) request.keys.delete(key)
           for (const key of changed) if (request.asked.has(key)) request.changed.push(key)
           if (!request.keys.size) {
             measureRequests.delete(request)
@@ -436,6 +480,7 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
   /** Retires the sandbox worker (the table goes, or another result set replaces the rows it measures). */
   function retireMeasure() {
     measureLife++
+    staged = null
     measuring = false
     measureQueue.clear()
     if (state.sandboxBatch.value.length) state.sandboxBatch.value = []
@@ -453,8 +498,12 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
   /** Per column the widest record by min-content and by max-content on the page: the sizing rows' cells. */
   function updateSizer() {
     // Also once a page rendered in full is measured (fullSized): its rows hold the widest cells already, so the sizing
-    // rows change no width there.
+    // rows change no width there. Round 21: nor are they displayed there (DataTable: their row group shows with the
+    // window), so they ask for no fit until the rows are windowed. The switch asks for none either: its sizing rows
+    // hold cells the rendered rows have (a width they changed after all would reach the fit through the header cells'
+    // observer). The fit the sizing step asked for read every row's frozen identity in its frame at 412 px (500 rows).
     const data = windowed() || fullSized ? sortedData.value ?? [] : []
+    const tallBefore = idTallAny
     if (!data.length) {
       idTallAny = false
       if (state.sizerRows.value.length) state.sizerRows.value = []
@@ -462,10 +511,14 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
     }
     const { minRow, maxRow, idTall } = pickSizer(data, (row, index) => measures.get(keyText(row, index)), o.columns().length)
     idTallAny = idTall
+    // Round 21 (review RB #4): the fit's identity check reads this for the records not mounted; when it changes (the
+    // last tall record left, or one came by a live edit), the check runs again after the next layout, so the identity
+    // freezes again, and the frozen insets (scroll padding, focus) follow either way.
+    if (idTall !== tallBefore && windowed()) fit.scheduleFit()
     if (sameSizer(state.sizerRows.value, minRow, maxRow)) return
     trace('sizerWrites')
     state.sizerRows.value = [minRow, maxRow]
-    fit.scheduleFit()
+    if (windowed()) fit.scheduleFit()
   }
 
   /* ---- The reader's place ---- */
@@ -601,9 +654,11 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
     // Held whenever the new rows are windowed, also when the rows on screen are not yet (38 -> 44 records).
     const hold = next.length > threshold() && hasRows.value && !fresh ? readHold(arrival) : null
     const focus = captureRowFocus(bodyRef.value)
+    staged = null
     state.shownFresh = fresh
     state.published.value = next
     updateSizer()
+    fit.releaseTallIdentity()
     applyHold(hold)
     void nextTick(() => {
       stageNote('shown', { rows: next.length })
@@ -630,6 +685,7 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
   /** Measures what the page shows but has not measured for its current layout, then applies it once no scroll is on. */
   function remeasure(all: boolean) {
     if (!windowed()) return
+    trace('remeasures')
     const data = sortedData.value ?? []
     const items = data.flatMap((row, index) => {
       const key = keyText(row, index)
@@ -694,6 +750,7 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
    */
   function stageData(next: any[]) {
     const token = ++stageToken
+    staged = null
     if (keyTimer !== undefined) clearTimeout(keyTimer)
     keyTimer = undefined
     stageNote('data', { rows: next.length })
@@ -739,6 +796,7 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
       publish(next, arrival)
       return
     }
+    staged = new Map(missing.map(({ key, row }) => [key, row]))
     void requestMeasure(missing, true).then(async (changed) => {
       if (changed === null || token !== stageToken) return
       stageNote('measured', { rows: missing.length })
@@ -772,7 +830,9 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
    * does, so its first rows paint when the full table's would. Then, a budgeted task per frame (runFull):
    * 1. each record's cells at min- and max-content, from copies of its rendered row (measureClones; the heights need no
    *    measuring: the rendered rows are laid out at the final widths, and are read at the switch);
-   * 2. the sizing rows (a task of their own: they hold cells the page already has, so no width changes);
+   * 2. the sizing rows (a task of their own: they hold cells the page already has, so no width changes; round 21: drawn
+   *    in a row group not displayed until the window is on, so the switch's frame lays them out with the window's rows,
+   *    not a frame of their own with every row);
    * 3. the switch (enterWindow): every rendered row's height is read, the window turned on, and every rendered row kept
    *    mounted; then the kept rows outside the window are unmounted a budgeted chunk per task (shrinkKeep). Their
    *    spacers have their exact heights, so nothing on screen moves.
@@ -780,6 +840,16 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
    * by the full render (its records are measured in turn); one during the switch is shown once it ends.
    * ========================================================================================================== */
   let fullToken = 0
+  /**
+   * Round 21: the last pass of runFull that found every record measured for the data, width generation and width
+   * signature it names. The switch, one frame later, takes it for these instead of checking every record again: each
+   * check reads the record's signature (a computed over every field it renders), 12 ms at 6x with 500 rows, inside the
+   * switch's own task. A record changed in place in between is measured again once the switch ends (the signatures'
+   * watch, below).
+   */
+  let verified: { data: readonly any[]; gen: number; wsig: string } | null = null
+  /** Round 21 (review RB #1): the page's signatures are watched from that pass on (the watch below). */
+  const signing = ref(false)
   /** Pending while the switch to the window unmounts the kept rows. */
   let switchDone: Promise<void> | null = null
   let endSwitch: (() => void) | null = null
@@ -804,6 +874,8 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
   function stopFull() {
     fullToken++
     fullSized = false
+    verified = null
+    signing.value = false
     cloneBoxRef.value?.replaceChildren()
     if (state.keepRange.value) state.keepRange.value = null
     endSwitch?.()
@@ -928,6 +1000,7 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
       const wsig = fullWidthSig()
       const size = perRecord > 0 ? Math.max(1, Math.min(50, Math.floor(FULL_BUDGET_MS / perRecord))) : FULL_FIRST
       const batch: Array<[string, any]> = []
+      const fromStart = cursor === 0
       while (cursor < data.length && batch.length < size) {
         const row = data[cursor]
         const key = keyText(row, cursor)
@@ -935,7 +1008,12 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
         const m = measures.get(key)
         if (!m || !fullCurrent(row, m, wsig)) batch.push([key, row])
       }
+      if (!batch.length && fromStart) {
+        verified = { data, gen: widthGen, wsig }
+        signing.value = true
+      }
       if (batch.length) {
+        verified = null
         rows ??= renderedRows()
         const trs = batch.map(([key]) => rows!.get(key))
         if (trs.some((tr) => !tr || !tr.isConnected)) {
@@ -1007,13 +1085,18 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
     const data = sortedData.value ?? []
     if (!body || !data.length) return false
     const wsig = fullWidthSig()
-    for (let i = 0; i < data.length; i++) if (!fullCurrent(data[i], measures.get(keyText(data[i], i)), wsig)) return false
+    const keys = data.map((row, index) => keyText(row, index))
+    const known = verified !== null && verified.data === data && verified.gen === widthGen && verified.wsig === wsig
+    // Round 21 (review RB #3): an array changed in place after that pass (a record spliced in under a new key) is the
+    // same array of the same length: a key without a measure sends the pass back to measure it (it threw below).
+    if (known) for (const key of keys) if (!measures.has(key)) return false
+    if (!known) for (let i = 0; i < data.length; i++) if (!fullCurrent(data[i], measures.get(keys[i]), wsig)) return false
     const heights: number[] = []
     for (const tr of Array.from(body.children) as HTMLElement[]) {
       const key = tr.dataset.rowId
       if (key === undefined) continue
       const index = heights.length
-      if (index >= data.length || key !== keyText(data[index], index)) return false
+      if (index >= data.length || key !== keys[index]) return false
       const next = tr.nextElementSibling as HTMLElement | null
       const height = tr.getBoundingClientRect().height
       heights.push(next && next.dataset.rowId !== undefined ? height : height + state.rowTrim)
@@ -1021,8 +1104,8 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
     if (heights.length !== data.length) return false
     updateBodyOrigin()
     const hsig = heightSignature()
-    data.forEach((row, index) => {
-      const m = measures.get(keyText(row, index)) as RecordMeasure
+    keys.forEach((key, index) => {
+      const m = measures.get(key) as RecordMeasure
       m.h = heights[index]
       m.hsig = hsig
     })
@@ -1033,6 +1116,8 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
     o.virtualizer.value.itemSizeCache.clear()
     state.heightsVersion.value++
     state.keepRange.value = { lo: 0, hi: data.length - 1 }
+    // Round 21 (review RB #7): the pass's trust is spent: it held the whole first page alive while a live page turned over.
+    verified = null
     switchDone = new Promise<void>((resolve) => {
       endSwitch = () => {
         endSwitch = null
@@ -1123,10 +1208,22 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
     // Rows given at mount are rendered in full, then windowed.
     if (!state.windowReady.value) void runFull(fullToken)
   })
-  // A record changed in place (a live update of its fields): measured again, its column and height follow.
+  /*
+   * A record changed in place (a live update of its fields, or of what it renders besides them: measureSig): measured
+   * again, its column and height follow. Round 21 (review RB #1): watched from the pass that finds a page rendered in
+   * full all measured (signing), not from the window coming on: that pass has just signed every record (taking every
+   * signature in the switch's own task cost 8–10 ms of it at 6x with 500 rows), and its check is what the switch trusts
+   * (verified). A change after it drops that trust, so the switch checks every record again and measures the changed
+   * one before it enters (it entered with the old sizing rows). A change during the switch is measured at once, as on
+   * a windowed page (it waited for the switch's end, which a scroll postpones).
+   */
   watch(
-    () => (windowed() ? (sortedData.value ?? []).map(recordSig).join('\u0003') : ''),
-    () => remeasure(false),
+    () => (signing.value || windowed() ? (sortedData.value ?? []).map(recordSig).join('\u0003') : ''),
+    (now, before) => {
+      if (!now) return
+      if (before) verified = null
+      remeasure(false)
+    },
     { flush: 'post' }
   )
   watch(shouldVirtualize, (on) => {

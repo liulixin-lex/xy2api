@@ -164,4 +164,16 @@ describe('a new login replaces the whole session', () => {
     await vi.advanceTimersByTimeAsync(3600 * 1000)
     expect(refreshPost).not.toHaveBeenCalled()
   })
+  it('logout forgets the accounts table\'s remembered fits (round 21, F5)', async () => {
+    mockPost.mockResolvedValueOnce({
+      data: { access_token: 'old-access', refresh_token: 'old-refresh', expires_in: 3600, token_type: 'Bearer', user: oldUser }
+    })
+    const store = await loadStore()
+    await store.login({ email: 'old@example.test', password: 'pw' })
+    localStorage.setItem('xy2api:accounts-fit:v1', JSON.stringify({ k: { paper: 1707, by: 74, t: 1 } }))
+    mockPost.mockResolvedValueOnce({ data: {} })
+    await store.logout()
+
+    expect(localStorage.getItem('xy2api:accounts-fit:v1')).toBeNull()
+  })
 })

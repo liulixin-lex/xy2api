@@ -180,58 +180,73 @@
         <!-- Data rows: windowed when large, fully rendered when small (shared row/cell template) -->
         <!-- The window of rows is a component of its own (round 10, T9): a scroll that brings rows in re-renders it alone,
              not the table (whose header and its slots took most of the table's render time on every batch of rows).
-             The rows are still this template's (its scope id, refs and slots), handed the window as slot props. -->
-        <template v-else>
-          <DataTableWindow :source="windowSource" v-slot="{ rows: windowRows }">
-            <!-- Round 20: a spacer's height is its row's (the cell's a constant 0), never transitioned: with
-                 reduced motion every element has a 0.01ms transition of every property (transition-property defaults to
-                 all), so a new spacer height started a transition and every read before the next frame (the hold's) saw
-                 the old height. -->
-            <!-- Round 20 (xb): no focus sentinels in the spacers; sequential focus across the window's edges is corrected
-                 where the browser lands (onNavFocus). -->
-            <!-- Round 19 (R4): a row is its record's, by key, always: records that arrive above it insert rows above
-                 it (the browser's scroll anchoring keeps the rows being read where they are), and a row's open layer
-                 or focus stays with its record. Round 20: a row kept mounted away from the window (the
-                 focused one) has a spacer between it and the window (a gap item).
-                 Round 20 (x2): the top and bottom spacers are keyed items of the same list (windowSource), not v-if rows
-                 beside it. As v-if siblings, a render in which the top spacer comes back and the bottom one goes (the
-                 focus pin moving from the first rows to the last) matched the one's placeholder comment to the other's,
-                 and Vue moved the whole list of rows past it: every mounted row was taken out and put back, and the
-                 focused one lost its focus (Firefox: Shift+Tab from the pager, after a Tab into the first row, ended on
-                 the body). -->
-            <template v-for="item in windowRows" :key="item.gap ? item.key : resolveRowKey(item.row, item.index)">
-            <tr v-if="item.gap" aria-hidden="true" :class="item.pad ? 'dt-spacer' : 'dt-gap dt-spacer'" :style="{ height: item.height + 'px' }">
-              <td :colspan="tableColumnCount" class="dt-spacer-cell"></td>
-            </tr>
-            <DataTableRow
-              v-else
-              :ref="item.measure || pauseRows ? measureRowComponent : undefined"
-              :data-row-id="resolveRowKey(item.row, item.index)"
-              :data-index="shouldVirtualize && !docWindow ? item.index : undefined"
-              :row="item.row"
-              :place="item.place"
-              :columns="columns"
-              :cell-classes="cellClasses"
-              :wrap-boxes="wrapBoxes"
-              :filler-at="fillerAt"
-              :select-class="builtinSelectStickyClass"
-              :selectable="selectable"
-              :selected="selectable && isRowSelected(item.row, item.index)"
-              :selection-disabled="!isRowSelectable(item.row)"
-              :selection-label="selectable ? getRowSelectionLabel(item.row, item.index) : ''"
-              :clickable="clickableRows"
-              :cell-slots="$slots"
-              :row-class="rowClass"
-              @toggle="toggleRowSelection"
-              @row-click="onRowClick"
-            />
-            </template>
-          </DataTableWindow>
-        </template>
+             The rows are still this template's (its scope id, refs and slots), handed the window as slot props.
+             Review RB #6: it stays mounted under the skeleton and the empty row (it renders no row then). Replaced by
+             them, its last list stayed in this template's v-memo cache: 100 detached rows and their elements while an
+             empty result showed. -->
+        <DataTableWindow :source="windowSource" v-slot="{ rows: windowRows }">
+          <!-- Round 20: a spacer's height is its row's (the cell's a constant 0), never transitioned: with
+               reduced motion every element has a 0.01ms transition of every property (transition-property defaults to
+               all), so a new spacer height started a transition and every read before the next frame (the hold's) saw
+               the old height. -->
+          <!-- Round 20 (xb): no focus sentinels in the spacers; sequential focus across the window's edges is corrected
+               where the browser lands (onNavFocus). -->
+          <!-- Round 19 (R4): a row is its record's, by key, always: records that arrive above it insert rows above
+               it (the browser's scroll anchoring keeps the rows being read where they are), and a row's open layer
+               or focus stays with its record. Round 20: a row kept mounted away from the window (the
+               focused one) has a spacer between it and the window (a gap item).
+               Round 20 (x2): the top and bottom spacers are keyed items of the same list (windowSource), not v-if rows
+               beside it. As v-if siblings, a render in which the top spacer comes back and the bottom one goes (the
+               focus pin moving from the first rows to the last) matched the one's placeholder comment to the other's,
+               and Vue moved the whole list of rows past it: every mounted row was taken out and put back, and the
+               focused one lost its focus (Firefox: Shift+Tab from the pager, after a Tab into the first row, ended on
+               the body). -->
+          <!-- Round 21: memoized on everything a row's vnode is made of (keep it in step with the bindings below), so
+               the rows the switch to the window keeps hidden (all but a screenful of 500, until its chunks unmount
+               them) are neither made nor patched again on each render (it made and patched all 500: 7–10 ms of the
+               switch's first task at 6x, as much in each step after it). Every other row also changes with its list
+               item, a new object whenever the rows are worked out again (renderRows): a row with a ref
+               (measureRowComponent) is patched then, which writes its index when records arrive above it (a reused
+               vnode skipped it and the virtualizer took the row for another: the held row moved 65 px for a frame).
+               A spacer is memoized on its height. v-memo on a v-for <template> is compiled by Vue (its v-for
+               transform); the lint rule does not know it. Review RB #5: the header's row count too (a grouped
+               header added in place: the ref writes each document row's aria-rowindex from it). -->
+          <!-- eslint-disable-next-line vue/no-useless-template-attributes -->
+          <template v-for="item in windowRows" :key="item.gap ? item.key : resolveRowKey(item.row, item.index)" v-memo="item.gap ? [item.height, item.pad, tableColumnCount] : [item.hidden && !item.measure && !pauseRows ? null : item, item.row, item.place, item.measure || pauseRows, shouldVirtualize && !docWindow ? item.index : -1, headerRows.length, columns, cellClasses, wrapBoxes, fillerAt, builtinSelectStickyClass, selectable, selectable && isRowSelected(item.row, item.index), isRowSelectable(item.row), selectable ? getRowSelectionLabel(item.row, item.index) : '', clickableRows, rowClass]">
+          <tr v-if="item.gap" aria-hidden="true" :class="item.pad ? 'dt-spacer' : 'dt-gap dt-spacer'" :style="{ height: item.height + 'px' }">
+            <td :colspan="tableColumnCount" class="dt-spacer-cell"></td>
+          </tr>
+          <DataTableRow
+            v-else
+            :ref="item.measure || pauseRows ? measureRowComponent : undefined"
+            :data-row-id="resolveRowKey(item.row, item.index)"
+            :data-index="shouldVirtualize && !docWindow ? item.index : undefined"
+            :row="item.row"
+            :place="item.place"
+            :columns="columns"
+            :cell-classes="cellClasses"
+            :wrap-boxes="wrapBoxes"
+            :filler-at="fillerAt"
+            :select-class="builtinSelectStickyClass"
+            :selectable="selectable"
+            :selected="selectable && isRowSelected(item.row, item.index)"
+            :selection-disabled="!isRowSelectable(item.row)"
+            :selection-label="selectable ? getRowSelectionLabel(item.row, item.index) : ''"
+            :clickable="clickableRows"
+            :cell-slots="$slots"
+            :row-class="rowClass"
+            @toggle="toggleRowSelection"
+            @row-click="onRowClick"
+          />
+          </template>
+        </DataTableWindow>
       </tbody>
       <!-- Round 20: the window's sizing rows (DataTableSizerRow): per column the page's widest cell, by
-           min-content and by max-content, collapsed (no height, no paint) but in the column width computation. -->
-      <tbody v-if="docWindow" class="dt-sizer" aria-hidden="true" inert>
+           min-content and by max-content, collapsed (no height, no paint) but in the column width computation.
+           Round 21: not displayed while every row is rendered (they size nothing then). The switch to the window draws
+           them a task before it; displayed, a row group added to the 500 rows rendered in full laid the whole table out
+           and painted it again (a 90–110 ms frame at 6x), and the switch's own frame lays out only its window's rows. -->
+      <tbody v-if="docWindow" v-show="shouldVirtualize" class="dt-sizer" aria-hidden="true" inert>
         <DataTableWindow :source="sizerSource" v-slot="{ rows: sizerList }">
           <DataTableSizerRow
             v-for="(cols, si) in sizerList"
@@ -301,7 +316,7 @@ import { useBoxAnchor } from './dataTable/boxAnchor'
 import { createWindowState, useDocumentWindow } from './dataTable/useDocumentWindow'
 import { useWindowFocus } from './dataTable/useWindowFocus'
 import { useRowHold } from './dataTable/useRowHold'
-import { buildRenderRows, nextLaidOut, withPads, type RenderRow } from './dataTable/windowRows'
+import { buildRenderRows, nextLaidOut, withPads, type RenderRow, type RowItem } from './dataTable/windowRows'
 import { windowingOff } from './dataTable/probes'
 import { holdReducedMotionRule } from './dataTable/reducedMotion'
 import { holdScrollIdle } from './dataTable/scrollIdle'
@@ -1368,6 +1383,8 @@ const syncRowPlaces = () => {
   }
 }
 watch(renderRows, syncRowPlaces, { flush: 'post' })
+// Review RB #5: a header that gains or loses its group row moves every row's number (aria-rowindex).
+watch(headRowCount, syncRowPlaces, { flush: 'post' })
 onMounted(syncRowPlaces)
 // Round 20 phase 2 (Gd): another page, filter or order draws its window alone again; rendered rows go on growing.
 watch(rowIdentityKeys, (current, previous) => growth.keysChanged(current, previous), { flush: 'pre' })
@@ -1382,15 +1399,17 @@ const syncHidden = () => {
   if (!docWindow) return
   const body = bodyRef.value
   if (!body || (!windowState.keepRange.value && !hiddenCount)) return
-  const hide = new Set<string>()
-  if (windowState.keepRange.value && windowing.value) for (const item of renderRows.value) if (!item.gap && item.hidden) hide.add(keyText(item.row, item.index))
+  const rows = windowState.keepRange.value && windowing.value ? (renderRows.value.filter((item) => !item.gap) as RowItem[]) : []
+  const trs = (Array.from(body.children) as HTMLElement[]).filter((tr) => tr.dataset.rowId !== undefined)
+  // Round 21: the body's record rows are the list's rows in its order (keyed), so each is paired with its item by
+  // place: the switch's first step hides some 480 rows of 500, and looking each up by key (a read of the record and of
+  // the table's key prop) was 3 ms of its task at 6x. By key only when the body does not hold the list's rows.
+  const byKey = rows.length && trs.length !== rows.length ? new Set(rows.flatMap((item) => (item.hidden ? [keyText(item.row, item.index)] : []))) : null
   let count = 0
-  for (const tr of Array.from(body.children) as HTMLElement[]) {
-    const key = tr.dataset.rowId
-    if (key === undefined) continue
-    const want = hide.has(key)
+  trs.forEach((tr, i) => {
+    const want = byKey ? byKey.has(tr.dataset.rowId as string) : !!rows[i]?.hidden
     if (want) count++
-    if (want === tr.hasAttribute('data-dt-hidden')) continue
+    if (want === tr.hasAttribute('data-dt-hidden')) return
     if (want) {
       tr.setAttribute('data-dt-hidden', '')
       tr.style.display = 'none'
@@ -1398,7 +1417,7 @@ const syncHidden = () => {
       tr.removeAttribute('data-dt-hidden')
       tr.style.removeProperty('display')
     }
-  }
+  })
   hiddenCount = count
 }
 watch(renderRows, syncHidden, { flush: 'post' })

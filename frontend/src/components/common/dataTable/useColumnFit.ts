@@ -189,7 +189,8 @@ export function useColumnFit(options: ColumnFitOptions) {
       // Too wide to freeze (re-check #1: one unbreakable 62-character e-mail made a 650px frozen track that covered
       // every other column): wider than its cap (the styles' min(60vw, 260px)) plus its padding.
       const cap = Math.min((typeof window === 'undefined' ? 0 : window.innerWidth) * 0.6, 260) + 48
-      for (const cell of wrapper.querySelectorAll<HTMLElement>(':scope > table > tbody.table-body > tr > :is(td.sticky-col-left, td.sticky-col-left-second)')) {
+      // Round 21: not the rows the switch to a document window hides (data-dt-hidden: no layout, nothing to read).
+      for (const cell of wrapper.querySelectorAll<HTMLElement>(':scope > table > tbody.table-body > tr:not([data-dt-hidden]) > :is(td.sticky-col-left, td.sticky-col-left-second)')) {
         if (cap > 48 && cell.getBoundingClientRect().width > cap) {
           scrolls = true
           break
@@ -197,7 +198,7 @@ export function useColumnFit(options: ColumnFitOptions) {
       }
       // Round 20: a document-windowed table knows every record's reading from its measures (most rows are not mounted).
       if (hooks.windowed() && hooks.identityTall()) scrolls = true
-      const boxes = scrolls ? [] : wrapper.querySelectorAll<HTMLElement>(':scope > table > tbody.table-body > tr > :is(td.sticky-col-left, td.sticky-col-left-second) > .dt-wrap')
+      const boxes = scrolls ? [] : wrapper.querySelectorAll<HTMLElement>(':scope > table > tbody.table-body > tr:not([data-dt-hidden]) > :is(td.sticky-col-left, td.sticky-col-left-second) > .dt-wrap')
       let line = 0
       for (const box of boxes) {
         const texts = box.querySelectorAll<HTMLElement>('.bt')
@@ -403,6 +404,8 @@ export function useColumnFit(options: ColumnFitOptions) {
   let kickFrame = 0
   let echoFrame = 0
   let refreshFitFrame = 0
+  /** Round 21: a phone identity's release, in the frame of the rows that need it (releaseTallIdentity). */
+  let releaseFrame = 0
   let cancelIdleFit: (() => void) | null = null
   let lastWide: boolean | null = null
   let lastRatio = 0
@@ -522,7 +525,9 @@ export function useColumnFit(options: ColumnFitOptions) {
     if (kickFrame) cancelAnimationFrame(kickFrame)
     if (echoFrame) cancelAnimationFrame(echoFrame)
     if (refreshFitFrame) cancelAnimationFrame(refreshFitFrame)
+    if (releaseFrame) cancelAnimationFrame(releaseFrame)
     refreshFitFrame = 0
+    releaseFrame = 0
     kickFrame = 0
     echoFrame = 0
   }
@@ -854,6 +859,26 @@ export function useColumnFit(options: ColumnFitOptions) {
     viewWidth: () => viewWidth,
     /** A phone's identity scrolls with the table (not frozen). */
     identityScrolls: () => identityScrolls,
+    /**
+     * Round 21: rows about to be shown hold a phone identity of more than two lines (the window's measures), so the
+     * identity scrolls with the table whatever the layout says (measureIdentity): released in their frame's animation
+     * callbacks, before its style and layout, so that frame lays the table out once. Released in the observer after
+     * that layout, the write laid it out again in the same frame (5–6 ms of style and layout at 6x in the refresh that
+     * brings such a record); written in the task that publishes the rows, a read later in that task laid out the old
+     * rows once more. Only ever releases; the observer's check still decides the rest, as before.
+     */
+    releaseTallIdentity() {
+      const tall = () => !identityScrolls && !wideLayout() && options.stickyFirstColumn() && hooks.windowed() && hooks.identityTall()
+      if (releaseFrame || !tall() || typeof requestAnimationFrame === 'undefined') return
+      releaseFrame = requestAnimationFrame(() => {
+        releaseFrame = 0
+        if (!tall()) return
+        setIdentityScrolls(true)
+        // Review RB #4: the frozen insets (the box's scroll padding, the focus reveal) follow the release after this
+        // frame's layout, read by the observer's check; nothing else may resize to report it.
+        scheduleFit()
+      })
+    },
     /** Round 20 phase 2: what the columns need now, without the fit's extra (the flip rule's input; columnNeedOf). */
     columnNeed
   }

@@ -1,5 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, type Ref } from 'vue'
 import { useAppearance } from '@/composables/useAppearance'
+import { lockGap } from '@/utils/scrollLock'
 import {
   BUBBLE_STORAGE_KEY,
   clampBubblePoint,
@@ -27,11 +28,12 @@ const EASE = '200ms cubic-bezier(0.2, 0, 0, 1)'
  * scrollbar (Windows, Linux, macOS with scrollbars always shown) or of the gutter `scrollbar-gutter: stable` keeps for
  * it (theme/shell.css), so a bubble at the right edge, and above all a docked half-moon, never sits under the scrollbar.
  * It is the bubble's lane too (SupportBubble.vue), so the half-moon shows its full 12px inside it; the root's
- * clientWidth alone can count a reserved gutter in (round 10 review #9).
+ * clientWidth alone can count a reserved gutter in (round 10 review #9). While a modal layer is open it leaves out the
+ * room the scroll lock gave back to the page as well (utils/scrollLock.ts): the page and the lane keep their width.
  */
 function viewportWidth(): number {
   const probe = document.createElement('div')
-  probe.style.cssText = 'position:fixed;left:0;right:0;top:0;height:0;visibility:hidden;pointer-events:none'
+  probe.style.cssText = `position:fixed;left:0;right:${lockGap() || '0px'};top:0;height:0;visibility:hidden;pointer-events:none`
   document.body.appendChild(probe)
   const width = probe.getBoundingClientRect().width
   probe.remove()

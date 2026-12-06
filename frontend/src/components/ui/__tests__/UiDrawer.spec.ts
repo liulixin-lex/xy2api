@@ -218,6 +218,48 @@ describe('UiDrawer · previous / next', () => {
     expect(w.emitted('next')).toHaveLength(1)
   })
 
+  // Round 21 (round 19's drawer-top): the button just pressed turns disabled at the list's end. Its focus would drop to
+  // the body, out of the panel, where K / J no longer reach: it goes to the panel instead, and both keys keep working.
+  it('stepping to either end keeps focus in the panel, so J/K and the buttons keep working', async () => {
+    // The list's owner: a step to an end turns that end's button off.
+    const w: VueWrapper = await opened({
+      navigable: true, hasPrev: true, hasNext: true, positionText: '2 / 3',
+      onPrev: () => w.setProps({ hasPrev: false, hasNext: true, positionText: '1 / 3' }),
+      onNext: () => w.setProps({ hasPrev: true, hasNext: false, positionText: '3 / 3' })
+    })
+
+    byLabel('nav.prevItem').focus()
+    byLabel('nav.prevItem').click()
+    await settle()
+    expect(byLabel('nav.prevItem').disabled).toBe(true)
+    expect(document.activeElement).toBe(panel())
+    expect(key(document.activeElement!, 'k').defaultPrevented).toBe(false)
+    expect(key(document.activeElement!, 'j').defaultPrevented).toBe(true)
+    expect(w.emitted('next')).toHaveLength(1)
+    await settle()
+
+    // At the other end now (3 / 3), from the button: back to 2 / 3 with it, then to the end again with J.
+    expect(byLabel('nav.nextItem').disabled).toBe(true)
+    byLabel('nav.prevItem').click()
+    await settle()
+    byLabel('nav.nextItem').focus()
+    byLabel('nav.nextItem').click()
+    await settle()
+    expect(byLabel('nav.nextItem').disabled).toBe(true)
+    expect(document.activeElement).toBe(panel())
+    expect(key(document.activeElement!, 'K').defaultPrevented).toBe(true)
+    expect(w.emitted('prev')).toHaveLength(3)
+  })
+
+  it('leaves focus alone when the step buttons were not focused', async () => {
+    const w = await opened({ navigable: true, hasPrev: true, hasNext: true }, { default: '<input class="field" />' })
+    const field = document.body.querySelector<HTMLInputElement>('.field')!
+    field.focus()
+    await w.setProps({ hasPrev: false })
+    await settle()
+    expect(document.activeElement).toBe(field)
+  })
+
   it('J/K are ignored while typing, with modifiers, or when not navigable', async () => {
     const w = await opened({ navigable: true, hasPrev: true, hasNext: true }, { default: '<input class="field" /><textarea></textarea>' })
     key(document.body.querySelector('.field')!, 'j')

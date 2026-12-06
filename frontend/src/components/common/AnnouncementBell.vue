@@ -335,7 +335,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onBeforeUnmount, watch } from 'vue'
+import { ref, computed } from 'vue'
 import { useLayerRootClass, ROOT_LAYER_OPEN } from '@/utils/rootClass'
 import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
@@ -436,22 +436,13 @@ async function markAllAsRead() {
 }
 
 // Both modals are layers of the overlay stack: Escape closes the top one only (the detail above the list, or an
-// announcement popup above either), focus goes back to the element that opened it.
+// announcement popup above either), focus goes back to the element that opened it. The stack also locks the page's
+// scrolling (utils/scrollLock.ts, the page's only overflow writer: it measures the page before hiding its scrollbar).
 const listRef = ref<HTMLElement | null>(null)
 const listLayer = useOverlayLayer(() => isModalOpen.value, { root: listRef, floor: 100, onEscape: closeModal })
 const detailRef = ref<HTMLElement | null>(null)
 const detailLayer = useOverlayLayer(() => detailModalOpen.value && !!selectedAnnouncement.value, { root: detailRef, floor: 110, onEscape: closeDetail })
 
-onBeforeUnmount(() => {
-  document.body.style.overflow = ''
-})
-
-watch(
-  [isModalOpen, detailModalOpen, () => announcementStore.currentPopup],
-  ([modal, detail, popup]) => {
-    document.body.style.overflow = (modal || detail || popup) ? 'hidden' : ''
-  }
-)
 </script>
 
 <style scoped>

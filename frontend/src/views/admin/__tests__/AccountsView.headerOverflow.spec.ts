@@ -49,7 +49,12 @@ const DataTableStub = defineComponent({
               ? [h('tr'), h('tr'), h('tr')]
               : body.value === 'empty'
                 ? [h('tr', [h('td', { colspan: props.columns.length }, 'empty')])]
-                : [h('tr', { 'data-row-id': '1' }), h('tr', { 'data-row-id': '2' })]
+                : [
+                    h('tr', { 'data-row-id': '1' }, [
+                      h('td', [h('div', { class: 'account-status' }, [h('span', { class: 'account-status__label' }, 'error'), h('span', { class: 'account-status__detail' }, 'a long reason')])])
+                    ]),
+                    h('tr', { 'data-row-id': '2' })
+                  ]
           )
         ])
       ])
@@ -167,10 +172,14 @@ describe('AccountsView: a header that alone overflows takes the region at once (
     wrapper.unmount()
   })
 
-  it('with records drawn, the same overflow still waits for the browser to be idle', async () => {
+  it('with records drawn, an overflow their reasons could still fold back waits for the browser to be idle', async () => {
     body.value = 'records'
     let width = 1200
     const { wrapper, table, layout } = await mountSized(() => width)
+    // Round 21 (F4): the status column's content, 320px with its reason line in the flow (no text boxes in jsdom: all
+    // of it may fold back, more than the 300px overflow). An overflow beyond that is sure (AccountsView.headerOverflow.r20).
+    const status = table.querySelector('.account-status') as HTMLElement
+    Object.defineProperty(status, 'getBoundingClientRect', { configurable: true, value: () => new DOMRect(0, 0, 320, 40) })
     expect(layout()).toBe('true')
 
     width = 1500

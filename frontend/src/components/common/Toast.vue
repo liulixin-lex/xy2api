@@ -1,8 +1,10 @@
 <template>
   <Teleport to="body">
+    <!-- v-lock-gap: a modal layer opening or closing leaves the toasts where they are (utils/scrollLock.ts). -->
     <div
+      v-lock-gap
       class="pointer-events-none fixed right-4 top-4 z-[9999] space-y-3"
-      :style="{ top: 'calc(1rem + env(safe-area-inset-top, 0px))', right: 'calc(1rem + env(safe-area-inset-right, 0px))' }"
+      :style="{ top: 'calc(1rem + env(safe-area-inset-top, 0px))', right: 'calc(1rem + env(safe-area-inset-right, 0px) + var(--lock-gap, 0px))' }"
       aria-live="polite"
       aria-atomic="true"
     >
@@ -75,6 +77,7 @@
 import { computed } from 'vue'
 import Icon from '@/components/icons/Icon.vue'
 import { useAppStore } from '@/stores/app'
+import { vLockGap } from '@/utils/scrollLock'
 
 const appStore = useAppStore()
 

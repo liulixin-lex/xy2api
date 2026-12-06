@@ -887,33 +887,34 @@ func (s *UsageLogRepoSuite) TestGetUserDashboardStats() {
 	apiKey := mustCreateApiKey(s.T(), s.client, &service.APIKey{UserID: user.ID, Key: "sk-userdash", Name: "k"})
 	account := mustCreateAccount(s.T(), s.client, &service.Account{Name: "both", Platform: "anthropic"})
 	historical := mustCreateAccount(s.T(), s.client, &service.Account{Name: "historical", Platform: "gemini"})
-	newToday := mustCreateAccount(s.T(), s.client, &service.Account{Name: "today", Platform: "openai"})
+	newToday := mustCreateGroup(s.T(), s.client, &service.Group{Name: "today", Platform: "openai"})
 	start := timezone.Today()
-	before := start.Add(-time.Second)
+	before, after := start.Add(-time.Microsecond), start.Add(time.Microsecond)
 	zero, ninety, oneTwenty := 0, 90, 120
-	for _, row := range []struct {
-		accountID int64
-		created   time.Time
-		cost      float64
-		duration  *int
-	}{
-		{account.ID, before, 7, &ninety},
-		{historical.ID, before, 5, nil},
-		{account.ID, start, 1, &zero},
-		{newToday.ID, start, 3, &oneTwenty},
-		{account.ID, start, -0.5, nil},
-		{account.ID, start, 0, nil},
-	} {
-		_, err := s.repo.Create(s.ctx, &service.UsageLog{UserID: user.ID, APIKeyID: apiKey.ID, AccountID: row.accountID,
-			RequestID: uuid.NewString(), Model: "m", CreatedAt: row.created, DurationMs: row.duration, InputTokens: 2,
-			OutputTokens: 3, CacheCreationTokens: 5, CacheReadTokens: 7, TotalCost: row.cost * 2, ActualCost: row.cost})
+	write := func(accountID int64, groupID *int64, at time.Time, cost float64, duration *int) {
+		s.T().Helper()
+		inserted, err := s.repo.Create(s.ctx, &service.UsageLog{UserID: user.ID, APIKeyID: apiKey.ID, AccountID: accountID, GroupID: groupID,
+			RequestID: uuid.NewString(), Model: "m", CreatedAt: at, DurationMs: duration, InputTokens: 2,
+			OutputTokens: 3, CacheCreationTokens: 5, CacheReadTokens: 7, TotalCost: cost * 2, ActualCost: cost})
 		s.Require().NoError(err)
+		s.Require().True(inserted)
 	}
-
-	full, err := s.repo.GetUserDashboardStats(s.ctx, user.ID, false)
+	write(account.ID, nil, before, 7, &ninety)
+	write(historical.ID, nil, before, 5, nil)
+	write(account.ID, nil, start, 1, &zero)
+	base, err := s.repo.GetUserDashboardStats(s.ctx, user.ID, false)
 	s.Require().NoError(err)
+	write(account.ID, &newToday.ID, after, 3, &oneTwenty)
+	write(account.ID, nil, after, -0.5, nil)
+	write(account.ID, nil, after, 0, nil)
+	other := mustCreateUser(s.T(), s.client, &service.User{Email: "other-dashboard@example.test"})
+	otherKey := mustCreateApiKey(s.T(), s.client, &service.APIKey{UserID: other.ID, Key: "sk-other-dashboard", Name: "other"})
+	s.createUsageLog(other, otherKey, account, 37, 41, 11, after)
 	tick, err := s.repo.GetUserDashboardStats(s.ctx, user.ID, true)
 	s.Require().NoError(err)
+	full, err := s.repo.GetUserDashboardStats(s.ctx, user.ID, false)
+	s.Require().NoError(err)
+	s.Require().Equal(start, base.TodayStart)
 	s.Require().Equal(start, full.TodayStart)
 	s.Require().Equal(full.DashboardDay, tick.DashboardDay)
 	fullToday, tickToday := full.TodayStats(), tick.TodayStats()
@@ -931,12 +932,30 @@ func (s *UsageLogRepoSuite) TestGetUserDashboardStats() {
 	s.Require().Equal(int64(210), full.TotalDurationSumMs)
 	s.Require().Equal(int64(3), full.TotalDurationCount)
 	s.Require().Equal(70., full.AverageDurationMs)
-	s.Require().Len(full.ByPlatform, 3)
+	s.Require().ElementsMatch([]usagestats.PlatformDashboardStats{
+		{Platform: "anthropic", TotalRequests: 2, TotalTokens: 34, TotalActualCost: 8, TodayRequests: 1, TodayTokens: 17, TodayActualCost: 1},
+		{Platform: "gemini", TotalRequests: 1, TotalTokens: 17, TotalActualCost: 5},
+		{Platform: "openai", TotalRequests: 1, TotalTokens: 17, TotalActualCost: 3, TodayRequests: 1, TodayTokens: 17, TodayActualCost: 3},
+	}, full.ByPlatform)
 	s.Require().ElementsMatch([]usagestats.PlatformDashboardToday{
 		{Platform: "anthropic", TodayRequests: 1, TodayTokens: 17, TodayActualCost: 1},
 		{Platform: "openai", TodayRequests: 1, TodayTokens: 17, TodayActualCost: 3},
 	}, tick.TodayStats().ByPlatform)
 
+	// A full read after the writes must agree with the original lifetime plus today's change.
+	s.Require().Equal(full.TotalRequests, base.TotalRequests+(tick.TodayRequests-base.TodayRequests))
+	s.Require().Equal(full.TotalInputTokens, base.TotalInputTokens+(tick.TodayInputTokens-base.TodayInputTokens))
+	s.Require().Equal(full.TotalOutputTokens, base.TotalOutputTokens+(tick.TodayOutputTokens-base.TodayOutputTokens))
+	s.Require().Equal(full.TotalCacheCreationTokens, base.TotalCacheCreationTokens+(tick.TodayCacheCreationTokens-base.TodayCacheCreationTokens))
+	s.Require().Equal(full.TotalCacheReadTokens, base.TotalCacheReadTokens+(tick.TodayCacheReadTokens-base.TodayCacheReadTokens))
+	s.Require().Equal(full.TotalTokens, base.TotalTokens+(tick.TodayTokens-base.TodayTokens))
+	s.Require().Equal(full.TotalCost, base.TotalCost+(tick.TodayCost-base.TodayCost))
+	s.Require().Equal(full.TotalActualCost, base.TotalActualCost+(tick.TodayActualCost-base.TodayActualCost))
+	duration := base.TotalDurationSumMs + (tick.TodayDurationSumMs - base.TodayDurationSumMs)
+	samples := base.TotalDurationCount + (tick.TodayDurationCount - base.TodayDurationCount)
+	s.Require().Equal(full.TotalDurationSumMs, duration)
+	s.Require().Equal(full.TotalDurationCount, samples)
+	s.Require().Equal(full.AverageDurationMs, float64(duration)/float64(samples))
 }
 
 // --- GetAccountTodayStats ---

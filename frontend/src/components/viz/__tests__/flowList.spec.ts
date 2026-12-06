@@ -18,6 +18,16 @@ function mountList(props: Record<string, unknown> = {}) {
 }
 afterEach(() => wrappers.splice(0).forEach((w) => w.unmount()))
 
+/** The heights fit() reads: a row part's box (its computed height; null leaves the element's own). */
+function stubPartHeights(heightOf: (el: Element) => number | null) {
+  const real = window.getComputedStyle
+  return vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+    const style = real(el, pseudo)
+    const h = /\bmrow__(nm|v|pc)\b/.test((el as Element).className) ? heightOf(el) : null
+    return h == null ? style : new Proxy(style, { get: (target, key) => (key === 'height' ? `${h}px` : Reflect.get(target, key)) })
+  })
+}
+
 describe('FlowList', () => {
   it('draws one ribbon and one row per item; rows that act are buttons, the inert row is not', () => {
     const w = mountList()
@@ -122,11 +132,15 @@ describe('FlowList', () => {
   it('writes a name that needs a third line whole: no fold mark, every row a line taller, the same on hover', async () => {
     const box = HTMLElement.prototype.getBoundingClientRect
     const line = 17
+    const heightOf = (el: Element) => {
+      const id = el.closest<HTMLElement>('.mrow')?.dataset.id
+      return el.classList.contains('mrow__nm') ? (id === 'g' ? 3 * line : 2 * line) : el.classList.contains('mrow__v') ? 18 : el.classList.contains('mrow__pc') ? 15 : 20
+    }
     HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
-      const id = this.closest<HTMLElement>('.mrow')?.dataset.id
-      const h = this.classList.contains('mrow__nm') ? (id === 'g' ? 3 * line : 2 * line) : this.classList.contains('mrow__v') ? 18 : this.classList.contains('mrow__pc') ? 15 : 20
+      const h = heightOf(this)
       return { width: 300, height: h, top: 0, left: 0, right: 300, bottom: h, x: 0, y: 0, toJSON: () => ({}) } as DOMRect
     }
+    const styles = stubPartHeights(heightOf)
     try {
       const long = { ...rows[2], id: 'g', name: 'alpha-beta-gamma-delta-epsilon', act: 'none' as const, meta: undefined, details: undefined }
       const w = mountList({ rows: [rows[0], long] })
@@ -149,6 +163,7 @@ describe('FlowList', () => {
       expect(w.findComponent({ name: 'FlowRibbons' }).props('rowH')).toBe(before)
     } finally {
       HTMLElement.prototype.getBoundingClientRect = box
+      styles.mockRestore()
     }
   })
 
@@ -156,10 +171,12 @@ describe('FlowList', () => {
   it('makes every row taller when a single piece wraps past two lines, and the ribbons follow', async () => {
     const box = HTMLElement.prototype.getBoundingClientRect
     let nameH = 34
+    const heightOf = (el: Element) => (el.classList.contains('mrow__nm') ? nameH : el.classList.contains('mrow__v') ? 18 : el.classList.contains('mrow__pc') ? 15 : 20)
     HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
-      const h = this.classList.contains('mrow__nm') ? nameH : this.classList.contains('mrow__v') ? 18 : this.classList.contains('mrow__pc') ? 15 : 20
+      const h = heightOf(this)
       return { width: 300, height: h, top: 0, left: 0, right: 300, bottom: h, x: 0, y: 0, toJSON: () => ({}) } as DOMRect
     }
+    const styles = stubPartHeights(heightOf)
     try {
       const w = mountList({ rows: rows.slice(0, 2) })
       await (w.vm as unknown as { fit: () => Promise<void> }).fit()
@@ -179,6 +196,30 @@ describe('FlowList', () => {
       expect((w.element as HTMLElement).style.height).toBe(`${6 * 2 + 2 * 59}px`)
     } finally {
       HTMLElement.prototype.getBoundingClientRect = box
+      styles.mockRestore()
+    }
+  })
+
+  // Round 21 (the usage page 6px taller on some loads, rounds 19–20): fit() ran while the panel was still sliding in
+  // (motion.css motion-enter, a translate easing out). Translated, a 21px figure's rect read 21.00003px and every row came
+  // out 50px instead of 49. The rows take their parts' laid-out heights, which no transform changes.
+  it('sizes the rows from the laid-out heights, not from rects a sliding panel has moved by a fraction', async () => {
+    const box = HTMLElement.prototype.getBoundingClientRect
+    // On screen (translated by 4.71px): float noise; as laid out: 34 / 21 / 18.
+    const noisy = (el: Element) => (el.classList.contains('mrow__nm') ? 34.00003 : el.classList.contains('mrow__v') ? 21.00003 : el.classList.contains('mrow__pc') ? 18.00006 : 20)
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      const h = noisy(this)
+      return { width: 300, height: h, top: 4.71, left: 0, right: 300, bottom: 4.71 + h, x: 0, y: 4.71, toJSON: () => ({}) } as DOMRect
+    }
+    const styles = stubPartHeights((el) => (el.classList.contains('mrow__nm') ? 34 : el.classList.contains('mrow__v') ? 21 : el.classList.contains('mrow__pc') ? 18 : null))
+    try {
+      const w = mountList({ rows: rows.slice(0, 2), rowH: 40 })
+      await (w.vm as unknown as { fit: () => Promise<void> }).fit()
+      await vi.waitFor(() => expect(w.findComponent({ name: 'FlowRibbons' }).props('rowH')).toBe(21 + 18 + 2 + 2 * 4))
+      expect((w.findAll('.mrow')[0].element as HTMLElement).style.height).toBe('49px')
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = box
+      styles.mockRestore()
     }
   })
 

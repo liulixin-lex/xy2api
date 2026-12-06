@@ -26,12 +26,19 @@ type dashboardRefreshRepo struct {
 func (r *dashboardRefreshRepo) GetUserDashboardStats(_ context.Context, id int64, todayOnly bool) (*usagestats.UserDashboardSnapshot, error) {
 	r.userIDs = append(r.userIDs, id)
 	r.todayOnly = append(r.todayOnly, todayOnly)
-	stats := &usagestats.UserDashboardSnapshot{}
+	stats := &usagestats.UserDashboardSnapshot{UserDashboardStats: usagestats.UserDashboardStats{
+		TotalAPIKeys: 7, ActiveAPIKeys: 5,
+		TodayInputTokens: 11, TodayOutputTokens: 13, TodayCacheCreationTokens: 17, TodayCacheReadTokens: 19,
+		TodayTokens: 60, TodayCost: 4.5, TodayActualCost: 2.25, Rpm: 3, Tpm: 23,
+		ByPlatform: []usagestats.PlatformDashboardStats{
+			{Platform: "openai", TodayRequests: 4, TodayTokens: 60, TodayActualCost: 2.25, TotalRequests: 8},
+			{Platform: "gemini", TotalRequests: 1},
+		},
+	}}
 	stats.TodayStart = time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
 	stats.TodayDurationSumMs, stats.TodayDurationCount = 70, 2
 	stats.TotalDurationSumMs, stats.TotalDurationCount = 180, 3
 	stats.TodayRequests, stats.TotalRequests = 4, 9
-	stats.ByPlatform = []usagestats.PlatformDashboardStats{{Platform: "openai", TodayRequests: 4, TotalRequests: 9}}
 	return stats, nil
 }
 
@@ -72,6 +79,7 @@ func TestUserDashboardScopes(t *testing.T) {
 		require.Contains(t, legacy, k)
 	}
 	full := get("/stats?scope=full")
+	require.Len(t, full, len(legacy)+6)
 	require.Equal(t, 42., full["user_id"])
 	require.Equal(t, "2026-12-05T00:00:00Z", full["today_start"])
 	require.Equal(t, 180., full["total_duration_sum_ms"])
@@ -84,10 +92,19 @@ func TestUserDashboardScopes(t *testing.T) {
 	require.Equal(t, full["today_start"], today["today_start"])
 	require.Equal(t, 70., today["today_duration_sum_ms"])
 	require.Equal(t, 2., today["today_duration_count"])
-	require.NotContains(t, today, "total_requests")
-	require.NotContains(t, today, "average_duration_ms")
-	require.NotContains(t, today, "total_duration_count")
-	require.Equal(t, []any{map[string]any{"platform": "openai", "today_requests": 4., "today_tokens": 0., "today_actual_cost": 0.}}, today["by_platform"])
+	shared := []string{
+		"user_id", "today_start", "today_duration_sum_ms", "today_duration_count", "total_api_keys", "active_api_keys",
+		"today_requests", "today_input_tokens", "today_output_tokens", "today_cache_creation_tokens",
+		"today_cache_read_tokens", "today_tokens", "today_cost", "today_actual_cost", "rpm", "tpm",
+	}
+	require.Len(t, today, len(shared)+1)
+	for _, k := range shared {
+		require.Contains(t, full, k)
+		require.Equal(t, full[k], today[k], k)
+	}
+	require.Equal(t, []any{map[string]any{
+		"platform": "openai", "today_requests": 4., "today_tokens": 60., "today_actual_cost": 2.25,
+	}}, today["by_platform"])
 	require.Equal(t, http.StatusBadRequest, userServe(router, "/stats?scope=invalid").Code)
 	require.Equal(t, []bool{false, false, true}, repo.todayOnly)
 	require.Equal(t, []int64{42, 42, 42}, repo.userIDs)

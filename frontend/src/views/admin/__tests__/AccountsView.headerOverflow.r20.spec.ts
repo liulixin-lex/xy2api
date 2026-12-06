@@ -32,8 +32,13 @@ vi.mock('vue-i18n', async () => {
   return { ...actual, useI18n: () => ({ t: (key: string) => key }) }
 })
 
-/** The table's body: DataTable's skeleton (placeholders, no record) or record rows (DataTable's data-row-id). */
-const body = ref<'skeleton' | 'records'>('skeleton')
+/**
+ * The table's body: DataTable's skeleton (placeholders, no record) or record rows (DataTable's data-row-id); `reasons`:
+ * records whose status shows its reason line in the flow (AccountStatusCell, before its first report folds it).
+ */
+const body = ref<'skeleton' | 'records' | 'reasons'>('skeleton')
+const statusCell = () =>
+  h('td', [h('div', { class: 'account-status' }, [h('span', { class: 'status-dot' }), h('span', { class: 'account-status__label' }, 'error'), h('span', { class: 'account-status__detail' }, 'a long reason')])])
 const DataTableStub = defineComponent({
   props: { columns: { type: Array as PropType<Array<{ key: string; label: string }>>, required: true } },
   setup(props, { expose }) {
@@ -46,8 +51,8 @@ const DataTableStub = defineComponent({
           h(
             'tbody',
             body.value === 'skeleton'
-              ? [h('tr', { 'aria-hidden': 'true' }), h('tr', { 'aria-hidden': 'true' })]
-              : [h('tr', { 'data-row-id': '1' }), h('tr', { 'data-row-id': '2' })]
+              ? [h('tr', { key: 's1', 'aria-hidden': 'true' }), h('tr', { key: 's2', 'aria-hidden': 'true' })]
+              : [h('tr', { key: 'r1', 'data-row-id': '1' }, body.value === 'reasons' ? [statusCell()] : []), h('tr', { key: 'r2', 'data-row-id': '2' })]
           )
         ])
       ])
@@ -165,10 +170,14 @@ describe('AccountsView: a header that alone overflows takes the region at once (
     wrapper.unmount()
   })
 
-  it('with records drawn, the same overflow still waits for the browser to be idle', async () => {
-    body.value = 'records'
+  it('with records drawn, an overflow their reasons could still fold back waits for the browser to be idle', async () => {
+    body.value = 'reasons'
     let width = 1200
     const { wrapper, table, layout } = await mountSized(() => width)
+    // The status column's content: 320px, its reason line in the flow (jsdom has no text boxes to read the word from:
+    // the whole content may fold back, more than the 300px overflow below).
+    const cell = table.querySelector('.account-status') as HTMLElement
+    Object.defineProperty(cell, 'getBoundingClientRect', { configurable: true, value: () => new DOMRect(0, 0, 320, 40) })
     expect(layout()).toBe('true')
 
     width = 1500
@@ -189,6 +198,45 @@ describe('AccountsView: a header that alone overflows takes the region at once (
     width = 1201
     resized(table)
     await settle()
+    expect(layout()).toBe('true')
+    wrapper.unmount()
+  })
+})
+
+// Round 21 (F4, the owner's start, 2026-12-06): with the columns overflowing, the page mode painted its first rows for
+// 2-6 frames before the region (the browser's idle wait). An overflow no reason fold can take back is sure: measured as
+// the records are drawn (a mutation's report, before the frame is laid out), the region with no frame and no idle.
+describe('AccountsView: a sure overflow takes the region as the records are drawn (round 21, F4)', () => {
+  it('records drawn into the skeleton, their columns 300px past the box: the region before any frame or idle', async () => {
+    let width = 1200
+    const { wrapper, layout } = await mountSized(() => width)
+    expect(layout()).toBe('true')
+
+    // The first answer: records 300px too wide, no reason line to fold. No observer report, no frame, no idle.
+    body.value = 'records'
+    width = 1500
+    await nextTick()
+    await Promise.resolve()
+    await nextTick()
+    expect(layout()).toBe('false')
+
+    // It stays: the same records, every row drawn, still 300px past the page mode's box.
+    resized(wrapper.get('.table-wrapper').element)
+    await settle()
+    idle()
+    await settle()
+    expect(layout()).toBe('false')
+    wrapper.unmount()
+  })
+
+  it('records that fit the box keep the page mode', async () => {
+    let width = 1200
+    const { wrapper, layout } = await mountSized(() => width)
+    body.value = 'records'
+    width = 1190
+    await nextTick()
+    await Promise.resolve()
+    await nextTick()
     expect(layout()).toBe('true')
     wrapper.unmount()
   })
