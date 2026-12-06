@@ -95,6 +95,12 @@ function setTable(next: { box?: number; width?: number; windowed?: boolean }) {
     // A record row (DataTable's data-row-id): a header with no record under it is a lasting overflow (triage).
     const row = document.createElement('tr')
     row.setAttribute('data-row-id', '1')
+    // Round 21 (F4): its status shows a reason line in the flow (AccountStatusCell before its first report folds it), the
+    // one thing that can make a drawn table wider for a moment: these overflows are within what it may fold back, so
+    // they wait (an overflow beyond it is sure, the region at once: AccountsView.headerOverflow.r20.spec).
+    row.innerHTML = '<td><div class="account-status"><span class="status-dot"></span><span class="account-status__label">error</span><span class="account-status__detail">a long reason</span></div></td>'
+    const status = row.querySelector('.account-status') as HTMLElement
+    status.getBoundingClientRect = () => new DOMRect(0, 0, 1000, 40)
     body.replaceChildren(row)
     if (next.windowed) {
       const spacer = document.createElement('tr')
@@ -189,8 +195,11 @@ describe('AccountsView with Gd and the page/box rule (round 20 phase 2)', () => 
     const wrapper = mountView()
     await flushPromises()
     boxEl = document.querySelector<HTMLElement>('.table-wrapper')
-    // The page mode draws every row; its table overflows its 1200px box for real (its columns need 1290px).
-    setTable({ box: 1200, width: 1290, windowed: false })
+    // The page mode draws every row; its table overflows its 1200px box for real (its columns need 1290px). Round 21
+    // (F4): the rows drawn first (measured as they are drawn), then the overflow.
+    setTable({ box: 1200, width: 1200, windowed: false })
+    await flushPromises()
+    setTable({ width: 1290 })
     expect(seen.pageScroll).toBe(true)
     expect(seen.growHold).toBe(false)
     reportSizes()
@@ -210,7 +219,9 @@ describe('AccountsView with Gd and the page/box rule (round 20 phase 2)', () => 
     const wrapper = mountView()
     await flushPromises()
     boxEl = document.querySelector<HTMLElement>('.table-wrapper')
-    setTable({ box: 1200, width: 1290, windowed: false })
+    setTable({ box: 1200, width: 1200, windowed: false })
+    await flushPromises()
+    setTable({ width: 1290 })
     reportSizes()
     await frame()
     await flushPromises()
