@@ -3,7 +3,8 @@ package handler
 import (
 	"context"
 	"encoding/json"
-	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,13 +14,17 @@ import (
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/config"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/apicompat"
 	"github.com/liulixin-lex/xy2api/internal/pkg/ctxkey"
+	"github.com/liulixin-lex/xy2api/internal/pkg/tlsfingerprint"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
 	middleware2 "github.com/liulixin-lex/xy2api/internal/server/middleware"
 	"github.com/liulixin-lex/xy2api/internal/service"
 	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
 )
 
 type ingressRejectSettingRepo struct {
@@ -2380,6 +2385,83 @@ func TestOpsErrorLoggerMiddleware_UpstreamInBandFailureStillSingleRow(t *testing
 	require.True(t, job.entry.Stream)
 	require.NotNil(t, job.entry.UpstreamStatusCode)
 	require.Equal(t, http.StatusTooManyRequests, *job.entry.UpstreamStatusCode)
+}
+
+type projectedCompactTestUpstream struct {
+	media string
+	body  string
+}
+
+func (u projectedCompactTestUpstream) Do(_ *http.Request, _ string, _ int64, _ int) (*http.Response, error) {
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {u.media}}, Body: io.NopCloser(strings.NewReader(u.body))}, nil
+}
+
+func (u projectedCompactTestUpstream) DoWithTLS(r *http.Request, proxy string, account int64, concurrency int, _ *tlsfingerprint.Profile) (*http.Response, error) {
+	return u.Do(r, proxy, account, concurrency)
+}
+
+func TestOpsErrorLoggerMiddleware_UsesProjectedCompactFailureAtRepositoryBoundary(t *testing.T) {
+	setupOpsErrorLogTestQueue(t, 4)
+	gin.SetMode(gin.TestMode)
+	before := *resilience.Current()
+	settings := resilience.Defaults()
+	settings.EncryptedState.GrokCompactFailedStatus = resilience.GrokCompactAsUpstream
+	resilience.Publish(settings)
+	t.Cleanup(func() { resilience.Publish(before) })
+
+	const path = "/v1/responses/compact"
+	const request = `{"model":"grok","input":"fixture"}`
+	for _, upstreamCarrier := range []string{"json", "sse"} {
+		providerReason := "fixture-provider-failure-" + upstreamCarrier
+		body := fmt.Sprintf(`{"id":"R","status":"failed","output":[],"error":{"type":"invalid_request_error","code":"invalid_request_error","message":%q}}`, providerReason)
+		upstream := projectedCompactTestUpstream{media: "application/json", body: body}
+		if upstreamCarrier == "sse" {
+			upstream = projectedCompactTestUpstream{media: "text/event-stream", body: "data: {\"type\":\"response.failed\",\"response\":" + body + "}\n\n"}
+		}
+		for _, clientCarrier := range []string{"json", "sse"} {
+			t.Run(upstreamCarrier+"/client="+clientCarrier, func(t *testing.T) {
+				repo := &ingressRejectOpsRepo{}
+				ops := service.NewOpsService(repo, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+				gateway := service.NewOpenAIGatewayService(nil, nil, nil, nil, nil, nil, nil, &config.Config{}, nil, nil, nil, nil, nil, upstream, nil, nil, nil, nil, nil, nil, nil, nil)
+				t.Cleanup(gateway.StopOpenAICodexTicketHarvester)
+				account := &service.Account{ID: 1, Platform: service.PlatformGrok, Type: service.AccountTypeAPIKey,
+					Credentials: map[string]any{"api_key": "fixture-key", "base_url": "https://upstream.example/v1"}}
+				router := gin.New()
+				router.Use(OpsErrorLoggerMiddleware(ops))
+				var projected string
+				router.POST(path, func(c *gin.Context) {
+					clientStream := clientCarrier == "sse"
+					setOpsRequestContext(c, "grok", clientStream)
+					if clientStream {
+						service.MarkOpenAICompactClientStream(c)
+					}
+					ctx := resilience.WithRequestState(c.Request.Context(), resilience.NewRequestState())
+					c.Request = c.Request.WithContext(ctx)
+					_, err := gateway.Forward(ctx, c, account, []byte(request))
+					require.Error(t, err)
+					projected = err.Error()
+					require.Contains(t, projected, "Grok compact failed")
+					require.NotContains(t, projected, providerReason)
+				})
+
+				wire := httptest.NewRecorder()
+				router.ServeHTTP(wire, httptest.NewRequest(http.MethodPost, path, nil))
+				require.Contains(t, wire.Body.String(), providerReason)
+				require.Len(t, opsErrorLogQueue, 1)
+				job := <-opsErrorLogQueue
+				require.NoError(t, ops.RecordErrorBatch(context.Background(), []*service.OpsInsertErrorLogInput{job.entry}))
+				require.Len(t, repo.entries, 1)
+				entry := repo.entries[0]
+				require.Equal(t, projected, entry.ErrorMessage)
+				// Gateway text is stored in the persisted gateway envelope; the
+				// provider's reason never reaches the row.
+				require.Equal(t, projected, gjson.Get(entry.ErrorBody, "gateway_message").String())
+				require.NotContains(t, entry.ErrorBody, providerReason)
+				require.NotNil(t, entry.UpstreamErrorMessage)
+				require.Equal(t, projected, *entry.UpstreamErrorMessage)
+			})
+		}
+	}
 }
 
 // Gemini 带内信号登记使用的错误类型必须都在 ops 白名单里，否则会被归一化成 api_error。

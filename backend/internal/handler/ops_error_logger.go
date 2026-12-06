@@ -1138,11 +1138,21 @@ func recordOpsErrorAfterRequest(c *gin.Context, ops *service.OpsService, w *opsC
 	}
 
 	status := opsRecordedStatus(c)
-	body := w.capturedBytes()
-	parsed := parseOpsErrorResponse(body)
-	if !parsed.StreamFailure {
-		if terminal, ok := w.capturedTerminalError(); ok {
-			parsed = terminal
+	var body []byte
+	var parsed parsedOpsError
+	projectedFailure := strings.TrimSpace(c.GetString(service.OpsProjectedFailureKey))
+	if projectedFailure != "" {
+		body = []byte(projectedFailure)
+		// The projected failure is gateway-written text, so persistence keeps it
+		// as is instead of projecting it a second time.
+		parsed = parsedOpsError{Message: projectedFailure, ErrorType: "upstream_error", StreamFailure: status < 400, GatewayMessage: true}
+	} else {
+		body = w.capturedBytes()
+		parsed = parseOpsErrorResponse(body)
+		if !parsed.StreamFailure {
+			if terminal, ok := w.capturedTerminalError(); ok {
+				parsed = terminal
+			}
 		}
 	}
 	if parsed.StreamFailure {
@@ -1281,9 +1291,10 @@ func recordOpsErrorAfterRequest(c *gin.Context, ops *service.OpsService, w *opsC
 	}
 	applyOpsLatencyFieldsFromContext(c, entry)
 	applyOpsUpstreamFieldsFromContext(c, entry)
-	// A peer terminal supersedes an earlier attempt. A local fallback only
-	// supplies upstream detail if the attempt did not already record its own.
-	if parsed.StreamFailure && (entry.UpstreamErrorMessage == nil || !entry.GatewayErrorMessage) {
+	if projectedFailure != "" {
+		entry.UpstreamErrorMessage = &projectedFailure
+		entry.GatewayUpstreamMessage = true
+	} else if parsed.StreamFailure && (entry.UpstreamErrorMessage == nil || !entry.GatewayErrorMessage) {
 		if message := strings.TrimSpace(parsed.Message); message != "" {
 			entry.UpstreamErrorMessage = &message
 			entry.GatewayUpstreamMessage = entry.GatewayErrorMessage

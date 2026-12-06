@@ -1,11 +1,19 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
+	"github.com/liulixin-lex/xy2api/internal/resilience"
+	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 )
 
 // This is build_compaction_prompt(None, false) from grok-build. Grok does not
@@ -108,7 +116,7 @@ func convertOpenAICompactInputsForGrok(body []byte) ([]byte, error) {
 			continue
 		}
 		changed = true
-		if encrypted := strings.TrimSpace(stringValue(item["encrypted_content"])); encrypted != "" {
+		if encrypted := stringValue(item["encrypted_content"]); strings.TrimSpace(encrypted) != "" {
 			converted = append(converted, map[string]any{
 				"type":              "reasoning",
 				"summary":           []any{},
@@ -137,11 +145,226 @@ func convertOpenAICompactInputsForGrok(body []byte) ([]byte, error) {
 	return encoded, nil
 }
 
-func convertGrokResponseToOpenAICompact(body []byte) ([]byte, error) {
+func decodeGrokCompactResponse(body []byte) (map[string]any, error) {
 	var response map[string]any
 	if err := json.Unmarshal(body, &response); err != nil {
 		return nil, fmt.Errorf("decode response: %w", err)
 	}
+	return response, nil
+}
+
+func grokCompactUsesUpstreamStatus(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
+	var settings *resilience.Settings
+	if turn := resilience.OpaqueTurnFrom(ctx); turn != nil {
+		settings = turn.Settings()
+	} else if state := resilience.StateFrom(ctx); state != nil {
+		settings = state.CollabSettingsSnapshot()
+	} else {
+		settings = resilience.Current()
+	}
+	if settings == nil {
+		return false
+	}
+	// Without group overrides the immutable snapshot already has the answer.
+	if len(settings.EncryptedState.GroupOverrides) == 0 {
+		return settings.EncryptedState.GrokCompactFailedStatus == resilience.GrokCompactAsUpstream
+	}
+	return resilience.EncryptedStateFrom(ctx).GrokCompactFailedStatus == resilience.GrokCompactAsUpstream
+}
+
+type grokCompactLegacyDelivery struct {
+	reason    opaquestate.ActionReason
+	discarded int
+}
+
+func prepareGrokCompactLegacyResponse(body []byte) ([]byte, grokCompactLegacyDelivery, error) {
+	response, err := decodeGrokCompactResponse(body)
+	if err != nil {
+		return nil, grokCompactLegacyDelivery{}, err
+	}
+	delivery := grokCompactLegacyDelivery{reason: grokCompactNonterminalReason(stringValue(response["status"]))}
+	converted, err := encodeGrokCompactResult(response, false, &delivery.discarded)
+	return converted, delivery, err
+}
+
+func grokCompactNonterminalReason(status string) opaquestate.ActionReason {
+	switch status {
+	case "failed", "cancelled", "canceled":
+		return opaquestate.ReasonUpstreamFailed
+	case "incomplete":
+		return opaquestate.ReasonUpstreamIncomplete
+	case "in_progress":
+		return opaquestate.ReasonMissingStatus
+	default:
+		return opaquestate.ActionReason{}
+	}
+}
+
+// Both carriers must supply the same completed terminal and an installable
+// checkpoint. Reasoning item status is optional on the wire.
+func prepareGrokCompactUpstreamResponse(status int, body []byte) ([]byte, opaquestate.ActionReason, int) {
+	root := gjson.ParseBytes(body)
+	if !root.IsObject() || responsesOpaqueDuplicateKey(root) {
+		return body, opaquestate.ReasonMissingStatus, 0
+	}
+	if reason := grokCompactNonterminalReason(root.Get("status").Str); !reason.IsZero() {
+		return body, reason, 0
+	}
+	if status < 200 || status >= 300 {
+		return body, opaquestate.ReasonUpstreamFailed, 0
+	}
+	if root.Get("status").Type != gjson.String || root.Get("status").Str != "completed" || grokCompactPresent(root.Get("error")) || grokCompactPresent(root.Get("incomplete_details")) {
+		return body, opaquestate.ReasonMissingStatus, 0
+	}
+	output := root.Get("output")
+	if !output.IsArray() {
+		return body, opaquestate.ReasonNoArtifact, 0
+	}
+	var checkpoint, reasoning gjson.Result
+	checkpoints := 0
+	for _, item := range output.Array() {
+		if responsesOpaqueDuplicateKey(item) {
+			return body, opaquestate.ReasonNoArtifact, 0
+		}
+		switch item.Get("type").Str {
+		case "compaction", "compaction_summary":
+			checkpoint, checkpoints = item, checkpoints+1
+		case "reasoning":
+			if strings.TrimSpace(item.Get("encrypted_content").Str) != "" {
+				reasoning = item
+			}
+		}
+	}
+	if checkpoints > 0 {
+		if checkpoints == 1 && grokCompactUsableArtifact(checkpoint) {
+			return body, opaquestate.ActionReason{}, 0
+		}
+		return body, opaquestate.ReasonNoArtifact, 0
+	}
+	if !grokCompactUsableArtifact(reasoning) {
+		return body, opaquestate.ReasonNoArtifact, 0
+	}
+	response, err := decodeGrokCompactResponse(body)
+	if err != nil {
+		return body, opaquestate.ReasonNoArtifact, 0
+	}
+	discarded := 0
+	converted, err := encodeGrokCompactResult(response, true, &discarded)
+	if err != nil {
+		return body, opaquestate.ReasonNoArtifact, 0
+	}
+	return converted, opaquestate.ActionReason{}, discarded
+}
+
+func grokCompactPresent(value gjson.Result) bool {
+	return value.Exists() && value.Type != gjson.Null
+}
+
+func grokCompactUsableArtifact(item gjson.Result) bool {
+	status := item.Get("status")
+	return strings.TrimSpace(item.Get("encrypted_content").Str) != "" &&
+		(!grokCompactPresent(status) || status.Str == "completed")
+}
+
+func recordGrokCompactTruncation(ctx context.Context, discarded int) {
+	if discarded > 0 {
+		opaquestate.FromContext(ctx).RecordAction(opaquestate.Action{
+			Code: opaquestate.ActionGrokCompactTruncated, Scope: opaquestate.ScopeRequest, Count: discarded,
+		})
+	}
+}
+
+func grokCompactSSEFailureBody(payload []byte) []byte {
+	body := []byte(`{"status":"failed"}`)
+	if response := gjson.GetBytes(payload, "response"); response.IsObject() {
+		body = []byte(response.Raw)
+		if grokCompactPresent(response.Get("error")) {
+			return body
+		}
+	}
+	if failure := openAIStreamErrorObject(payload); failure.IsObject() {
+		body, _ = sjson.SetRawBytes(body, "error", []byte(failure.Raw))
+	}
+	return body
+}
+
+func (s *OpenAIGatewayService) writeGrokCompactUpstreamFailure(resp *http.Response, c *gin.Context, account *Account, body []byte, reason opaquestate.ActionReason) error {
+	ctx := c.Request.Context()
+	recordGrokCompactResult(ctx, opaquestate.ActionGrokCompactAsUpstream, reason)
+	projection := opaquestate.ProjectUpstreamError(body, opaquestate.DigesterFromContext(ctx))
+	diagnostic := fmt.Sprintf("Grok compact failed (%s, %s, %s)", reason.String(), projection.Parse.String(), projection.Code.String())
+	const status = http.StatusBadGateway
+	setOpsUpstreamError(c, status, diagnostic, "")
+	MarkOpsProjectedFailure(c, diagnostic)
+
+	message := grokCompactFailureMessage(body, reason)
+	StopOpenAICompactSSEKeepaliveCommitted(c)
+	s.writeOpenAIAggregateHeaders(resp, c, account)
+	if openAICompactClientWantsStream(c) {
+		eventType := "response.failed"
+		upstreamStatus := gjson.GetBytes(body, "status").Str
+		if reason == opaquestate.ReasonUpstreamIncomplete {
+			eventType = "response.incomplete"
+		} else {
+			switch upstreamStatus {
+			case "failed", "cancelled", "canceled":
+			default:
+				body, _ = sjson.SetBytes(body, "status", "failed")
+			}
+			if gjson.GetBytes(body, "error.message").Str == "" {
+				body, _ = sjson.SetBytes(body, "error.message", message)
+			}
+		}
+		if writeGrokCompactSSEBridge(c, http.StatusOK, body, eventType) {
+			MarkOpsStreamFailure(c, "upstream_error", "", diagnostic, status)
+			return errors.New(diagnostic)
+		}
+	}
+
+	code := gjson.GetBytes(body, "error.code").String()
+	errType := "upstream_error"
+	if code != "" {
+		errType = "server_error"
+	}
+	WriteTargetProtocolError(c, PreOutputProtocolResponses, status, errType, code, "", message)
+	return errors.New(diagnostic)
+}
+
+func grokCompactFailureMessage(body []byte, reason opaquestate.ActionReason) string {
+	for _, path := range []string{"error.message", "incomplete_details.reason", "cancellation_details.reason", "cancel_reason", "reason", "message"} {
+		if value := gjson.GetBytes(body, path); value.Type == gjson.String && strings.TrimSpace(value.Str) != "" {
+			return value.Str
+		}
+	}
+	switch reason {
+	case opaquestate.ReasonUpstreamIncomplete:
+		return "Upstream compact response is incomplete"
+	case opaquestate.ReasonMissingStatus:
+		return "Upstream compact response has no consistent completed status"
+	case opaquestate.ReasonNoArtifact:
+		return "Upstream compact response has no usable checkpoint"
+	default:
+		return "Upstream compact response failed"
+	}
+}
+
+func recordGrokCompactResult(ctx context.Context, code opaquestate.ActionCode, reason opaquestate.ActionReason) {
+	opaquestate.FromContext(ctx).RecordAction(opaquestate.Action{
+		Code: code, Scope: opaquestate.ScopeRequest, Count: 1, Reason: reason,
+	})
+}
+
+func recordGrokCompactLegacyRewrite(ctx context.Context, reason opaquestate.ActionReason) {
+	defer func() { _ = recover() }()
+	rec := opaquestate.FromContext(ctx)
+	rec.RecordShadow(opaquestate.Shadow{Policy: opaquestate.PolicyGrokCompactFailedStatus, Would: opaquestate.WouldFailGrokCompact})
+	recordGrokCompactResult(ctx, opaquestate.ActionGrokCompactNonterminal, reason)
+}
+
+func encodeGrokCompactResult(response map[string]any, preserveCiphertext bool, discarded *int) ([]byte, error) {
 	output, ok := response["output"].([]any)
 	if !ok {
 		return nil, fmt.Errorf("response has no output array")
@@ -154,10 +377,21 @@ func convertGrokResponseToOpenAICompact(body []byte) ([]byte, error) {
 		if !ok {
 			continue
 		}
-		switch strings.TrimSpace(stringValue(item["type"])) {
+		kind := stringValue(item["type"])
+		if !preserveCiphertext {
+			kind = strings.TrimSpace(kind)
+		}
+		switch kind {
 		case "reasoning":
-			if value := strings.TrimSpace(stringValue(item["encrypted_content"])); value != "" {
+			raw := stringValue(item["encrypted_content"])
+			if value := strings.TrimSpace(raw); value != "" {
+				if encrypted != "" && discarded != nil {
+					*discarded = *discarded + 1
+				}
 				encrypted = value
+				if preserveCiphertext {
+					encrypted = raw
+				}
 			}
 		case "message":
 			if content, ok := item["content"].([]any); ok {

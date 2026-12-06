@@ -3640,7 +3640,7 @@ func (s *OpenAIGatewayService) handlePassthroughSSEToJSONFor(resp *http.Response
 			usageSource = source
 		}
 	})
-	terminal, terminalSSEEvent, terminalPayload := extractOpenAISSETerminalEvent(bodyText)
+	terminal, terminalSSEEvent, terminalPayload, terminalFrame := selectOpenAISSETerminalEvent(bodyText)
 	openAIParentTerminalFrom(c).observe(terminalPayload, &terminal)
 	defer func() {
 		if result == nil {
@@ -3693,13 +3693,7 @@ func (s *OpenAIGatewayService) handlePassthroughSSEToJSONFor(resp *http.Response
 	}
 
 	if ok {
-		if outputJSON, reconstructed := mergeResponsesOutputFromSSE(finalResponse, bodyText); reconstructed {
-			if patched, err := sjson.SetRawBytes(finalResponse, "output", outputJSON); err == nil {
-				finalResponse = patched
-			}
-		}
-		finalResponse = supplementCompactionItemFromSSE(c, finalResponse, bodyText)
-		body = finalResponse
+		body = mergeBufferedResponsesOutput(c, finalResponse, bodyText, terminalFrame)
 		if originalModel != "" && mappedModel != "" && originalModel != mappedModel {
 			body = s.replaceModelInResponseBody(body, mappedModel, originalModel)
 		}
