@@ -173,6 +173,42 @@ describe('useRoutePrefetch', () => {
       expect(prefetchedRoutes.value.has('/admin/users')).toBe(true)
       expect(prefetchedRoutes.value.has('/admin/dashboard')).toBe(false)
     })
+
+    it('已预加载过的路由在模态层打开时不再排队等待', async () => {
+      const idle = vi.fn((cb: IdleRequestCallback) => setTimeout(() => cb({ didTimeout: false, timeRemaining: () => 50 }), 0))
+      vi.stubGlobal('requestIdleCallback', idle)
+      const { triggerPrefetch, prefetchedRoutes } = useRoutePrefetch(mockRouter)
+      triggerPrefetch(createMockRoute('/admin/dashboard'))
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect(prefetchedRoutes.value.has('/admin/dashboard')).toBe(true)
+      document.body.classList.add('modal-open')
+      try {
+        idle.mockClear()
+        triggerPrefetch(createMockRoute('/admin/dashboard'))
+        await new Promise((resolve) => setTimeout(resolve, 30))
+        expect(idle).toHaveBeenCalledTimes(1)
+      } finally {
+        document.body.classList.remove('modal-open')
+      }
+    })
+
+    it('模态层开着时不反复排空闲回调，只等它关闭', async () => {
+      const idle = vi.fn((cb: IdleRequestCallback) => setTimeout(() => cb({ didTimeout: false, timeRemaining: () => 50 }), 0))
+      vi.stubGlobal('requestIdleCallback', idle)
+      const { triggerPrefetch, prefetchedRoutes } = useRoutePrefetch(mockRouter)
+      document.body.classList.add('modal-open')
+      try {
+        triggerPrefetch(createMockRoute('/keys'))
+        await new Promise((resolve) => setTimeout(resolve, 30))
+        expect(idle).toHaveBeenCalledTimes(1)
+        expect(prefetchedRoutes.value.size).toBe(0)
+      } finally {
+        document.body.classList.remove('modal-open')
+      }
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect(idle).toHaveBeenCalledTimes(2)
+      expect(prefetchedRoutes.value.has('/keys')).toBe(true)
+    })
   })
 
   describe('cancelPendingPrefetch', () => {

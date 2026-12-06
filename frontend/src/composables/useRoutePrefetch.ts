@@ -69,6 +69,17 @@ const cancelScheduledCallback = (handle: IdleCallbackHandle): void => {
  */
 const modalLayerOpen = (): boolean => typeof document !== 'undefined' && document.body.classList.contains('modal-open')
 
+/** Calls `then` once the last modal layer has closed; returns how to stop waiting. One observer, no polling. */
+const whenNoModalLayer = (then: () => void): (() => void) => {
+  const observer = new MutationObserver(() => {
+    if (modalLayerOpen()) return
+    observer.disconnect()
+    then()
+  })
+  observer.observe(document.body, { attributes: true, attributeFilter: ['class'] })
+  return () => observer.disconnect()
+}
+
 /**
  * 路由预加载组合式函数
  *
@@ -80,6 +91,9 @@ export function useRoutePrefetch(router?: Router) {
 
   // 已预加载的路由集合
   const prefetchedRoutes = ref<Set<string>>(new Set())
+
+  // 等模态层关闭的观察（第二十一轮），取消时一并停掉
+  let stopModalWait: (() => void) | null = null
 
   /**
    * 从路由配置中获取组件的 import 函数
@@ -125,6 +139,8 @@ export function useRoutePrefetch(router?: Router) {
    * 取消挂起的预加载任务
    */
   const cancelPendingPrefetch = (): void => {
+    stopModalWait?.()
+    stopModalWait = null
     if (pendingPrefetchHandle.value !== null) {
       cancelScheduledCallback(pendingPrefetchHandle.value)
       pendingPrefetchHandle.value = null
@@ -142,13 +158,16 @@ export function useRoutePrefetch(router?: Router) {
 
     const run = (): void => {
       pendingPrefetchHandle.value = null
-      if (modalLayerOpen()) {
-        pendingPrefetchHandle.value = scheduleIdleCallback(run, { timeout: 2000 })
-        return
-      }
 
       const routePath = route.path
       if (prefetchedRoutes.value.has(routePath)) return
+      if (modalLayerOpen()) {
+        stopModalWait = whenNoModalLayer(() => {
+          stopModalWait = null
+          pendingPrefetchHandle.value = scheduleIdleCallback(run, { timeout: 2000 })
+        })
+        return
+      }
 
       // 获取需要预加载的组件 import 函数
       const importFns: ComponentImportFn[] = []
