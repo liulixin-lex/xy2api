@@ -640,7 +640,7 @@ import { stampTime } from '@/components/layout/shellBar'
 import AccountBarChips, { type BarChip } from '@/components/desk/AccountBarChips.vue'
 import ChannelDrawer, { type ChannelDrawerTab } from '@/components/admin/channel/drawer/ChannelDrawer.vue'
 import ListToolRow from '@/components/desk/list/ListToolRow.vue'
-import { usePaperList } from '@/components/desk/list/usePaperList'
+import { columnKeys, usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/desk/list/formDialog.css'
 import UiHint from '@/components/ui/UiHint.vue'
@@ -1447,7 +1447,7 @@ const pricedModels = (channel: Channel) => (channel.model_pricing || []).reduce(
 // ---- The paper: from 1024px the page scrolls and the header sticks under the bar while the table fits ----
 const tableAreaRef = ref<HTMLElement | null>(null)
 const dataTableRef = ref<InstanceType<typeof DataTable> | null>(null)
-const paper = usePaperList({ area: tableAreaRef, scrollBox: () => dataTableRef.value?.tableWrapperEl ?? null, desktop })
+const paper = usePaperList({ area: tableAreaRef, scrollBox: () => dataTableRef.value?.tableWrapperEl ?? null, desktop, columns: () => columnKeys(columns.value) })
 const scrollToList = () => paper.scrollToList(() => dataTableRef.value?.scrollToTop?.())
 
 // ---- The drawer: a row opens it, the row stays marked ----

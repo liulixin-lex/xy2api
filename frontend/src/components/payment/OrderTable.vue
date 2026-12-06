@@ -96,8 +96,8 @@ const typeLabel = (order: PaymentOrder) => (order.order_type === 'subscription' 
 const phone = usePhoneViewport()
 
 const tableRef = ref<InstanceType<typeof DataTable> | null>(null)
-/** DataTable's scroll box, for the page's paper list (usePaperList). */
-defineExpose({ tableWrapperEl: computed(() => tableRef.value?.tableWrapperEl ?? null) })
+/** DataTable's scroll box, for the page's paper list (usePaperList); the shown columns are exposed below. */
+const tableWrapperEl = computed(() => tableRef.value?.tableWrapperEl ?? null)
 
 const creditedAmountSymbol = currencySymbol('USD')
 
@@ -140,6 +140,9 @@ const columns = computed((): Column[] => {
   )
   return cols
 })
+
+/** DataTable's scroll box and the shown columns (their keys tell another set apart), for the page's paper list (usePaperList). */
+defineExpose({ tableWrapperEl, columns })
 </script>
 
 <style scoped>

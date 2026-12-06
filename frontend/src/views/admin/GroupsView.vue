@@ -3982,7 +3982,7 @@ import UiSegmented from "@/components/ui/UiSegmented.vue";
 import type { MenuItem } from "@/components/ui/types";
 import AccountBarChips, { type BarChip } from "@/components/desk/AccountBarChips.vue";
 import ListToolRow from "@/components/desk/list/ListToolRow.vue";
-import { usePaperList } from "@/components/desk/list/usePaperList";
+import { columnKeys, usePaperList } from "@/components/desk/list/usePaperList";
 import "@/components/desk/list/listDesk.css";
 import "@/components/desk/list/formDialog.css";
 import GroupDrawer from "@/components/admin/group/drawer/GroupDrawer.vue";
@@ -5720,7 +5720,7 @@ const tableSort = computed(() => ({ key: sortState.sort_by, order: sortState.sor
 
 // ---- Row actions below 1024px: "⋯" and its menu ----
 const { phone, desktop } = useTableViewport();
-const paper = usePaperList({ area: tableAreaRef, scrollBox: () => groupsTableRef.value?.tableWrapperEl ?? null, desktop });
+const paper = usePaperList({ area: tableAreaRef, scrollBox: () => groupsTableRef.value?.tableWrapperEl ?? null, desktop, columns: () => columnKeys(columns.value) });
 
 // ---- The phone toolbar: tags, count, sort hint, sheets ----
 const showColumnSheet = ref(false);

@@ -1008,7 +1008,7 @@ import UiBulkBar from '@/components/ui/UiBulkBar.vue'
 import UiMenu from '@/components/ui/UiMenu.vue'
 import type { MenuItem } from '@/components/ui/types'
 import ListToolRow from '@/components/desk/list/ListToolRow.vue'
-import { usePaperList } from '@/components/desk/list/usePaperList'
+import { columnKeys, usePaperList } from '@/components/desk/list/usePaperList'
 import UsageColumnSettings from '@/components/admin/usage/UsageColumnSettings.vue'
 import UsageFilterTags, { type UsageFilterTag } from '@/components/admin/usage/UsageFilterTags.vue'
 import TableSortHint from '@/components/common/TableSortHint.vue'
@@ -2000,7 +2000,7 @@ const sortHint = computed(() => {
 
 const tableAreaRef = ref<HTMLElement | null>(null)
 const keysTableRef = ref<InstanceType<typeof DataTable> | null>(null)
-const paper = usePaperList({ area: tableAreaRef, scrollBox: () => keysTableRef.value?.tableWrapperEl ?? null, desktop })
+const paper = usePaperList({ area: tableAreaRef, scrollBox: () => keysTableRef.value?.tableWrapperEl ?? null, desktop, columns: () => columnKeys(columns.value) })
 
 /** A quota or window bar under 80% fills in the status green (as before the redesign); from 80% HBar's amber, then red. */
 const healthyTone = (used: number, limit: number) => (limit > 0 && used / limit < 0.8 ? ('ok' as const) : null)

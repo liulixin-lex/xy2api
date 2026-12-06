@@ -129,7 +129,7 @@ import Icon from '@/components/icons/Icon.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiChip from '@/components/ui/UiChip.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
-import { usePaperList } from '@/components/desk/list/usePaperList'
+import { columnKeys, usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/payment/payDesk.css'
 import { useTableViewport } from '@/composables/useTableViewport'
@@ -168,7 +168,7 @@ const optional = useCdColumns({
 })
 const tableAreaRef = ref<HTMLElement | null>(null)
 const orderTableRef = ref<InstanceType<typeof OrderTable> | null>(null)
-const paper = usePaperList({ area: tableAreaRef, scrollBox: () => orderTableRef.value?.tableWrapperEl ?? null, desktop })
+const paper = usePaperList({ area: tableAreaRef, scrollBox: () => orderTableRef.value?.tableWrapperEl ?? null, desktop, columns: () => columnKeys(orderTableRef.value?.columns ?? []) })
 /** "Updated at": each list answer. */
 const barStamp = ref<string | null>(null)
 
