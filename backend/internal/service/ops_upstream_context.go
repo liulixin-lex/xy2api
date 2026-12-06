@@ -28,6 +28,7 @@ const (
 	OpsUpstreamErrorMessageKey     = "ops_upstream_error_message"
 	OpsUpstreamErrorDetailKey      = "ops_upstream_error_detail"
 	OpsUpstreamErrorsKey           = "ops_upstream_errors"
+	OpsProjectedFailureKey         = "ops_projected_failure"
 	OpsUpstreamModelKey            = "ops_upstream_model"
 	OpsUpstreamContentPolicyKey    = "ops_upstream_content_policy"
 	OpsGatewayTerminalStatusKey    = "ops_gateway_terminal_status"
@@ -471,6 +472,16 @@ func SetOpsUpstreamError(c *gin.Context, upstreamStatusCode int, upstreamMessage
 func MarkOpsUpstreamContentPolicy(c *gin.Context) {
 	if c != nil {
 		c.Set(OpsUpstreamContentPolicyKey, true)
+	}
+}
+
+// MarkOpsProjectedFailure identifies an error whose client-facing details are
+// safe to return but must be projected before Ops persistence.
+func MarkOpsProjectedFailure(c *gin.Context, message string) {
+	if c != nil {
+		if message = strings.TrimSpace(message); message != "" {
+			c.Set(OpsProjectedFailureKey, message)
+		}
 	}
 }
 

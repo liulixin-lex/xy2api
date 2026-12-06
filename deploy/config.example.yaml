@@ -260,6 +260,8 @@ upstream_fingerprint:
 # Gateway Configuration
 # 网关配置
 # =============================================================================
+# Grok 压缩终态通过管理端的 gateway_resilience_settings.encrypted_state 设置。
+# grok_compact_failed_status 默认为 legacy_completed。可按组启用 as_upstream。
 gateway:
   # Timeout for waiting upstream response headers (seconds)
   # 等待上游响应头超时时间（秒）

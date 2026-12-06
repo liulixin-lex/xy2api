@@ -32,6 +32,10 @@ type responsesOutputMergeItem struct {
 }
 
 func mergeResponsesOutputItems(finalResponse []byte, bodyText string, rawOnly bool) ([]byte, bool) {
+	return mergeResponsesOutputObserved(finalResponse, bodyText, rawOnly, nil)
+}
+
+func mergeResponsesOutputObserved(finalResponse []byte, bodyText string, rawOnly bool, observation *responsesOpaqueMergeObservation) ([]byte, bool) {
 	var items []*responsesOutputMergeItem
 	byIndex := make(map[int]*responsesOutputMergeItem)
 	byID := make(map[string]*responsesOutputMergeItem)
@@ -82,6 +86,9 @@ func mergeResponsesOutputItems(finalResponse []byte, bodyText string, rawOnly bo
 		id := firstNonEmpty(raw.Get("id").String(), value.Get("item_id").String())
 		item := resolve(value.Get("output_index"), id, isDelta)
 		if isItem {
+			if observation != nil && observation.compact && isResponsesCompactionItemType(raw.Get("type").Str) {
+				observation.checkpointCandidate = true
+			}
 			var fields map[string]json.RawMessage
 			_ = json.Unmarshal([]byte(raw.Raw), &fields)
 			if event == "response.output_item.done" {
@@ -149,12 +156,21 @@ func mergeResponsesOutputItems(finalResponse []byte, bodyText string, rawOnly bo
 		}
 		part[field] = responsesMergeJSON(text)
 	})
+	var terminalIndices map[int]bool
+	if observation != nil {
+		terminalIndices = make(map[int]bool)
+	}
 	for i, raw := range gjson.GetBytes(finalResponse, "output").Array() {
 		if !raw.IsObject() {
 			continue
 		}
 		id := raw.Get("id").String()
 		index := raw.Get("output_index")
+		if observation != nil && index.Exists() {
+			explicit, valid := responsesOpaqueIndex(index)
+			observation.conflict = observation.conflict || !valid || terminalIndices[explicit]
+			terminalIndices[explicit] = true
+		}
 		if !index.Exists() && byID[id] == nil {
 			index = gjson.Result{Type: gjson.Number, Num: float64(i)}
 			// A partial terminal array can start with a later item. Match a
@@ -175,6 +191,9 @@ func mergeResponsesOutputItems(finalResponse []byte, bodyText string, rawOnly bo
 			}
 		}
 		item := resolve(index, id, false)
+		if observation != nil && item.terminal != nil {
+			observation.conflict = true
+		}
 		_ = json.Unmarshal([]byte(raw.Raw), &item.terminal)
 		item.terminalOrder = i
 	}
@@ -211,6 +230,11 @@ func mergeResponsesOutputItems(finalResponse []byte, bodyText string, rawOnly bo
 			}
 		}
 		if len(fields) > 0 {
+			if observation != nil && item.terminal != nil && responsesOpaqueNeedsFields(fields, gjson.ParseBytes(fields["type"]).Str) {
+				observation.slots = append(observation.slots, responsesOpaqueSlot{
+					fields: fields, terminalPosition: item.terminalOrder, outputPosition: len(output),
+				})
+			}
 			output = append(output, fields)
 		}
 	}
