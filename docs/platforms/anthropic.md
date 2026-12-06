@@ -151,7 +151,7 @@ Cline、Cherry Studio、new-api 中转、OpenAI SDK 等客户端使用同一个 
 
 Fable 5.2、Mythos 5.2 与 5.5 相同：`/v1/chat/completions`、`/v1/responses` 历史中网关先前返回的已签名 thinking 会发回上游；没有签名的 thinking 照旧处理。
 
-兼容账号对 thinking 签名历史的处理与普通 API Key 账号完全相同。
+兼容账号对 thinking 签名历史的处理与普通 API Key 账号完全相同。常规 Messages 转发开启 thinking 时，首发过滤按 `data` 是否为非空字符串校验 assistant 历史中的 `redacted_thinking`。例如 Sonnet 4.6 工具轮的有效块会按原顺序随 `tool_use` 发出。
 
 经 OpenAI 分组的 `/v1/messages` 转为 Responses 时，历史 thinking 签名的过滤见 [OpenAI](openai.md#claude-code-与-opencode)。
 
@@ -165,7 +165,9 @@ Fable 5.2、Mythos 5.2 与 5.5 相同：`/v1/chat/completions`、`/v1/responses`
 
 #### 签名重试
 
-兼容账号上的签名类 400 与普通 API Key 账号一样，沿用「设置 → 网关服务 → 请求整流器」中的「API Key 签名整流」开关（需同时开启请求整流器总开关）：开启时，网关去掉历史中的 thinking 后重试一次。
+上游返回认证或请求签名错误（例如 SigV4 签名过期）时，Messages 和 token 计数都按各自的上游错误流程处理，即使报文命中了自定义的 `signature` 关键词也会跳过 thinking 整流。
+
+兼容账号上的 thinking 签名类 400 与普通 API Key 账号一样，沿用「设置 → 网关服务 → 请求整流器」中的「API Key 签名整流」开关（需同时开启请求整流器总开关）：开启时，网关去掉历史中的 thinking 后重试一次。
 
 | 项 | 说明 |
 |---|---|

@@ -108,7 +108,7 @@ func sseEventIndex(event map[string]any) (int, bool) {
 // 的 400 不是签名缺失问题，retry 任何 thinking 变形都会破坏「原样回传」契约——直接透传
 // 错误给客户端。详见 thinking_protocol.go。
 func (s *GatewayService) shouldRectifySignatureError(ctx context.Context, account *Account, respBody []byte, mappedModel string) bool {
-	if !ShouldRectifyThinkingSignatureError(mappedModel) {
+	if !ShouldRectifyThinkingSignatureError(mappedModel) || isRequestSignatureOrAuthError(respBody) {
 		return false
 	}
 	if account.Type == AccountTypeAPIKey {
@@ -130,6 +130,9 @@ func (s *GatewayService) shouldRectifySignatureError(ctx context.Context, accoun
 // isSignatureErrorPattern 仅做模式匹配，不检查开关。
 // 用于已进入重试流程后的二阶段检测（此时开关已在首次调用时验证过）。
 func (s *GatewayService) isSignatureErrorPattern(ctx context.Context, account *Account, respBody []byte) bool {
+	if isRequestSignatureOrAuthError(respBody) {
+		return false
+	}
 	if s.isThinkingBlockSignatureError(respBody) {
 		return true
 	}
@@ -139,6 +142,51 @@ func (s *GatewayService) isSignatureErrorPattern(ctx context.Context, account *A
 			return false
 		}
 		return matchSignaturePatterns(respBody, settings.APIKeySignaturePatterns)
+	}
+	return false
+}
+
+// Request signing and authentication failures cannot be repaired by editing
+// assistant history. Check these before either built-in or custom patterns.
+func isRequestSignatureOrAuthError(body []byte) bool {
+	envelope := gjson.ParseBytes(body)
+	if hasRequestAuthErrorCode(envelope) {
+		return true
+	}
+	// Some relays wrap an upstream error envelope in the message string.
+	inner := strings.TrimSpace(envelope.Get("error.message").Str)
+	if strings.HasPrefix(inner, "{") && hasRequestAuthErrorCode(gjson.Parse(inner)) {
+		return true
+	}
+
+	msg := extractUpstreamErrorMessage(body)
+	if msg == "" {
+		// Custom patterns also match plaintext and XML errors.
+		msg = string(body)
+	}
+	msg = strings.ToLower(msg)
+	// A message that names the thinking block is a history rejection even when a
+	// relay appends request metadata to it, so the existing recovery still applies.
+	if containsAny(msg, "thinking", "thought_signature") {
+		return false
+	}
+	return containsAny(msg, "sigv4", "aws4-hmac-sha256", "request signature", "signaturedoesnotmatch",
+		"invalidsignatureexception", "x-amz-", "authentication failed", "authentication error", "authentication signature",
+		"unauthorized", "authorization header", "invalid api key", "invalid x-api-key", "api key signature", "token signature",
+		"signature does not match")
+}
+
+func hasRequestAuthErrorCode(envelope gjson.Result) bool {
+	for _, path := range []string{"error.type", "error.code", "type", "code", "Code", "__type"} {
+		code := strings.ToLower(envelope.Get(path).String())
+		if _, name, found := strings.Cut(code, "#"); found {
+			code = name // AWS error types may include a namespace.
+		}
+		switch code {
+		case "authentication_error", "authentication_failed", "invalid_authentication", "unauthorized", "unauthorized_error",
+			"invalid_credentials", "invalid_api_key", "invalid_token", "permission_error", "signaturedoesnotmatch", "invalidsignatureexception":
+			return true
+		}
 	}
 	return false
 }
