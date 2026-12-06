@@ -638,6 +638,7 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
     })
     if (!items.length) return
     const life = measureLife
+    const needs = fit.wrapNeedsKey()
     void requestMeasure(items, false).then(async (changed) => {
       if (changed === null) return
       // A hold writes the page's scroll: never while the reader scrolls (on iOS it would stop the momentum).
@@ -645,8 +646,13 @@ export function useDocumentWindow(o: DocumentWindowOptions) {
       if (life !== measureLife) return
       updateSizer()
       applyHeights(changed)
-      // The one-line widths may have changed with the same widest records (fonts, zoom): fit again.
-      fit.scheduleFit()
+      // The one-line widths may have changed with the same widest records (fonts, zoom): fit again, but only then.
+      // Round 20 (parity, user 1920 S2): records measured again for their heights alone (the boosts changed) asked for a
+      // fit the full render never runs; it found the fit's own half-pixel rounding and moved every gap by half a pixel,
+      // where the full render (and round 19's) keeps the gap of the refresh's one fit. The sizing rows refit by
+      // themselves when their records change (updateSizer), and a width the rows change in layout reaches the fit's
+      // observer.
+      if (fit.wrapNeedsKey() !== needs) fit.scheduleFit()
     })
   }
 

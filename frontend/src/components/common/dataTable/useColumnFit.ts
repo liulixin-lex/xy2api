@@ -536,6 +536,21 @@ export function useColumnFit(options: ColumnFitOptions) {
     lastWidths.set(entry.target, width)
     return before === undefined || Math.abs(width - before) > 0.25
   }
+  /**
+   * A header cell's own width: its content box, which is what is observed (observeHeaderCells). The gaps are the cells'
+   * padding, so the fit's own gap writes never move it and are never reported. Compared by border box, a cell reported
+   * later for another reason was measured against its width from before such a write and read as moved: in a document
+   * window the collapsed line under the header changes when the top spacer becomes the first body row (each cell's
+   * content 0.5 px shorter at the list's top than in its middle), so every scroll between them refitted, and the gaps
+   * of a refresh that the full render keeps moved by half a pixel mid-scroll (parity, user 1920 S2).
+   */
+  const cellMoved = (entry: ResizeObserverEntry) => {
+    const width = entry.contentBoxSize?.[0]?.inlineSize ?? entry.contentRect?.width
+    if (width === undefined || Number.isNaN(width)) return true
+    const before = lastWidths.get(entry.target)
+    lastWidths.set(entry.target, width)
+    return before === undefined || Math.abs(width - before) > 0.25
+  }
 
   /** A change of what every record's measure depends on: the wrap widths are measured again (zoom, fonts). */
   const layoutChanged = (widths: boolean) => {
@@ -558,7 +573,7 @@ export function useColumnFit(options: ColumnFitOptions) {
           atBox = true
           if (widthMoved(entry)) boxMoved = true
         } else if (entry.target === head) headMoved = true
-        else if (widthMoved(entry)) cellsMoved = true
+        else if (cellMoved(entry)) cellsMoved = true
       }
       // The header's height before any fit writes: its next resize reports what a changed cap did.
       const headHeight = headMoved ? head?.getBoundingClientRect().height : undefined
@@ -810,6 +825,11 @@ export function useColumnFit(options: ColumnFitOptions) {
     markAllRowsDirty() {
       allRowsDirty = true
     },
+    /**
+     * What the fit reads from the records' one-line widths: each wrapped column's need beyond its cap (a document window
+     * compares it before and after measuring records again, and fits again only when it changed).
+     */
+    wrapNeedsKey: () => wrapNeeds().map(({ col, need }) => `${col}:${need}`).join(' '),
     /** A record's one-line widths, measured off screen (a document window). */
     setRecordWraps(key: string, widths: Map<string, number>) {
       rowWraps.set(key, new Map([...widths].map(([col, width]) => [col, { sig: '', width }])))
