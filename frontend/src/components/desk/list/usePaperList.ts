@@ -159,6 +159,11 @@ export function usePaperList(options: {
       }
       const need = drawn ? tableNeed(box, table) : width
       const owed = need - box.clientWidth <= 1
+      // No record drawn yet (the loading skeleton, the empty state; DataTable marks each record's row with data-row-id):
+      // the header's columns alone overflow, and records only widen columns, so the overflow lasts. The region at once,
+      // before the first answer: waiting for the browser's idle lost the race with that answer, and the first page was
+      // drawn in the page mode, then moved to the region.
+      const headerOnly = drawn && !table.querySelector(':scope > tbody > tr[data-row-id]')
       if (owed) {
         // Columns that fit (only DataTable's gaps overflow): DataTable's fit, a moment later, ends it. One deadline from
         // the first time this overflow was seen so; a width that keeps moving does not put it off. Columns that overflow
@@ -167,6 +172,8 @@ export function usePaperList(options: {
         settling = null
         cancelSettle()
         if (!owing?.due) return
+      } else if (headerOnly) {
+        // Lasting already (above): no wait.
       } else if (!settling || need < settling.need - 0.5) {
         // Seen now, or the table has narrowed since (it may be settling): looked at again once the browser is idle (the
         // work in hand done). A table that only grows wider (more rows drawn in) overflows for real: no new wait.

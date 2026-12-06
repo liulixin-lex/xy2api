@@ -42,7 +42,8 @@ const DataTableStub = defineComponent({
       h('div', { ref: box, class: 'table-wrapper' }, [
         h('table', [
           h('thead', [h('tr', [...props.columns.map((column) => h('th', { key: column.key }, column.label)), h('th', { key: 'dt-filler', class: 'dt-filler' })])]),
-          h('tbody', windowed.value ? [h('tr'), h('tr', { 'aria-hidden': 'true' })] : [h('tr')])
+          // A record's row, as DataTable marks it (data-row-id): a header with no record under it is another case.
+          h('tbody', windowed.value ? [h('tr', { 'data-row-id': '1' }), h('tr', { 'aria-hidden': 'true' })] : [h('tr', { 'data-row-id': '1' })])
         ])
       ])
   }

@@ -58,7 +58,10 @@ describe('usePaperList', () => {
       table.createTHead().insertRow().insertCell().textContent = 'Name'
       const body = table.createTBody()
       const setWindowed = (on: boolean) => {
-        body.replaceChildren(document.createElement('tr'))
+        // A record's row, as DataTable marks it (data-row-id): a header with no record under it is another case.
+        const row = document.createElement('tr')
+        row.setAttribute('data-row-id', '1')
+        body.replaceChildren(row)
         if (on) {
           const spacer = document.createElement('tr')
           spacer.setAttribute('aria-hidden', 'true')
@@ -490,6 +493,109 @@ describe('usePaperList', () => {
       await settle()
       expect(api().pageScroll.value).toBe(false)
       wrapper.unmount()
+    })
+
+    // Follow-up 2 (2026-12-06): the idle wait also held a header that overflowed over the loading skeleton. The first
+    // answer landed during the wait, so the first page was drawn in the page mode and then moved to the region (accounts,
+    // 1920, all 31 columns, 4x: first rows +0.6-0.7 s). Records only widen columns: a header that alone overflows lasts.
+    describe('a header that alone overflows (no record drawn yet)', () => {
+      /** The browser never idle until told: `idle()` runs what was asked so far. */
+      let idleQueue: Array<() => void> = []
+      const idle = () => {
+        const queued = idleQueue
+        idleQueue = []
+        queued.forEach((run) => run())
+      }
+      afterEach(() => {
+        vi.unstubAllGlobals()
+      })
+      const neverIdle = () => {
+        idleQueue = []
+        vi.stubGlobal('requestIdleCallback', (run: IdleRequestCallback) => idleQueue.push(() => run({ didTimeout: false, timeRemaining: () => 50 })))
+        vi.stubGlobal('cancelIdleCallback', () => {})
+      }
+      /** DataTable's bodies with no record: its loading skeleton (5 placeholder rows) or its empty state (one row). */
+      const skeleton = (t: { table: HTMLTableElement }) => t.table.tBodies[0].replaceChildren(...Array.from({ length: 5 }, () => document.createElement('tr')))
+      const emptyState = (t: { table: HTMLTableElement }) => {
+        const row = document.createElement('tr')
+        row.insertCell().colSpan = 9
+        t.table.tBodies[0].replaceChildren(row)
+      }
+
+      it('takes the region in the next frame over the skeleton, without the idle, and keeps it once the records come', async () => {
+        neverIdle()
+        const t = tableBox(1200, 1100)
+        skeleton(t)
+        const { wrapper, api } = paperHost(t.el, { width: 1240 })
+        await nextTick()
+        await frame()
+        expect(api().pageScroll.value).toBe(true)
+        t.setContent(1290)
+        api().remeasure()
+        await frame()
+        expect(api().pageScroll.value).toBe(false)
+        // The first answer: every record drawn, the table wider; then the region's gutter and its window.
+        t.setWindowed(false)
+        t.setContent(1320)
+        api().remeasure()
+        await frame()
+        idle()
+        await frame()
+        expect(api().pageScroll.value).toBe(false)
+        t.setBox(1188)
+        t.setWindowed(true)
+        api().remeasure()
+        await frame()
+        t.setWindowed(false)
+        api().remeasure()
+        await frame()
+        expect(api().pageScroll.value).toBe(false)
+        wrapper.unmount()
+      })
+
+      it('with a record drawn, the same overflow still waits for the browser to be idle', async () => {
+        neverIdle()
+        const t = tableBox(1200, 1100)
+        const { wrapper, api } = paperHost(t.el, { width: 1240 })
+        await nextTick()
+        await frame()
+        t.setContent(1290)
+        api().remeasure()
+        await frame()
+        await frame()
+        expect(api().pageScroll.value).toBe(true)
+        idle()
+        await frame()
+        expect(api().pageScroll.value).toBe(false)
+        wrapper.unmount()
+      })
+
+      it('takes the region at once for an empty result, and a later result with records stays there (no bounce)', async () => {
+        neverIdle()
+        const t = tableBox(1200, 1100)
+        emptyState(t)
+        const { wrapper, api } = paperHost(t.el, { width: 1240 })
+        await nextTick()
+        await frame()
+        t.setContent(1260)
+        api().remeasure()
+        await frame()
+        expect(api().pageScroll.value).toBe(false)
+        // The region's box; then a result with records, its window first, then every row drawn: the region throughout.
+        t.setBox(1188)
+        api().remeasure()
+        await frame()
+        for (const windowed of [true, false, false]) {
+          t.setWindowed(windowed)
+          t.setContent(1275)
+          api().remeasure()
+          await frame()
+          idle()
+          await frame()
+          expect(api().pageScroll.value).toBe(false)
+        }
+        wrapper.unmount()
+      })
     })
   })
 
