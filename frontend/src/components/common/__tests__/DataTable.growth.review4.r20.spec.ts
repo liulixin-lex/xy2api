@@ -57,6 +57,7 @@ function mountTable(data: Rec[], props: Record<string, unknown> = {}) {
   const toggled: Array<[number, boolean]> = []
   const rows = ref(data)
   const extra = ref<Record<string, unknown>>(props)
+  const region = ref(true)
   const wrapper = mount(defineComponent({
     setup: () => () =>
       h(DataTable, { columns, data: rows.value, rowKey: 'id', virtualizeThreshold: 50, estimateRowHeight: 50, growRows: 150, ...extra.value }, {
@@ -64,8 +65,8 @@ function mountTable(data: Rec[], props: Record<string, unknown> = {}) {
         'cell-on': ({ row }: { row: Rec }) => h(AccountSwitch, { checked: row.on, label: row.name, onToggle: (next: boolean) => toggled.push([row.id, next]) }),
         'cell-pick': ({ row }: { row: Rec }) => h('input', { type: 'checkbox', class: 'pick', checked: picked.has(row.id) })
       })
-  }), { global: { provide: { [TABLE_REGION_KEY as symbol]: ref(true) } }, attachTo: document.body })
-  return { wrapper, picked, toggled, rows, extra }
+  }), { global: { provide: { [TABLE_REGION_KEY as symbol]: region } }, attachTo: document.body })
+  return { wrapper, picked, toggled, rows, extra, region }
 }
 const rowEl = (id: number) => document.querySelector<HTMLElement>(`tbody tr[data-row-id="${id}"]`)
 const drawn = () => document.querySelectorAll('tbody tr[data-row-id]').length
@@ -156,32 +157,30 @@ describe('Gd, review 4', () => {
     wrapper.unmount()
   })
 
+  // The scroll tracker listens while a table is mounted (review 3, #16): the scroll starts with the table there, and the
+  // page switches the table between its box and the page while the reader is still scrolling.
   it('#7: an observer made during a scroll starts frozen, and rows that mount during it pause until the page is still', async () => {
     vi.stubGlobal('IntersectionObserver', IO)
-    // A scroll under way before the table (and its observer) is made.
-    window.dispatchEvent(new Event('scroll'))
     const data = reactive(records(60))
-    const { wrapper } = mountTable(data)
+    const { wrapper, region } = mountTable(data)
     await flushRenders()
     lastIO().report(lastIO().targets, true)
-    data[0].name = 'Row 1 changed'
-    await nextTick()
-    expect(rowEl(1)!.querySelector('.nm')!.textContent).toBe('Row 1')
-    // A jump into rows not drawn yet, still during the scroll: they mount and take no change.
-    const box = document.querySelector<HTMLElement>('.table-wrapper')!
-    let top = 0
-    Object.defineProperty(box, 'scrollTop', { configurable: true, get: () => top, set: (value: number) => (top = value) })
-    top = 2200
-    box.dispatchEvent(new Event('scroll'))
+    window.dispatchEvent(new Event('scroll'))
+    // The region gives way to the page during the scroll: a new observer (against the page), and every row drawn.
+    region.value = false
     await flushRenders()
     expect(rowEl(50)).not.toBeNull()
-    lastIO().report([rowEl(50)!], true)
+    lastIO().report(lastIO().targets, true)
+    data[0].name = 'Row 1 changed'
     data[49].name = 'Row 50 changed'
     await nextTick()
+    // Still scrolling: a row already in view and a row mounted by the switch both keep what they showed.
+    expect(rowEl(1)!.querySelector('.nm')!.textContent).toBe('Row 1')
     expect(rowEl(50)!.querySelector('.nm')!.textContent).toBe('Row 50')
     // The scroll ends; once the page has been still a moment, the rows in view take what changed.
     window.dispatchEvent(new Event('scrollend'))
     await vi.waitFor(() => expect(rowEl(50)!.querySelector('.nm')!.textContent).toBe('Row 50 changed'), { timeout: 2000, interval: 20 })
+    expect(rowEl(1)!.querySelector('.nm')!.textContent).toBe('Row 1 changed')
     wrapper.unmount()
   })
 

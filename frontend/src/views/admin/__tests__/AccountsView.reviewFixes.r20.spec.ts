@@ -89,8 +89,10 @@ function resize(width: number, mouse: boolean) {
 }
 
 const ToolbarStub = defineComponent({ props: ['sortHint', 'total'], setup: () => () => h('div') })
+/** Every page a test mounts: one a failed test left mounted is unmounted after it, so it holds no shared state. */
+const mounted: Array<{ unmount(): void }> = []
 function mountView() {
-  return mount(AccountsView, {
+  return track(mount(AccountsView, {
     attachTo: document.body,
     global: {
       provide: { [TABLE_REGION_KEY as symbol]: ref(true) },
@@ -105,7 +107,18 @@ function mountView() {
         Icon: true
       }
     }
-  })
+  }))
+}
+function track<T extends { unmount(): void }>(wrapper: T): T {
+  let done = false
+  const unmount = wrapper.unmount.bind(wrapper)
+  wrapper.unmount = () => {
+    if (done) return
+    done = true
+    unmount()
+  }
+  mounted.push(wrapper)
+  return wrapper
 }
 const row = (id: number) => document.querySelector<HTMLElement>(`tbody tr[data-row-id="${id}"]`)
 const table = (wrapper: ReturnType<typeof mountView>) => wrapper.findComponent({ name: 'DataTable' })
@@ -160,13 +173,11 @@ beforeEach(() => {
   todayStats.mockReset().mockResolvedValue({ stats: {} })
   setSchedulable.mockClear()
 })
-afterEach(async () => {
+afterEach(() => {
+  // A page a failed test left mounted would keep the shared pointer query and the scroll tracker of its time.
+  mounted.splice(0).forEach((wrapper) => wrapper.unmount())
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
-  // The box scrolls above end here: the shared scroll tracker would still count the next table's rows as mounted
-  // during a scroll (Gd pauses those until the page is still).
-  window.dispatchEvent(new Event('scrollend'))
-  await new Promise((resolve) => setTimeout(resolve, 300))
 })
 afterAll(() => {
   window.matchMedia = matchMedia
@@ -208,9 +219,10 @@ describe('AccountsView across its breakpoint with the table scrolled (review 3, 
     const box = document.querySelector<HTMLElement>('.table-wrapper')!
     const lay = layOut(box)
     lay.scrollTo(70 * ROW_H)
-    // The scroll ends: row 71 is the one being read, at the header's bottom.
-    window.dispatchEvent(new Event('scrollend'))
-    await new Promise((resolve) => setTimeout(resolve, 300))
+    // The box's scroll ends (its own scrollend: the tracker ends each scrolling element on its own): row 71 is the one
+    // being read, at the header's bottom.
+    box.dispatchEvent(new Event('scrollend'))
+    await new Promise((resolve) => setTimeout(resolve, 50))
     expect(firstRead().dataset.rowId).toBe('71')
     // The resize: the browser lays the rows out at the new width (the rules from 768px: shorter rows) before any script
     // runs; at the same scroll, row 85 is now in view. The window starts at row 71 all the same (its estimated start).
