@@ -377,11 +377,36 @@
   outline-offset: 3px;
 }
 /* 正片叠底 (light only): the blocks multiply into their row, so on the row's hover wash they tint with it and read as
-   printed into the paper. Dark draws them plainly (multiply would sink them into the dark paper). Nothing but the
-   blocks is in this layer (text under a blend mode loses ClearType). */
-:root:not(.dark) .mr .mc-tl__bars {
-  mix-blend-mode: multiply;
+   printed into the paper. Dark draws them plainly (multiply would sink them into the dark paper). The multiply is
+   painted inside each block (background-blend-mode over the row's own colours: the paper, then the wash), never
+   `mix-blend-mode`: blending with the backdrop made Chrome lift the whole app into a non-opaque layer, and every row's
+   text lost ClearType on Windows (lane R, round 22). */
+@property --bar-c {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
 }
+@property --row-wash {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+:root:not(.dark) .mr:not(.mr-skel):hover {
+  --row-wash: var(--surface-hover);
+}
+:root:not(.dark) .mr .mc-tl__bar {
+  --bar-c: var(--bar-none);
+  background-color: var(--surface-base);
+  background-image: linear-gradient(var(--bar-c), var(--bar-c)), linear-gradient(var(--row-wash), var(--row-wash));
+  background-blend-mode: multiply, normal;
+  transition:
+    opacity var(--motion-fast) var(--ease-out),
+    --bar-c var(--motion-base) var(--ease-out),
+    --row-wash var(--motion-fast) var(--ease-out);
+}
+:root:not(.dark) .mr .mc-tl__bar[data-state='ok'] { --bar-c: var(--bar-ok); }
+:root:not(.dark) .mr .mc-tl__bar[data-state='warn'] { --bar-c: var(--bar-warn); }
+:root:not(.dark) .mr .mc-tl__bar[data-state='err'] { --bar-c: var(--bar-err); }
 :root:is([data-motion="reduce"], [data-static]) :is(.mr, .mr .mc-tl__bars, .mr .mc-tl__bar) { transition: none; }
 
 /* The pitch follows the main column (round 22): 4px blocks where the row is short of room, 6px from 1100px (1280px when

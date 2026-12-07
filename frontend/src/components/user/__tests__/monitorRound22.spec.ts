@@ -108,9 +108,14 @@ describe('the record at rest and on intent (calm strip tones, 边缘渐隐, 正�
     expect(desk).toMatch(/:root:is\(\[data-motion="reduce"\], \[data-static\]\) :is\(\.mr, \.mr \.mc-tl__bars, \.mr \.mc-tl__bar\) \{ transition: none; \}/)
   })
 
-  it('multiplies the blocks into their row in light only, and draws the focus ring outside the mask', () => {
-    expect(rule(desk, ':root:not(.dark) .mr .mc-tl__bars')).toMatch(/^\s*mix-blend-mode: multiply;\s*$/)
-    expect(desk.match(/mix-blend-mode/g)).toHaveLength(1)
+  it('multiplies the blocks into their row in light only, painted inside each block (no backdrop blend: ClearType), and draws the focus ring outside the mask', () => {
+    const bar = rule(desk, ':root:not(.dark) .mr .mc-tl__bar')
+    expect(bar).toMatch(/background-color: var\(--surface-base\);/)
+    expect(bar).toMatch(/background-image: linear-gradient\(var\(--bar-c\), var\(--bar-c\)\), linear-gradient\(var\(--row-wash\), var\(--row-wash\)\);/)
+    expect(bar).toMatch(/background-blend-mode: multiply, normal;/)
+    expect(rule(desk, ':root:not(.dark) .mr:not(.mr-skel):hover')).toMatch(/--row-wash: var\(--surface-hover\);/)
+    // a backdrop blend lifts the app into a non-opaque layer and greys every row's text on Windows
+    expect(desk).not.toMatch(/mix-blend-mode\s*:/)
     expect(rule(desk, '.mr .mc-tl__bars:focus-visible')).toMatch(/outline: none;/)
     expect(rule(desk, '.mr .mc-tl:has(> .mc-tl__bars:focus-visible)')).toMatch(/outline: 2px solid var\(--focus-ring\);/)
   })
