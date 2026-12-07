@@ -136,6 +136,7 @@ export default {
         full: 'At most {max} names can be added'
       },
       advanced: 'Advanced (full JSON)',
+      grantConsumptionDisabled: 'Lossy grants can be saved. This version disables grant consumption.',
       advancedHint: 'Contains every setting; the server validates it on save and rejects invalid documents.',
       applyAdvanced: 'Apply JSON to the form',
       invalidJson: 'Invalid JSON',

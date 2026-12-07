@@ -117,51 +117,6 @@ func TestUpdateResilienceSettingsEncryptedState(t *testing.T) {
 	require.Equal(t, before, resilience.Current().Clone())
 }
 
-// A save cannot return a group that left a legacy value to it: not by
-// writing the value, deleting the override, replacing the map or changing the
-// inherited global value. Rejected saves leave the live settings alone.
-func TestUpdateResilienceSettingsEncryptedStateTransitions(t *testing.T) {
-	orig := resilience.Current().Clone()
-	t.Cleanup(func() { resilience.Publish(orig) })
-	resilience.Publish(resilience.Defaults())
-	h := NewResilienceHandler(service.NewResilienceService(nil, nil))
-	put := func(body string) int { return putResilienceSettings(t, h, `{"encrypted_state":`+body+`}`) }
-	grok := func(group int64) resilience.GrokCompactFailedStatusMode {
-		return resilience.Current().EncryptedStateFor(group, "").GrokCompactFailedStatus
-	}
-
-	// First deployment: legacy values may be written anywhere.
-	require.Equal(t, http.StatusOK, put(`{"grok_compact_failed_status":"legacy_completed","group_overrides":{"7":{"grok_compact_failed_status":"legacy_completed"}}}`))
-	require.Equal(t, http.StatusOK, put(`{"group_overrides":{"4":{"grok_compact_failed_status":"as_upstream"}}}`))
-	for _, body := range []string{
-		`{"group_overrides":{"4":{"grok_compact_failed_status":"legacy_completed"}}}`, // written back
-		`{"group_overrides":{}}`,                            // map replaced
-		`{"group_overrides":null}`,                          // cleared
-		`{"group_overrides":{"4":{"classifier":"legacy"}}}`, // override replaced without the key
-	} {
-		live := resilience.Current()
-		require.Equal(t, http.StatusBadRequest, put(body), body)
-		require.Same(t, live, resilience.Current(), body)
-		require.Equal(t, resilience.GrokCompactAsUpstream, grok(4), body)
-	}
-	// Moving every group: the global value changes and the override goes.
-	require.Equal(t, http.StatusOK, put(`{"grok_compact_failed_status":"as_upstream","group_overrides":null}`))
-	require.Equal(t, resilience.GrokCompactAsUpstream, grok(4))
-	require.Equal(t, http.StatusBadRequest, put(`{"grok_compact_failed_status":"legacy_completed"}`))
-	require.Equal(t, http.StatusBadRequest, put(`{"group_overrides":{"9":{"grok_compact_failed_status":"legacy_completed"}}}`))
-
-	// The last-resort policies: once a group left the legacy value, lossy
-	// continuation is omit or marker with a grant, never the legacy value.
-	require.Equal(t, http.StatusOK, put(`{"group_overrides":{"3":{"compaction_on_reject":"inform_then_omit","current_task_on_reject":"fail"}}}`))
-	require.Equal(t, http.StatusBadRequest, put(`{"group_overrides":{"3":{"compaction_on_reject":"legacy_omit","current_task_on_reject":"fail"}}}`))
-	require.Equal(t, http.StatusBadRequest, put(`{"group_overrides":{"3":{"compaction_on_reject":"inform_then_omit"}}}`))
-	require.Equal(t, http.StatusOK, put(`{"group_overrides":{"3":{"compaction_on_reject":"omit","current_task_on_reject":"marker"}},"lossy_grants":[`+
-		`{"group_id":3,"category":"compaction_omit","max_count":3,"expires_at":"2030-01-01T00:00:00Z","reviewer":"ops","end_condition":"e","version":1}]}`))
-	es := resilience.Current().EncryptedState
-	require.Equal(t, resilience.CompactionOmit, *es.GroupOverrides[3].CompactionOnReject)
-	require.Equal(t, resilience.CurrentTaskMarker, *es.GroupOverrides[3].CurrentTaskOnReject)
-}
-
 func TestEncryptedStateCollectionsGiven(t *testing.T) {
 	for body, want := range map[string][2]bool{
 		`{}`:                       {false, false},

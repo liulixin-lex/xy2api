@@ -16,5 +16,8 @@ func registerResilienceRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	admin.PUT("/settings/gateway-resilience", r.UpdateSettings)
 	admin.GET("/resilience/undelivered", r.ListUndelivered)
 	admin.GET("/resilience/stats", r.Stats)
+	admin.GET("/resilience/groups/:id/error-budget", r.GetErrorBudget)
+	admin.GET("/resilience/groups/:id/error-budget/report", r.GetErrorBudgetReport)
+	admin.PUT("/resilience/groups/:id/error-budget/unlock", r.UnlockErrorBudget)
 	admin.GET("/resilience/groups/:id/explain", r.Explain)
 }

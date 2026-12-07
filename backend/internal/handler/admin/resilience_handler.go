@@ -65,7 +65,7 @@ func NewResilienceHandler(svc *service.ResilienceService) *ResilienceHandler {
 // GetSettings returns the effective gateway resilience settings.
 // GET /api/v1/admin/settings/gateway-resilience
 func (h *ResilienceHandler) GetSettings(c *gin.Context) {
-	response.Success(c, gin.H{"settings": h.svc.GetSettings(), "defaults": resilience.Defaults()})
+	response.Success(c, gin.H{"settings": h.svc.GetSettings(), "defaults": resilience.Defaults(), "lossy_grant_consumption_enabled": false})
 }
 
 // UpdateSettings replaces the settings. Omitted fields keep their current
@@ -110,11 +110,11 @@ func (h *ResilienceHandler) UpdateSettings(c *gin.Context) {
 	if !decodeStrictJSON(c, &next) {
 		return
 	}
-	updated, err := h.svc.UpdateSettings(c.Request.Context(), next)
+	updated, err := h.svc.UpdateSettingsWithBudgetApproval(c.Request.Context(), next, budgetApproval(c))
 	if response.ErrorFrom(c, err) {
 		return
 	}
-	response.Success(c, gin.H{"settings": updated, "defaults": resilience.Defaults()})
+	response.Success(c, gin.H{"settings": updated, "defaults": resilience.Defaults(), "lossy_grant_consumption_enabled": false})
 }
 
 // checkFCOCompatPatch rejects explicit fco_compat values that decoding over

@@ -107,6 +107,7 @@ export interface CollaborationSettings {
 export type GatewayResilienceSettingsDocument = Omit<GatewayResilienceSettings, 'collab'> & { collab?: unknown }
 
 export interface GatewayResilienceSettingsResponse {
+  lossy_grant_consumption_enabled?: boolean
   settings: GatewayResilienceSettingsDocument
   defaults: GatewayResilienceSettingsDocument
 }
