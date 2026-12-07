@@ -48,3 +48,11 @@ export function monitorFigures(input: MonitorFigureInput): MonitorFigure[] {
 
   return [availability, latency(input.latencyMs, 'response'), latency(input.pingMs, 'ping')]
 }
+
+/**
+ * The group a status row shows in its 分组 column: the channel's group when it is not the channel's own name (a group
+ * named after its one channel says nothing new). The panels drop the column when no row on the page shows one.
+ */
+export function rowGroup(item: { name: string; group_name?: string | null }): string | null {
+  return item.group_name && item.group_name !== item.name ? item.group_name : null
+}

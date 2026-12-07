@@ -1,9 +1,10 @@
 <template>
-  <li class="mr" :data-status="band" data-testid="monitor-row">
+  <li class="mr" :class="{ 'mr--more': group || rate != null }" :data-status="band" data-testid="monitor-row">
     <!-- One channel as a row of its panel's table (round 18, the owner's layout 「B」): one cell per column of the
          panel's header (渠道 | 模型 | 分组 | 倍率 | 近 60 次记录 | 可用率 | 响应时间 | PING), each laid in that column of
-         the page's shared grid (monitorDesk.css). Where the eight do not fit, the model goes under the name in the
-         first column; on a phone the cells stack (name, model · group · rate, the strip, the three readings). -->
+         the page's shared grid (monitorDesk.css; 分组 and 倍率 only when some row on the page fills them). Where the
+         columns do not fit, the model goes under the name in the first column; on a phone the cells stack in lines
+         (name and availability; model, response time and ping; group and rate when shown, mr--more; the strip). -->
     <!-- 渠道: the latest check's state as a filled circle with its mark, then the channel's name. The row opens its
          detail: one button laid over the whole row (under the strip, which reads its own checks). -->
     <span class="mr-c mr-c--name">
@@ -28,7 +29,7 @@
     <span class="mr-c mr-c--model mr-model" data-testid="monitor-model"><BreakText :text="formatMonitorModel(item.primary_model)" kind="slug" /></span>
 
     <!-- 分组: the group when it is not the channel's own name, plain (a name: never broken inside a word or bracket). -->
-    <span v-if="groupShown" class="mr-c mr-c--group mr-group" data-testid="monitor-group"><BreakText :text="item.group_name" kind="name" /></span>
+    <span v-if="group" class="mr-c mr-c--group mr-group" data-testid="monitor-group"><BreakText :text="group" kind="name" /></span>
 
     <!-- 倍率: the user's rate for the channel's group, when it is one of theirs: a figure in its band's colour, as the
          other rate columns write it (round 18: it leaves round 17's tag; owner decision 10: only the accounts list's
@@ -41,10 +42,11 @@
     <MonitorTimeline bare class="mr-c mr-c--strip mr-strip" :buckets="item.timeline" :label="item.name" />
 
     <!-- 可用率 · 响应时间 · PING (monitorFigures' colours, round 17 「丙」): each figure right-aligned under its header; its
-         word is for assistive tech (the header is drawn, not read), shown before the figure on a phone. -->
+         word is for assistive tech (the header is drawn, not read), shown before the figure on a phone. A figure whose
+         value changes (another window, a refresh) comes into focus once (v-blur-swap, round 22). -->
     <span v-for="f in figures" :key="f.key" class="mr-c mr-num" :class="`mr-c--${f.key}`">
       <span class="mr-k">{{ f.label }}</span>
-      <span class="mr-v" :class="f.tone || undefined" :data-testid="f.testid">{{ f.value }}<span v-if="f.unit" class="mr-u">{{ f.unit }}</span></span>
+      <span v-blur-swap="f.value + f.unit" class="mr-v" :class="f.tone || undefined" :data-testid="f.testid">{{ f.value }}<span v-if="f.unit" class="mr-u">{{ f.unit }}</span></span>
     </span>
   </li>
 </template>
@@ -63,7 +65,8 @@ import { monitorBand } from '@/components/admin/monitor/monitorStatus'
 import { rateBandClass } from '@/utils/rateTier'
 import BreakText from '@/components/common/BreakText.vue'
 import MonitorTimeline from './MonitorTimeline.vue'
-import { monitorFigures } from './monitorFigures'
+import { monitorFigures, rowGroup } from './monitorFigures'
+import { vBlurSwap } from '@/utils/swapIn'
 import './monitorDesk.css'
 
 const props = defineProps<{
@@ -87,7 +90,7 @@ function formatRate(rate: number): string {
 }
 
 const band = computed(() => monitorBand(props.item.primary_status))
-const groupShown = computed(() => !!props.item.group_name && props.item.group_name !== props.item.name)
+const group = computed(() => rowGroup(props.item))
 
 const figures = computed(() =>
   monitorFigures({

@@ -30,14 +30,6 @@ const PILL: Record<MonitorBand, string> = {
   none: 'bg-(--tone-neutral-fill) text-(--tone-neutral-ink)',
 }
 
-/** A bar or a dot in the state's probe colour (the last checks, a V2 health dot; a capsule's dot takes its ink). */
-export const MONITOR_FILL: Record<MonitorBand, string> = {
-  ok: 'bg-(--probe-ok)',
-  warn: 'bg-(--probe-slow)',
-  err: 'bg-(--probe-fail)',
-  none: 'bg-(--probe-empty)',
-}
-
 /** Words or a figure in the band's ink (an availability, a latency, a V2 rate). */
 export const MONITOR_INK: Record<MonitorBand, string> = {
   ok: 'text-(--ok-ink)',

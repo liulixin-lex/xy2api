@@ -1,5 +1,5 @@
 import type { Directive } from 'vue'
-import { riseIn } from './interactionSpring'
+import { blurIn, riseIn } from './interactionSpring'
 
 /**
  * v-swap-in="key": the element's content was swapped for another (a tab, a view mode, a step) whenever `key` changes;
@@ -20,5 +20,16 @@ export const vSwapIn: Directive<HTMLElement, unknown> = {
     // A v-show panel that is (now) hidden does not move (F1): put v-swap-in after v-show, which has set it by now.
     if (el.style.display === 'none') return
     riseIn(el)
+  }
+}
+
+/**
+ * v-blur-swap="value": a figure that shows a new value comes into focus (utils/interactionSpring.ts blurIn) whenever
+ * `value` changes; nothing on mount, on an unchanged value (a refresh that changes nothing changes nothing on screen),
+ * or with reduced motion (round 22: the channel status figures).
+ */
+export const vBlurSwap: Directive<HTMLElement, unknown> = {
+  updated(el, binding) {
+    if (binding.value !== binding.oldValue) blurIn(el)
   }
 }

@@ -5,11 +5,12 @@
       <span class="mc-tl__next">{{ t('monitorCommon.nextUpdateIn', { n: countdownSeconds }) }}</span>
     </span>
     <span v-if="maintenance" class="mc-tl__maint">{{ t('monitorCommon.maintenancePaused') }}</span>
-    <!-- The last checks, oldest on the left: one block each in its state's colour and height (round 18, the owner's
-         layout 「B」, brings back round 11's heights: ok full, slow 60%, failed 35%, STRIP_HEIGHT); a slot not yet
-         checked is a full, very pale block. Every strip shows all the checks (the API's 60), the blocks narrowing to
-         fit. One stop for the keyboard: ←/→ (Home, End) walk the checks; a hover, a tap or the walk reads the one under
-         it (time, state, latency) in the shared tip card. -->
+    <!-- The last checks, oldest on the left: one block each, all one height, in its state's colour (data-state,
+         monitorDesk.css); a slot not yet checked is a very pale block. Round 22: the 60 % / 35 % heights of rounds 11
+         and 18 are gone (each slow or failed check tore a notch in the band); the state still reads without the colour
+         in the tip card, aria-valuetext and the row's state icon. Every strip shows all the checks (the API's 60). One
+         stop for the keyboard: ←/→ (Home, End) walk the checks; a hover, a tap or the walk reads the one under it
+         (time, state, latency) in the shared tip card. -->
     <span
       v-else
       ref="strip"
@@ -38,7 +39,7 @@
         v-for="(bar, idx) in bars"
         :key="idx"
         class="mc-tl__bar"
-        :class="[bar.fill, { 'is-on': idx === active }]"
+        :class="{ 'is-on': idx === active }"
         :data-state="bar.band"
       ></span>
     </span>
@@ -53,7 +54,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { MonitorTimelinePoint } from '@/api/channelMonitor'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
-import { MONITOR_FILL, monitorBand, type MonitorBand } from '@/components/admin/monitor/monitorStatus'
+import { monitorBand, type MonitorBand } from '@/components/admin/monitor/monitorStatus'
 import { vTip, showTipNow, type TipCard, type TipTone } from '@/utils/tip'
 import { monitorStrip, STRIP_LENGTH, type StripBar } from './monitorStrip'
 
@@ -66,7 +67,10 @@ const props = withDefaults(defineProps<{
   maintenance?: boolean
   /** A short word after the count (the extra models). */
   note?: string
-  /** Only the blocks, no count, countdown or ends (a status row: its panel's header names the record). */
+  /**
+   * Only the blocks, no count, countdown or ends (a status row: its panel's header names the record); thin blocks at a
+   * fixed pitch, calm colours and a faded oldest end until the row is pointed at or the strip read (monitorDesk.css).
+   */
   bare?: boolean
   /** Whose checks these are, before the strip's name for assistive tech (a status row: the channel's name). */
   label?: string
@@ -90,9 +94,7 @@ const active = ref(-1)
 /** How many slots show: always every one of `length` (the owner: the record counts sixty checks; thinner blocks). */
 const shown = computed(() => props.length)
 
-const bars = computed<(StripBar & { fill: string })[]>(() =>
-  monitorStrip(props.buckets, shown.value).map((b) => ({ ...b, fill: MONITOR_FILL[b.band] }))
-)
+const bars = computed<StripBar[]>(() => monitorStrip(props.buckets, shown.value))
 /** How many real checks the strip shows (the title's count: a channel newer than the strip has fewer than its slots). */
 const recorded = computed(() => bars.value.reduce((n, b) => n + (b.point ? 1 : 0), 0))
 /** The strip's name for assistive tech: the count, after the channel's name when a row gives it. */

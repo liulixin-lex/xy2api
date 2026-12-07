@@ -18,7 +18,7 @@
 
   /* 探测记录（渠道状态的近 N 次记录）：第十四轮，正常淡绿、降级淡黄、失败淡红（负责人：「渠道监控的黄色与红色不见了，剩下了全部的绿色。
      要有淡黄色和淡红色」——第十一轮把降级改成了浅薄荷，一条记录看上去全是绿）。三种都是浅色里有意的例外（对白卡片 1.9 / 1.5 / 2.7:1）：
-     记录的状态另有高度（正常满高、降级约 60%、失败约 35%）和点按、聚焦时的读数，不只靠颜色；探测色只画条、点、色块，不压字，
+     记录的状态另有点按、聚焦时的读数和名字旁最新一次的状态图标（✓ ! ✕），不只靠颜色（第二十二轮起各块同高）；探测色只画条、点、色块，不压字，
      字用 -ink 或 -display 令牌。没有记录是一道浅冷灰（不是一种状态，只占位） */
   --probe-ok: #56d57b;
   --probe-slow: var(--slow);
@@ -27,6 +27,14 @@
   /* What a paler step of the V2 health matrix mixes toward (monitorFormat HEALTH_FILL): the paper in light; in dark the
      light ink, so a paler yellow stays a pastel yellow instead of sinking into olive on the dark paper */
   --probe-pale: var(--surface-base);
+  /* 第二十二轮：渠道状态每行「近 60 次记录」静止时的颜色（只给那一条用；点、状态图标、详情里的整条、管理员抽屉、V2 矩阵仍用 --probe-*）。
+     负责人：「只要出现一点黄色/红色，就会显得整个状态不太好」。绿仍是主体；黄是一道淡奶油黄（L .88），红是淡珊瑚红（L .73、彩度 .145：
+     再淡就发粉），一眼仍叫得出黄和红，但不再在一片绿里跳出来；未检测比 --probe-empty 再浅一点。指向这一行、聚焦或读数时换回 --probe-*
+     全色（monitorDesk.css）。数值在预览上调过（r22 预览方向一） */
+  --strip-ok: #5bd17f;
+  --strip-warn: oklch(88% 0.13 93);
+  --strip-fail: oklch(73% 0.145 25);
+  --strip-empty: #e8ecf1;
   /* 渠道状态 V2 健康矩阵的 11 档（monitorFormat HEALTH_FILL、RelayPulseMatrix 的图例）。浅色是第十四轮的三种纯色分档：
      健康 10–8 绿、需关注 7–5 黄、异常 4–0 红，档内只调深浅（往 --probe-pale 混）。深色见下面 :root.dark 第十六轮一段 */
   --health-10: var(--probe-ok);
@@ -183,6 +191,12 @@
   --probe-fail: #ec5b5c;
   --probe-empty: #343a44;
   --probe-pale: var(--ink-1);
+  /* 第二十二轮：深色里亮黄 #edb904 在暗纸上最晃眼。静止时绿略收（L .64、彩度 .112），黄是一道沙黄（L .76、彩度 .10，比绿亮一点：再暗
+     就成了橄榄色），红是柔和的珊瑚（L .65，和绿同明度）；未检测是比 --probe-empty 更贴纸的一道暗灰 */
+  --strip-ok: oklch(64% 0.112 150);
+  --strip-warn: oklch(76% 0.1 86);
+  --strip-fail: oklch(65% 0.125 24);
+  --strip-empty: #262d37;
   /* 第十六轮（负责人对照上游 sub2api 主线的深色渠道监控：「参考这类配色……可以直接移植或略微更改」）：深色的健康矩阵照搬上游
      RelayPulseMatrix 的 11 档实色：green-600 / 500 / 400 → lime-400 → yellow-400 → amber-400 / 500 → orange-500 → 红。
      原来深色的中间档往浅墨混，成了一片发白的粉绿、粉黄、粉红，在深色里最亮最晃眼；实色贴着页面，越健康越深。

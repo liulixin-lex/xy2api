@@ -180,6 +180,17 @@ export function riseIn(el: Element, { delay = 0, rise = 6, from = 0.4 }: { delay
   ]
 }
 
+/**
+ * Content swapped in place (a figure's new value, a list that replaces its skeleton) comes into focus once (round 22,
+ * 模糊切换): from .3 opacity and a 3px blur to sharp over 220ms (ease-out), the new content replacing the old at the dip.
+ * Nothing is left on the element after (no fill): filter and opacity on text switch Windows to greyscale text. None
+ * with reduced motion (<html data-motion="reduce">, which follows the system's setting) or without WAAPI.
+ */
+export function blurIn(el: Element, { from = 0.3, blur = 3 }: { from?: number; blur?: number } = {}): Animation[] {
+  if (!motionAllowed() || typeof (el as HTMLElement).animate !== 'function') return []
+  return [el.animate([{ opacity: from, filter: `blur(${blur}px)` }, { opacity: 1, filter: 'blur(0px)' }], { duration: 220, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' })]
+}
+
 /** Animations may play: the appearance's motion setting (<html data-motion>) and not a static (screenshot) page. */
 export function motionAllowed(): boolean {
   if (typeof document === 'undefined') return false

@@ -4,7 +4,9 @@
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; }
 html { background: var(--surface-recessed); color: var(--ink-1); scrollbar-gutter: stable; }
-body { min-height: 100vh; background: var(--surface-recessed); color: var(--ink-1); }
+/* min-height in the dynamic viewport (round 22): a phone's address bar neither cuts the page off nor makes it jump; the
+   100vh line before it is the fallback, and on a desktop the two are the same */
+body { min-height: 100vh; min-height: 100dvh; background: var(--surface-recessed); color: var(--ink-1); }
 .app-bg { background: var(--surface-recessed); }
 button { font: inherit; color: inherit; }
 input { font: inherit; color: inherit; }
@@ -36,7 +38,7 @@ input { font: inherit; color: inherit; }
 .app-bg .bg-2, .app-bg .bg-3 { display: none; }
 /* 颗粒噪点（.bg-grain）第九轮去掉了：负责人 11-29「此也有一层噪点，去掉它」。大面积渐变的色带靠停点解决 */
 
-.app { position: relative; z-index: var(--z-app); min-height: 100vh; }
+.app { position: relative; z-index: var(--z-app); min-height: 100vh; min-height: 100dvh; }
 
 /* ---------------------------------------------------------------------
    2. 侧栏：248px / 收起 72px；贴窗口左边，右侧 1px 线
@@ -306,7 +308,7 @@ input { font: inherit; color: inherit; }
 .mk.jx { width: 9px; height: 9px; margin: -4px 0 0 -4px; }
 .mk.jx::before { left: 4px; height: 9px; } .mk.jx::after { top: 4px; width: 9px; }
 
-.paper--placeholder { min-height: calc(100vh - var(--bar-h) - 3 * var(--gutter) - 48px); display: grid; place-items: center; }
+.paper--placeholder { min-height: calc(100vh - var(--bar-h) - 3 * var(--gutter) - 48px); min-height: calc(100dvh - var(--bar-h) - 3 * var(--gutter) - 48px); display: grid; place-items: center; }
 .placeholder__title { color: var(--ink-4); }
 
 /* 格子的标题行：所有模块同一高度、同一基线 */

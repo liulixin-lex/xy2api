@@ -10,8 +10,8 @@ import MonitorTimeline from '../monitor/MonitorTimeline.vue'
 
 /* Round 17 (colour decision 「丙」): a channel is a status row in its provider's panel (it replaces round 9/11's card);
    round 18 (the owner's layout 「B」) makes the row a line of the panel's table. Colour only where it means something:
-   the state icon in its probe colour, the strip's blocks (colour and height), the response time in its band's ink; the
-   availability and the user's rate are plain figures. */
+   the state icon in its probe colour, the strip's blocks (their colour: one height since round 22), the response time in
+   its band's ink; the availability and the user's rate are plain figures. */
 
 vi.mock('@/utils/featureFlags', () => ({ isChannelMonitorQuotaVisible: () => false }))
 vi.mock('vue-i18n', async () => {
@@ -107,11 +107,17 @@ describe('MonitorTimeline: the last checks as blocks in the probe colours', () =
     })
 
   it('fills each check by its state (oldest left, newest right) and pads the unchecked slots with the pale empty block', () => {
-    const bars = mountTimeline().findAll('.mc-tl__bar').map((b) => b.classes())
-    expect(bars[0]).toContain('bg-(--probe-empty)')
-    expect(bars[1]).toContain('bg-(--probe-slow)')
-    expect(bars[2]).toContain('bg-(--probe-fail)')
-    expect(bars[3]).toContain('bg-(--probe-ok)')
+    // the colour is the stylesheet's, by data-state (round 22: a status row's strip takes calm tones at rest)
+    expect(mountTimeline().findAll('.mc-tl__bar').map((b) => b.attributes('data-state'))).toEqual(['none', 'warn', 'err', 'ok'])
+    const bars = rule('.mc-tl__bars')
+    expect(bars).toMatch(/--bar-ok: var\(--probe-ok\);/)
+    expect(bars).toMatch(/--bar-warn: var\(--probe-slow\);/)
+    expect(bars).toMatch(/--bar-err: var\(--probe-fail\);/)
+    expect(bars).toMatch(/--bar-none: var\(--probe-empty\);/)
+    expect(rule('.mc-tl__bar')).toMatch(/background-color: var\(--bar-none\);/)
+    expect(css).toMatch(/\.mc-tl__bar\[data-state='ok'\] \{ background-color: var\(--bar-ok\); \}/)
+    expect(css).toMatch(/\.mc-tl__bar\[data-state='warn'\] \{ background-color: var\(--bar-warn\); \}/)
+    expect(css).toMatch(/\.mc-tl__bar\[data-state='err'\] \{ background-color: var\(--bar-err\); \}/)
   })
 
   it('marks each bar with its state (no inline height) and lays one column per check', () => {
@@ -121,20 +127,18 @@ describe('MonitorTimeline: the last checks as blocks in the probe colours', () =
     expect(wrapper.get('.mc-tl__bars').attributes('style')).toContain('--n: 4')
   })
 
-  // Round 18 (the owner's layout 「B」): the blocks 3px apart at most (narrowing on a phone's strip) with the probe radius,
-  // their heights back from round 11 — ok full, slow 60%, failed 35% — standing on one baseline (26px; 22px in a row).
-  it('draws sixty blocks 3px apart at most with the probe radius, slow at 60% and failed at 35% of the full height', () => {
+  // Round 18 (the owner's layout 「B」): the blocks 3px apart at most (narrowing on a phone's strip) with the probe radius.
+  // Round 22: every block one height (rounds 11 and 18 drew slow at 60% and failed at 35%: each tore a notch in the band).
+  it('draws sixty blocks 3px apart at most with the probe radius, every one the full height', () => {
     const bars = rule('.mc-tl__bars')
     const bar = rule('.mc-tl__bar')
     expect(bars).toMatch(/grid-template-columns: repeat\(var\(--n, 60\), minmax\(0, 1fr\)\)/)
     expect(bars).toMatch(/gap: min\(3px, 0\.5cqi\)/)
     expect(bars).toMatch(/height: 26px/)
-    expect(bars).toMatch(/align-items: end/)
+    expect(bars).not.toMatch(/align-items: end/)
     expect(bar).toMatch(/border-radius: min\(var\(--r-probe\), 0\.25cqi\)/)
-    expect(bar).toMatch(/height: 100%/)
-    expect(css).toMatch(/\.mc-tl__bar\[data-state='warn'\] \{ height: 60%; \}/)
-    expect(css).toMatch(/\.mc-tl__bar\[data-state='err'\] \{ height: 35%; \}/)
-    expect(css).not.toMatch(/\.mc-tl__bar\[data-state='(ok|none)'\]/)
+    expect(bar).not.toMatch(/height:/)
+    expect(css).not.toMatch(/\.mc-tl__bar\[data-state='[a-z]+'\] \{[^}]*height/)
     // the head's two words are in two faces (UI and numbers): one baseline, not two tops (A0 detect-align, 1px)
     expect(rule('.mc-tl__head')).toMatch(/align-items: baseline/)
   })

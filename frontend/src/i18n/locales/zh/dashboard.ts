@@ -599,10 +599,9 @@ export default {
   channelStatus: {
     providerCount: '{n} 项',
     userRate: '用户倍率',
-    // Round 18 (the owner's layout 「B」): a provider panel's header row (the record's word is monitorCommon.history60pts)
+    // Round 18 (the owner's layout 「B」): a provider panel's header row (the record's word is monitorCommon.history60pts;
+    // round 22: the provider's name heads the first column, in place of the channel's word)
     columns: {
-      channel: '渠道',
-      alsoModel: ' · 模型',
       model: '模型',
       group: '分组',
       rate: '倍率',

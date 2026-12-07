@@ -63,9 +63,12 @@ describe('MonitorDrawer', () => {
     await flushPromises()
     const bars = strip().findAll('.mc-tl__bar')
     expect(bars).toHaveLength(60)
-    // newest on the right: the failed check last, the operational one before it
-    expect(bars[59].classes().join(' ')).toContain('--probe-fail')
-    expect(bars[58].classes().join(' ')).toContain('--probe-ok')
+    // newest on the right: the failed check last, the operational one before it (the full probe colours by data-state,
+    // monitorDesk.css; round 22: every block one height, the drawer's strip not a status row's, so never calm or faded)
+    expect(bars[59].attributes('data-state')).toBe('err')
+    expect(bars[58].attributes('data-state')).toBe('ok')
+    expect(bars[0].attributes('data-state')).toBe('none')
+    expect(strip().classes()).not.toContain('mc-tl--bare')
   })
 
   it('heads the drawer with the user card\'s readings and all sixty checks, the ping from the newest check', async () => {

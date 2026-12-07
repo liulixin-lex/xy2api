@@ -46,7 +46,7 @@ function item(overrides: Partial<UserMonitorView> = {}): UserMonitorView {
   }
 }
 
-describe('probe strip (round 11, the owner’s reference; round 18): state as colour and as height', () => {
+describe('probe strip (round 11, the owner’s reference; round 22): state as colour, one height', () => {
   it('pads the unchecked slots on the left and puts the newest check on the right', () => {
     const bars = monitorStrip([point('operational', 0), point('failed', 1), point('degraded', 2)], 5)
     expect(bars.map((b) => b.band)).toEqual(['none', 'none', 'warn', 'err', 'ok'])
@@ -54,22 +54,21 @@ describe('probe strip (round 11, the owner’s reference; round 18): state as co
     expect(bars[4].point?.status).toBe('operational')
   })
 
-  // Round 18 (the owner chose layout 「B」, which has them): round 11's heights are back — ok the full height, slow 60%,
-  // failed 35%, a slot not yet checked a full pale block — standing on one baseline; round 17 (「A」) drew every block
-  // one height. The CSS draws what STRIP_HEIGHT says.
-  it('draws ok full, slow at 60% and failed at 35% of the strip, on one baseline', () => {
-    expect(stripModule.STRIP_HEIGHT).toEqual({ ok: 1, warn: 0.6, err: 0.35, none: 1 })
+  // Rounds 11 and 18 drew slow at 60% and failed at 35% of the strip (STRIP_HEIGHT); round 22 (the owner: a little yellow
+  // or red made the whole page look unwell) draws every block one height: each notch tore the band. The state still
+  // reads without the colour in the tip card, aria-valuetext and the row's state icon.
+  it('draws every block one height, the full strip: 26px; 18px in a status row (the state icon), 14px stacked', () => {
+    expect('STRIP_HEIGHT' in stripModule).toBe(false)
     const bars = /\n\.mc-tl__bars \{([^}]*)\}/.exec(css)![1]
     expect(bars).toMatch(/height: 26px/)
-    expect(bars).toMatch(/align-items: end/)
-    expect(/\n\.mc-tl__bar \{([^}]*)\}/.exec(css)![1]).toMatch(/height: 100%/)
-    for (const [band, share] of Object.entries(stripModule.STRIP_HEIGHT)) {
-      const rule = new RegExp(`\\.mc-tl__bar\\[data-state='${band}'\\] \\{ height: (\\d+)%; \\}`).exec(css)
-      if (share === 1) expect(rule, band).toBeNull()
-      else expect(Number(rule![1]) / 100, band).toBe(share)
-    }
-    // a status row's strip: 22px of blocks (the row stays one line); 26px when the row stacks on a phone
-    expect(/\n\.mr \.mc-tl__bars \{([^}]*)\}/.exec(css)![1]).toMatch(/height: 22px/)
+    expect(bars).not.toMatch(/align-items: end/)
+    expect(/\n\.mc-tl__bar \{([^}]*)\}/.exec(css)![1]).not.toMatch(/height/)
+    expect(css).not.toMatch(/\.mc-tl__bar\[data-state='[a-z]+'\] \{[^}]*height/)
+    expect(/\n\.mr \.mc-tl__bars \{([^}]*)\}/.exec(css)![1]).toMatch(/height: 18px/)
+    expect(/\n\.mr-icon \{([^}]*)\}/.exec(css)![1]).toMatch(/height: 18px/)
+    // stacked: 14px of blocks in a 24px tap target
+    const stacked = css.slice(css.indexOf('@container maincol (max-width: 939px)'))
+    expect(stacked).toMatch(/\.mr \.mc-tl__bars \{[^}]*height: 24px;\s*margin-block: -5px;\s*padding-block: 5px;/)
   })
 })
 
@@ -177,7 +176,7 @@ describe('status row (round 18, the owner’s layout 「B」): one cell per colu
   })
 })
 
-describe('status panels (round 18, the owner’s layout 「B」): a table per provider under a heading with a count', () => {
+describe('status panels (round 18, the owner’s layout 「B」; round 22): a table per provider, its name heading the header row', () => {
   it('groups in the order the providers first come, one panel per provider: the header row, then its rows', () => {
     const items = [
       item({ id: 1, provider: 'anthropic', name: 'A' }),
@@ -191,23 +190,28 @@ describe('status panels (round 18, the owner’s layout 「B」): a table per pr
     expect(sections[0].get('.mg-head__n .sr-only').text()).toBe('channelStatus.providerCount:2')
     const panel = sections[0].get('[data-testid="monitor-panel"]')
     expect(panel.findAll('[data-testid="monitor-row"]').map((r) => r.get('.mr-name').text())).toEqual(['A', 'C'])
-    // the header row first, drawn for the eye (each cell carries its own word), the rows after it; no footer
+    // the header row first, the rows after it; no footer. Its first cell is the provider's name (an h2 that names the
+    // section), the column words after it are drawn for the eye (each cell carries its own word)
     const head = panel.get('[data-testid="monitor-panel-head"]')
     expect(panel.element.firstElementChild).toBe(head.element)
-    expect(head.attributes('aria-hidden')).toBe('true')
+    expect(head.attributes('aria-hidden')).toBeUndefined()
+    const h2 = head.get('h2')
+    expect(h2.classes()).toEqual(expect.arrayContaining(['mp-h', 'mp-h--name', 'mg-head']))
+    expect(sections[0].attributes('aria-labelledby')).toBe(h2.attributes('id'))
     expect(head.findAll(':scope > .mp-h').map((h) => h.classes()[1])).toEqual([
-      'mp-h--name', 'mp-h--model', 'mp-h--group', 'mp-h--rate', 'mp-h--strip', 'mp-h--availability', 'mp-h--response', 'mp-h--ping',
+      'mp-h--name', 'mp-h--model', 'mp-h--group', 'mp-h--strip', 'mp-h--availability', 'mp-h--response', 'mp-h--ping',
     ])
-    expect(head.findAll(':scope > .mp-h').map((h) => h.text())).toEqual([
-      'channelStatus.columns.channelchannelStatus.columns.alsoModel',
+    const words = head.findAll(':scope > .mp-h:not(h2)')
+    expect(words.every((w) => w.attributes('aria-hidden') === 'true')).toBe(true)
+    expect(words.map((h) => h.text())).toEqual([
       'channelStatus.columns.model',
       'channelStatus.columns.group',
-      'channelStatus.columns.rate',
       'monitorCommon.history60pts:60',
       'channelStatus.columns.availability',
       'channelStatus.columns.response',
       'channelStatus.columns.ping',
     ])
+    expect(wrapper.find('.mg > h2, .mg-sec > h2').exists()).toBe(false) // no heading over the panel any more
     expect(panel.find('[data-testid="monitor-panel-foot"]').exists()).toBe(false)
     expect(css).not.toMatch(/\.mp-foot/)
   })

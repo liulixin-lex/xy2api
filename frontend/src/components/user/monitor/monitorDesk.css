@@ -1,32 +1,44 @@
 /*
  * 渠道状态 V1 (batch 4 · 4D; round 9 · R4; round 11 after the owner's third reference; round 17 a panel of status rows
- * per provider; round 18, the owner's layout 「B」): the channels by provider, each provider a heading (its name in
- * capitals and how many in a small figure block) over one panel. A panel is a table: a header row naming the columns
- * (渠道 | 模型 | 分组 | 倍率 | 近 60 次记录 | 可用率 | 响应时间 | PING), then a row per channel, parted by fine rules, on
- * the base surface with a fine edge and the structural radius. Every panel, header and row shares the page's one grid
- * (subgrid), so the columns line up from panel to panel and each takes its content's width (capped, wrapping only at
- * natural breaks); the record of checks takes the rest. Where the eight columns do not fit, the model goes under the
- * name; on a phone a row stacks. Every colour, radius and line is a token: the theme owns the values.
+ * per provider; round 18, the owner's layout 「B」; round 22): the channels by provider, a panel each. A panel is a
+ * table: a header row (the provider's name in capitals with how many in a small figure block, then the column words
+ * 模型 | 分组 | 倍率 | 近 60 次记录 | 可用率 | 响应时间 | PING), then a row per channel, parted by fine rules, on the base
+ * surface with a fine edge and the structural radius. Every panel, header and row shares the page's one grid
+ * (subgrid), so the columns line up from panel to panel: the identity columns on the left (state and name, model,
+ * group, rate), each its content's width (capped, wrapping only at natural breaks); the status cluster on the right
+ * (the record of checks at its own width, the three readings); one flexible gutter between them. Where the columns do
+ * not fit, the model goes under the name; on a phone a row stacks. Every colour, radius and line is a token: the theme
+ * owns the values.
  */
 
 /* The page's grid. Column widths (round 18, measured): the name ≤ 199px of text with its state icon, the model ≤ 27
-   characters of the code face on one line, the group ≤ 15 characters, the figures their own width, the record of
-   checks the rest and never under 200px. The first and last columns also hold the panel's edge and the row's 16px
-   padding (a subgrid's padding counts on its edge tracks). At their widest the eight need 1150px; under that the
-   model joins the name's column (1149px and down), and under 940px the rows stack. */
+   characters of the code face on one line, the group ≤ 15 characters, the figures their own width. The first and
+   last columns also hold the panel's edge and the row's 16px padding (a subgrid's padding counts on its edge tracks).
+   Round 22: 分组 and 倍率 are tracks only when some row on the page fills them (.mg--group, .mg--rate: an empty column
+   would leave a hole on every panel); the record takes its own width (60 blocks at the page's pitch, --strip-w, below)
+   and the spare width is the gutter, between who a channel is and how it is. */
 .mg {
+  --strip-w: 4px;
+  --strip-gap: 2px;
   display: grid;
   grid-template-columns:
     [name] fit-content(216px)
     [model] fit-content(220px)
-    [group] fit-content(176px)
-    [rate] auto
-    [strip] minmax(200px, 1fr)
+    var(--mg-group,)
+    var(--mg-rate,)
+    [gutter] minmax(0, 1fr)
+    [strip] auto
     [availability] auto
     [response] auto
     [ping] auto;
   column-gap: 16px;
-  row-gap: 32px;
+  row-gap: 12px;
+}
+.mg--group {
+  --mg-group: [group] fit-content(176px);
+}
+.mg--rate {
+  --mg-rate: [rate] auto;
 }
 .mg > * {
   grid-column: 1 / -1;
@@ -43,32 +55,37 @@
   grid-template-columns: subgrid;
   min-width: 0;
 }
-.mg-sec {
-  row-gap: 14px;
+/* No channels: the line in the middle of the screen's height (dvh, so a phone's address bar neither cuts it off nor
+   makes it jump; the 100vh line is the fallback). */
+.mg-empty {
+  display: grid;
+  place-items: center;
+  min-height: max(240px, calc(100vh - var(--bar-h) - 3 * var(--gutter) - 48px));
+  min-height: max(240px, calc(100dvh - var(--bar-h) - 3 * var(--gutter) - 48px));
 }
-/* The provider's name in capitals in the second ink, how many in a small block of figures beside it; the block's
-   figure sits on the name's baseline (two sizes: one line, not two centres). It spans its section's columns. */
+/* The provider's name (round 22: the header row's first cell, its left edge on its channels' state icons, in place of a
+   heading over the panel): capitals in the second ink, how many in a small block of figures beside it, the block's
+   figure on the name's baseline (two sizes: one line, not two centres). */
 .mg-head {
-  grid-column: 1 / -1;
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: 8px;
   margin: 0;
   color: var(--ink-2);
   font-family: var(--font-display);
-  font-size: 15px;
-  font-weight: var(--fw-strong);
-  letter-spacing: 0;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  letter-spacing: 0; /* untracked: a provider's name may be in Chinese (tracked small type, review 12) */
   line-height: 1.3;
   text-transform: uppercase;
 }
 .mg-head__n {
   display: inline-grid;
-  min-width: 24px;
-  height: 22px;
+  min-width: 20px;
+  height: 18px;
   box-sizing: border-box;
   place-items: center;
-  padding: 0 6px;
+  padding: 0 5px;
   border-radius: var(--r-tag);
   background: var(--tone-neutral-fill);
   box-shadow: inset 0 0 0 1px var(--line-strong);
@@ -127,20 +144,19 @@
   border-radius: var(--r-struct);
   background: var(--surface-base);
 }
-/* The header row: each column's word, small in the quiet ink, at its column's edge (the figures' words at the right,
-   over the figures' right edge). "· 模型" joins the channel's word where the model goes under the name. */
+/* The header row: the provider's name, then each column's word, small in the quiet ink, at its column's content edge
+   (the record's word over its first block, the figures' words at the right, over the figures' right edge). One height
+   on every panel. */
 .mp-head {
-  align-items: end;
-  padding: 9px 16px;
+  align-items: center;
+  min-height: 37px;
+  padding: 8px 16px;
   border-bottom: 1px solid var(--line);
   color: var(--ink-3);
   font-size: var(--fs-micro);
   font-weight: var(--fw-ui);
   line-height: 1.3;
   white-space: nowrap;
-}
-.mp-h__also {
-  display: none;
 }
 .mp-h--name { grid-column: name; }
 .mp-h--model { grid-column: model; }
@@ -161,13 +177,14 @@
   padding: 0;
   list-style: none;
 }
-/* A row: its cells in the page's columns, one line (the name, the model or the group wraps at a natural break when it
-   must, and the row's other cells stay centred on it). */
+/* A row: its cells in the page's columns, one line, the name, the model, the group and the figures on one baseline
+   (the name, the model or the group wraps at a natural break when it must; the state icon and the record stay on the
+   first line). Round 22: 9px of padding (was 11). */
 .mr {
   position: relative;
-  align-items: center;
+  align-items: baseline;
   row-gap: 2px;
-  padding: 11px 16px;
+  padding: 9px 16px;
   transition: background-color var(--motion-fast) var(--ease-out);
 }
 .mr + .mr {
@@ -177,7 +194,7 @@
   background-color: var(--surface-hover);
 }
 .mr-skel {
-  height: 45px;
+  height: 39px;
   box-sizing: border-box;
 }
 .mr > .mr-c {
@@ -205,11 +222,14 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
-/* 渠道: the state icon, then the name. */
+/* 渠道: the state icon, then the name; the cell's baseline is the name's. */
 .mr-c--name {
   display: flex;
   align-items: flex-start;
   gap: 7px;
+}
+.mr-c--name > .mr-name {
+  align-self: baseline;
 }
 /* The latest check's state: a filled circle in its probe colour with its mark (✓ ok, ! slow, ✕ failed, a dash before
    the first check) cut out in the surface's own colour. */
@@ -278,6 +298,11 @@
   text-align: right;
   white-space: nowrap;
 }
+/* The figure itself: its own box, so a new value can come into focus on its own (v-blur-swap); its plain ink is the
+   cell's. */
+.mr-num > .mr-v {
+  display: inline-block;
+}
 /* A cell's word: read by assistive tech (the header row is drawn, not read); shown before the figure on a phone. */
 .mr-k {
   position: absolute;
@@ -287,46 +312,164 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-/* 近 60 次记录 in a row: 22px of blocks. */
-.mr .mc-tl__bars {
-  height: 22px;
+/* 近 60 次记录 in a row (round 22, the owner: 「只要出现一点黄色/红色，就会显得整个状态不太好」「状态单条可以稍微细点，整体行短点」):
+   sixty thin blocks of one height, 18px (the state icon's height, on the first line with it), at the page's pitch
+   (--strip-w and --strip-gap on .mg, below: 6 + 2px at the owner's width, whole device pixels at 150 % and 200 %), so
+   the record is its own width (60 × 6 + 59 × 2 = 478px) and the spare width goes to the gutter. At rest the record is
+   calm: the strip tones (--strip-*, category.css: a soft yellow and a soft coral near the green's lightness, still a
+   yellow and a red) and the oldest end fading out (边缘渐隐: 40 % at the far left, whole a third of the way in), so a
+   stray slow or failed check no longer punches a hole in the page and the newest checks on the right read at full
+   strength. Pointing at the row, focusing it or reading a check lifts both: the full --probe-* colours, no fade. */
+@property --strip-fade {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
 }
-:root:is([data-motion="reduce"], [data-static]) .mr { transition: none; }
+.mr > .mr-c--strip {
+  align-self: start;
+  justify-self: start;
+  margin-top: 1px; /* the state icon's offset: both 18px, centred on the first line (19.6px) */
+  container-type: normal; /* as wide as its blocks (inline-size containment would make it nothing) */
+}
+.mr .mc-tl__bars {
+  --bar-ok: var(--strip-ok);
+  --bar-warn: var(--strip-warn);
+  --bar-err: var(--strip-fail);
+  --bar-none: var(--strip-empty);
+  --strip-fade: 0.4;
+  grid-template-columns: repeat(var(--n, 60), var(--strip-w));
+  gap: var(--strip-gap);
+  height: 18px;
+  -webkit-mask-image: linear-gradient(90deg, rgb(0 0 0 / var(--strip-fade)), #000 34%);
+  mask-image: linear-gradient(90deg, rgb(0 0 0 / var(--strip-fade)), #000 34%);
+  transition: --strip-fade var(--motion-base) var(--ease-out);
+}
+.mr .mc-tl__bar {
+  border-radius: 1.5px;
+  transition:
+    opacity var(--motion-fast) var(--ease-out),
+    background-color var(--motion-base) var(--ease-out);
+}
+.mr:has(:focus-visible) .mc-tl__bars,
+.mr .mc-tl__bars.is-reading {
+  --bar-ok: var(--probe-ok);
+  --bar-warn: var(--probe-slow);
+  --bar-err: var(--probe-fail);
+  --bar-none: var(--probe-empty);
+  --strip-fade: 1;
+}
+@media (hover: hover) {
+  .mr:hover .mc-tl__bars {
+    --bar-ok: var(--probe-ok);
+    --bar-warn: var(--probe-slow);
+    --bar-err: var(--probe-fail);
+    --bar-none: var(--probe-empty);
+    --strip-fade: 1;
+  }
+}
+/* The focus ring on the strip's cell, outside the mask (which would clip a ring drawn by the blocks' own box). */
+.mr .mc-tl__bars:focus-visible {
+  outline: none;
+}
+.mr .mc-tl:has(> .mc-tl__bars:focus-visible) {
+  border-radius: var(--r-probe);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+/* 正片叠底 (light only): the blocks multiply into their row, so on the row's hover wash they tint with it and read as
+   printed into the paper. Dark draws them plainly (multiply would sink them into the dark paper). The multiply is
+   painted inside each block (background-blend-mode over the row's own colours: the paper, then the wash), never
+   `mix-blend-mode`: blending with the backdrop made Chrome lift the whole app into a non-opaque layer, and every row's
+   text lost ClearType on Windows (lane R, round 22). */
+@property --bar-c {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+@property --row-wash {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+:root:not(.dark) .mr:not(.mr-skel):hover {
+  --row-wash: var(--surface-hover);
+}
+:root:not(.dark) .mr .mc-tl__bar {
+  --bar-c: var(--bar-none);
+  background-color: var(--surface-base);
+  background-image: linear-gradient(var(--bar-c), var(--bar-c)), linear-gradient(var(--row-wash), var(--row-wash));
+  background-blend-mode: multiply, normal;
+  transition:
+    opacity var(--motion-fast) var(--ease-out),
+    --bar-c var(--motion-base) var(--ease-out),
+    --row-wash var(--motion-fast) var(--ease-out);
+}
+:root:not(.dark) .mr .mc-tl__bar[data-state='ok'] { --bar-c: var(--bar-ok); }
+:root:not(.dark) .mr .mc-tl__bar[data-state='warn'] { --bar-c: var(--bar-warn); }
+:root:not(.dark) .mr .mc-tl__bar[data-state='err'] { --bar-c: var(--bar-err); }
+:root:is([data-motion="reduce"], [data-static]) :is(.mr, .mr .mc-tl__bars, .mr .mc-tl__bar) { transition: none; }
 
-/* Where the eight columns do not fit (the main column under 1150px: 1280–1366px windows with the sidebar), the
-   model goes under the name in the first column (two lines), and the 模型 column goes. */
-@container maincol (max-width: 1149px) {
+/* The pitch follows the main column (round 22): 4px blocks where the row is short of room, 6px from 1100px (1280px when
+   分组 or 倍率 take room too: the owner's 1707px window, a 1440px one), 7px from 1560px (a 1920px window) and 8px from
+   1800px, so a wide screen grows the record a little rather than only the gutter. Each step a fixed width, so the
+   names wrap only when even the narrower record leaves them no room. */
+@container maincol (min-width: 1100px) {
+  .mg:where(:not(.mg--group, .mg--rate)) {
+    --strip-w: 6px;
+  }
+}
+@container maincol (min-width: 1280px) {
   .mg {
+    --strip-w: 6px;
+  }
+}
+@container maincol (min-width: 1560px) {
+  .mg {
+    --strip-w: 7px;
+  }
+}
+@container maincol (min-width: 1800px) {
+  .mg {
+    --strip-w: 8px;
+  }
+}
+
+/* Where the columns do not fit (分组 or 倍率 shown and the main column under 1100px; round 18 needed 1150px with every
+   column, round 22's record is narrower), the model goes under the name in the first column (two lines), and the 模型
+   column goes. Without them the model keeps its column down to the stacked layout (under 940px, below). */
+@container maincol (min-width: 940px) and (max-width: 1099px) {
+  .mg:is(.mg--group, .mg--rate) {
     grid-template-columns:
       [name] fit-content(248px)
-      [group] fit-content(176px)
-      [rate] auto
-      [strip] minmax(200px, 1fr)
+      var(--mg-group,)
+      var(--mg-rate,)
+      [gutter] minmax(0, 1fr)
+      [strip] auto
       [availability] auto
       [response] auto
       [ping] auto;
   }
-  .mp-h--model {
+  .mg:is(.mg--group, .mg--rate) .mp-h--model {
     display: none;
   }
-  .mp-h__also {
-    display: inline;
-  }
-  .mr > .mr-c {
+  .mg:is(.mg--group, .mg--rate) .mr > .mr-c {
     grid-row: 1 / span 2;
   }
-  .mr > .mr-c--name {
+  .mg:is(.mg--group, .mg--rate) .mr > .mr-c--name {
     grid-row: 1;
   }
-  .mr > .mr-c--model {
+  .mg:is(.mg--group, .mg--rate) .mr > .mr-c--model {
     grid-column: name;
     grid-row: 2;
     padding-left: 25px; /* under the name: the icon's 18px and its 7px gap */
   }
 }
 
-/* Under 940px (a tablet, a phone) a row stacks: the name; the model, the group and the rate; the record; the three
-   readings with their words. Every line after the name hangs under the name, past the state icon. */
+/* Under 940px (a tablet, a phone) a row stacks in three lines (round 22, as the owner's preview): the name with the
+   availability at the right; the model under the name with the response time and the ping at the right, their words
+   before them; the record across the row, its blocks narrowing to fit. 分组 and 倍率, when shown, take a line of their
+   own before the record (the group under the model, the rate at the right). The header row keeps only the provider's
+   name. */
 @container maincol (max-width: 939px) {
   .mg,
   .mg-sec,
@@ -335,62 +478,59 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .mp-head {
+    display: flex;
+    min-height: 0;
+    padding: 8px 14px;
+  }
+  .mp-head > .mp-h:not(.mg-head) {
     display: none;
   }
   .mr {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 6px 14px;
-    padding: 14px 16px 14px 41px;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    column-gap: 12px;
+    padding: 11px 14px 12px;
   }
-  .mr > .mr-c {
-    flex: 0 1 auto;
+  .mr > .mr-c--name { grid-column: 1 / 3; grid-row: 1; }
+  .mr > .mr-c--availability { grid-column: 3; grid-row: 1; }
+  .mr > .mr-c--model { grid-column: 1; grid-row: 2; }
+  .mr > .mr-c--response { grid-column: 2; grid-row: 2; }
+  .mr > .mr-c--ping { grid-column: 3; grid-row: 2; }
+  .mr > .mr-c--group { grid-column: 1; grid-row: 3; }
+  .mr > .mr-c--rate { grid-column: 2 / 4; grid-row: 3; }
+  .mr > .mr-c--strip { grid-column: 1 / -1; grid-row: 3; justify-self: start; max-width: 100%; margin-top: 8px; }
+  .mr--more > .mr-c--strip { grid-row: 4; }
+  .mr > :is(.mr-c--model, .mr-c--group) {
+    padding-left: 25px; /* under the name: the icon's 18px and its 7px gap */
+    font-size: var(--fs-micro);
   }
-  .mr > .mr-c--model {
-    padding-left: 0;
-  }
-  .mr > .mr-c--name {
-    flex: 1 1 100%;
-    margin-left: -25px;
-  }
-  .mr > .mr-c--strip {
-    flex: 1 1 100%;
-    margin: 4px 0 2px;
-  }
-  .mr-num {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 5px;
-  }
-  /* the three readings share their line in equal columns (at most 160px each), each its word over its figure, so
-     they line up from row to row and a longer figure never pushes PING onto a line of its own */
-  .mr > :is(.mr-c--availability, .mr-c--response, .mr-c--ping) {
-    display: grid;
-    flex: 1 1 0;
-    max-width: 160px;
-    gap: 1px;
-    justify-self: start;
-    text-align: left;
-  }
-  .mr-k {
-    position: static;
-    width: auto;
-    height: auto;
-    overflow: visible;
-    clip-path: none;
+  .mr > :is(.mr-c--response, .mr-c--ping, .mr-c--rate) {
     color: var(--ink-3);
     font-size: var(--fs-micro);
     font-weight: var(--fw-ui);
   }
+  .mr > :is(.mr-c--response, .mr-c--ping, .mr-c--rate) > .mr-k {
+    position: static;
+    width: auto;
+    height: auto;
+    margin-right: 4px;
+    overflow: visible;
+    clip-path: none;
+    color: var(--ink-3);
+    font-size: var(--fs-micro);
+  }
+  /* the record across the row, 14px high: a tap reads a check, its target 24px high (5px more above and below). The
+     blocks narrow to fit a phone but never pass the desktop's 6px, so a tablet-wide row keeps thin blocks (a shorter
+     record, left-aligned) instead of 10px slabs. */
   .mr .mc-tl__bars {
-    height: 26px;
+    grid-template-columns: repeat(var(--n, 60), minmax(0, 6px));
+    height: 24px;
+    margin-block: -5px;
+    padding-block: 5px;
   }
 }
 @container maincol (max-width: 480px) {
-  .mr {
-    column-gap: 12px;
-    padding: 12px 12px 12px 37px;
+  .mg {
+    --strip-gap: 1px;
   }
 }
 
@@ -468,19 +608,23 @@
 .mc-tl__next {
   font-variant-numeric: tabular-nums; /* the countdown's figures keep their width as they tick */
 }
-/* One column per check (--n, the API's 60) on every strip: the blocks narrow to fit, 3px apart at most (on a narrow
-   strip the gap narrows first, half a percent of the strip, so the blocks stay wider than the gaps), with the probe
-   radius. Each block's colour (--probe-*) and height carry its state (round 18, the owner's layout 「B」, as round 11:
-   STRIP_HEIGHT in monitorStrip.ts): ok the full height, slow 60%, failed 35%, standing on one baseline; a slot not
-   yet checked is a full, very pale block. The strip sits above its row's button: a hover, a tap or the arrow keys
+/* One column per check (--n, the API's 60) on every strip, all one height (round 22: rounds 11 and 18 drew slow at 60%
+   and failed at 35%, and each tore a notch in the band; the tip card, aria-valuetext and the row's state icon still
+   say the state without the colour). The detail's and the admin drawer's strip fills its width, 3px apart at most (on
+   a narrow strip the gap narrows first, half a percent of the strip, so the blocks stay wider than the gaps), in the
+   full probe colours (the detail's is the inspect view); a status row's sets its own pitch and calm colours (above). A
+   slot not yet checked is a very pale block. The strip sits above its row's button: a hover, a tap or the arrow keys
    read one check. */
 .mc-tl__bars {
+  --bar-ok: var(--probe-ok);
+  --bar-warn: var(--probe-slow);
+  --bar-err: var(--probe-fail);
+  --bar-none: var(--probe-empty);
   position: relative;
   z-index: 2;
   display: grid;
   grid-template-columns: repeat(var(--n, 60), minmax(0, 1fr));
   height: 26px;
-  align-items: end;
   gap: min(3px, 0.5cqi);
   border-radius: var(--r-probe);
   outline: none;
@@ -491,15 +635,19 @@
   outline-offset: 3px;
 }
 .mc-tl__bar {
-  height: 100%;
   min-width: 0;
   border-radius: min(var(--r-probe), 0.25cqi); /* the probe radius; on a phone's 4px block, under 1px: a bar, not a pill */
-  transition: opacity var(--motion-fast) var(--ease-out);
+  background-color: var(--bar-none);
+  transition:
+    opacity var(--motion-fast) var(--ease-out),
+    background-color var(--motion-fast) var(--ease-out);
 }
-.mc-tl__bar[data-state='warn'] { height: 60%; }
-.mc-tl__bar[data-state='err'] { height: 35%; }
+.mc-tl__bar[data-state='ok'] { background-color: var(--bar-ok); }
+.mc-tl__bar[data-state='warn'] { background-color: var(--bar-warn); }
+.mc-tl__bar[data-state='err'] { background-color: var(--bar-err); }
 /* While one check is read, the others step back so it stands out (opacity only). */
 .mc-tl__bars.is-reading .mc-tl__bar:not(.is-on) { opacity: 0.38; }
+
 .mc-tl__ends {
   display: flex;
   justify-content: space-between;
@@ -523,7 +671,18 @@
 }
 :root:is([data-motion="reduce"], [data-static]) .mc-tl__bar { transition: none; }
 
-/* The detail dialog's full strip, over the quota snapshot and the models */
+/* The detail dialog's height limit in the dynamic viewport (round 22: a tablet's address bar neither cuts it off nor
+   makes it jump; on a phone it is a sheet, already in dvh, theme/phone.css). kit.css's 95vh / 90vh are the fallback. */
+.modal-content:not(.modal-content--sheet):has(.md-hist) {
+  max-height: 95dvh;
+}
+@media (min-width: 640px) {
+  .modal-content:not(.modal-content--sheet):has(.md-hist) {
+    max-height: 90dvh;
+  }
+}
+/* The detail dialog's full strip (the inspect view: the full colours, no fade), over the quota snapshot and the
+   models */
 .md-hist {
   margin-bottom: 20px;
   padding-bottom: 18px;
