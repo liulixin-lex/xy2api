@@ -20,7 +20,8 @@ func (s *OpenAIGatewayService) stripHTTPEncryptedContentForAttempt(c *gin.Contex
 	}
 	removed := 0
 	if lineage := s.beginOpenAIM3(c, body); lineage != nil && account != nil {
-		body, removed = s.stripHTTPInvalidEncryptedContent(body, lineage.encryptedLineageGroup, lineage.session, account.ID, credentialVersion)
+		body, removed = s.stripHTTPInvalidEncryptedContentWithProtection(body, lineage.encryptedLineageGroup, lineage.session, account.ID, credentialVersion,
+			openAIHTTPErrorProtocol(c) == PreOutputProtocolResponses && resilience.CompactionProtectionEnabled(httpEncryptedRepairContext(c)))
 	}
 	return body, removed
 }
@@ -32,11 +33,13 @@ func isHTTPEncryptedContentFailure(body, payload []byte, message string, status 
 // httpEncryptedRepairPlan is one same-account replay for an encrypted
 // rejection; Selected is the selection the terminal error also reports.
 type httpEncryptedRepairPlan struct {
-	Selected   httpRejectedEncryptedItem
-	Next       []byte
-	Digests    []string
-	KindCounts httpEncryptedItemKindCounts
-	Bulk       bool
+	Selected       httpRejectedEncryptedItem
+	Next           []byte
+	Digests        []string
+	KindCounts     httpEncryptedItemKindCounts
+	Bulk           bool
+	CheckpointOmit opaquestate.ActionCode
+	GrantVersion   int64
 }
 
 type httpEncryptedItemKindCounts struct {
@@ -51,13 +54,28 @@ type httpEncryptedItemKindCounts struct {
 // further rejection that does not point at an item already cleared shows
 // more than one item failed, so the remaining ciphertext is cleared once.
 func planHTTPEncryptedContentRepair(ctx context.Context, c *gin.Context, account *Account, r *openAIRequestRepair, body, payload []byte) (httpEncryptedRepairPlan, bool) {
+	plan, ok := prepareHTTPEncryptedContentRepair(ctx, c, account, r, body, payload, false)
+	return plan, ok && consumeHTTPEncryptedRepair(ctx, account)
+}
+
+func consumeHTTPEncryptedRepair(ctx context.Context, account *Account) bool {
+	return resilience.StateFrom(ctx).Budget().ConsumeInPlaceRetry(account.ID, false, time.Now())
+}
+
+func prepareHTTPEncryptedContentRepair(ctx context.Context, c *gin.Context, account *Account, r *openAIRequestRepair, body, payload []byte, protect bool) (httpEncryptedRepairPlan, bool) {
 	if !resilience.CollabAttemptFrom(ctx).AccountEffectsAllowed() {
 		return httpEncryptedRepairPlan{}, false
 	}
-	selected, err := openAIRequestEncryptedContentRepairBody(c, body, payload)
+	selected, err := openAIRequestEncryptedContentRepairBodyWithProtection(c, body, payload, protect)
 	plan := httpEncryptedRepairPlan{Selected: selected}
-	if err != nil || r == nil || account == nil || r.accountID != account.ID || r.encryptedBulkTried || ctx.Err() != nil {
+	if err != nil || selected.LocationMismatch || r == nil || account == nil || r.accountID != account.ID || r.encryptedBulkTried || ctx.Err() != nil {
 		return plan, false
+	}
+	if protect && selected.ItemIndex >= 0 {
+		items := openAIInputItems(body)
+		if selected.ItemIndex < len(items) && httpCheckpointRepairProtected(items, selected.ItemIndex, latestHTTPCheckpoint(items)) {
+			return plan, false
+		}
 	}
 	if !r.encryptedTried && selected.Changed {
 		plan.Next, plan.Digests = selected.Body, []string{selected.Digest}
@@ -70,14 +88,11 @@ func planHTTPEncryptedContentRepair(ctx context.Context, c *gin.Context, account
 		}
 		// The item types are kept only for the opaque-state record (and only
 		// when the turn records one).
-		next, digests, kindCounts, err := stripHTTPTopLevelEncryptedItems(body, opaquestate.FromContext(ctx) != nil)
+		next, digests, kindCounts, err := stripHTTPTopLevelEncryptedItemsWithProtection(body, opaquestate.FromContext(ctx) != nil, protect)
 		if err != nil || len(digests) == 0 {
 			return plan, false
 		}
 		plan.Next, plan.Digests, plan.KindCounts, plan.Bulk = next, digests, kindCounts, true
-	}
-	if !resilience.StateFrom(ctx).Budget().ConsumeInPlaceRetry(account.ID, false, time.Now()) {
-		return plan, false
 	}
 	return plan, true
 }
@@ -96,7 +111,7 @@ func (r *openAIRequestRepair) noteHTTPEncryptedRepair(ctx context.Context, plan 
 }
 
 // Both HTTP and buffered/pre-output SSE use this same repair budget.
-func newHTTPEncryptedContentRepairSignal(ctx context.Context, c *gin.Context, account *Account, body, payload []byte, message string, status int, sse bool) error {
+func (s *OpenAIGatewayService) newHTTPEncryptedContentRepairSignal(ctx context.Context, c *gin.Context, account *Account, body, payload []byte, message string, status int, sse bool) error {
 	if !isHTTPEncryptedContentFailure(body, payload, message, status) {
 		return nil
 	}
@@ -105,23 +120,25 @@ func newHTTPEncryptedContentRepairSignal(ctx context.Context, c *gin.Context, ac
 		carrier = opaquestate.CarrierSSEFailed
 	}
 	recordOpenAIEncryptedRejection(ctx, account, payload, status, carrier, opaquestate.DeliveryNone)
-	plan, ok := planHTTPEncryptedContentRepair(ctx, c, account, openAIRequestRepairFrom(c), body, payload)
+	plan, ok, err := s.planCheckpointAwareHTTPRepair(ctx, c, account, openAIRequestRepairFrom(c), body, payload, openAIRouteOther)
+	if err != nil {
+		return err
+	}
 	if ok {
-		openAICheckpointAtRepair(ctx, c, account, body, payload, plan, openAIRouteOther)
 		return &openAIRequestRepairSignal{kind: resilience.ReasonEncryptedContent, next: plan.Next, encrypted: plan}
 	}
-	return terminateHTTPEncryptedContentWith(ctx, c, account, body, payload, message, status, false, sse, plan.Selected)
+	return s.terminateHTTPEncryptedContentWith(ctx, c, account, body, payload, message, status, false, sse, plan.Selected)
 }
 
-func terminateHTTPEncryptedContent(ctx context.Context, c *gin.Context, account *Account, body, payload []byte, message string, status int, outputStarted, sse bool) error {
+func (s *OpenAIGatewayService) terminateHTTPEncryptedContent(ctx context.Context, c *gin.Context, account *Account, body, payload []byte, message string, status int, outputStarted, sse bool) error {
 	if !isHTTPEncryptedContentFailure(body, payload, message, status) {
 		return nil
 	}
-	selected, _ := openAIRequestEncryptedContentRepairBody(c, body, payload)
-	return terminateHTTPEncryptedContentWith(ctx, c, account, body, payload, message, status, outputStarted, sse, selected)
+	selected, _ := openAIRequestEncryptedContentRepairBodyWithProtection(c, body, payload, resilience.CompactionProtectionEnabled(ctx))
+	return s.terminateHTTPEncryptedContentWith(ctx, c, account, body, payload, message, status, outputStarted, sse, selected)
 }
 
-func terminateHTTPEncryptedContentWith(ctx context.Context, c *gin.Context, account *Account, body, payload []byte, message string, status int, outputStarted, sse bool, selected httpRejectedEncryptedItem) error {
+func (s *OpenAIGatewayService) terminateHTTPEncryptedContentWith(ctx context.Context, c *gin.Context, account *Account, body, payload []byte, message string, status int, outputStarted, sse bool, selected httpRejectedEncryptedItem) error {
 	path := "native_http"
 	if c != nil && c.GetBool("openai_passthrough") {
 		path = "passthrough_http"
@@ -140,6 +157,11 @@ func terminateHTTPEncryptedContentWith(ctx context.Context, c *gin.Context, acco
 		delivery = opaquestate.DeliverySemanticOutput
 	}
 	recordOpenAIEncryptedRejection(ctx, account, payload, status, carrier, delivery)
+	if outputStarted {
+		if err := s.compactionNoticeAfterOutput(ctx, c, account, body, payload, selected); err != nil {
+			return err
+		}
+	}
 	openAICheckpointAtTerminal(ctx, c, account, body, payload, selected, outputStarted, openAIRouteOther)
 	captureOpenAIStateRejection(c, account, payload, message, path, outputStarted, body, status)
 	rejection := newOpenAIEncryptedContentRejection(ctx, c, account, body, payload, selected)
@@ -169,7 +191,7 @@ func httpEncryptedRepairContext(c *gin.Context) context.Context {
 
 // Flush already accepted semantic bytes before writing a single failure. The
 // failing upstream frame itself has not entered the downstream buffer yet.
-func finishHTTPEncryptedContentAfterOutput(ctx context.Context, c *gin.Context, account *Account, payload []byte, message string, status int, flush func() error) error {
+func (s *OpenAIGatewayService) finishHTTPEncryptedContentAfterOutput(ctx context.Context, c *gin.Context, account *Account, payload []byte, message string, status int, flush func() error) error {
 	body := openAIHTTPRepairBody(c)
 	if !isHTTPEncryptedContentFailure(body, payload, message, status) {
 		return nil
@@ -179,17 +201,17 @@ func finishHTTPEncryptedContentAfterOutput(ctx context.Context, c *gin.Context, 
 			return err
 		}
 	}
-	return terminateHTTPEncryptedContent(ctx, c, account, body, payload, message, status, true, true)
+	return s.terminateHTTPEncryptedContent(ctx, c, account, body, payload, message, status, true, true)
 }
 
 func (s *OpenAIGatewayService) handleHTTPEncryptedContentFrame(ctx context.Context, c *gin.Context, account *Account, payload []byte, status int, outputStarted bool, flush func() error, upstreamRequestID string) error {
 	message := extractOpenAISSEErrorMessage(payload)
 	if outputStarted {
-		rejection := finishHTTPEncryptedContentAfterOutput(ctx, c, account, payload, message, status, flush)
+		rejection := s.finishHTTPEncryptedContentAfterOutput(ctx, c, account, payload, message, status, flush)
 		if rejection != nil && isHTTPEncryptedContentFailure(openAIHTTPRepairBody(c), payload, message, status) {
 			s.recordOpenAIStreamUpstreamError(c, account, c != nil && c.GetBool("openai_passthrough"), upstreamRequestID, "stream_failed", payload, message, status)
 		}
 		return rejection
 	}
-	return newHTTPEncryptedContentRepairSignal(ctx, c, account, openAIHTTPRepairBody(c), payload, message, status, true)
+	return s.newHTTPEncryptedContentRepairSignal(ctx, c, account, openAIHTTPRepairBody(c), payload, message, status, true)
 }

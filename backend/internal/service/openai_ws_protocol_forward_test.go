@@ -17,6 +17,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/liulixin-lex/xy2api/internal/config"
 	"github.com/liulixin-lex/xy2api/internal/pkg/tlsfingerprint"
+	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
@@ -1631,6 +1632,8 @@ func verifyOpenAIGatewayService_Forward_WSv2InvalidEncryptedContentRecoversOnce(
 					"code":    "invalid_encrypted_content",
 					"type":    "invalid_request_error",
 					"message": "The encrypted content could not be verified.",
+					"item_id": "rs_review",
+					"param":   "input[0]",
 				},
 			})
 			return
@@ -1697,10 +1700,14 @@ func verifyOpenAIGatewayService_Forward_WSv2InvalidEncryptedContentRecoversOnce(
 	}
 
 	configureOpenAIWSForwardFixtureContext(c, account)
+	state := resilience.NewRequestState()
+	state.SetGroup(account.ID + 10000)
+	ctx := resilience.WithRequestState(c.Request.Context(), state)
+	c.Request = c.Request.WithContext(ctx)
 	issueOpenAIWSForwardFixtureParent(t, svc, account, previousID, "gpt-5.3-codex")
 
-	body := []byte(`{"model":"gpt-5.3-codex","stream":false,"previous_response_id":"` + previousID + `","include":["reasoning.encrypted_content"],"input":[{"type":"reasoning","encrypted_content":"gAAA"},{"type":"compaction","encrypted_content":"cAAA"},{"type":"input_text","text":"hello"}]}`)
-	result, err := svc.Forward(context.Background(), c, account, body)
+	body := []byte(`{"model":"gpt-5.3-codex","stream":false,"previous_response_id":"` + previousID + `","include":["reasoning.encrypted_content"],"input":[{"type":"reasoning","id":"rs_review","encrypted_content":"gAAA"},{"type":"compaction","encrypted_content":"cAAA"},{"type":"input_text","text":"hello"}]}`)
+	result, err := svc.Forward(ctx, c, account, body)
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.Equal(t, "resp_ws_invalid_encrypted_content_recover_ok", result.RequestID)
@@ -1721,7 +1728,9 @@ func verifyOpenAIGatewayService_Forward_WSv2InvalidEncryptedContentRecoversOnce(
 	require.True(t, gjson.GetBytes(requests[0], `input.1.encrypted_content`).Exists(), "首轮请求应保留 encrypted compaction")
 	require.Equal(t, previousID, gjson.GetBytes(requests[1], "previous_response_id").Str, "encrypted repair must preserve its authorized parent")
 	require.False(t, gjson.GetBytes(requests[1], `input.0.encrypted_content`).Exists(), "恢复重试应移除 encrypted reasoning item")
-	require.Equal(t, "input_text", gjson.GetBytes(requests[1], `input.0.type`).String())
+	require.Equal(t, "reasoning", gjson.GetBytes(requests[1], `input.0.type`).String())
+	require.Equal(t, "rs_review", gjson.GetBytes(requests[1], `input.0.id`).String())
+	require.NotContains(t, string(requests[1]), "cAAA")
 }
 
 func TestOpenAIGatewayService_Forward_WSv2InvalidEncryptedContentSkipsRecoveryWithoutReasoningItem(t *testing.T) {

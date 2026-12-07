@@ -797,7 +797,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 						streamEarlyErr = replayErr
 						return
 					}
-					if repairErr := newOpenAIRequestRepairSignal(ctx, c, account, dataBytes, failedMessage, wrappedStatus); repairErr != nil {
+					if repairErr := s.newOpenAIRequestRepairSignal(ctx, c, account, dataBytes, failedMessage, wrappedStatus); repairErr != nil {
 						if shadow != nil {
 							observeOpenAISSETerminalRejection(shadow, account, resp, eventType, wrappedStatus, dataBytes, outputStarted, opaqueLegacyStreamRepair(repairErr))
 							shadowBare = false
@@ -2400,7 +2400,7 @@ func (s *OpenAIGatewayService) handleSSEToJSONFor(resp *http.Response, c *gin.Co
 			msg = openAIMalformedWrappedErrorMessage
 		} else {
 			repairCtx := resilience.WithDispatchSlotOf(httpEncryptedRepairContext(c), opaque)
-			repairErr := newHTTPEncryptedContentRepairSignal(repairCtx, c, account, openAIHTTPRepairBody(c), terminalPayload, msg, wrappedStatus, true)
+			repairErr := s.newHTTPEncryptedContentRepairSignal(repairCtx, c, account, openAIHTTPRepairBody(c), terminalPayload, msg, wrappedStatus, true)
 			observeOpenAISSETerminalRejection(resilience.OpaqueClassifierTurnFrom(repairCtx), account, resp, terminalType, wrappedStatus, terminalPayload, false, repairErr != nil)
 			if repairErr != nil {
 				return nil, repairErr

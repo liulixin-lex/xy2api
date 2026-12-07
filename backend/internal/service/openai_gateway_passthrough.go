@@ -557,7 +557,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 				requestRepair.setBody(body)
 				continue
 			}
-			repairErr := newHTTPEncryptedContentRepairSignal(ctx, c, account, body, probeBody, extractUpstreamErrorMessage(probeBody), resp.StatusCode, false)
+			repairErr := s.newHTTPEncryptedContentRepairSignal(ctx, c, account, body, probeBody, extractUpstreamErrorMessage(probeBody), resp.StatusCode, false)
 			observeOpenAIHTTPRejection(shadow, account, resp, upstreamReq, probeBody, repairErr != nil)
 			if repairErr != nil {
 				if next, _, ok := s.openAIRequestRepairAfterSignal(ctx, c, account, resp, repairErr); ok {
@@ -1268,7 +1268,7 @@ func (s *OpenAIGatewayService) handleErrorResponsePassthrough(
 	defer func() {
 		s.noteOpenAITerminalRejection(ctx, account, resp.StatusCode, resp.Header, responseBody, forwardErr)
 	}()
-	if rejection := terminateHTTPEncryptedContent(ctx, c, account, requestBody, responseBody, extractUpstreamErrorMessage(responseBody), resp.StatusCode, false, false); rejection != nil {
+	if rejection := s.terminateHTTPEncryptedContent(ctx, c, account, requestBody, responseBody, extractUpstreamErrorMessage(responseBody), resp.StatusCode, false, false); rejection != nil {
 		return rejection
 	}
 	captureOpenAIStateRejection(c, account, responseBody, "", "passthrough_http", false, requestBody)
@@ -2974,7 +2974,7 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthroughWithReasoning(
 						}
 						return passthroughReturn(resultWithUsage(), replayErr)
 					}
-					if repairErr := newOpenAIRequestRepairSignal(ctx, c, account, dataBytes, failedMessage, wrappedStatus); repairErr != nil {
+					if repairErr := s.newOpenAIRequestRepairSignal(ctx, c, account, dataBytes, failedMessage, wrappedStatus); repairErr != nil {
 						if shadow != nil {
 							observeOpenAISSETerminalRejection(shadow, account, resp, eventType, wrappedStatus, dataBytes, outputStarted, opaqueLegacyStreamRepair(repairErr))
 							shadowBare = false
@@ -3673,7 +3673,7 @@ func (s *OpenAIGatewayService) handlePassthroughSSEToJSONFor(resp *http.Response
 			msg = openAIMalformedWrappedErrorMessage
 		} else {
 			repairCtx := resilience.WithDispatchSlotOf(httpEncryptedRepairContext(c), opaque)
-			repairErr := newHTTPEncryptedContentRepairSignal(repairCtx, c, account, openAIHTTPRepairBody(c), terminalPayload, msg, wrappedStatus, true)
+			repairErr := s.newHTTPEncryptedContentRepairSignal(repairCtx, c, account, openAIHTTPRepairBody(c), terminalPayload, msg, wrappedStatus, true)
 			observeOpenAISSETerminalRejection(resilience.OpaqueClassifierTurnFrom(repairCtx), account, resp, terminalType, wrappedStatus, terminalPayload, false, repairErr != nil)
 			if repairErr != nil {
 				return nil, repairErr

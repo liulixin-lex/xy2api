@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 )
@@ -366,7 +367,21 @@ func (s *RequestState) root() *RequestState {
 // and of late readers, returns the frozen view. Before that it returns a
 // temporary view without a session, which is never recorded.
 func (t *OpaqueTurn) EncryptedState() EncryptedStateView {
+	if t != nil {
+		if view := t.frozen.Load(); view != nil {
+			return *view
+		}
+	}
 	return t.resolve(false)
+}
+
+// CompactionProtectionEnabled uses the connection turn's own group policy.
+func (t *OpaqueTurn) CompactionProtectionEnabled() bool {
+	if view := t.frozen.Load(); view != nil {
+		return view.CompactionOnRejectAt(time.Time{}).Mode != CompactionLegacyOmit
+	}
+	return t.settings.compactionConfigured(t.group.Load()) &&
+		t.EncryptedState().CompactionOnRejectAt(time.Time{}).Mode != CompactionLegacyOmit
 }
 
 // FreezeEncryptedState freezes the view now, with the session if one was set

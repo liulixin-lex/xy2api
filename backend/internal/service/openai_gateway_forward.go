@@ -911,7 +911,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			lineageSessionHash = lineage.session
 		}
 		if resilience.CollabAttemptFrom(ctx).AccountEffectsAllowed() {
-			if stripped, count := s.stripHTTPInvalidEncryptedContent(body, lineageGroup, lineageSessionHash, account.ID, credentialVersion); count > 0 {
+			if stripped, count := s.stripHTTPInvalidEncryptedContentWithProtection(body, lineageGroup, lineageSessionHash, account.ID, credentialVersion, resilience.CompactionProtectionEnabled(ctx)); count > 0 {
 				noteOpaquePre(ctx, opaquestate.PreNegativeHit, count)
 				body, requestView, reqBody = stripped, newOpenAIRequestView(stripped), nil
 			}
@@ -1399,9 +1399,11 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			observeOpenAIHTTPRejection(shadow, account, resp, upstreamReq, encryptedErrorPayload, legacyOpaque)
 			if legacyOpaque {
 				recordOpenAIEncryptedRejection(ctx, account, encryptedErrorPayload, resp.StatusCode, opaquestate.CarrierHTTP, opaquestate.DeliveryNone)
-				plan, ok := planHTTPEncryptedContentRepair(ctx, c, account, requestRepair, body, encryptedErrorPayload)
+				plan, ok, err := s.planCheckpointAwareHTTPRepair(ctx, c, account, requestRepair, body, encryptedErrorPayload, openAIRouteNativeHTTP)
+				if err != nil {
+					return nil, err
+				}
 				if ok {
-					openAICheckpointAtRepair(ctx, c, account, body, encryptedErrorPayload, plan, openAIRouteNativeHTTP)
 					markEncryptedLineage(plan.Digests)
 					body, requestView, reqBody = plan.Next, newOpenAIRequestView(plan.Next), nil
 					requestRepair.noteHTTPEncryptedRepair(ctx, plan)
