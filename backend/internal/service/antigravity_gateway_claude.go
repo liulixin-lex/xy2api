@@ -96,8 +96,14 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 	transformOpts := s.getClaudeTransformOptions(ctx)
 	transformOpts.EnableIdentityPatch = true // 强制启用，Antigravity 上游必需
 
+	policy := geminiBridgePolicyFrom(ctx)
+	var bridgeChanges geminiBridgeChanges
+	var changes *geminiBridgeChanges
+	if opaquestate.FromContext(ctx) != nil {
+		changes = &bridgeChanges
+	}
 	// 转换 Claude 请求为 Gemini 格式
-	geminiBody, err := antigravity.TransformClaudeToGeminiWithOptions(&claudeReq, projectID, mappedModel, transformOpts)
+	geminiBody, err := policy.transformAntigravity(&claudeReq, projectID, mappedModel, transformOpts, changes)
 	if err != nil {
 		return nil, s.writeClaudeError(c, http.StatusBadRequest, "invalid_request_error", "Invalid request")
 	}
@@ -115,6 +121,7 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 		accessToken:     accessToken,
 		action:          action,
 		body:            geminiBody,
+		bridgeChanges:   bridgeChanges,
 		c:               c,
 		httpUpstream:    s.httpUpstream,
 		settingService:  s.settingService,
@@ -149,6 +156,7 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 		// Antigravity /v1internal 链路在部分场景会对 thought/thinking signature 做严格校验，
 		// 当历史消息携带的 signature 不合法时会直接 400；去除 thinking 后可继续完成请求。
 		rectify := resp.StatusCode == http.StatusBadRequest && isSignatureRelatedError(respBody) && s.settingService.IsSignatureRectifierEnabled(ctx)
+		geminiProvenance := policy.provenance && strings.HasPrefix(strings.ToLower(mappedModel), "gemini-")
 		observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootGeminiRequest, resp, nil, respBody, PreOutputProtocolAnthropic, antigravitySignatureLegacyVersion, rectify)
 		if rectify {
 			upstreamMsg := strings.TrimSpace(extractAntigravityErrorMessage(respBody))
@@ -192,7 +200,9 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 
 				logger.LegacyPrintf("service.antigravity_gateway", "Antigravity account %d: detected signature-related 400, retrying once (%s)", account.ID, stage.name)
 
-				retryGeminiBody, txErr := antigravity.TransformClaudeToGeminiWithOptions(&retryClaudeReq, projectID, mappedModel, s.getClaudeTransformOptions(ctx))
+				bridgeChanges = geminiBridgeChanges{}
+				// Signature recovery uses the original transform options.
+				retryGeminiBody, txErr := (geminiBridgePolicy{}).transformAntigravity(&retryClaudeReq, projectID, mappedModel, s.getClaudeTransformOptions(ctx), changes)
 				if txErr != nil {
 					continue
 				}
@@ -204,6 +214,7 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 					accessToken:     accessToken,
 					action:          action,
 					body:            retryGeminiBody,
+					bridgeChanges:   bridgeChanges,
 					c:               c,
 					httpUpstream:    s.httpUpstream,
 					settingService:  s.settingService,
@@ -326,7 +337,8 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 
 					logger.LegacyPrintf("service.antigravity_gateway", "Antigravity account %d: detected budget_tokens constraint error, retrying with rectified budget (budget_tokens=%d, max_tokens=%d)", account.ID, BudgetRectifyBudgetTokens, BudgetRectifyMaxTokens)
 
-					retryGeminiBody, txErr := antigravity.TransformClaudeToGeminiWithOptions(&retryClaudeReq, projectID, mappedModel, transformOpts)
+					bridgeChanges = geminiBridgeChanges{}
+					retryGeminiBody, txErr := policy.transformAntigravity(&retryClaudeReq, projectID, mappedModel, transformOpts, changes)
 					if txErr == nil {
 						retryResult, retryErr := s.antigravityRetryLoop(antigravityRetryLoopParams{
 							ctx:             ctx,
@@ -336,6 +348,7 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 							accessToken:     accessToken,
 							action:          action,
 							body:            retryGeminiBody,
+							bridgeChanges:   bridgeChanges,
 							c:               c,
 							httpUpstream:    s.httpUpstream,
 							settingService:  s.settingService,
@@ -373,6 +386,7 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 
 		// 处理错误响应（重试后仍失败或不触发重试）
 		if resp.StatusCode >= 400 {
+			recordGeminiMissingSignature(ctx, geminiProvenance, opaquestate.ActionGeminiMissingSignatureBridge, resp.StatusCode, respBody)
 			// 检测 prompt too long 错误，返回特殊错误类型供上层 fallback
 			if resp.StatusCode == http.StatusBadRequest && isPromptTooLongError(respBody) {
 				upstreamMsg := strings.TrimSpace(extractAntigravityErrorMessage(respBody))

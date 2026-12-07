@@ -669,14 +669,22 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 		mappedModel = account.GetMappedModel(req.Model)
 	}
 
-	convertRequest := convertClaudeMessagesToGeminiGenerateContent
+	policy := geminiBridgePolicyFrom(ctx)
+	var bridgeChanges geminiBridgeChanges
+	var changes *geminiBridgeChanges
+	if opaquestate.FromContext(ctx) != nil {
+		changes = &bridgeChanges
+	}
+	convertRequest := func(body []byte, policy geminiBridgePolicy) ([]byte, error) {
+		return policy.convert(body, geminiContentOptions{}, changes)
+	}
 	if account.Type == AccountTypeAPIKey {
 		opts := geminiCompatConversionOptions(ctx)
-		convertRequest = func(body []byte) ([]byte, error) {
-			return buildGeminiAPIKeyCompatRequest(body, mappedModel, opts)
+		convertRequest = func(body []byte, policy geminiBridgePolicy) ([]byte, error) {
+			return buildGeminiAPIKeyCompatRequestWithPolicy(body, mappedModel, opts, policy, changes)
 		}
 	}
-	geminiReq, err := convertRequest(body)
+	geminiReq, err := convertRequest(body, policy)
 	if err != nil {
 		var conversion *apicompat.UnsupportedConversionError
 		if errors.As(err, &conversion) {
@@ -684,7 +692,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 		}
 		return nil, s.writeClaudeError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 	}
-	geminiReq = ensureGeminiFunctionCallThoughtSignatures(geminiReq)
+	geminiReq = policy.finishCalls(geminiReq, account, mappedModel, changes)
 	originalClaudeBody := body
 
 	proxyURL := ""
@@ -858,6 +866,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 		if shadow != nil {
 			observedError = false
 		}
+		recordGeminiBridgeChanges(ctx, bridgeChanges)
 		upstreamReq, idHeader, err := buildReq(attemptGuard.ctx)
 		if err != nil {
 			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
@@ -944,7 +953,10 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 					stageName = "thinking+tools"
 					signatureRetryStage = 2
 				}
-				retryGeminiReq, txErr := convertRequest(strippedClaudeBody)
+				previousChanges := bridgeChanges
+				bridgeChanges = geminiBridgeChanges{}
+				// Use the original conversion and first-call rules for recovery.
+				retryGeminiReq, txErr := convertRequest(strippedClaudeBody, geminiBridgePolicy{})
 				if txErr == nil {
 					logger.LegacyPrintf("service.gemini_messages_compat", "Gemini account %d: detected signature-related 400, retrying with downgraded Claude blocks (%s)", account.ID, stageName)
 					geminiReq = retryGeminiReq
@@ -954,6 +966,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 					}
 					continue
 				}
+				bridgeChanges = previousChanges
 			}
 
 			// Restore body for downstream error handling.
@@ -1038,6 +1051,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 		if shadow != nil && !observedError {
 			observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, resp, nil, respBody, PreOutputProtocolAnthropic, geminiSignatureLegacyVersion, false)
 		}
+		recordGeminiMissingSignature(ctx, policy.provenance, opaquestate.ActionGeminiMissingSignatureBridge, resp.StatusCode, respBody)
 		// 统一错误策略：自定义错误码 + 临时不可调度
 		if s.rateLimitService != nil {
 			policy := s.rateLimitService.CheckErrorPolicy(ctx, account, resp.StatusCode, respBody, mappedModel)
@@ -1270,9 +1284,14 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 		return nil, s.writeGoogleError(c, http.StatusNotFound, "Unsupported action: "+action)
 	}
 
-	// Keep the existing native migration path for the first call of each step.
-	body = ensureGeminiFunctionCallThoughtSignatures(body)
-	baselineBody := body
+	// Retry eligibility still uses the legacy first-call body in preserve mode.
+	preserve := resilience.GeminiSignatureViewFrom(ctx).GeminiNativePreserveForGroup
+	baselineBody, _, filled := rewriteGeminiPartSignatures(body, fillGeminiFirstCallSignature)
+	if !preserve {
+		body = baselineBody
+	} else if filled > 0 {
+		body, _, filled = rewriteGeminiPartSignatures(body, fillGeminiMalformedFirstCallSignature)
+	}
 	if switched := geminiSignatureSwitchBaseline(ctx); switched != nil {
 		baselineBody = ensureGeminiFunctionCallThoughtSignatures(filterGeminiNativeEmptyParts(switched))
 	}
@@ -1457,6 +1476,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 		if shadow != nil {
 			observedError = false
 		}
+		recordGeminiSentinels(ctx, opaquestate.ActionGeminiSentinelNativeUnknown, opaquestate.PreGeminiSentinelNativeUnknown, filled)
 		upstreamReq, idHeader, err := buildReq(attemptGuard.ctx)
 		if err != nil {
 			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
@@ -1617,6 +1637,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 		if shadow != nil && !observedError {
 			observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, resp, nil, respBody, PreOutputProtocolGemini, geminiSignatureLegacyVersion, false)
 		}
+		recordGeminiMissingSignature(ctx, preserve, opaquestate.ActionGeminiMissingSignatureNative, resp.StatusCode, respBody)
 		category := ""
 		if action == "countTokens" {
 			category = opsHTTPResilienceCategory(resp.StatusCode, resp.Header, respBody, "", account)
@@ -3804,7 +3825,8 @@ func convertClaudeMessagesToGeminiContents(messages any, toolUseIDToName map[str
 			// 如果只有一个 block，不过滤空白（让上游 API 报错）
 			singleBlock := len(content) == 1
 
-			firstCall := true
+			var firstCall map[string]any
+			var unknownCount int
 			for blockIndex, block := range content {
 				bm, ok := block.(map[string]any)
 				if !ok {
@@ -3833,10 +3855,10 @@ func convertClaudeMessagesToGeminiContents(messages any, toolUseIDToName map[str
 					toolPart := map[string]any{"functionCall": call}
 					if signature, _ := bm["signature"].(string); strings.TrimSpace(signature) != "" {
 						toolPart["thoughtSignature"] = signature
-					} else if firstCall {
-						toolPart["thoughtSignature"] = geminiDummyThoughtSignature
 					}
-					firstCall = false
+					if firstCall == nil {
+						firstCall = toolPart
+					}
 					parts = append(parts, toolPart)
 				case "document":
 					part, err := geminiDocumentPart(bm, opts, fmt.Sprintf("messages[%d].content[%d]", messageIndex, blockIndex))
@@ -3876,11 +3898,22 @@ func convertClaudeMessagesToGeminiContents(messages any, toolUseIDToName map[str
 						}
 					}
 				default:
-					// best-effort: preserve unknown blocks as text
 					if b, err := json.Marshal(bm); err == nil {
 						parts = append(parts, map[string]any{"text": string(b)})
+						unknownCount++
 					}
 				}
+			}
+			// Preserve the legacy first-call bytes while the group uses the
+			// compatibility path. Provenance groups finalize after conversion.
+			if !opts.noSentinel && firstCall != nil && firstCall["thoughtSignature"] == nil {
+				firstCall["thoughtSignature"] = geminiDummyThoughtSignature
+				if opts.changes != nil {
+					opts.changes.sentinels++
+				}
+			}
+			if opts.changes != nil {
+				opts.changes.legacyBlocks += unknownCount
 			}
 		default:
 			// ignore
