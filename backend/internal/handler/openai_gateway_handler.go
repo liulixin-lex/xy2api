@@ -1067,6 +1067,12 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 		if losslessYielded {
 			continue
 		}
+		if task, ok := errors.AsType[*service.OpenAIM3TaskRejection](err); ok {
+			if finishOpenAIM3TaskRejection(c, collabSeam, task, result) {
+				submitResponsesUsage(account, result)
+			}
+			return
+		}
 		recordOpenAIForwardUsage(c, account, result)
 		recordForwardRecovery(c, err, result != nil && result.ClientDisconnect, gatewayOpenAICompleted(result))
 		finishOpenAIStickyForward(c, account.ID, result, err)

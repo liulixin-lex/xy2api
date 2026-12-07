@@ -498,6 +498,8 @@ var (
 	PreCollabPlaintextDeclaration = PreStep{enum: enum{"collab_plaintext_declaration"}}
 	PreReasoningContentStrip      = PreStep{enum: enum{"reasoning_content_strip"}}
 	PreNegativeHitProtectedSkip   = PreStep{enum: enum{"negative_hit_protected_skip"}} // old evidence hit a protected item; not removed
+	// Exposure annotation. The existing M3 action or derive step accounts for the edit.
+	PreM3LegacyCurrentTask = PreStep{enum: enum{"m3_legacy_current_task"}}
 	// Lossy pre-send processing.
 	PreNegativeHit                 = PreStep{enum: enum{"negative_hit"}}
 	PreM3Derive                    = PreStep{enum: enum{"m3_derive"}}
@@ -510,7 +512,7 @@ var (
 
 var preSteps = newRegistry(PreStoreFalseNormalize, PreOAuthReasoningIDStrip, PreModelMap,
 	PreCollabPlaintextDeclaration, PreReasoningContentStrip, PreNegativeHitProtectedSkip,
-	PreNegativeHit, PreM3Derive, PreGeminiSentinelBridge, PreGeminiSentinelNativeUnknown,
+	PreNegativeHit, PreM3Derive, PreM3LegacyCurrentTask, PreGeminiSentinelBridge, PreGeminiSentinelNativeUnknown,
 	PreGeminiUnknownBlockOmit, PreClaudeFirstsendFilter, PreWebsearchFilter)
 
 func (p PreStep) ordinal() int              { return preSteps.ordinal(p) }

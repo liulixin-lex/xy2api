@@ -39,9 +39,10 @@ type openAIM3Slot struct {
 	itemIndex int
 }
 type openAIM3Account struct {
-	replaced map[openAIM3SlotID]struct{}
-	pending  map[openAIBadEncryptedSlot]struct{}
-	replayed bool
+	replaced            map[openAIM3SlotID]struct{}
+	pending             map[openAIBadEncryptedSlot]struct{}
+	replayed            bool
+	retriedTaskOriginal bool
 }
 type openAIM3Request struct {
 	encryptedLineageGroup
@@ -50,6 +51,7 @@ type openAIM3Request struct {
 }
 type openAIM3Attempt struct {
 	credentialVersion string
+	c                 *gin.Context
 	service           *OpenAIGatewayService
 	request           *openAIM3Request
 	account           *Account
@@ -89,11 +91,15 @@ func (s *OpenAIGatewayService) armOpenAIM3(c *gin.Context, account *Account, bod
 		a = &openAIM3Account{replaced: make(map[openAIM3SlotID]struct{}), pending: make(map[openAIBadEncryptedSlot]struct{})}
 		r.accounts[account.ID] = a
 	}
-	return &openAIM3Attempt{service: s, request: r, account: account, state: a, credentialVersion: credentialVersion}
+	return &openAIM3Attempt{c: c, service: s, request: r, account: account, state: a, credentialVersion: credentialVersion}
 }
 
 // Only inspect protocol containers. In particular arguments and string output remain opaque.
 func openAIM3Slots(body []byte) ([]openAIM3Slot, map[string]int, error) {
+	return scanOpenAIM3Slots(body, nil)
+}
+
+func scanOpenAIM3Slots(body []byte, task *openAIM3TaskPolicy) ([]openAIM3Slot, map[string]int, error) {
 	root := gjson.ParseBytes(body)
 	if !gjson.ValidBytes(body) || !root.IsObject() || !codexCollabUniqueObject(root) {
 		return nil, nil, errors.New("ambiguous request object")
@@ -113,6 +119,9 @@ func openAIM3Slots(body []byte) ([]openAIM3Slot, map[string]int, error) {
 		}
 		if id := item.Get("id"); id.Type == gjson.String {
 			ids[id.String()]++
+		}
+		if task != nil && task.child && collabModelOutput(item) {
+			task.tail = i + 1
 		}
 		var kind, parts, refKey string
 		switch item.Get("type").String() {
@@ -238,16 +247,23 @@ func (a *openAIM3Attempt) derive(ctx context.Context, body []byte) ([]byte, erro
 	if len(bad) == 0 && len(a.state.replaced) == 0 {
 		return body, nil
 	}
-	slots, _, err := openAIM3Slots(body)
+	task := openAIM3TaskPolicyFrom(ctx)
+	slots, _, err := scanOpenAIM3Slots(body, &task)
 	if err != nil {
 		return nil, a.failure(resilience.StateNone, "", "shape")
 	}
-	count, fresh := 0, 0
+	count, fresh, current := 0, 0, 0
 	for _, slot := range slots {
 		_, replaced := a.state.replaced[slot.id]
 		_, learned := bad[slot.id.openAIBadEncryptedSlot]
 		if !replaced && (slot.id.ref == "" || !learned) {
 			continue
+		}
+		if task.protected(slot) {
+			if task.enforcing() {
+				continue
+			}
+			current++
 		}
 		if !replaced {
 			fresh++
@@ -262,6 +278,7 @@ func (a *openAIM3Attempt) derive(ctx context.Context, body []byte) ([]byte, erro
 	if count > 0 {
 		a.event(ctx, "resilience.m3_replaced", count)
 	}
+	noteOpaqueM3LegacyTask(ctx, current)
 	noteOpaqueM3Derive(ctx, count, fresh)
 	return body, nil
 }
@@ -283,12 +300,25 @@ func (a *openAIM3Attempt) learn(ctx context.Context, body, payload []byte, messa
 	if !trigger {
 		return nil
 	}
-	slots, ids, err := openAIM3Slots(body)
+	task := openAIM3TaskPolicyFrom(ctx)
+	slots, ids, err := scanOpenAIM3Slots(body, &task)
 	if err != nil {
 		return a.failure(family, "", "shape")
 	}
+	if task.enforcing() {
+		hasCurrent := false
+		for _, slot := range slots {
+			if task.protected(slot) {
+				hasCurrent = true
+				break
+			}
+		}
+		if !hasCurrent {
+			task.decision = resilience.CurrentTaskDecision{}
+		}
+	}
 	itemID := ""
-	if family == resilience.StateAgentMessage {
+	if family == resilience.StateAgentMessage && !task.enforcing() {
 		matches := openAIM3ItemPattern.FindAllStringSubmatch(message, -1)
 		if len(matches) != 1 || ids[matches[0][1]] != 1 {
 			return a.failure(family, "", "item_not_unique")
@@ -300,16 +330,25 @@ func (a *openAIM3Attempt) learn(ctx context.Context, body, payload []byte, messa
 		if itemID != "" && slot.itemID != itemID {
 			continue
 		}
-		if _, done := a.state.replaced[slot.id]; !done {
+		if _, done := a.state.replaced[slot.id]; !done || (task.enforcing() && task.protected(slot)) {
 			selected = append(selected, slot)
 		}
 	}
-	if len(selected) == 0 {
+	var taskRepair openAIM3TaskRepair
+	if task.enforcing() && len(selected) > 0 {
+		var terminal *OpenAIM3TaskRejection
+		taskRepair, terminal = a.selectTaskRepair(ctx, task, body, payload, status, wrappedStatus, family, selected, ids)
+		if terminal != nil {
+			return terminal
+		}
+		selected = taskRepair.slots
+	}
+	if len(selected) == 0 && !taskRepair.retryOriginal {
 		return a.failure(family, itemID, "no_growth")
 	}
 	var evidence []openAIBadEncryptedSlot
 	for _, slot := range selected {
-		if slot.id.ref != "" {
+		if slot.id.ref != "" && !task.enforcing() {
 			evidence = append(evidence, slot.id.openAIBadEncryptedSlot)
 		}
 	}
@@ -317,11 +356,22 @@ func (a *openAIM3Attempt) learn(ctx context.Context, body, payload []byte, messa
 		a.persist(ctx, evidence)
 	}
 	if ctx.Err() != nil || !resilience.StateFrom(ctx).Budget().ConsumeM3StateRepairRetry(a.account.ID, time.Now()) {
+		if taskRepair.grantVersion > 0 {
+			return a.taskRejection(ctx, body, payload, status, selected[0])
+		}
 		return a.failure(family, itemID, "budget")
 	}
+	if taskRepair.retryOriginal {
+		a.state.retriedTaskOriginal = true
+		return &openAIRequestRepairSignal{kind: string(OpenAIStateRepairReason), next: body}
+	}
 	openAICurrentTaskAtRepair(ctx, a.account, body, selected)
+	current := 0
 	next := body
 	for _, slot := range selected {
+		if task.protected(slot) {
+			current++
+		}
 		next, err = sjson.SetRawBytes(next, slot.path, []byte(openAIM3Placeholder))
 		if err != nil {
 			return a.failure(family, itemID, "shape")
@@ -338,7 +388,10 @@ func (a *openAIM3Attempt) learn(ctx context.Context, body, payload []byte, messa
 	}
 	a.state.replayed = true
 	a.event(ctx, "resilience.m3_replaced", len(selected))
-	noteOpaqueM3Replace(ctx, a.account, payload, status, family, len(selected))
+	if taskRepair.grantVersion == 0 {
+		noteOpaqueM3LegacyTask(ctx, current)
+	}
+	noteOpaqueM3Replace(ctx, a.account, payload, status, family, len(selected), taskRepair.grantVersion)
 	return &openAIRequestRepairSignal{kind: string(OpenAIStateRepairReason), next: next}
 }
 func (a *openAIM3Attempt) succeeded(ctx context.Context) {

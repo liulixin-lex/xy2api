@@ -115,7 +115,7 @@ func (s *OpenAIGatewayService) finishOpenAIStreamStateRejection(ctx context.Cont
 		return
 	}
 	var failover *UpstreamFailoverError
-	if errors.As(*forwardErr, &failover) {
+	if _, task := errors.AsType[*OpenAIM3TaskRejection](*forwardErr); task || errors.As(*forwardErr, &failover) {
 		return
 	}
 	v, ok := c.Get(openAIStateRejectionAttemptKey)

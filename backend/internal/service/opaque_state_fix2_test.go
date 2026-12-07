@@ -186,7 +186,7 @@ func TestOpaqueRepairTriggerIsRecordedOnce(t *testing.T) {
 	require.NoError(t, err)
 	sendObserved(t, req, 7)
 	payload := []byte(`{"error":{"code":"invalid_encrypted_content","message":"The encrypted content for item am_1 could not be verified."}}`)
-	noteOpaqueM3Replace(ctx, &Account{ID: 7, Platform: PlatformOpenAI}, payload, 400, resilience.StateAgentMessage, 1)
+	noteOpaqueM3Replace(ctx, &Account{ID: 7, Platform: PlatformOpenAI}, payload, 400, resilience.StateAgentMessage, 1, 0)
 	snap := turn.OpaqueRecorder().Snapshot()
 	require.Len(t, snap.Rejections, 1)
 	require.Equal(t, opaquestate.KindCiphertextUnverifiable, snap.Rejections[0].Kind)

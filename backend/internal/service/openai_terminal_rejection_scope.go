@@ -11,6 +11,7 @@ import (
 type openAITerminalRejectionScopeKey struct{}
 type openAITerminalRejectionScope struct {
 	session                   string
+	hasParent                 bool
 	preserveBinding           bool
 	selectionPreservesBinding *atomic.Bool
 }
@@ -44,7 +45,9 @@ func WithOpenAITerminalRejectionScope(ctx context.Context, c *gin.Context, body 
 		}
 	}
 	return context.WithValue(ctx, openAITerminalRejectionScopeKey{}, openAITerminalRejectionScope{
-		session: scope, preserveBinding: scope != "" && ((parent != "" && parent != thread) || openAIWSExecutionSubagent(c, body) != ""),
+		session:                   scope,
+		hasParent:                 parent != "" && parent != thread && consistentOpenAIM3Parent(c, body, parent),
+		preserveBinding:           scope != "" && ((parent != "" && parent != thread) || openAIWSExecutionSubagent(c, body) != ""),
 		selectionPreservesBinding: &atomic.Bool{},
 	})
 }
