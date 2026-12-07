@@ -48,15 +48,7 @@ func openAIM3TaskPolicyFrom(ctx context.Context) openAIM3TaskPolicy {
 	if !p.child {
 		return p
 	}
-	st := resilience.StateFrom(ctx)
-	s := st.CollabSettingsSnapshot()
-	if s == nil || len(s.EncryptedState.GroupOverrides) == 0 {
-		return p
-	}
-	view := resilience.EncryptedStateFrom(ctx)
-	if s.EncryptedState.GroupOverrides[view.GroupID].CurrentTaskOnReject != nil {
-		p.decision = view.CurrentTaskOnRejectAt(time.Now())
-	}
+	p.decision = resilience.EncryptedStateFrom(ctx).CurrentTaskOnRejectAt(time.Now())
 	return p
 }
 

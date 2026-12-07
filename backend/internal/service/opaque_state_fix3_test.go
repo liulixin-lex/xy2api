@@ -425,6 +425,7 @@ func TestOpaqueGeminiFrameCostDoesNotGrowWithTheFrame(t *testing.T) {
 func TestOpaqueSessionSourceKeepsTheRemainingDeadline(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	quietSlog(t)
+	withResilienceSettings(t, nil)
 	withOpaqueTestDigester(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)

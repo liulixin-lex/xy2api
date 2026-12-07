@@ -203,6 +203,8 @@ func (m *replayMemory) snapshot() ([]replayBinding, []replayBinding) {
 
 func replaySettings(c replayCase, snapshot resilience.Settings) resilience.Settings {
 	s := snapshot.Clone()
+	// Synctest replay fixtures must not start the process-wide shadow worker.
+	s.EncryptedState.Classifier = resilience.EncryptedClassifierLegacy
 	s.Budget.Enabled = c.Attempts != 0
 	if c.Attempts != 0 {
 		s.Budget.MaxAttempts = c.Attempts
@@ -557,6 +559,8 @@ func TestCollaborationReplayBaseline(t *testing.T) {
 		decoder.DisallowUnknownFields()
 		require.NoError(t, decoder.Decode(&snapshot), "unknown switches must fail until their implementation exists")
 		require.NotEqual(t, "1", os.Getenv("UPDATE_COLLAB_REPLAY"), "candidate settings cannot replace baseline goldens")
+	} else {
+		snapshot.EncryptedState = resilience.LegacyEncryptedStateSettings()
 	}
 	var got []replayGolden
 	for _, c := range collaborationReplayCorpus() {

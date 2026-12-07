@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
+	infraerrors "github.com/liulixin-lex/xy2api/internal/pkg/errors"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/stretchr/testify/require"
 )
@@ -58,4 +59,24 @@ func TestErrorBudgetOfflineReplay(t *testing.T) {
 	restarted := budgetWorker{source: f, store: f}
 	require.NoError(t, restarted.scan(t.Context(), now, read))
 	require.Len(t, f.counted, 2)
+}
+
+func TestDefaultProtectionAndStrictOverrideSaveAdmission(t *testing.T) {
+	previous := resilience.Current().Clone()
+	t.Cleanup(func() { resilience.Publish(previous) })
+	legacy := resilience.Defaults()
+	legacy.EncryptedState = resilience.LegacyEncryptedStateSettings()
+	resilience.Publish(legacy)
+
+	service := NewResilienceService(nil, nil)
+	_, err := service.UpdateSettings(t.Context(), resilience.Defaults())
+	require.NoError(t, err, "restoring factory defaults is allowed in observe mode")
+
+	strict := resilience.Defaults()
+	strictMode := resilience.CompactionFail
+	strict.EncryptedState.GroupOverrides[7] = resilience.EncryptedStateOverride{CompactionOnReject: &strictMode}
+	_, err = service.UpdateSettings(t.Context(), strict)
+	require.Error(t, err, "a policy stricter than the factory default still requires admission")
+	require.Equal(t, 409, infraerrors.Code(err))
+	require.Equal(t, "ERROR_BUDGET_DEPLOYMENT", infraerrors.Reason(err))
 }

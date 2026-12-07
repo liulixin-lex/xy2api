@@ -41,7 +41,7 @@
   },
   "anthropic_latency_hold": { "enabled": true },
   "same_site_hold": { "enabled": true },
-  "collaboration_plaintext": { "enabled": false, "models": [], "observe_coverage": false },
+  "collaboration_plaintext": { "enabled": false, "models": [], "observe_coverage": true },
   "collab": {
     "incremental_declarations": false,
     "records": true,
@@ -104,20 +104,21 @@
     "compaction_holdout_percent": 0,
     "current_task_holdout_percent": 0,
     "marker_detection": true,
-    "classifier": "legacy",
+    "classifier": "shadow",
     "negative_ttl_seconds": 3600,
     "negative_tenant_max_items": 4096,
     "negative_global_max_items": 65536,
-    "compaction_on_reject": "legacy_omit",
+    "compaction_on_reject": "inform_then_omit",
     "compaction_notice_ttl_seconds": 3600,
-    "current_task_on_reject": "legacy_marker",
-    "gemini_bridge_sentinel": "off",
-    "gemini_native_missing_signature": "sentinel",
-    "grok_compact_failed_status": "legacy_completed",
-    "claude_signature_clock": "fixed_10s",
+    "current_task_on_reject": "fail",
+    "gemini_bridge_provenance": true,
+    "gemini_bridge_sentinel": "legacy_bridge",
+    "gemini_native_missing_signature": "preserve",
+    "grok_compact_failed_status": "as_upstream",
+    "claude_signature_clock": "request_budget",
     "origin_retry": "shadow",
     "issuer_wait_seconds": 5,
-    "collab_lossless_send": "off",
+    "collab_lossless_send": "on",
     "error_budget": { "mode": "observe", "window_seconds": 604800, "max_new_visible_per_group": 5, "max_group_share_of_baseline": 0.1, "max_child_terminal_per_group": 20 },
     "lossy_grants": []
   }
@@ -159,12 +160,13 @@
 
 ### 协作消息明文化 `collaboration_plaintext`
 
-开启 `observe_coverage` 后，原生 Responses HTTP 入口在准入时将已有的协作声明、无声明但有协作任务或密文、无协作证据分开记录到 `opaque_state.plaintext.class`。没有声明却有任务或密文的请求可通过 `undeclared_evidence` 查看。覆盖率为 `opaque_state.entry_count` 的 `plaintext_applied / plaintext_declared`，每个逻辑轮次最多计一次。未改写的声明可按 `plaintext.skip` 查看固定原因。独立观察开关默认关闭，运行观测无需开启明文改写。
+默认开启 `observe_coverage`。原生 Responses HTTP 入口在准入时将已有的协作声明、无声明但有协作任务或密文、无协作证据分开记录到 `opaque_state.plaintext.class`。没有声明却有任务或密文的请求可通过 `undeclared_evidence` 查看。覆盖率为 `opaque_state.entry_count` 的 `plaintext_applied / plaintext_declared`，每个逻辑轮次最多计一次。未改写的声明可按 `plaintext.skip` 查看固定原因。需要停止记录覆盖率时，可显式设为 `false`，无需关闭明文改写。
 
 | 字段 | 默认 | 范围 | 说明 |
 |---|---|---|---|
 | `enabled` | false | 布尔 | 功能开关 |
 | `models` | `[]` | 最多 16 条，每条去首尾空白后 1–128 字符 | 已验证的实际出站模型；不区分大小写，重复项自动合并。清单为空时不转换任何请求 |
+| `observe_coverage` | true | 布尔 | 记录协作声明与请求证据的覆盖情况，不开启明文改写 |
 
 ### 协作恢复 `collab`
 
@@ -310,17 +312,19 @@ Codex 客户端会发出不带 `call_id` 的具名 `function_call_output`（`nam
 
 ### 加密内容处理 `encrypted_state`
 
-这一节配置网关怎样处理上游签发、需要原样回传的不透明状态：OpenAI 的加密推理与压缩检查点、Codex 协作消息中的密文、Claude 的思考签名、Gemini 的思考签名和 Grok 的加密推理。各键在对应功能上线后生效。会改变请求结果的新行为按分组逐步启用，全部分组启用之后再改全局值。
+这一节配置网关怎样处理上游签发、需要原样回传的不透明状态：OpenAI 的加密推理与压缩检查点、Codex 协作消息中的密文、Claude 的思考签名、Gemini 的思考签名和 Grok 的加密推理。0.7.2 起，新默认值覆盖全部分组。升级前保存的分组覆盖继续生效。升级 0.7.1 后，设置文档中没有 `encrypted_state` 一节的部署直接采用新默认值；需要旧行为的分组，可在 `group_overrides.<组号>` 中逐项覆盖为旧值。
 
-- **不受总开关控制。** 本节的部分取值修正的是不应再回到旧状态的行为（例如把失败的压缩写成完成），所以每个键单独回退，总开关 `enabled` 不改变本节的任何取值。
-- **分类观测。** 将 `classifier` 设为 `shadow` 后，可以按载体对照现行判断与统一分类。默认值为 `legacy`。比较记录包含两个规则版本、一致或差异，以及新分类的种类和证据形态。未知错误只记录枚举、长度、计数和摘要。缺少真实派发序号时使用 `seq: null`，只保留分类及诊断，定位核对等待正式的发送记录。影子使用派发体副本。即使序号和字节都能对上，副本也只支持显式下标或唯一候选等诊断；策略版本 5 的影子记录中不会出现 `named_id`。后台单工作者最多接纳 8 个在途样本。每个样本最多复制 64 KiB 错误体、256 KiB 已知派发体及三段合计最多 1.5 KiB 的元数据，队列复制上限约 2.52 MiB。当前传输接线只提交错误，不为分类器在请求期间保留 WS 出站帧。队列满、单轮上限或进程字节预算耗尽时累计丢弃。导出时有未完比较会标记 `record=unknown`，迟到的比较计入进程计数。设回 `legacy` 对新建轮次生效。
+例如，将 `group_overrides` 中某个分组键对应的值设为 `{"classifier":"legacy","compaction_on_reject":"legacy_omit","current_task_on_reject":"legacy_marker","gemini_bridge_provenance":false,"gemini_bridge_sentinel":"off","gemini_native_missing_signature":"sentinel","grok_compact_failed_status":"legacy_completed","claude_signature_clock":"fixed_10s","collab_lossless_send":"off"}` 可恢复原出厂行为。原来已为 `origin_retry`、`marker_detection` 或两个 holdout 比例单独配置覆盖的组应保留这些项；`collaboration_plaintext.observe_coverage` 是独立的全局设置。
+
+- **不受总开关控制。** 总开关 `enabled` 不改变本节的取值。各键都可以按组覆盖，包括回到旧行为。
+- **分类观测。** 默认 `classifier=shadow`，可按载体对照现行判断与统一分类。显式设为 `legacy` 时不运行统一分类。比较记录包含两个规则版本、一致或差异，以及新分类的种类和证据形态。未知错误只记录枚举、长度、计数和摘要。缺少真实派发序号时使用 `seq: null`，只保留分类及诊断，定位核对等待正式的发送记录。影子使用派发体副本。即使序号和字节都能对上，副本也只支持显式下标或唯一候选等诊断；策略版本 5 的影子记录中不会出现 `named_id`。后台单工作者最多接纳 8 个在途样本。每个样本最多复制 64 KiB 错误体、256 KiB 已知派发体及三段合计最多 1.5 KiB 的元数据，队列复制上限约 2.52 MiB。当前传输接线只提交错误，不为分类器在请求期间保留 WS 出站帧。队列满、单轮上限或进程字节预算耗尽时累计丢弃。导出时有未完比较会标记 `record=unknown`，迟到的比较计入进程计数。设回 `legacy` 对新建轮次生效。
 - **采样口径。** 以接线覆盖的物理派发为单位记录上游拒绝。原生和透传 Responses 流的 bare `error` 与后续权威 `response.failed` 合并为一次，流提前退出时保留已触发重试或终止的拒绝。Antigravity Gemini 丢弃的模型兜底响应只记录 HTTP 状态。未独立采样的入口包括原生 WS 直接透传、WS 握手与 V2 预热、Claude API Key 的 Messages 透传与 Bedrock、Claude 转 Chat 和 Responses、Gemini Chat 的独立错误出口、Antigravity Chat 和 Responses 兼容出口、Antigravity API Key 直连与专用流、Grok 原生 Chat 和其他 raw Chat Completions、Responses `input_tokens` 以及 OpenAI 转 Anthropic 的兼容 `count_tokens`。Gemini 兼容层非流式和原生聚合数组没有逐元素采样。未建立上游响应的拨号失败和网关本地续接错误在拒绝分母之外。正文读失败、缺少 Gemini attempt guard，以及在采样点前被其他策略接管的响应也可能缺样。
 - **按组覆盖。** `group_overrides` 的键是分组 ID（JSON 字符串形式的正整数），值是本节键的子集，未写的键继承全局值。`negative_global_max_items`、`error_budget.mode`、`error_budget.window_seconds` 与 `lossy_grants` 只有全局值。请求按其所属分组取值；被可用性兜底移到备用分组的请求仍按原分组取值。
 - **实验分桶。** `claude_signature_clock`、`origin_retry`、`collab_lossless_send` 是实验开关：取值不等于旧行为时，只有按会话哈希落在 `rollout_percent` 以内的会话使用该取值（同一会话始终落在同一桶，各键独立分桶），其余会话作为同期对照桶保持旧行为（`origin_retry` 的对照桶为 `shadow`；它唯一分桶的取值 `on` 此版本尚未提供，库里已存的 `on` 按 `shadow` 运行，所以目前不分桶）。`rollout_percent` 为 100 时不需要会话标识；没有会话标识的请求在部分灰度时一律按对照桶处理。
 - **保护性默认的同期对照桶（每个行为各自设置）。** 两项保护各有自己的对照比例：`compaction_holdout_percent` 只作用于 `compaction_on_reject=inform_then_omit`，`current_task_holdout_percent` 只作用于 `current_task_on_reject=fail`（各自至多 10）。某项保护的取值是保护性默认、且它自己的比例大于 0 时，该项才参加同期对照：按会话哈希落在比例以内的会话保持旧行为，其余执行保护；没有会话标识的请求不进入对照桶。比例为 0 就是“固定”：该项对全部会话执行所选取值，不参加对照。两项互不影响，同一分组可以一项试验、另一项固定，例如 `{"compaction_on_reject":"inform_then_omit","compaction_holdout_percent":10,"current_task_on_reject":"fail","current_task_holdout_percent":0}`。全局比例由分组逐项继承，分组里写 0 即在该组固定这一项。管理员固定的 `compaction_on_reject=fail`，以及需要授权的 `omit`、`marker`，在任何比例下都不参加对照；`omit`、`marker` 没有有效授权或授权到期时回到保护（`inform_then_omit`、`fail`），不会回到旧行为。
 - **旧写法 `holdout_percent`。** 早期测试版本用一个 `holdout_percent` 同时控制两项。现在不再读取它：库里保留的旧键按未知键忽略，该层级的两项改为照常继承（分组继承全局的新键，全局没有新键时为 0，即不留对照）；通过 `PUT` 提交会返回 400，错误信息会给出两个替代键。要保持原来的效果，在同一层级（全局或同一分组）把两个新键都写成原来的值。早期测试版本不认识这两个新键，所以不能在旧版本上先改写：先在旧版本把 `error_budget.window_seconds` 改为 604800（否则升级后整份设置校验失败，运行中的实例保留上一次有效值、冷启动回到出厂设置），升级后在新版本的管理页保存两个新键、刷新核对生效，再开始试验。
-- **子代理当前任务。** 在明确配置了 `group_overrides.<组号>.current_task_on_reject` 的分组，`fail` 保护子线程的任务指令、补充消息和最后一个模型输出之后的加密回执。只有上游明确点名一个受保护的密文 part 才返回 `encrypted_content_rejected` 并提示父代理重派。无定位的拒绝只允许修复旧槽。默认和对照桶沿用现行替换，成功交付后记录 `would_refuse_current_task`。单独配置全局 `fail` 不会启动本轮分组试验。
-- **已切换的分组不能改回旧行为。** 保存时比较每个分组改动前后的生效取值（直接写值、继承全局值、删除覆盖、整表替换都算）：某个分组的 `grok_compact_failed_status` 已经是 `as_upstream`，就不能再变回 `legacy_completed`（把失败写成完成不是可回退的取值，只能回退二进制）；某个分组的 `compaction_on_reject` 已离开 `legacy_omit`、或 `current_task_on_reject` 已离开 `legacy_marker`，就不能再选回旧值，需要有损继续时改用 `omit` / `marker` 并写入按组授权。违反时整次保存返回 400，设置不变。所有分组都还是默认值时不受影响。
+- **子代理当前任务。** 全局默认 `current_task_on_reject=fail` 保护子线程的任务指令、补充消息和最后一个模型输出之后的加密回执。只有上游明确点名一个受保护的密文 part 才返回 `encrypted_content_rejected` 并提示父代理重派。无定位的拒绝只允许修复旧槽。显式覆盖为 `legacy_marker` 的分组沿用现行替换，成功交付后记录 `would_refuse_current_task`。该策略对继承全局值的分组生效，根线程仍不受影响。
+- **改回旧行为。** 管理员可以按组恢复旧值，也可以恢复出厂默认值。把 `grok_compact_failed_status` 改回 `legacy_completed` 会重新把压缩失败写成完成。把 `compaction_on_reject` 改回 `legacy_omit` 会沿用删除检查点的现行修复；把 `current_task_on_reject` 改回 `legacy_marker` 会再次以短标记替换子代理任务。观察模式下改回出厂默认值可直接保存；比出厂默认更严格的覆盖仍须满足止损线扩大准入条件。
 
 兼容修复的本地记忆按分组、原会话键和 API Key 所属用户隔离。无租户的直接调用使用独立容量。WebSocket 入站与桥接沿用会话记忆，握手凭据轮换后仍可命中。原生 HTTP、透传和 M3 继续使用各自原有的账号和凭据版本条件。补写会为该会话整组摘要续期，使用原 WS 粘连 TTL；下表的 `negative_*` 值尚未接入这条兼容路径。
 
@@ -333,21 +337,21 @@ Codex 客户端会发出不带 `call_id` 的具名 `function_call_output`（`nam
 | `compaction_holdout_percent` | 0 | 0–10 | `compaction_on_reject=inform_then_omit` 的同期对照比例，为 0 即固定，可按组覆盖 |
 | `current_task_holdout_percent` | 0 | 0–10 | `current_task_on_reject=fail` 的同期对照比例，为 0 即固定，可按组覆盖 |
 | `marker_detection` | true | 布尔 | 检测模型输出与入站历史里的已知改写标记，支持按组覆盖，见[上游指纹和标记检测](#上游指纹和标记检测) |
-| `classifier` | `legacy` | `legacy`、`shadow` | `shadow` 让统一的拒绝分类与现有判断并行运行并记录差异，不改变结果；`legacy` 不运行 |
+| `classifier` | `shadow` | `legacy`、`shadow` | `shadow` 让统一的拒绝分类与现有判断并行运行并记录差异，不改变结果；`legacy` 不运行 |
 | `negative_ttl_seconds` | 3600 | 60–86400 | “某项内容对某账号无效”记录的逐项有效期 |
 | `negative_tenant_max_items` | 4096 | 1–1048576，且不超过全局上限 | 每个租户的上述记录条目上限 |
 | `negative_global_max_items` | 65536 | 1–16777216，且不低于租户上限 | 单个进程的上述记录条目上限，只有全局值 |
-| `compaction_on_reject` | `legacy_omit` | 全局：`legacy_omit`、`inform_then_omit`；分组另可 `fail`、`omit` | 唯一的压缩检查点在无损恢复之后仍被上游拒绝时：`legacy_omit` 保持现行（修复路径可以删除检查点）；`inform_then_omit` 同一会话、同一检查点第一次返回一条说明错误，再次发送时删除检查点继续；`fail` 始终返回错误；`omit` 不告知直接删除，只在该组有有效的 `lossy_grants` 授权时生效，否则按 `inform_then_omit` |
+| `compaction_on_reject` | `inform_then_omit` | 全局：`legacy_omit`、`inform_then_omit`；分组另可 `fail`、`omit` | 唯一的压缩检查点在无损恢复之后仍被上游拒绝时：`legacy_omit` 保持现行（修复路径可以删除检查点）；`inform_then_omit` 同一会话、同一检查点第一次返回一条说明错误，再次发送时删除检查点继续；`fail` 始终返回错误；`omit` 不告知直接删除，只在该组有有效的 `lossy_grants` 授权时生效，否则按 `inform_then_omit` |
 | `compaction_notice_ttl_seconds` | 3600 | 60–86400 | 上述“已告知”状态的有效期 |
-| `current_task_on_reject` | `legacy_marker` | 全局：`legacy_marker`、`fail`；分组另可 `marker` | 子代理的当前任务无法被上游读取时：`legacy_marker` 保持现行（替换为短标记）；`fail` 不替换，结束该子代理请求；`marker` 替换为短标记，只在该组有有效授权时生效，否则按 `fail` |
-| `gemini_bridge_provenance` | false | 仅分组 | 开启后回放 Chat 工具调用上的 Google 签名载体，并按分组授权收窄历史调用的补位。默认桥接仍沿用原有发送行为 |
-| `gemini_bridge_sentinel` | `off` | 全局：`off`；分组另可 `legacy_bridge` | 启用来源策略的分组可用 `legacy_bridge` 为已核实的 Google Gemini 3 API Key 路径授权旧桥兼容补位，仅限当前轮每步第一个缺签调用。授权分组和截止日应记录在部署记录中 |
-| `gemini_native_missing_signature` | `sentinel` | `preserve`、`sentinel` | 显式设为 `preserve` 的分组不补齐首调用缺失的签名字段，已有无效值继续按现有规则清理。其它分组维持现行首调用补位 |
-| `grok_compact_failed_status` | `legacy_completed` | `as_upstream`、`legacy_completed` | Grok 压缩启用 `as_upstream` 后，成功必须有明确的 completed 状态、数组 output 和恰好一个可用的 compaction 检查点（`compaction_summary` 也按该类型计数）。失败时，JSON 客户端收到带上游原因的 HTTP 502，流式客户端收到 `response.created` 后的 `response.failed` 或 `response.incomplete`。`legacy_completed` 保留过渡期行为，仅在旧路径实际写出改写后的完成结果时记录 `would_fail_grok_compact`。SSE 密文补回仅在响应归属与输出项位置都能证明时执行，归属或槽位有歧义时保留旧完整输出。compact 回放保留密文原有的首尾空白。|
-| `claude_signature_clock` | `fixed_10s` | `request_budget`、`fixed_10s` | Claude Messages 收到明确的思考签名拒绝时，`request_budget` 允许 10 秒门槛之后按一级整流重发一次，`fixed_10s` 使用固定门槛。实验开关 |
+| `current_task_on_reject` | `fail` | 全局：`legacy_marker`、`fail`；分组另可 `marker` | 子代理的当前任务无法被上游读取时：`legacy_marker` 保持现行（替换为短标记）；`fail` 不替换，结束该子代理请求；`marker` 替换为短标记，只在该组有有效授权时生效，否则按 `fail` |
+| `gemini_bridge_provenance` | true | 布尔，可按组覆盖 | 桥接保留并核对 Chat 工具调用上的 Google 签名来源；默认 `gemini_bridge_sentinel=legacy_bridge` 只授权已核实的 Gemini 3 API Key 路径补位当前轮每步的第一个缺签调用。设为 `false` 可恢复旧桥行为 |
+| `gemini_bridge_sentinel` | `legacy_bridge` | 全局、分组均可：`off`、`legacy_bridge` | 使用 `legacy_bridge` 时，只为已核实的 Google Gemini 3 API Key 路径授权旧桥兼容补位，且仅限当前轮每步第一个缺签调用。授权分组和截止日应记录在部署记录中 |
+| `gemini_native_missing_signature` | `preserve` | `preserve`、`sentinel` | `preserve` 不补齐首调用缺失的签名字段，已有无效值继续按现有规则清理；`sentinel` 沿用现行首调用补位 |
+| `grok_compact_failed_status` | `as_upstream` | `as_upstream`、`legacy_completed` | Grok 压缩启用 `as_upstream` 后，成功必须有明确的 completed 状态、数组 output 和恰好一个可用的 compaction 检查点（`compaction_summary` 也按该类型计数）。失败时，JSON 客户端收到带上游原因的 HTTP 502，流式客户端收到 `response.created` 后的 `response.failed` 或 `response.incomplete`。`legacy_completed` 会重新把失败写成完成，仅在旧路径实际写出改写后的完成结果时记录 `would_fail_grok_compact`。SSE 密文补回仅在响应归属与输出项位置都能证明时执行，归属或槽位有歧义时保留旧完整输出。compact 回放保留密文原有的首尾空白。|
+| `claude_signature_clock` | `request_budget` | `request_budget`、`fixed_10s` | Claude Messages 收到明确的思考签名拒绝时，`request_budget` 允许 10 秒门槛之后按一级整流重发一次，`fixed_10s` 使用固定门槛。实验开关 |
 | `origin_retry` | `shadow` | `off`、`shadow` | 不可替代内容被上游拒绝时的处理线索：`shadow` 只记录（不改变请求），`off` 不记录。`on`（把原样的请求先换一个账号发送一次）此版本尚未提供：保存时返回 400，库里已存的 `on` 照常加载、按 `shadow` 运行。见下 |
 | `issuer_wait_seconds` | 5 | 0–30 | 为“回到原出口”预留的等待上限；该步骤尚未提供，目前不起作用 |
-| `collab_lossless_send` | `off` | `off`、`on` | 关闭旧阶梯时，对原生非流式 Responses 的协作密文终局拒绝，允许在当前预算内向一个尚未尝试、通过准入的 OpenAI API Key 账号再发一次。须有完整的拒绝和发送计数，未向客户端输出，且入站与实际出站的整个 `input` 数组逐字节相同。额外发送失败时交付保存的原错误。当前仅处理 256 KiB 以内的请求，跳过续接、托管工具及配对不明的历史。按组显式开启后，每个被拒的协作轮最多多发一次上游请求。若组内账号共享紧张的上游额度，额外请求可能使后续轮次更早收到 429，建议这类组保持 `off` |
+| `collab_lossless_send` | `on` | `off`、`on` | 关闭旧阶梯时，对原生非流式 Responses 的协作密文终局拒绝，允许在当前预算内向一个尚未尝试、通过准入的 OpenAI API Key 账号再发一次。须有完整的拒绝和发送计数，未向客户端输出，且入站与实际出站的整个 `input` 数组逐字节相同。额外发送失败时交付保存的原错误。当前仅处理 256 KiB 以内的请求，跳过续接、托管工具及配对不明的历史。默认启用后，每个被拒的协作轮最多多发一次上游请求。若组内账号共享紧张的上游额度，可按组设为 `off` |
 | `error_budget.mode` | `observe` | `observe`、`enforce` | 会新增可见错误的保护性行为的试验止损线：`observe` 只计数；`enforce` 越线后锁住该保护、暂停向更多分组扩大并告警，不改写任何分组的取值 |
 | `error_budget.window_seconds` | 604800 | 只能是 604800 | 止损线统计最近 7 天的滚动窗口（168 个小时计数，保存 8 天）；保留此键只为显示窗口，其它取值返回 400 |
 | `error_budget.max_new_visible_per_group` | 5 | 0–1000000 | 每个行为、每个分组在窗口内新增可见终局的上限，可按组覆盖 |
@@ -410,6 +414,6 @@ Codex 客户端会发出不带 `call_id` 的具名 `function_call_output`（`nam
 
 有损授权可以保存，本版本不消费。管理端高级 JSON 可维护 `lossy_grants`；设置 GET 和 PUT 在设置文档外返回 `lossy_grant_consumption_enabled=false`，状态接口的各授权可消费余量为 0。扣减入口总是返回 false，消费者对 `omit` 采用 `inform_then_omit`、对 `marker` 采用 `fail`。部署时两色均需升级，并重新确认执行模式以清除旧清单。Redis 备份可能包含旧余额。从备份恢复 Redis 后，撤销并重新签发所有授权（新版本）。重新签发的记录在本版本同样只作保存。
 
-扩大保护试验需要共享发布记录已确认为 `enforce` 且可读，同时符合既有证据和锁定条件。观察模式、Redis 失联、发布缺失或尚在进行时，扩大请求返回 HTTP 409，管理端返回拒绝原因。普通设置及符合既有迁移规则的收缩仍可保存。
+扩大保护试验需要共享发布记录已确认为 `enforce` 且可读，同时符合既有证据和锁定条件。设置为各项出厂默认值不算扩大，在观察模式下也可保存。观察模式、Redis 失联、发布缺失或尚在进行时，其他扩大请求返回 HTTP 409，管理端返回拒绝原因。普通设置及收缩仍可保存。
 
 报表里的 `comparison` 分别列出可归属请求和可关联、两端完整的逻辑轮，取消、未知与 V3 单列。`b13_v0`、`b13_terminals_by_rule`、`b14_logical_turns`、`b15_v3_stop_line_lossy` 使用已有观测查询，可对照拒绝归因、链内恢复、有损次数、授权阶段和影子暴露上界。报表中的记录覆盖仅统计已落库请求；独立入口分母仍取 `opaque_state.entry_count` 的平台汇总。缺少历史周、可关联链、对照样本或实际交付证据时，先补足数据再决定是否扩大。

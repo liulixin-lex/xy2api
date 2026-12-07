@@ -29,6 +29,7 @@ func originRetryTestSettings(t *testing.T, mode resilience.OriginRetryMode) {
 	t.Helper()
 	orig := *resilience.Current()
 	s := resilience.Defaults()
+	s.EncryptedState = resilience.LegacyEncryptedStateSettings()
 	// "on" cannot be saved but a stored document holding it loads; published
 	// here as such a document would be, it must run as shadow.
 	s.EncryptedState.OriginRetry = mode

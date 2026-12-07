@@ -15,14 +15,11 @@ import (
 
 // EncryptedStateSettings configures how the gateway handles opaque upstream
 // state (encrypted reasoning, compaction checkpoints, thinking and thought
-// signatures). Every default keeps the behavior that preceded the setting;
-// a new behavior is enabled per group (group_overrides) or by changing the
-// global value once every group has moved.
+// signatures). Groups inherit the global policy and can override individual
+// keys in group_overrides.
 //
-// Unlike the other sections, encrypted_state does not follow the master
-// switch: several values correct behavior that must not silently return
-// (for example a failed compaction reported as completed), so each key is
-// rolled back on its own.
+// Encrypted state handling is independent of the master switch. Administrators
+// can roll back individual keys.
 type EncryptedStateSettings struct {
 	GroupOverrides               map[int64]EncryptedStateOverride `json:"group_overrides"`
 	RolloutPercent               int                              `json:"rollout_percent"`
@@ -36,6 +33,7 @@ type EncryptedStateSettings struct {
 	CompactionOnReject           CompactionOnRejectMode           `json:"compaction_on_reject"`
 	CompactionNoticeTTLSeconds   int                              `json:"compaction_notice_ttl_seconds"`
 	CurrentTaskOnReject          CurrentTaskOnRejectMode          `json:"current_task_on_reject"`
+	GeminiBridgeProvenance       bool                             `json:"gemini_bridge_provenance"`
 	GeminiBridgeSentinel         GeminiBridgeSentinelMode         `json:"gemini_bridge_sentinel"`
 	GeminiNativeMissingSignature GeminiNativeMissingSignatureMode `json:"gemini_native_missing_signature"`
 	GrokCompactFailedStatus      GrokCompactFailedStatusMode      `json:"grok_compact_failed_status"`
@@ -152,7 +150,7 @@ type GeminiBridgeSentinelMode string
 
 const (
 	GeminiBridgeSentinelOff    GeminiBridgeSentinelMode = "off"
-	GeminiBridgeSentinelLegacy GeminiBridgeSentinelMode = "legacy_bridge" // group overrides only
+	GeminiBridgeSentinelLegacy GeminiBridgeSentinelMode = "legacy_bridge"
 )
 
 // GeminiNativeMissingSignatureMode handles native Gemini calls that lack a
@@ -162,8 +160,7 @@ type GeminiNativeMissingSignatureMode string
 const (
 	// GeminiNativePreserve keeps the original and records the gap.
 	GeminiNativePreserve GeminiNativeMissingSignatureMode = "preserve"
-	// GeminiNativeSentinel keeps the existing unconditional placeholder
-	// (transitional; removed once every group has moved to preserve).
+	// GeminiNativeSentinel keeps the existing unconditional placeholder.
 	GeminiNativeSentinel GeminiNativeMissingSignatureMode = "sentinel"
 )
 
@@ -173,8 +170,7 @@ type GrokCompactFailedStatusMode string
 const (
 	// GrokCompactAsUpstream passes the upstream failure or incompleteness on.
 	GrokCompactAsUpstream GrokCompactFailedStatusMode = "as_upstream"
-	// GrokCompactLegacyCompleted keeps the existing completed status
-	// (transitional; removed once every group has moved).
+	// GrokCompactLegacyCompleted keeps the existing completed status.
 	GrokCompactLegacyCompleted GrokCompactFailedStatusMode = "legacy_completed"
 )
 
@@ -243,8 +239,7 @@ const (
 	MaxJSONSafeInteger = 1<<53 - 1
 )
 
-// DefaultEncryptedStateSettings returns the defaults: every behavior as it
-// was before this section existed, shadow observation on.
+// DefaultEncryptedStateSettings returns the factory policy for encrypted content.
 func DefaultEncryptedStateSettings() EncryptedStateSettings {
 	return EncryptedStateSettings{
 		GroupOverrides:               map[int64]EncryptedStateOverride{},
@@ -252,20 +247,21 @@ func DefaultEncryptedStateSettings() EncryptedStateSettings {
 		CompactionHoldoutPercent:     0,
 		CurrentTaskHoldoutPercent:    0,
 		MarkerDetection:              true,
-		Classifier:                   EncryptedClassifierLegacy,
+		Classifier:                   EncryptedClassifierShadow,
 		NegativeTTLSeconds:           3600,
 		NegativeTenantMaxItems:       4096,
 		NegativeGlobalMaxItems:       65536,
-		CompactionOnReject:           CompactionLegacyOmit,
+		CompactionOnReject:           CompactionInformThenOmit,
 		CompactionNoticeTTLSeconds:   3600,
-		CurrentTaskOnReject:          CurrentTaskLegacyMarker,
-		GeminiBridgeSentinel:         GeminiBridgeSentinelOff,
-		GeminiNativeMissingSignature: GeminiNativeSentinel,
-		GrokCompactFailedStatus:      GrokCompactLegacyCompleted,
-		ClaudeSignatureClock:         ClaudeSignatureClockFixed10s,
+		CurrentTaskOnReject:          CurrentTaskFail,
+		GeminiBridgeProvenance:       true,
+		GeminiBridgeSentinel:         GeminiBridgeSentinelLegacy,
+		GeminiNativeMissingSignature: GeminiNativePreserve,
+		GrokCompactFailedStatus:      GrokCompactAsUpstream,
+		ClaudeSignatureClock:         ClaudeSignatureClockRequestBudget,
 		OriginRetry:                  OriginRetryShadow,
 		IssuerWaitSeconds:            5,
-		CollabLosslessSend:           CollabLosslessSendOff,
+		CollabLosslessSend:           CollabLosslessSendOn,
 		ErrorBudget: ErrorBudgetSettings{
 			Mode:                     ErrorBudgetObserve,
 			WindowSeconds:            ErrorBudgetWindowSeconds,
@@ -275,6 +271,21 @@ func DefaultEncryptedStateSettings() EncryptedStateSettings {
 		},
 		LossyGrants: []LossyGrant{},
 	}
+}
+
+// LegacyEncryptedStateSettings returns the factory policy before 0.7.2.
+func LegacyEncryptedStateSettings() EncryptedStateSettings {
+	e := DefaultEncryptedStateSettings()
+	e.Classifier = EncryptedClassifierLegacy
+	e.CompactionOnReject = CompactionLegacyOmit
+	e.CurrentTaskOnReject = CurrentTaskLegacyMarker
+	e.GeminiBridgeProvenance = false
+	e.GeminiBridgeSentinel = GeminiBridgeSentinelOff
+	e.GeminiNativeMissingSignature = GeminiNativeSentinel
+	e.GrokCompactFailedStatus = GrokCompactLegacyCompleted
+	e.ClaudeSignatureClock = ClaudeSignatureClockFixed10s
+	e.CollabLosslessSend = CollabLosslessSendOff
+	return e
 }
 
 func (e *EncryptedStateSettings) normalize() {
@@ -371,7 +382,7 @@ func (e EncryptedStateSettings) validate(check func(bool, string, ...any)) {
 	check(in(e.CompactionNoticeTTLSeconds, 60, 86400), p+"compaction_notice_ttl_seconds must be 60-86400")
 	globalTask := []CurrentTaskOnRejectMode{CurrentTaskLegacyMarker, CurrentTaskFail}
 	check(encryptedEnum(e.CurrentTaskOnReject, globalTask...), p+"current_task_on_reject must be %s (marker is a group override only)", quoted(globalTask...))
-	check(e.GeminiBridgeSentinel == GeminiBridgeSentinelOff, p+"gemini_bridge_sentinel must be off (legacy_bridge is a group override only)")
+	check(encryptedEnum(e.GeminiBridgeSentinel, GeminiBridgeSentinelOff, GeminiBridgeSentinelLegacy), p+"gemini_bridge_sentinel must be off or legacy_bridge")
 	check(encryptedEnum(e.GeminiNativeMissingSignature, GeminiNativePreserve, GeminiNativeSentinel), p+"gemini_native_missing_signature must be preserve or sentinel")
 	check(encryptedEnum(e.GrokCompactFailedStatus, GrokCompactAsUpstream, GrokCompactLegacyCompleted), p+"grok_compact_failed_status must be as_upstream or legacy_completed")
 	check(encryptedEnum(e.ClaudeSignatureClock, ClaudeSignatureClockRequestBudget, ClaudeSignatureClockFixed10s), p+"claude_signature_clock must be request_budget or fixed_10s")
@@ -519,6 +530,8 @@ func (s *Settings) EncryptedStateFor(groupID int64, sessionKey string) Encrypted
 		NegativeTenantMaxItems:       eff.NegativeTenantMaxItems,
 		NegativeGlobalMaxItems:       eff.NegativeGlobalMaxItems,
 		CompactionNoticeTTLSeconds:   eff.CompactionNoticeTTLSeconds,
+		GeminiBridgeProvenance:       eff.GeminiBridgeProvenance,
+		GeminiNativePreserveForGroup: eff.GeminiNativeMissingSignature == GeminiNativePreserve,
 		GeminiBridgeSentinel:         eff.GeminiBridgeSentinel,
 		GeminiNativeMissingSignature: eff.GeminiNativeMissingSignature,
 		GrokCompactFailedStatus:      eff.GrokCompactFailedStatus,
@@ -529,10 +542,6 @@ func (s *Settings) EncryptedStateFor(groupID int64, sessionKey string) Encrypted
 		ErrorBudget:                  eff.ErrorBudget,
 		compactionOnReject:           eff.CompactionOnReject,
 		currentTaskOnReject:          eff.CurrentTaskOnReject,
-	}
-	if o, ok := e.GroupOverrides[groupID]; ok && groupID > 0 {
-		v.GeminiBridgeProvenance = o.GeminiBridgeProvenance != nil && *o.GeminiBridgeProvenance
-		v.GeminiNativePreserveForGroup = o.GeminiNativeMissingSignature != nil && *o.GeminiNativeMissingSignature == GeminiNativePreserve
 	}
 	for _, g := range e.LossyGrants {
 		if g.GroupID == groupID && groupID > 0 {
@@ -587,6 +596,7 @@ func (e EncryptedStateSettings) effective(groupID int64) (out EncryptedStateSett
 	set(&out.CompactionOnReject, o.CompactionOnReject)
 	set(&out.CompactionNoticeTTLSeconds, o.CompactionNoticeTTLSeconds)
 	set(&out.CurrentTaskOnReject, o.CurrentTaskOnReject)
+	set(&out.GeminiBridgeProvenance, o.GeminiBridgeProvenance)
 	set(&out.GeminiBridgeSentinel, o.GeminiBridgeSentinel)
 	set(&out.GeminiNativeMissingSignature, o.GeminiNativeMissingSignature)
 	set(&out.GrokCompactFailedStatus, o.GrokCompactFailedStatus)
@@ -897,62 +907,11 @@ func (s *RequestState) updateClaudeSignatureBucketLocked(snapshot *Settings) {
 	}
 }
 
-// CheckEncryptedStateTransition reports the encrypted_state changes an
-// administrator's save may not make, by comparing each group's effective
-// value before (prev, the live settings) and after (next). Every way of
-// changing a group's effective value counts: writing the override, changing
-// the global value it inherits, deleting the override, and replacing the
-// whole override map. A deployment where every group still has the legacy
-// values has nothing to compare and is unaffected. It also reports the values
-// a save may not write although a stored document may hold them.
-//
-//   - grok_compact_failed_status: a group that reports failed compactions
-//     as_upstream cannot return to legacy_completed (a false success is not a
-//     rollback value; only a binary rollback restores it).
-//   - compaction_on_reject and current_task_on_reject: a group that left
-//     legacy_omit or legacy_marker cannot select it again; lossy continuation
-//     is omit or marker with a lossy grant.
-//   - origin_retry: on is not provided by this version, globally or in a
-//     group override, even when the live settings already hold it (a stored
-//     on loads and runs as shadow; a save must write off or shadow).
-func CheckEncryptedStateTransition(prev, next Settings) error {
-	var p []string
-	pe, ne := prev.EncryptedState, next.EncryptedState
-	p = append(p, unsavableOriginRetry(ne)...)
-	groups := map[int64]bool{0: true}
-	for g := range pe.GroupOverrides {
-		groups[g] = true
-	}
-	for g := range ne.GroupOverrides {
-		groups[g] = true
-	}
-	ids := make([]int64, 0, len(groups))
-	for g := range groups {
-		ids = append(ids, g)
-	}
-	slices.Sort(ids)
-	for _, g := range ids {
-		if g < 0 {
-			continue
-		}
-		before, _ := pe.effective(g)
-		after, _ := ne.effective(g)
-		who := fmt.Sprintf("group %d", g)
-		if g == 0 {
-			who = "groups without an override"
-		}
-		if before.GrokCompactFailedStatus == GrokCompactAsUpstream && after.GrokCompactFailedStatus == GrokCompactLegacyCompleted {
-			p = append(p, fmt.Sprintf("encrypted_state.grok_compact_failed_status: %s already report failed compactions as_upstream; legacy_completed cannot return", who))
-		}
-		if before.CompactionOnReject != CompactionLegacyOmit && after.CompactionOnReject == CompactionLegacyOmit {
-			p = append(p, fmt.Sprintf("encrypted_state.compaction_on_reject: %s already left legacy_omit; continue lossily with omit and a lossy grant instead", who))
-		}
-		if before.CurrentTaskOnReject != CurrentTaskLegacyMarker && after.CurrentTaskOnReject == CurrentTaskLegacyMarker {
-			p = append(p, fmt.Sprintf("encrypted_state.current_task_on_reject: %s already left legacy_marker; continue lossily with marker and a lossy grant instead", who))
-		}
-	}
-	if len(p) > 0 {
-		return &ValidationError{Problems: p}
+// CheckEncryptedStateTransition rejects saves containing origin_retry=on.
+// A stored on still loads and runs as shadow until the administrator replaces it.
+func CheckEncryptedStateTransition(_ Settings, next Settings) error {
+	if problems := unsavableOriginRetry(next.EncryptedState); len(problems) > 0 {
+		return &ValidationError{Problems: problems}
 	}
 	return nil
 }

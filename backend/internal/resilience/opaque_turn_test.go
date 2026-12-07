@@ -189,6 +189,7 @@ func TestOpaqueTurnChildFollowsTheRequestView(t *testing.T) {
 func TestOpaqueTurnRecordsAssignments(t *testing.T) {
 	t.Cleanup(func() { Publish(Defaults()) })
 	s := Defaults()
+	s.EncryptedState = LegacyEncryptedStateSettings()
 	s.EncryptedState.GroupOverrides[21] = EncryptedStateOverride{
 		CompactionOnReject:       ptr(CompactionInformThenOmit),
 		CompactionHoldoutPercent: ptr(10),
@@ -227,7 +228,9 @@ func TestOpaqueTurnRecordsAssignments(t *testing.T) {
 	require.JSONEq(t, `{"experiment":"compaction_on_reject","behavior":"checkpoint_protection","bucket":"trial","rule_version":1}`, records[opaquestate.BucketTrial])
 
 	// Defaults bucket nothing, so nothing is recorded.
-	Publish(Defaults())
+	legacyDefaults := Defaults()
+	legacyDefaults.EncryptedState = LegacyEncryptedStateSettings()
+	Publish(legacyDefaults)
 	st := NewRequestState()
 	rec := opaquestate.NewRecorder()
 	turn, _ := st.BeginOpaqueTurn(rec, opaquestate.TenantDigester{})
@@ -304,6 +307,7 @@ func TestOpaqueTurnLateReadKeepsItsOwnView(t *testing.T) {
 func TestOpaqueTurnFinalAssignmentsReplaceTemporary(t *testing.T) {
 	t.Cleanup(func() { Publish(Defaults()) })
 	s := Defaults()
+	s.EncryptedState = LegacyEncryptedStateSettings()
 	s.EncryptedState.CompactionOnReject = CompactionInformThenOmit
 	s.EncryptedState.CompactionHoldoutPercent = 10
 	s.EncryptedState.GroupOverrides[5] = EncryptedStateOverride{CompactionHoldoutPercent: ptr(0)}
@@ -345,7 +349,9 @@ func TestOpaqueTurnFinalAssignmentsReplaceTemporary(t *testing.T) {
 	raw, err = none.Export()
 	require.NoError(t, err)
 	require.Nil(t, raw)
-	Publish(Defaults())
+	legacyDefaults := Defaults()
+	legacyDefaults.EncryptedState = LegacyEncryptedStateSettings()
+	Publish(legacyDefaults)
 	st4 := NewRequestState()
 	t4, _ := st4.BeginOpaqueTurn(opaquestate.NewRecorder(), opaquestate.TenantDigester{})
 	raw, err = t4.Export()

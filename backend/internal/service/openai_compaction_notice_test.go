@@ -460,6 +460,7 @@ func TestCompactionNoticeStoreFaultsUseLegacyReplay(t *testing.T) {
 	const rejected = `{"error":{"type":"invalid_request_error","code":"invalid_encrypted_content","item_id":"cmp_fixture","param":"input[0]"}}`
 	for _, route := range []string{"native", "passthrough", "sse"} {
 		t.Run(route, func(t *testing.T) {
+			withResilienceSettings(t, nil)
 			legacy := runCompactionFixture(t, &compactionFixtureCache{}, body, rejected, "session", route, false, false)
 			require.Equal(t, http.StatusOK, legacy.Status)
 			require.Len(t, legacy.Send, 2)

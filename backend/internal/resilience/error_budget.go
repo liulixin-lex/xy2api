@@ -10,6 +10,7 @@ type BudgetExpansion struct {
 }
 
 func ErrorBudgetExpansions(prev, next EncryptedStateSettings) []BudgetExpansion {
+	factory := DefaultEncryptedStateSettings()
 	groups := map[int64]bool{0: true}
 	for id := range prev.GroupOverrides {
 		groups[id] = true
@@ -30,25 +31,25 @@ func ErrorBudgetExpansions(prev, next EncryptedStateSettings) []BudgetExpansion 
 		p, previousRollout := prev.effective(g)
 		n, rollout := next.effective(g)
 		p, n = budgetProtection(p), budgetProtection(n)
-		if (n.CompactionOnReject == CompactionFail && p.CompactionOnReject != CompactionFail) ||
+		// Returning to a behavior's factory policy is an ordinary save. Changes
+		// within a customized trial still go through expansion admission.
+		compactionFactory := n.CompactionOnReject == factory.CompactionOnReject && n.CompactionHoldoutPercent == factory.CompactionHoldoutPercent
+		if !compactionFactory && ((n.CompactionOnReject == CompactionFail && p.CompactionOnReject != CompactionFail) ||
 			(n.CompactionOnReject == CompactionInformThenOmit && (p.CompactionOnReject == CompactionLegacyOmit ||
-				(p.CompactionOnReject == CompactionInformThenOmit && n.CompactionHoldoutPercent < p.CompactionHoldoutPercent))) {
+				(p.CompactionOnReject == CompactionInformThenOmit && n.CompactionHoldoutPercent < p.CompactionHoldoutPercent)))) {
 			add(g, opaquestate.BehaviorCheckpointProtection)
 		}
-		if n.CurrentTaskOnReject == CurrentTaskFail && (p.CurrentTaskOnReject != CurrentTaskFail || n.CurrentTaskHoldoutPercent < p.CurrentTaskHoldoutPercent) {
+		taskFactory := n.CurrentTaskOnReject == factory.CurrentTaskOnReject && n.CurrentTaskHoldoutPercent == factory.CurrentTaskHoldoutPercent
+		if !taskFactory && n.CurrentTaskOnReject == CurrentTaskFail && (p.CurrentTaskOnReject != CurrentTaskFail || n.CurrentTaskHoldoutPercent < p.CurrentTaskHoldoutPercent) {
 			add(g, opaquestate.BehaviorCurrentTaskProtection)
 			add(g, opaquestate.BehaviorRootSlotProtection)
 		}
-		if p.GrokCompactFailedStatus != n.GrokCompactFailedStatus && n.GrokCompactFailedStatus == GrokCompactAsUpstream {
-			add(g, opaquestate.BehaviorGrokCompactTerminal)
-		}
-		if p.GeminiNativeMissingSignature != n.GeminiNativeMissingSignature && n.GeminiNativeMissingSignature == GeminiNativePreserve {
-			add(g, opaquestate.BehaviorGeminiNativeMissingSignature)
-		}
-		if p.GeminiBridgeSentinel != n.GeminiBridgeSentinel && n.GeminiBridgeSentinel == GeminiBridgeSentinelOff {
+		if n.GeminiBridgeProvenance && n.GeminiBridgeSentinel == GeminiBridgeSentinelOff &&
+			(!p.GeminiBridgeProvenance || p.GeminiBridgeSentinel != GeminiBridgeSentinelOff) {
 			add(g, opaquestate.BehaviorGeminiBridgeMissingSignature)
 		}
-		if n.ClaudeSignatureClock == ClaudeSignatureClockRequestBudget && rollout > 0 && (p.ClaudeSignatureClock != n.ClaudeSignatureClock || rollout > previousRollout) {
+		clockFactory := n.ClaudeSignatureClock == factory.ClaudeSignatureClock && rollout == factory.RolloutPercent
+		if !clockFactory && n.ClaudeSignatureClock == ClaudeSignatureClockRequestBudget && rollout > 0 && (p.ClaudeSignatureClock != n.ClaudeSignatureClock || rollout > previousRollout) {
 			add(g, opaquestate.BehaviorClaudeLateSignature)
 		}
 	}

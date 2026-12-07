@@ -17,10 +17,9 @@ import (
 
 func ptr[T any](v T) *T { return &v }
 
-// Defaults keep every behavior that preceded the section; only observation
-// (shadow classifier, marker detection, origin retry shadow) is on.
-func TestEncryptedStateDefaultsKeepPreviousBehavior(t *testing.T) {
-	d := Defaults().EncryptedState
+func TestLegacyEncryptedStateSettingsKeepPreviousBehavior(t *testing.T) {
+	d := LegacyEncryptedStateSettings()
+	require.False(t, d.GeminiBridgeProvenance)
 	require.Equal(t, CompactionLegacyOmit, d.CompactionOnReject)
 	require.Equal(t, CurrentTaskLegacyMarker, d.CurrentTaskOnReject)
 	require.Equal(t, GeminiBridgeSentinelOff, d.GeminiBridgeSentinel)
@@ -43,9 +42,42 @@ func TestEncryptedStateDefaultsKeepPreviousBehavior(t *testing.T) {
 		MaxGroupShareOfBaseline: 0.10, MaxChildTerminalPerGroup: 20}, d.ErrorBudget)
 	require.NotNil(t, d.GroupOverrides)
 	require.NotNil(t, d.LossyGrants)
-	require.NoError(t, Defaults().Validate())
+	s := Defaults()
+	s.EncryptedState = d
+	require.NoError(t, s.Validate())
+}
 
-	raw, err := json.Marshal(Defaults())
+func TestEncryptedStateDefaults(t *testing.T) {
+	d := Defaults()
+	require.Equal(t, EncryptedStateSettings{
+		GroupOverrides:               map[int64]EncryptedStateOverride{},
+		RolloutPercent:               100,
+		CompactionHoldoutPercent:     0,
+		CurrentTaskHoldoutPercent:    0,
+		MarkerDetection:              true,
+		Classifier:                   EncryptedClassifierShadow,
+		NegativeTTLSeconds:           3600,
+		NegativeTenantMaxItems:       4096,
+		NegativeGlobalMaxItems:       65536,
+		CompactionOnReject:           CompactionInformThenOmit,
+		CompactionNoticeTTLSeconds:   3600,
+		CurrentTaskOnReject:          CurrentTaskFail,
+		GeminiBridgeProvenance:       true,
+		GeminiBridgeSentinel:         GeminiBridgeSentinelLegacy,
+		GeminiNativeMissingSignature: GeminiNativePreserve,
+		GrokCompactFailedStatus:      GrokCompactAsUpstream,
+		ClaudeSignatureClock:         ClaudeSignatureClockRequestBudget,
+		OriginRetry:                  OriginRetryShadow,
+		IssuerWaitSeconds:            5,
+		CollabLosslessSend:           CollabLosslessSendOn,
+		ErrorBudget: ErrorBudgetSettings{Mode: ErrorBudgetObserve, WindowSeconds: 604800, MaxNewVisiblePerGroup: 5,
+			MaxGroupShareOfBaseline: 0.10, MaxChildTerminalPerGroup: 20},
+		LossyGrants: []LossyGrant{},
+	}, d.EncryptedState)
+	require.True(t, d.CollaborationPlaintext.ObserveCoverage)
+	require.NoError(t, d.Validate())
+
+	raw, err := json.Marshal(d)
 	require.NoError(t, err)
 	require.Contains(t, string(raw), `"encrypted_state":{"group_overrides":{},"rollout_percent":100`)
 	require.Contains(t, string(raw), `"lossy_grants":[]`)
@@ -59,6 +91,15 @@ func TestEncryptedStateDefaultsKeepPreviousBehavior(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 3, old.Budget.MaxAttempts)
 	require.Equal(t, DefaultEncryptedStateSettings(), old.EncryptedState)
+	require.True(t, old.CollaborationPlaintext.ObserveCoverage)
+
+	d.CollaborationPlaintext.ObserveCoverage = false
+	d.EncryptedState.GeminiBridgeProvenance = false
+	raw, err = json.Marshal(d)
+	require.NoError(t, err)
+	parsed, err = Parse(string(raw))
+	require.NoError(t, err)
+	require.Equal(t, d, parsed, "explicit opt-outs survive a reload")
 
 	// The master switch does not change encrypted_state.
 	off := Defaults()
@@ -71,7 +112,7 @@ func TestEncryptedStatePartialDocumentAndUnknownKeys(t *testing.T) {
 	s, err := Parse(`{"encrypted_state":{"classifier":"legacy","future_key":1,"group_overrides":{"7":{"origin_retry":"on","future":true}}}}`)
 	require.NoError(t, err, "stored documents tolerate unknown keys from newer versions")
 	require.Equal(t, EncryptedClassifierLegacy, s.EncryptedState.Classifier)
-	require.Equal(t, CompactionLegacyOmit, s.EncryptedState.CompactionOnReject)
+	require.Equal(t, CompactionInformThenOmit, s.EncryptedState.CompactionOnReject)
 	require.Equal(t, OriginRetryOn, *s.EncryptedState.GroupOverrides[7].OriginRetry)
 	require.Nil(t, s.EncryptedState.GroupOverrides[7].Classifier)
 
@@ -94,7 +135,7 @@ func TestEncryptedStateValidation(t *testing.T) {
 		`{"compaction_on_reject":"omit"}`:                                                "fail and omit are group overrides only",
 		`{"compaction_on_reject":""}`:                                                    "encrypted_state.compaction_on_reject must be",
 		`{"current_task_on_reject":"marker"}`:                                            "marker is a group override only",
-		`{"gemini_bridge_sentinel":"legacy_bridge"}`:                                     "legacy_bridge is a group override only",
+		`{"gemini_bridge_sentinel":"invalid"}`:                                           "gemini_bridge_sentinel must be off or legacy_bridge",
 		`{"gemini_native_missing_signature":"x"}`:                                        "gemini_native_missing_signature must be preserve or sentinel",
 		`{"grok_compact_failed_status":"completed"}`:                                     "grok_compact_failed_status must be as_upstream or legacy_completed",
 		`{"claude_signature_clock":"10s"}`:                                               "claude_signature_clock must be request_budget or fixed_10s",
@@ -201,6 +242,7 @@ func TestEncryptedStateOverrideCloneCoversEveryField(t *testing.T) {
 
 func TestEncryptedStateForGroupOverrides(t *testing.T) {
 	s := Defaults()
+	s.EncryptedState = LegacyEncryptedStateSettings()
 	s.EncryptedState.GroupOverrides[9] = EncryptedStateOverride{
 		MarkerDetection:              ptr(false),
 		Classifier:                   ptr(EncryptedClassifierLegacy),
@@ -250,6 +292,7 @@ func sessionsIn(t *testing.T, s Settings, group int64, pick func(EncryptedStateV
 
 func TestEncryptedStateExperimentBuckets(t *testing.T) {
 	s := Defaults()
+	s.EncryptedState = LegacyEncryptedStateSettings()
 	s.EncryptedState.GroupOverrides[64] = EncryptedStateOverride{
 		ClaudeSignatureClock: ptr(ClaudeSignatureClockRequestBudget),
 		OriginRetry:          ptr(OriginRetryOn),
@@ -300,6 +343,7 @@ func TestEncryptedStateExperimentBuckets(t *testing.T) {
 
 	// The configured control value never has a bucket.
 	defaults := Defaults()
+	defaults.EncryptedState = LegacyEncryptedStateSettings()
 	require.True(t, defaults.EncryptedStateFor(64, "s").ClaudeSignatureClockBucket.IsZero())
 	off := Defaults()
 	off.EncryptedState.OriginRetry = OriginRetryOff
@@ -309,6 +353,7 @@ func TestEncryptedStateExperimentBuckets(t *testing.T) {
 func TestEncryptedStateHoldoutAndGrants(t *testing.T) {
 	now := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
 	s := Defaults()
+	s.EncryptedState = LegacyEncryptedStateSettings()
 	s.EncryptedState.GroupOverrides[3] = EncryptedStateOverride{
 		CompactionOnReject:        ptr(CompactionInformThenOmit),
 		CurrentTaskOnReject:       ptr(CurrentTaskFail),
@@ -539,6 +584,7 @@ func TestEncryptedStateSharedHoldoutKeyIsGone(t *testing.T) {
 func TestEncryptedStateFromContext(t *testing.T) {
 	t.Cleanup(func() { Publish(Defaults()) })
 	s := Defaults()
+	s.EncryptedState = LegacyEncryptedStateSettings()
 	s.EncryptedState.GroupOverrides[11] = EncryptedStateOverride{ClaudeSignatureClock: ptr(ClaudeSignatureClockRequestBudget)}
 	s.EncryptedState.GroupOverrides[12] = EncryptedStateOverride{Classifier: ptr(EncryptedClassifierShadow)}
 	Publish(s)
@@ -554,7 +600,9 @@ func TestEncryptedStateFromContext(t *testing.T) {
 	require.Equal(t, ClaudeSignatureClockRequestBudget, v.ClaudeSignatureClock)
 
 	// Settings published after ingress do not change this request.
-	Publish(Defaults())
+	replacement := Defaults()
+	replacement.EncryptedState.ClaudeSignatureClock = ClaudeSignatureClockFixed10s
+	Publish(replacement)
 	require.Equal(t, ClaudeSignatureClockRequestBudget, EncryptedStateFrom(ctx).ClaudeSignatureClock)
 
 	// A request moved to an availability fallback group keeps its own group's values.
@@ -574,12 +622,11 @@ func TestEncryptedStateErrorMessagesNameTheSection(t *testing.T) {
 	require.True(t, strings.HasPrefix(err.Error(), "invalid gateway resilience settings: encrypted_state."))
 }
 
-// A save may not move a group that left a legacy value back to it, by any
-// route: the override itself, the inherited global value, a deleted override
-// or a replaced map. A deployment still on the legacy values is unaffected.
+// Legacy values can be restored by direct writes or inheritance.
 func TestEncryptedStateTransitions(t *testing.T) {
 	with := func(mutate func(e *EncryptedStateSettings)) Settings {
 		s := Defaults()
+		s.EncryptedState = LegacyEncryptedStateSettings()
 		mutate(&s.EncryptedState)
 		return s
 	}
@@ -594,60 +641,56 @@ func TestEncryptedStateTransitions(t *testing.T) {
 	cases := []struct {
 		name       string
 		prev, next Settings
-		problem    string // "" means allowed
 	}{
-		{"first deployment", Defaults(), Defaults(), ""},
-		{"legacy group override on a legacy deployment", Defaults(), with(grok(4, GrokCompactLegacyCompleted)), ""},
-		{"switch a group", Defaults(), with(grok(4, GrokCompactAsUpstream)), ""},
-		{"write legacy back", with(grok(4, GrokCompactAsUpstream)), with(grok(4, GrokCompactLegacyCompleted)), "group 4 already report failed compactions as_upstream"},
-		{"delete the override", with(grok(4, GrokCompactAsUpstream)), with(none), "group 4 already report"},
+		{"first deployment", Defaults(), Defaults()},
+		{"legacy group override on a legacy deployment", with(none), with(grok(4, GrokCompactLegacyCompleted))},
+		{"switch a group", with(none), with(grok(4, GrokCompactAsUpstream))},
+		{"write legacy back", with(grok(4, GrokCompactAsUpstream)), with(grok(4, GrokCompactLegacyCompleted))},
+		{"delete the override", with(grok(4, GrokCompactAsUpstream)), with(none)},
 		{"replace the map", with(grok(4, GrokCompactAsUpstream)), with(func(e *EncryptedStateSettings) {
 			e.GroupOverrides = map[int64]EncryptedStateOverride{5: {Classifier: ptr(EncryptedClassifierLegacy)}}
-		}), "group 4 already report"},
+		})},
 		{"override another key only", with(grok(4, GrokCompactAsUpstream)), with(func(e *EncryptedStateSettings) {
 			e.GroupOverrides[4] = EncryptedStateOverride{Classifier: ptr(EncryptedClassifierLegacy)}
-		}), "group 4 already report"},
+		})},
 		{"global back to legacy", with(func(e *EncryptedStateSettings) { e.GrokCompactFailedStatus = GrokCompactAsUpstream }),
-			with(none), "groups without an override already report"},
+			with(none)},
 		{"inherited value overridden with legacy", with(func(e *EncryptedStateSettings) { e.GrokCompactFailedStatus = GrokCompactAsUpstream }),
 			with(func(e *EncryptedStateSettings) {
 				e.GrokCompactFailedStatus = GrokCompactAsUpstream
 				grok(9, GrokCompactLegacyCompleted)(e)
-			}), "group 9 already report"},
+			})},
 		{"global moves while a group keeps legacy", with(grok(4, GrokCompactLegacyCompleted)), with(func(e *EncryptedStateSettings) {
 			e.GrokCompactFailedStatus = GrokCompactAsUpstream
 			grok(4, GrokCompactLegacyCompleted)(e)
-		}), ""},
+		})},
 		{"compaction back to legacy", with(func(e *EncryptedStateSettings) {
 			e.GroupOverrides[3] = EncryptedStateOverride{CompactionOnReject: ptr(CompactionInformThenOmit)}
 		}), with(func(e *EncryptedStateSettings) {
 			e.GroupOverrides[3] = EncryptedStateOverride{CompactionOnReject: ptr(CompactionLegacyOmit)}
-		}), "compaction_on_reject: group 3 already left legacy_omit"},
+		})},
 		{"compaction pinned or lossy with a grant", with(func(e *EncryptedStateSettings) {
 			e.GroupOverrides[3] = EncryptedStateOverride{CompactionOnReject: ptr(CompactionInformThenOmit)}
 		}), with(func(e *EncryptedStateSettings) {
 			e.GroupOverrides[3] = EncryptedStateOverride{CompactionOnReject: ptr(CompactionOmit)}
-		}), ""},
+		})},
 		{"compaction global back to legacy", with(func(e *EncryptedStateSettings) { e.CompactionOnReject = CompactionInformThenOmit }),
-			with(none), "groups without an override already left legacy_omit"},
+			with(none)},
 		{"current task back to legacy", with(func(e *EncryptedStateSettings) {
 			e.GroupOverrides[6] = EncryptedStateOverride{CurrentTaskOnReject: ptr(CurrentTaskMarker)}
-		}), with(none), "current_task_on_reject: group 6 already left legacy_marker"},
+		}), with(none)},
 		{"current task to marker", with(func(e *EncryptedStateSettings) { e.CurrentTaskOnReject = CurrentTaskFail }),
 			with(func(e *EncryptedStateSettings) {
 				e.CurrentTaskOnReject = CurrentTaskFail
 				e.GroupOverrides[6] = EncryptedStateOverride{CurrentTaskOnReject: ptr(CurrentTaskMarker)}
-			}), ""},
+			})},
 	}
 	for _, c := range cases {
-		err := CheckEncryptedStateTransition(c.prev, c.next)
-		if c.problem == "" {
-			require.NoError(t, err, c.name)
-			continue
-		}
-		require.ErrorContains(t, err, c.problem, c.name)
-		var verr *ValidationError
-		require.ErrorAs(t, err, &verr, c.name)
+		t.Run(c.name, func(t *testing.T) {
+			require.NoError(t, c.prev.Validate())
+			require.NoError(t, c.next.Validate())
+			require.NoError(t, CheckEncryptedStateTransition(c.prev, c.next))
+		})
 	}
 }
 
@@ -660,7 +703,8 @@ func TestEncryptedStateStoredOriginRetryOn(t *testing.T) {
 	require.NoError(t, err, "a stored on loads; the rest of the document is not lost")
 	require.Equal(t, OriginRetryOn, s.EncryptedState.OriginRetry)
 	require.Equal(t, OriginRetryOn, *s.EncryptedState.GroupOverrides[7].OriginRetry)
-	shadow := Defaults()
+	shadow := s.Clone()
+	shadow.EncryptedState.OriginRetry = OriginRetryShadow
 	for _, g := range []int64{0, 7, 9} {
 		for i := 0; i < 200; i++ {
 			session := fmt.Sprintf("session-%d", i)
@@ -693,10 +737,10 @@ func TestEncryptedStateStoredOriginRetryOn(t *testing.T) {
 	require.NoError(t, CheckEncryptedStateTransition(s, fixed))
 }
 
-func TestGeminiSignatureSettingsRequireGroupOptIn(t *testing.T) {
-	s, err := Parse(`{"encrypted_state":{"gemini_native_missing_signature":"preserve","group_overrides":{
+func TestGeminiSignatureSettingsInheritGlobalPolicy(t *testing.T) {
+	s, err := Parse(`{"encrypted_state":{"gemini_native_missing_signature":"preserve","gemini_bridge_provenance":true,"gemini_bridge_sentinel":"legacy_bridge","group_overrides":{
 		"1":{"gemini_bridge_provenance":true,"gemini_bridge_sentinel":"legacy_bridge","gemini_native_missing_signature":"preserve"},
-		"2":{"gemini_bridge_provenance":false,"gemini_native_missing_signature":"sentinel"},
+		"2":{"gemini_bridge_provenance":false,"gemini_bridge_sentinel":"off","gemini_native_missing_signature":"sentinel"},
 		"3":{"gemini_bridge_sentinel":"legacy_bridge"}
 	}}}`)
 	require.NoError(t, err)
@@ -704,11 +748,16 @@ func TestGeminiSignatureSettingsRequireGroupOptIn(t *testing.T) {
 	require.True(t, on.GeminiBridgeProvenance)
 	require.True(t, on.GeminiNativePreserveForGroup)
 	require.Equal(t, GeminiBridgeSentinelLegacy, on.GeminiBridgeSentinel)
-	for _, id := range []int64{0, 2, 3, 4} {
+	for _, id := range []int64{0, 3, 4} {
 		view := s.EncryptedStateFor(id, "")
-		require.False(t, view.GeminiBridgeProvenance)
-		require.False(t, view.GeminiNativePreserveForGroup)
+		require.True(t, view.GeminiBridgeProvenance)
+		require.True(t, view.GeminiNativePreserveForGroup)
+		require.Equal(t, GeminiBridgeSentinelLegacy, view.GeminiBridgeSentinel)
 	}
+	legacy := s.EncryptedStateFor(2, "")
+	require.False(t, legacy.GeminiBridgeProvenance)
+	require.False(t, legacy.GeminiNativePreserveForGroup)
+	require.Equal(t, GeminiBridgeSentinelOff, legacy.GeminiBridgeSentinel)
 	clone := s.Clone()
 	*clone.EncryptedState.GroupOverrides[1].GeminiBridgeProvenance = false
 	require.True(t, s.EncryptedStateFor(1, "").GeminiBridgeProvenance)

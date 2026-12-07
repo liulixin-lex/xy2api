@@ -20,7 +20,9 @@ const testLossyGrant = `{"group_id":4,"category":"compaction_omit","max_count":3
 func TestUpdateResilienceSettingsEncryptedState(t *testing.T) {
 	orig := resilience.Current().Clone()
 	t.Cleanup(func() { resilience.Publish(orig) })
-	resilience.Publish(resilience.Defaults())
+	initial := resilience.Defaults()
+	initial.EncryptedState.ClaudeSignatureClock = resilience.ClaudeSignatureClockFixed10s
+	resilience.Publish(initial)
 	live := resilience.Current()
 	h := NewResilienceHandler(service.NewResilienceService(nil, nil))
 

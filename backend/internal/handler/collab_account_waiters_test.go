@@ -62,6 +62,7 @@ func TestCollabRegressionOriginalAccountWaiters(t *testing.T) {
 		}
 	})
 	cfg := resilience.Defaults()
+	cfg.EncryptedState = resilience.LegacyEncryptedStateSettings()
 	cfg.Collab.Ladder = true
 	cfg.Collab.LosslessFirst = true
 	c := collabSafetyCase(t, "task_then_reasoning_elsewhere/pass_false/stream_true/attempts_4")

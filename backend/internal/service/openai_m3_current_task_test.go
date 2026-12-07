@@ -41,9 +41,35 @@ func childM3Attempt(t *testing.T, svc *OpenAIGatewayService, items string) (*ope
 func childTaskSettings(t *testing.T, mode resilience.CurrentTaskOnRejectMode, grants ...resilience.LossyGrant) {
 	t.Helper()
 	withResilienceSettings(t, func(s *resilience.Settings) {
+		s.EncryptedState = resilience.LegacyEncryptedStateSettings()
 		s.EncryptedState.GroupOverrides = map[int64]resilience.EncryptedStateOverride{18: {CurrentTaskOnReject: &mode}}
 		s.EncryptedState.LossyGrants = grants
 	})
+}
+
+func TestChildTaskM3UsesGlobalPolicyAndGroupRollback(t *testing.T) {
+	withResilienceSettings(t, func(s *resilience.Settings) {
+		s.EncryptedState.CurrentTaskOnReject = resilience.CurrentTaskFail
+	})
+	a, req, body := childM3Attempt(t, &OpenAIGatewayService{}, childInstruction)
+	policy := openAIM3TaskPolicyFrom(req.ctx)
+	require.Equal(t, resilience.CurrentTaskFail, policy.decision.Configured)
+	err := a.learn(req.ctx, body, []byte(childNamedError), extractUpstreamErrorMessage([]byte(childNamedError)), 400, 0)
+	var terminal *OpenAIM3TaskRejection
+	require.ErrorAs(t, err, &terminal, "global fail protects identified child tasks")
+
+	withResilienceSettings(t, func(s *resilience.Settings) {
+		mode := resilience.CurrentTaskLegacyMarker
+		s.EncryptedState.GroupOverrides[18] = resilience.EncryptedStateOverride{CurrentTaskOnReject: &mode}
+	})
+	a, req, body = childM3Attempt(t, &OpenAIGatewayService{}, childInstruction)
+	policy = openAIM3TaskPolicyFrom(req.ctx)
+	require.Equal(t, resilience.CurrentTaskLegacyMarker, policy.decision.Configured)
+	require.False(t, policy.enforcing(), "an explicit legacy group override keeps the previous repair")
+	err = a.learn(req.ctx, body, []byte(childNamedError), extractUpstreamErrorMessage([]byte(childNamedError)), 400, 0)
+	var repair *openAIRequestRepairSignal
+	require.ErrorAs(t, err, &repair)
+	require.JSONEq(t, openAIM3Placeholder, gjson.GetBytes(repair.next, "input.0.content.0").Raw)
 }
 
 func TestChildTaskM3Selection(t *testing.T) {

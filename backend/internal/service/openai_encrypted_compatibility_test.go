@@ -125,6 +125,9 @@ func TestEncryptedCompatibilityRepairBudget(t *testing.T) {
 }
 
 func TestEncryptedCompatibilityBridgeRotatedCredential(t *testing.T) {
+	withResilienceSettings(t, func(s *resilience.Settings) {
+		s.EncryptedState.CollabLosslessSend = resilience.CollabLosslessSendOff
+	})
 	up := &httpUpstreamRecorder{responses: []*http.Response{newOpenAIUpstreamErrorResponse(400, `{"error":{"code":"invalid_encrypted_content","message":"The encrypted content could not be verified"}}`), webSearchSuccessStream("resp_ok")}}
 	svc := newOpenAIImageGenerationControlTestService(up)
 	svc.cfg.JWT.Secret = "fixture-secret"

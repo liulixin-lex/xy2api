@@ -14,15 +14,15 @@ import (
 )
 
 type geminiBridgePolicy struct {
-	provenance  bool
-	legacyGroup bool
+	provenance   bool
+	legacyBridge bool
 }
 
 func geminiBridgePolicyFrom(ctx context.Context) geminiBridgePolicy {
 	view := resilience.GeminiSignatureViewFrom(ctx)
 	return geminiBridgePolicy{
-		provenance:  view.GeminiBridgeProvenance,
-		legacyGroup: view.GeminiBridgeSentinel == resilience.GeminiBridgeSentinelLegacy,
+		provenance:   view.GeminiBridgeProvenance,
+		legacyBridge: view.GeminiBridgeSentinel == resilience.GeminiBridgeSentinelLegacy,
 	}
 }
 
@@ -50,7 +50,7 @@ func (p geminiBridgePolicy) transformAntigravity(req *antigravity.ClaudeRequest,
 func (p geminiBridgePolicy) finishCalls(body []byte, account *Account, model string, changes *geminiBridgeChanges) []byte {
 	mode := fillGeminiFirstCallSignature
 	if p.provenance {
-		if !p.legacyGroup || !geminiLegacyBridgeEndpoint(account, model) {
+		if !p.legacyBridge || !geminiLegacyBridgeEndpoint(account, model) {
 			return body
 		}
 		mode = fillGeminiCurrentTurnFirstCall

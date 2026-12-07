@@ -34,6 +34,7 @@ func observeOriginalReplay(t *testing.T, inspect func([]byte)) {
 func TestCollabOriginalTerminalSend(t *testing.T) {
 	collabSafetyReplay(t)
 	snapshot := resilience.Defaults()
+	snapshot.EncryptedState = resilience.LegacyEncryptedStateSettings()
 	snapshot.EncryptedState.CollabLosslessSend = resilience.CollabLosslessSendOn
 	c := collabSafetyCase(t, "unnamed_task/pass_false/stream_false/attempts_4")
 	c.Identity = "child"
@@ -45,7 +46,9 @@ func TestCollabOriginalTerminalSend(t *testing.T) {
 	var received []string
 	observeOriginalReplay(t, func(body []byte) { received = append(received, gjson.GetBytes(body, "input").Raw) })
 	sent := resilience.OpaqueStateHealthCount(resilience.OpaqueCountCollabOriginalSent)
-	before := runCollaborationReplay(t, c, resilience.Defaults()).Turns[0]
+	beforeSettings := resilience.Defaults()
+	beforeSettings.EncryptedState = resilience.LegacyEncryptedStateSettings()
+	before := runCollaborationReplay(t, c, beforeSettings).Turns[0]
 	require.False(t, before.Success)
 	got := runCollaborationReplay(t, c, snapshot).Turns[0]
 	require.True(t, got.Success, "sends=%+v, code=%s", got.Sends, got.Code)
@@ -63,6 +66,7 @@ func TestCollabOriginalFailureRestoresTerminal(t *testing.T) {
 	collabSafetyReplay(t)
 	observeOriginalReplay(t, nil)
 	on := resilience.Defaults()
+	on.EncryptedState = resilience.LegacyEncryptedStateSettings()
 	on.EncryptedState.CollabLosslessSend = resilience.CollabLosslessSendOn
 	for _, tc := range []struct {
 		name   string
@@ -80,7 +84,9 @@ func TestCollabOriginalFailureRestoresTerminal(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			c := collabSafetyCase(t, "unnamed_task/pass_false/stream_false/attempts_4")
 			tc.change(&c)
-			old := runCollaborationReplay(t, c, resilience.Defaults()).Turns[0]
+			oldSettings := resilience.Defaults()
+			oldSettings.EncryptedState = resilience.LegacyEncryptedStateSettings()
+			old := runCollaborationReplay(t, c, oldSettings).Turns[0]
 			got := runCollaborationReplay(t, c, on).Turns[0]
 			require.Equal(t, old.Status, got.Status)
 			require.Equal(t, old.Events, got.Events)
@@ -99,6 +105,7 @@ func TestCollabOriginalFirstChildTurnGroupGate(t *testing.T) {
 	observeOriginalReplay(t, nil)
 	on := resilience.CollabLosslessSendOn
 	cfg := resilience.Defaults()
+	cfg.EncryptedState = resilience.LegacyEncryptedStateSettings()
 	c := collabSafetyCase(t, "unnamed_task/pass_false/stream_false/attempts_4")
 	c.Second = nil
 	c.Identity = "child"
@@ -123,6 +130,7 @@ func TestCollabOriginalToolPairEligibility(t *testing.T) {
 	collabSafetyReplay(t)
 	observeOriginalReplay(t, nil)
 	on := resilience.Defaults()
+	on.EncryptedState = resilience.LegacyEncryptedStateSettings()
 	on.EncryptedState.CollabLosslessSend = resilience.CollabLosslessSendOn
 	const key = `"call_fixture"`
 	call := func(id string) json.RawMessage {
@@ -155,7 +163,9 @@ func TestCollabOriginalToolPairEligibility(t *testing.T) {
 			c := collabSafetyCase(t, "unnamed_task/pass_false/stream_false/attempts_4")
 			c.Identity, c.Second = "child", nil
 			c.Items = append(c.Items, tc.items...)
-			before := runCollaborationReplay(t, c, resilience.Defaults()).Turns[0]
+			beforeSettings := resilience.Defaults()
+			beforeSettings.EncryptedState = resilience.LegacyEncryptedStateSettings()
+			before := runCollaborationReplay(t, c, beforeSettings).Turns[0]
 			require.Equal(t, http.StatusBadRequest, before.Status)
 			require.Len(t, before.Sends, 1)
 			got := runCollaborationReplay(t, c, on).Turns[0]
@@ -189,6 +199,7 @@ func TestCollabOriginalLastAccountSlot(t *testing.T) {
 	c := collabSafetyCase(t, "unnamed_task/pass_false/stream_false/attempts_4")
 	c.Identity, c.Second, c.SecondConcurrency = "child", nil, 1
 	on := resilience.Defaults()
+	on.EncryptedState = resilience.LegacyEncryptedStateSettings()
 	on.EncryptedState.CollabLosslessSend = resilience.CollabLosslessSendOn
 	got := runCollaborationReplay(t, c, on).Turns[0]
 	t.Logf("upstream sends=%d, status=%d, slots held at retry=%d", len(got.Sends), got.Status, held)

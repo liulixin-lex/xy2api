@@ -59,7 +59,7 @@ func TestGeminiNativeSignaturePolicyByGroup(t *testing.T) {
 		name, override string
 		preserve       bool
 	}{
-		{"default", `{}`, false},
+		{"global preserve", `{}`, true},
 		{"explicit sentinel", `{"gemini_native_missing_signature":"sentinel"}`, false},
 		{"preserve", `{"gemini_native_missing_signature":"preserve"}`, true},
 	} {
@@ -119,9 +119,10 @@ func TestGeminiBridgeSignaturePolicyByGroup(t *testing.T) {
 		old, current          string
 		customEndpoint        bool
 	}{
-		{"default", geminiPolicyTestModel, `{}`, geminiDummyThoughtSignature, geminiDummyThoughtSignature, false},
-		{"legacy value alone", geminiPolicyTestModel, `{"gemini_bridge_sentinel":"legacy_bridge"}`, geminiDummyThoughtSignature, geminiDummyThoughtSignature, false},
-		{"preserve", geminiPolicyTestModel, `{"gemini_bridge_provenance":true}`, "", "", false},
+		{"global provenance and legacy bridge", geminiPolicyTestModel, `{}`, "", geminiDummyThoughtSignature, false},
+		{"legacy defaults", geminiPolicyTestModel, `{"gemini_bridge_provenance":false,"gemini_bridge_sentinel":"off"}`, geminiDummyThoughtSignature, geminiDummyThoughtSignature, false},
+		{"legacy value alone", geminiPolicyTestModel, `{"gemini_bridge_provenance":false,"gemini_bridge_sentinel":"legacy_bridge"}`, geminiDummyThoughtSignature, geminiDummyThoughtSignature, false},
+		{"preserve", geminiPolicyTestModel, `{"gemini_bridge_provenance":true,"gemini_bridge_sentinel":"off"}`, "", "", false},
 		{"authorized", geminiPolicyTestModel, `{"gemini_bridge_provenance":true,"gemini_bridge_sentinel":"legacy_bridge"}`, "", geminiDummyThoughtSignature, false},
 		{"optional", "gemini-2.5-pro", `{"gemini_bridge_provenance":true,"gemini_bridge_sentinel":"legacy_bridge"}`, "", "", false},
 		{"unverified endpoint", geminiPolicyTestModel, `{"gemini_bridge_provenance":true,"gemini_bridge_sentinel":"legacy_bridge"}`, "", "", true},
@@ -151,7 +152,7 @@ func TestGeminiBridgeSignaturePolicyByGroup(t *testing.T) {
 
 func TestGeminiBridgeMissingSignatureUsesLegacyRetry(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		ctx, recorder := geminiPolicyFixtureContext(t, `{"gemini_bridge_provenance":true}`)
+		ctx, recorder := geminiPolicyFixtureContext(t, `{"gemini_bridge_provenance":true,"gemini_bridge_sentinel":"off"}`)
 		body := []byte(`{"model":"gemini-3.1-pro-preview","max_tokens":512,"messages":[{"role":"user","content":"run"},{"role":"assistant","content":[{"type":"tool_use","id":"call","name":"f","input":{}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"call","content":"ok"}]}]}`)
 		upstream := geminiPolicyFixtureUpstream(http.StatusBadRequest, geminiPolicyMissingReply)
 		svc := &GeminiMessagesCompatService{cfg: &config.Config{}, httpUpstream: upstream}
@@ -173,7 +174,7 @@ func TestGeminiBridgeMissingSignatureUsesLegacyRetry(t *testing.T) {
 func TestGeminiChatSignatureCarrierByGroup(t *testing.T) {
 	for _, antigravity := range []bool{false, true} {
 		for _, tc := range []struct{ name, override, source, want string }{
-			{"default", `{}`, "opaque-original", geminiDummyThoughtSignature},
+			{"legacy", `{"gemini_bridge_provenance":false}`, "opaque-original", geminiDummyThoughtSignature},
 			{"original", `{"gemini_bridge_provenance":true}`, "opaque-original", "opaque-original"},
 			{"placeholder", `{"gemini_bridge_provenance":true}`, geminiDummyThoughtSignature, geminiDummyThoughtSignature},
 		} {

@@ -12,11 +12,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// withResilienceSettings publishes s for the duration of a test.
+// withResilienceSettings starts behavior-specific tests from the previous
+// encrypted-state policy unless they explicitly opt into values under test.
 func withResilienceSettings(t *testing.T, mutate func(*resilience.Settings)) {
 	t.Helper()
 	orig := *resilience.Current()
 	s := resilience.Defaults()
+	s.EncryptedState = resilience.LegacyEncryptedStateSettings()
+	s.CollaborationPlaintext.ObserveCoverage = false
 	if mutate != nil {
 		mutate(&s)
 	}

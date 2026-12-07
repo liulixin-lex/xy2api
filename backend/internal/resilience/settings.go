@@ -165,7 +165,7 @@ type SwitchSettings struct {
 // CollaborationPlaintextSettings opts verified upstream models into the Codex
 // collaboration plaintext channel. Models are final, mapped upstream names.
 type CollaborationPlaintextSettings struct {
-	ObserveCoverage bool     `json:"observe_coverage,omitempty"`
+	ObserveCoverage bool     `json:"observe_coverage"`
 	Enabled         bool     `json:"enabled"`
 	Models          []string `json:"models"`
 }
@@ -305,7 +305,7 @@ func Defaults() Settings {
 		LastResort:             SwitchSettings{Enabled: true},
 		AnthropicLatencyHold:   SwitchSettings{Enabled: true},
 		SameSiteHold:           SwitchSettings{Enabled: true},
-		CollaborationPlaintext: CollaborationPlaintextSettings{Models: []string{}},
+		CollaborationPlaintext: CollaborationPlaintextSettings{ObserveCoverage: true, Models: []string{}},
 		Balance:                BalanceSettings{Enabled: true, PauseSeconds: 300},
 		// Of attempts still silent at 20s in 48 h of production data, about half
 		// remained silent at 30s and one tenth at 60s; fresh attempts on healthy

@@ -207,6 +207,7 @@ func TestClaudeLateSignatureFixAcceptsUnknownOpeningEvent(t *testing.T) {
 
 func TestClaudeSignatureClockFixedFastPathWithOtherGroupOverride(t *testing.T) {
 	withResilienceSettings(t, func(s *resilience.Settings) {
+		s.EncryptedState = resilience.LegacyEncryptedStateSettings()
 		mode := resilience.ClaudeSignatureClockRequestBudget
 		s.EncryptedState.GroupOverrides = map[int64]resilience.EncryptedStateOverride{99: {ClaudeSignatureClock: &mode}}
 	})

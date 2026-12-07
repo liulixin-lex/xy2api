@@ -25,6 +25,7 @@ const claudeClockLate = 10100 * time.Millisecond
 func useClaudeRequestBudget(t *testing.T) {
 	t.Helper()
 	withResilienceSettings(t, func(s *resilience.Settings) {
+		s.EncryptedState = resilience.LegacyEncryptedStateSettings()
 		s.EncryptedState.ClaudeSignatureClock = resilience.ClaudeSignatureClockRequestBudget
 		s.Budget.AnthropicFirstEventTimeoutSeconds = 15
 	})
