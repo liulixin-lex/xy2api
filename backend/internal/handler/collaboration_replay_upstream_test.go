@@ -18,6 +18,9 @@ import (
 	"github.com/tidwall/gjson"
 )
 
+// inspectReplayWire sees the immutable bytes read by the synthetic upstream.
+var inspectReplayWire func(*http.Request, []byte)
+
 type replayUpstream struct {
 	mu          sync.Mutex
 	accountBase int64
@@ -132,6 +135,9 @@ func (u *replayUpstream) Do(req *http.Request, _ string, id int64, _ int) (resul
 	body, err := io.ReadAll(req.Body)
 	if err != nil {
 		return nil, err
+	}
+	if inspectReplayWire != nil {
+		inspectReplayWire(req, body)
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()

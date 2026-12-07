@@ -20,6 +20,7 @@ func TestCollabOrderingPreservesCandidatesAndRound(t *testing.T) {
 	}}
 	candidates := []int64{9, 1, 2, 8}
 	accounts := map[int64]CollabDigest{1: "issuer", 2: "reader"}
+	require.Equal(t, []int64{2, 1, 9, 8}, OrderCollabOriginalCandidates(candidates, accounts, []CollabRoutingItem{item}, now))
 	ordered := OrderCollabFailoverCandidates(&settings, candidates, accounts, []CollabRoutingItem{item}, now)
 	require.Equal(t, []int64{2, 1, 9, 8}, ordered)
 	require.Equal(t, []int64{9, 1, 2, 8}, candidates)

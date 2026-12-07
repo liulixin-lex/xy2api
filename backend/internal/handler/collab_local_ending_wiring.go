@@ -9,7 +9,7 @@ import (
 )
 
 func (h *OpenAIGatewayHandler) wireCollabLocalEnding(seam *collabSeam) {
-	if seam == nil {
+	if seam == nil || seam.singleOriginal {
 		return
 	}
 	seam.terminalRejected = h.gatewayService.RecordOpenAICollabTerminalRejected

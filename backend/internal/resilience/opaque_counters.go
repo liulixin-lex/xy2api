@@ -41,11 +41,15 @@ const (
 	countExportEmpty
 	countExportFailed
 	countDropped
+	countPlaintextDeclared
+	countPlaintextUndeclaredEvidence
+	countPlaintextNoEvidence
+	countPlaintextApplied
 	numOpaqueCounters
 )
 
 var opaqueCounterNames = [numOpaqueCounters]string{"entries", "turn_failed", "with_opaque", "census_partial", "census_unknown",
-	"census_none", "exported", "export_empty", "export_failed", "dropped"}
+	"census_none", "exported", "export_empty", "export_failed", "dropped", "plaintext_declared", "plaintext_undeclared_evidence", "plaintext_no_evidence", "plaintext_applied"}
 
 const opaqueCountWindow = time.Minute
 
@@ -67,6 +71,21 @@ func opaquePlatformIndex(p opaquestate.Platform) int {
 
 func countOpaqueTurn(p opaquestate.Platform, c opaqueCounter) {
 	opaqueCounts[opaquePlatformIndex(p)][c].Add(1)
+}
+
+// CountCollabPlaintextEntry counts each classified admission and the first
+// rewritten send separately, without allocating metric detail keys.
+func CountCollabPlaintextEntry(platform opaquestate.Platform, p opaquestate.PlaintextEntry) {
+	switch {
+	case p.Applied && p.Class == opaquestate.PlaintextDeclared:
+		countOpaqueTurn(platform, countPlaintextApplied)
+	case p.Class == opaquestate.PlaintextDeclared:
+		countOpaqueTurn(platform, countPlaintextDeclared)
+	case p.Class == opaquestate.PlaintextUndeclaredEvidence:
+		countOpaqueTurn(platform, countPlaintextUndeclaredEvidence)
+	case p.Class == opaquestate.PlaintextNoEvidence:
+		countOpaqueTurn(platform, countPlaintextNoEvidence)
+	}
 }
 
 // OpaqueStateCounter is a process-wide health counter of the observation.
@@ -101,13 +120,18 @@ const (
 	// such a claim (its facts were not recorded).
 	OpaqueCountFrameWriteUnconfirmed
 	OpaqueCountFrameWriteClaimedLate
+	OpaqueCountCollabOriginalEntered
+	OpaqueCountCollabOriginalSent
+	OpaqueCountCollabOriginalDelivered
+	OpaqueCountCollabRecordRouted
 	numOpaqueStateCounters
 )
 
 var opaqueStateCounterNames = [numOpaqueStateCounters]string{"fault_plan", "fault_transport", "fault_frame",
 	"fault_ingress", "fault_turn", "fault_export", "fault_settle", "fault_conversion", "fault_count_writer",
 	"fault_service", "late_waiver", "storage_refused_size", "storage_refused_invalid", "storage_refused_decode",
-	"storage_null_retry", "storage_null_retry_failed", "frame_write_unconfirmed", "frame_write_claimed_late"}
+	"storage_null_retry", "storage_null_retry_failed", "frame_write_unconfirmed", "frame_write_claimed_late",
+	"collab_lossless_entered", "collab_lossless_send", "collab_lossless_delivered", "collab_record_routed"}
 
 var opaqueStateCounters [numOpaqueStateCounters]atomic.Int64
 

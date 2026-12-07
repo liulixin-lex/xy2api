@@ -14,6 +14,9 @@ func beginCollabWiredSend(ctx context.Context, body []byte) {
 	if request == nil {
 		return
 	}
+	if request.coverage != nil && request.attempt != nil && request.attempt.applied {
+		request.coverage.dispatched()
+	}
 	request.sealSend()
 	request.state.CurrentBody = body
 	beginOpenAICollabResponse(ctx)

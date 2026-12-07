@@ -5,7 +5,10 @@ import "bytes"
 // Charge conservative linear bounds for span readers, and charge each search
 // and fixed-size comparison separately. No observation can borrow another
 // request's budget. Exhaustion unwinds only to inspectCollabIngress.
-type collabIngressBudget struct{ remaining int64 }
+type collabIngressBudget struct {
+	remaining    int64
+	observeTasks bool
+}
 type collabIngressExhausted struct{}
 
 func (b *collabIngressBudget) spend(work int64) {
@@ -18,7 +21,7 @@ func (b *collabIngressBudget) spend(work int64) {
 func (b *collabIngressBudget) fields(raw []byte) collabIngressFieldSet {
 	// Includes the span walk and the fixed inventory of key comparisons.
 	b.spend(32 * int64(len(raw)))
-	return collabIngressFields(raw)
+	return collabIngressFields(raw, b.observeTasks)
 }
 
 func (b *collabIngressBudget) each(raw []byte, visit func(key, value []byte)) {
@@ -64,10 +67,10 @@ func (b *collabIngressBudget) functionName(raw []byte) (name []byte) {
 // This is a span reader for already validated JSON, not a second validator.
 // Strings remain borrowed raw slices; no request string is copied or unescaped.
 type collabIngressFieldSet struct {
-	typ, name, namespace, function, tools, role, content, output, encrypted, text, input, response []byte
+	typ, name, namespace, function, tools, role, content, output, encrypted, text, input, response, encryptedArgs []byte
 }
 
-func collabIngressFields(raw []byte) (fields collabIngressFieldSet) {
+func collabIngressFields(raw []byte, observeTasks bool) (fields collabIngressFieldSet) {
 	if !collabRawObject(raw) {
 		return
 	}
@@ -98,6 +101,8 @@ func collabIngressFields(raw []byte) (fields collabIngressFieldSet) {
 			dst = &fields.input
 		case collabStringEqual(key, "response"):
 			dst = &fields.response
+		case observeTasks && collabStringEqual(key, "encrypted_function_args"):
+			dst = &fields.encryptedArgs
 		}
 		if dst != nil && *dst == nil {
 			*dst = value

@@ -32,7 +32,9 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		WriteBackgroundError(c, err)
 		return nil, err
 	}
-	if request := openAICollabRequestFrom(ctx); request != nil {
+	single := collabSingleAttemptFrom(ctx)
+	collabRequest := openAICollabRequestFrom(ctx)
+	if request := collabRequest; request != nil {
 		request.gateway = s
 		defer request.sealSend()
 	}
@@ -235,6 +237,9 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	}
 	passthroughEnabled := account.IsOpenAIPassthroughEnabled()
 	compactPath := isOpenAIResponsesCompactPath(c)
+	if request := collabRequest; request != nil && request.coverage != nil {
+		request.coverage.route(c, account, validationModel, wsDecision.Transport, passthroughEnabled, compactPath, !legacyUsesNativeResponses)
+	}
 	if shouldFlattenOpenAIResponsesNamespaces(account, wsDecision.Transport, passthroughEnabled, compactPath) {
 		body, err = flattenOpenAIResponsesNamespaces(c, body)
 		if err != nil {
@@ -307,7 +312,11 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	if account.IsOpenCodeGo() && IsOpenCodeUnsupportedModel(routingModel) {
 		return nil, writeOpenCodeUnsupportedModelError(c, false, routingModel)
 	}
-	switch s.resolveUpstreamProtocolFor(ctx, account, APIProtocolResponses, routingModel) {
+	upstreamProtocol := s.resolveUpstreamProtocolFor(ctx, account, APIProtocolResponses, routingModel)
+	if single != nil && (upstreamProtocol != APIProtocolResponses || wsDecision.Transport != OpenAIUpstreamTransportHTTPSSE || passthroughEnabled) {
+		return nil, errCollabSingleUnavailable
+	}
+	switch upstreamProtocol {
 	case APIProtocolAnthropic:
 		// Responses 客户端 × Anthropic 上游：转成 Anthropic 请求走原生端点。不能落到
 		// raw-CC 分支——其 URL 构造会把 anthropic base 当 CC base 用。
@@ -1152,8 +1161,12 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	}
 
 	// Native Responses HTTP only; each attempt freezes its own restore plan.
-	collabEligible := openAICollaborationEligible(c, account, upstreamModel, wsDecision.Transport, passthroughEnabled, compactPath, compatMessagesBridge)
+	collabSkip := openAICollaborationSkip(c, account, upstreamModel, wsDecision.Transport, passthroughEnabled, compactPath, compatMessagesBridge)
+	collabEligible := collabSkip.IsZero()
 	collabBody, collabAttempt := armOpenAICollaboration(c, body, upstreamModel, !collabRawBlocked && collabEligible)
+	if request := collabRequest; request != nil && request.coverage != nil {
+		request.coverage.decision(collabSkip)
+	}
 	// Raw conflicts stay visible as conflict for eligible traffic instead of a generic exclusion.
 	if collabAttempt != nil && collabEligible && collabRawConflict {
 		collabAttempt.outcome, collabAttempt.eligibilitySource = codexCollabConflict, "account"
@@ -1202,6 +1215,9 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	requestRepair.m3 = s.armOpenAIM3(c, account, body, credentialVersion)
 	replayAttempt := false
 	for {
+		if single != nil && single.used {
+			return nil, errCollabSingleUnavailable
+		}
 		if replayAttempt {
 			ResumeCommittedPreOutputKeepalive(c, time.Duration(resilience.Current().Keepalive.IntervalSeconds)*time.Second)
 		}
@@ -1282,7 +1298,22 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			}
 			return nil, err
 		}
+		if single != nil && !single.prepare(ctx, account, upstreamReq) {
+			if headerGuard != nil {
+				headerGuard.close()
+			}
+			return nil, errCollabSingleUnavailable
+		}
 		resp, err := s.sendSchedHTTP(ctx, account, upstreamReq, proxyURL, body, reqStream, &schedCapture)
+		if single != nil && (err != nil || resp == nil || resp.StatusCode != http.StatusOK || isEventStreamResponse(resp.Header)) {
+			if resp != nil && resp.Body != nil {
+				_ = resp.Body.Close()
+			}
+			if headerGuard != nil {
+				headerGuard.close()
+			}
+			return nil, errCollabSingleUnavailable
+		}
 		beginOpenAICollabRestoration(c, true)
 		fcoCompat.dispatched(ctx, account, resp)
 		noteOpenAIRequestRepairResent(ctx, c, account)
