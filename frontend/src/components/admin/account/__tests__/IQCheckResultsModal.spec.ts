@@ -33,12 +33,12 @@ describe('IQ results', () => {
   it('answers whether the gated model is usable, why, and when the recheck finishes', async () => {
     const wrapper = mountModal()
     await flushPromises()
-    expect(wrapper.findAll('[role="tab"]').map(tab => tab.text())).toEqual(['Astra', 'Sol'])
+    expect(wrapper.findAll('[role="tab"]').map(tab => tab.text())).toEqual(['6-astra', '6.1-sol'])
     const summary = wrapper.get('[data-testid="iq-target-summary"]')
     expect(summary.text()).toContain('admin.accounts.iqGateActive')
     expect(summary.get('[data-testid="iq-verdict-explain"]').text()).toContain('admin.accounts.iqExplain.gate')
     expect(summary.text()).toContain('2026-10-27T08:05:00Z')
-    expect(summary.get('[data-testid="iq-gate-model"]').text()).toBe('admin.accounts.iqGateModel{"model":"gpt-6-astra-mapped"}')
+    expect(summary.get('[data-testid="iq-gate-model"]').text()).toBe('admin.accounts.iqGateModel{"model":"6-astra-mapped"}')
     expect(roundsAPI).toHaveBeenCalledWith(8, query(), expect.any(AbortSignal))
     expect(wrapper.emitted('updated')?.[0][0]).toHaveLength(2)
     expect(wrapper.text()).toContain('iqEmpty')
@@ -159,7 +159,7 @@ describe('IQ results', () => {
     expect(downgrade.get('[data-testid="iq-answer"] span').classes()).toContain('text-red-700')
     expect(conflict.get('[data-testid="iq-answer"] span').classes()).toContain('text-amber-700')
     expect(downgrade.get('[data-testid="iq-model-class"]').classes()).toContain('badge-danger')
-    expect(downgrade.get('[data-testid="iq-reported-model"]').text()).toMatch(/body.*gpt-6-astra.*header.*gpt-5\.6-luna.*iqSourceDisagreement/)
+    expect(downgrade.get('[data-testid="iq-reported-model"]').text()).toMatch(/body.*6-astra.*header.*5\.6-luna.*iqSourceDisagreement/)
     expect(legacy.findAll('[data-testid="iq-answers"] dt').map(dt => dt.text())).toEqual(['admin.accounts.iqExpected', 'admin.accounts.iqNormalizedAnswer', 'admin.accounts.iqReportedModel'])
     expect(legacy.get('[data-testid="iq-answer"]').text()).toBe('admin.accounts.iqReasons.empty_answer')
   })
@@ -219,7 +219,7 @@ describe('IQ results', () => {
     await flushPromises()
     await wrapper.get('[data-testid="iq-run-all"]').trigger('click'); await flushPromises()
     expect(run).toHaveBeenCalledWith(8, undefined)
-    expect(wrapper.get('[role="alert"]').text()).toContain('Sol: admin.accounts.iqReasons.credentials_unavailable')
+    expect(wrapper.get('[role="alert"]').text()).toContain('6.1-sol: admin.accounts.iqReasons.credentials_unavailable')
   })
 
   it('discards late responses after changing accounts and keeps rounds when a download fails', async () => {

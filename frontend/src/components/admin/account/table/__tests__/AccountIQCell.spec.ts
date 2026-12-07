@@ -27,13 +27,13 @@ const mountCell = (targets: IQTargetSummary[]) =>
   mount(AccountIQCell, { props: { account: { id: 1, name: 'acc-1', platform: 'openai', iq_targets: targets, extra: {} } as never } })
 
 describe('AccountIQCell', () => {
-  it('shows two models and counts the rest as +N; two or fewer have no +N', () => {
+  it('shows two model names and counts the rest as +N; two or fewer have no +N', () => {
     const two = mountCell([target('gpt-6-astra', 'smart'), target('gpt-6.1-sol', 'smart')])
     expect(two.findAll('[data-testid="iq-target-tag"]')).toHaveLength(2)
     expect(two.find('[data-test="iq-more"]').exists()).toBe(false)
 
     const wrapper = mountCell([target('gpt-6-astra', 'smart'), target('gpt-6.1-sol', 'degraded'), target('gpt-5', 'smart', 'paused')])
-    expect(wrapper.findAll('[data-testid="iq-target-tag"]').map((el) => el.text())).toEqual(['Astra', 'Sol'])
+    expect(wrapper.findAll('[data-testid="iq-target-tag"]').map((el) => el.text())).toEqual(['5', '6-astra'])
     expect(wrapper.get('[data-test="iq-more"]').text()).toBe('admin.accounts.table.iqMore:{"n":1}')
   })
 
@@ -51,10 +51,10 @@ describe('AccountIQCell', () => {
     expect(tipOf(wrapper.get('[data-test="iq-lines"]').element)!()).toEqual({
       head: ['admin.accounts.table.tip.iqModel', 'admin.accounts.table.tip.iqState', 'admin.accounts.table.tip.iqLastRun', 'admin.accounts.table.tip.iqRecheck'],
       rows: [
-        ['gpt-6-astra', { text: 'admin.accounts.table.iqStates.smart', tone: 'ok' }, formatShortTime(last), 'admin.accounts.table.tip.iqIn:{"time":"common.time.countdown.minutes:{\\"m\\":3}"}'],
-        ['gpt-6.1-sol', { text: 'admin.accounts.table.iqStates.degraded', tone: 'error' }, '—', 'admin.accounts.table.tip.iqDue'],
-        ['gpt-5', { text: 'admin.accounts.table.iqStates.checking', tone: 'info' }, '—', '—'],
-        ['gpt-5.1', { text: 'admin.accounts.table.iqStates.paused', tone: undefined }, '—', '—']
+        ['5', { text: 'admin.accounts.table.iqStates.checking', tone: 'info' }, '—', '—'],
+        ['5.1', { text: 'admin.accounts.table.iqStates.paused', tone: undefined }, '—', '—'],
+        ['6-astra', { text: 'admin.accounts.table.iqStates.smart', tone: 'ok' }, formatShortTime(last), 'admin.accounts.table.tip.iqIn:{"time":"common.time.countdown.minutes:{\\"m\\":3}"}'],
+        ['6.1-sol', { text: 'admin.accounts.table.iqStates.degraded', tone: 'error' }, '—', 'admin.accounts.table.tip.iqDue']
       ]
     })
   })
@@ -75,7 +75,7 @@ describe('AccountIQCell', () => {
     expect(none.get('.iq__none').text()).toBe('—')
   })
 
-  // Round 17 (#8): no capsule and no dot. Each line is the state word, a space and the model's short name — the word in
+  // Round 17 (#8): no capsule and no dot. Each line is the state word, a space and the model's displayed name — the word in
   // its status ink (smart green, checking amber, degraded red, paused the faint ink), the model in the second ink.
   it('writes each model as a plain line, the state word then the model, with no capsule, dot or spinner', () => {
     const wrapper = mountCell([target('gpt-6-astra', 'smart'), target('gpt-6.1-sol', 'smart', 'running')])
@@ -84,10 +84,10 @@ describe('AccountIQCell', () => {
     expect(wrapper.find('.iq__lines svg').exists()).toBe(false)
     const lines = wrapper.findAll('.iq__line')
     expect(lines.map((line) => [line.attributes('data-state'), line.get('.iq__v').text(), line.get('.iq__m').text()])).toEqual([
-      ['smart', 'admin.accounts.table.iqStates.smart', 'Astra'],
-      ['checking', 'admin.accounts.table.iqStates.checking', 'Sol']
+      ['smart', 'admin.accounts.table.iqStates.smart', '6-astra'],
+      ['checking', 'admin.accounts.table.iqStates.checking', '6.1-sol']
     ])
-    expect(lines[0].text()).toBe('admin.accounts.table.iqStates.smart Astra')
+    expect(lines[0].text()).toBe('admin.accounts.table.iqStates.smart 6-astra')
   })
 
   it('colours only the state word — smart ok, checking warn, degraded err, paused ink-4 — and the model in the second ink', () => {
@@ -104,5 +104,8 @@ describe('AccountIQCell', () => {
   // Round 17 (#14): the IQ column's switch takes the light blue tone; the scheduling switch keeps its own.
   it('gives its switch the IQ tone', () => {
     expect(mountCell([target('gpt-6-astra', 'smart')]).get('[role="switch"]').attributes('data-tone')).toBe('iq')
+  })
+  it('disables the list switch when there are no configured targets', () => {
+    expect(mountCell([]).get('[role="switch"]').attributes('disabled')).toBeDefined()
   })
 })

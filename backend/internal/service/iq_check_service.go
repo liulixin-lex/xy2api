@@ -146,24 +146,12 @@ func (s *IQCheckService) RequestRun(ctx context.Context, id int64, models []stri
 		return rejectedIQTargets(models, "credentials_unavailable"), nil
 	}
 	models = append([]string(nil), models...)
-	requestedForDefaults := models
-	if len(requestedForDefaults) == 0 {
-		requestedForDefaults = domain.DefaultIQModels
-	}
-	defaults := make([]domain.IQTargetSettings, 0, len(requestedForDefaults))
-	for _, model := range requestedForDefaults {
-		if model == domain.IQModelAstra || model == domain.IQModelSol {
-			defaults = append(defaults, domain.IQTargetSettings{Model: model})
-		}
-	}
-	if len(defaults) > 0 {
-		if err := s.targetRepo.SaveIQTargets(ctx, id, domain.IQTargetsPatch{Targets: defaults}); err != nil {
-			return nil, err
-		}
-	}
 	out, err := s.targetRepo.QueueIQTargets(ctx, id, models)
 	if err == nil {
 		s.notify()
+		if out == nil {
+			out = []IQRunTarget{}
+		}
 	}
 	return out, err
 }
@@ -175,6 +163,8 @@ func (s *IQCheckService) RequestRunBatch(ctx context.Context, ids []int64, model
 			out = append(out, IQRunAccount{AccountID: id, Reason: runReason(err), Targets: []IQRunTarget{}})
 		} else if len(targets) > 0 && targets[0].State == "rejected" {
 			out = append(out, IQRunAccount{AccountID: id, Reason: targets[0].Reason, Targets: []IQRunTarget{}})
+		} else if len(targets) == 0 && len(models) == 0 {
+			out = append(out, IQRunAccount{AccountID: id, Reason: s.emptyRunRejectionReason(ctx, id), Targets: []IQRunTarget{}})
 		} else {
 			if targets == nil {
 				targets = []IQRunTarget{}
@@ -183,6 +173,20 @@ func (s *IQCheckService) RequestRunBatch(ctx context.Context, ids []int64, model
 		}
 	}
 	return out
+}
+
+func (s *IQCheckService) emptyRunRejectionReason(ctx context.Context, id int64) string {
+	account, err := s.accounts.GetByID(ctx, id)
+	if err != nil {
+		return runReason(err)
+	}
+	if account.Platform != PlatformOpenAI || account.IsCredentialShadow() {
+		return "not_openai"
+	}
+	if !iqProbeCredentialsAvailable(account, s.tokens != nil) {
+		return "credentials_unavailable"
+	}
+	return ""
 }
 func runReason(err error) string {
 	if errors.Is(err, ErrAccountNotFound) {
@@ -195,9 +199,6 @@ func runReason(err error) string {
 }
 
 func rejectedIQTargets(models []string, reason string) []IQRunTarget {
-	if len(models) == 0 {
-		models = domain.DefaultIQModels
-	}
 	out := make([]IQRunTarget, 0, len(models))
 	for _, model := range models {
 		out = append(out, IQRunTarget{Model: model, State: "rejected", Reason: reason})
@@ -687,12 +688,9 @@ func (s *IQCheckService) probe(ctx context.Context, id int64, claims ...iqProbeR
 	if s.tester.pluginManager != nil && s.tester.pluginManager.ShouldRouteOpenAIOAuth(account) {
 		transport = "plugin"
 	}
-	profile := iqProbeProfile{Model: domain.IQModelAstra, ReasoningEffort: domain.DefaultIQEffort}
+	profile := iqProbeProfile{ReasoningEffort: domain.DefaultIQEffort}
 	if len(claims) > 0 {
 		profile = claims[0].Profile
-		if profile.Model == "" {
-			profile.Model = domain.IQModelAstra
-		}
 		if profile.ReasoningEffort == "" {
 			profile.ReasoningEffort = domain.DefaultIQEffort
 		}
@@ -702,6 +700,9 @@ func (s *IQCheckService) probe(ctx context.Context, id int64, claims ...iqProbeR
 		if claims[0].TargetEffort != "" {
 			profile.ReasoningEffort = claims[0].TargetEffort
 		}
+	}
+	if profile.Model == "" {
+		return iqcheck.Unknown("target_unconfigured")
 	}
 	isOAuth := account.IsOAuth()
 	chat := !isOAuth && !openai_compat.ShouldUseResponsesAPI(account.Extra)

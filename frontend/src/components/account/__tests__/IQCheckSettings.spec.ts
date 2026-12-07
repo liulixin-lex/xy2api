@@ -11,7 +11,9 @@ vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key, te: () =
 
 const view = (model: string, patch: Record<string, unknown> = {}) => ({ model, enabled: true, reasoning_effort: 'low', interval_minutes: 5, timeout_seconds: 120, verdict: 'unknown', state: 'idle', gate_active: false, ...patch })
 const rowsOf = (wrapper: ReturnType<typeof mount>) => wrapper.findAll('[data-testid="iq-target-row"]')
+const rowForModel = (wrapper: ReturnType<typeof mount>, model: string) => rowsOf(wrapper).find(row => row.findAllComponents(Select).some(select => select.props('modelValue') === model))!
 const effortSelect = (wrapper: ReturnType<typeof mount>, index = 0) => wrapper.findAllComponents(Select).filter(select => select.props('id')?.endsWith('-effort'))[index]
+const modelSelects = (wrapper: ReturnType<typeof mount>) => wrapper.findAllComponents(Select).filter(select => select.props('id')?.endsWith('-model'))
 const lastPatch = (wrapper: ReturnType<typeof mount>) => wrapper.emitted('patch')?.at(-1)?.[0]
 afterEach(() => { document.body.innerHTML = ''; vi.clearAllMocks() })
 
@@ -21,14 +23,14 @@ describe('IQ target settings', () => {
     const wrapper = mount(IQCheckSettings, { props: { accountId: 8 } })
     await flushPromises()
     expect(fetchTargets).toHaveBeenCalledWith(8)
-    expect(rowsOf(wrapper).map(row => row.get('span[title]').text())).toEqual(['gpt-6-astra', 'gpt-6.1-sol', 'custom-model'])
+    expect(rowsOf(wrapper).map((_, index) => wrapper.findAllComponents(Select).filter(select => select.props('id')?.endsWith('-model'))[index].props('modelValue'))).toEqual(['custom-model', 'gpt-6-astra', 'gpt-6.1-sol'])
     expect(lastPatch(wrapper)).toBeNull()
-    await rowsOf(wrapper)[1].get('[role="switch"]').trigger('click')
-    await rowsOf(wrapper)[0].get('input[type="number"]').setValue('15')
-    await rowsOf(wrapper)[2].get('button[aria-label^="admin.accounts.iqRemoveTarget"]').trigger('click')
-    expect(rowsOf(wrapper)[0].find('button[aria-label^="admin.accounts.iqRemoveTarget"]').exists()).toBe(false)
+    await rowForModel(wrapper, 'gpt-6.1-sol').get('[role="switch"]').trigger('click')
+    await rowForModel(wrapper, 'gpt-6-astra').get('input[type="number"]').setValue('15')
+    await rowForModel(wrapper, 'custom-model').get('button[aria-label^="admin.accounts.iqRemoveTarget"]').trigger('click')
+    expect(rowForModel(wrapper, 'gpt-6-astra').find('button[aria-label^="admin.accounts.iqRemoveTarget"]').exists()).toBe(true)
     await wrapper.get('[data-testid="iq-add-target"]').trigger('click')
-    wrapper.findAllComponents(Select).find(select => select.props('id')?.endsWith('-model'))!.vm.$emit('update:modelValue', 'new-model')
+    modelSelects(wrapper).at(-1)!.vm.$emit('update:modelValue', 'new-model')
     await flushPromises()
     expect(lastPatch(wrapper)).toEqual({
       targets: [{ model: 'gpt-6-astra', interval_minutes: 15 }, { model: 'gpt-6.1-sol', enabled: true }, { model: 'new-model', enabled: true, reasoning_effort: 'low', interval_minutes: 5, timeout_seconds: 120 }],
@@ -44,15 +46,29 @@ describe('IQ target settings', () => {
     expect(wrapper.emitted('validity')?.at(-1)).toEqual([true])
     expect(lastPatch(wrapper)).toBeNull()
   })
-  it('bulk mode starts from built-in targets on keep and emits only the fields set', async () => {
+  it('bulk mode starts with no targets and emits only explicitly added model fields', async () => {
     const wrapper = mount(IQCheckSettings, { props: { bulk: true } })
     await flushPromises()
     expect(fetchTargets).not.toHaveBeenCalled()
     expect(lastPatch(wrapper)).toBeNull()
-    wrapper.findAllComponents(Select)[0].vm.$emit('update:modelValue', 'on')
-    await rowsOf(wrapper)[1].get('input[type="number"]').setValue('30')
+    expect(rowsOf(wrapper)).toHaveLength(0)
+    await wrapper.get('[data-testid="iq-add-target"]').trigger('click')
+    modelSelects(wrapper).at(-1)!.vm.$emit('update:modelValue', 'gpt-6.2-sol')
+    await rowsOf(wrapper)[0].get('input[type="number"]').setValue('30')
     await flushPromises()
-    expect(lastPatch(wrapper)).toEqual({ targets: [{ model: 'gpt-6-astra', enabled: true }, { model: 'gpt-6.1-sol', interval_minutes: 30 }] })
+    expect(lastPatch(wrapper)).toEqual({ targets: [{ model: 'gpt-6.2-sol', interval_minutes: 30 }] })
+  })
+  it('allows replacing a saved target model and removes the previous model in the same patch', async () => {
+    fetchTargets.mockResolvedValue([view('gpt-6-astra')])
+    const wrapper = mount(IQCheckSettings, { props: { accountId: 8 } })
+    await flushPromises()
+    const model = modelSelects(wrapper)[0]
+    model.vm.$emit('update:modelValue', 'gpt-6.2-astra')
+    await flushPromises()
+    expect(lastPatch(wrapper)).toEqual({
+      targets: [{ model: 'gpt-6.2-astra', enabled: true, reasoning_effort: 'low', interval_minutes: 5, timeout_seconds: 120 }],
+      remove: ['gpt-6-astra']
+    })
   })
   it('blocks out-of-range values, duplicate and invalid models', async () => {
     fetchTargets.mockResolvedValue([view('gpt-6-astra')])
@@ -64,10 +80,18 @@ describe('IQ target settings', () => {
     await rowsOf(wrapper)[0].get('input[type="number"]').setValue('5')
     await wrapper.get('[data-testid="iq-add-target"]').trigger('click')
     expect(wrapper.get('[role="alert"]').text()).toContain('iqModelInvalid')
-    wrapper.findAllComponents(Select).find(select => select.props('id')?.endsWith('-model'))!.vm.$emit('update:modelValue', 'gpt-6-astra')
+    modelSelects(wrapper).at(-1)!.vm.$emit('update:modelValue', 'gpt-6-astra')
     await flushPromises()
     expect(wrapper.text()).toContain('iqModelDuplicate')
     expect(lastPatch(wrapper)).toBeNull()
+  })
+  it('allows every saved target to be removed so the IQ target list can be empty', async () => {
+    fetchTargets.mockResolvedValue([view('gpt-6-astra'), view('gpt-6.1-sol')])
+    const wrapper = mount(IQCheckSettings, { props: { accountId: 8 } })
+    await flushPromises()
+    for (const row of [...rowsOf(wrapper)]) await row.get('button[aria-label^="admin.accounts.iqRemoveTarget"]').trigger('click')
+    expect(rowsOf(wrapper)).toHaveLength(0)
+    expect(lastPatch(wrapper)).toEqual({ remove: ['gpt-6-astra', 'gpt-6.1-sol'] })
   })
 })
 

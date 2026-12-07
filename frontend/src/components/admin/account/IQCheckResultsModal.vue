@@ -33,15 +33,15 @@
         </button>
       </div>
 
-      <section v-if="current" ref="summary" v-swap-in="selected" class="mb-3 shrink-0 border-b border-gray-200 pb-3 dark:border-dark-600 sm:pb-4" data-testid="iq-target-summary" :aria-label="current.model">
+      <section v-if="current" ref="summary" v-swap-in="selected" class="mb-3 shrink-0 border-b border-gray-200 pb-3 dark:border-dark-600 sm:pb-4" data-testid="iq-target-summary" :aria-label="iqModelLabel(current.model)">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0 space-y-1">
             <p class="flex flex-wrap items-center gap-2">
               <span class="badge" :class="verdictBadge(current)">{{ verdictLabel(current) }}</span>
-              <span class="wrap-anywhere text-sm text-gray-500 dark:text-dark-400">{{ current.model }}</span>
+              <span class="wrap-anywhere text-sm text-gray-500 dark:text-dark-400">{{ iqModelLabel(current.model) }}</span>
             </p>
             <p class="text-sm text-gray-800 dark:text-gray-200" data-testid="iq-verdict-explain">{{ verdictExplain(current) }}</p>
-            <p v-if="current.gate_active && current.gate_model && current.gate_model !== current.model" class="wrap-anywhere text-xs text-gray-500 dark:text-dark-400" data-testid="iq-gate-model">{{ t('admin.accounts.iqGateModel', { model: current.gate_model }) }}</p>
+            <p v-if="current.gate_active && current.gate_model && current.gate_model !== current.model" class="wrap-anywhere text-xs text-gray-500 dark:text-dark-400" data-testid="iq-gate-model">{{ t('admin.accounts.iqGateModel', { model: iqModelLabel(current.gate_model) }) }}</p>
             <p v-if="current.state === 'paused'" class="text-sm text-amber-700 dark:text-amber-400" data-testid="iq-paused">{{ pausedLine(current) }}</p>
           </div>
           <button type="button" class="btn btn-primary inline-flex shrink-0 items-center gap-2" data-testid="iq-run-target" :disabled="running !== null || iqTargetBusy(current)" @click="run(current.model)">
@@ -81,7 +81,7 @@
             </button>
             <Transition :css="false" @enter="revealAttempts">
               <ol v-if="expanded === round.id" class="space-y-3 pb-4 pl-2 sm:pl-8" data-testid="iq-attempts">
-                <li v-if="round.outbound_model && round.outbound_model !== round.model" class="text-xs text-gray-500 dark:text-dark-400">{{ t('admin.accounts.iqOutboundModel', { model: round.outbound_model }) }}</li>
+                <li v-if="round.outbound_model && round.outbound_model !== round.model" class="text-xs text-gray-500 dark:text-dark-400">{{ t('admin.accounts.iqOutboundModel', { model: iqModelLabel(round.outbound_model) }) }}</li>
                 <li v-for="attempt in round.attempts" :key="attempt.attempt_no" class="iq-attempt rounded-xl bg-gray-50 p-4 dark:bg-dark-700/50" data-testid="iq-attempt">
                   <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span class="text-sm font-medium text-gray-900 dark:text-fg-primary">{{ t('admin.accounts.iqAttemptNumber', { number: attempt.attempt_no }) }}</span>
@@ -131,7 +131,7 @@
                         <template v-if="declarations(attempt).length">
                           <span v-for="item in declarations(attempt)" :key="item.source" class="wrap-anywhere text-gray-900 dark:text-fg-primary"><span class="text-xs text-gray-500 dark:text-dark-400">{{ t('admin.accounts.iqDeclarationSources.' + item.source) }}</span> {{ item.values.join(', ') }}</span>
                         </template>
-                        <span v-else class="wrap-anywhere text-gray-900 dark:text-fg-primary">{{ attempt.reported_model || '—' }}</span>
+                        <span v-else class="wrap-anywhere text-gray-900 dark:text-fg-primary">{{ attempt.reported_model ? iqModelLabel(attempt.reported_model) : '—' }}</span>
                         <span v-if="attempt.model_class" class="badge" :class="classBadge(attempt)" data-testid="iq-model-class">{{ classLabel(attempt.model_class) }}</span>
                         <span v-if="attempt.diagnostic?.model_identity?.flags?.includes('source_disagreement')" class="badge badge-warning">{{ t('admin.accounts.iqSourceDisagreement') }}</span>
                       </dd>
@@ -215,7 +215,7 @@ const technicalRows = (attempt: IQAttempt) => iqTechnicalRows(attempt, t, te, fo
 function declarations(attempt: IQAttempt) {
   const identity = attempt.diagnostic?.model_identity
   if (!identity?.body?.length || !identity.header?.length) return []
-  return [{ source: 'body', values: identity.body }, { source: 'header', values: identity.header }]
+  return [{ source: 'body', values: identity.body.map(iqModelLabel) }, { source: 'header', values: identity.header.map(iqModelLabel) }]
 }
 
 // ---- data loading and polling ----

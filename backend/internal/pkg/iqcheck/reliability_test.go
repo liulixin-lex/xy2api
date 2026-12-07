@@ -52,10 +52,33 @@ func TestIQRecoveryRetryPolicy(t *testing.T) {
 	for _, reason := range []string{"quota_exhausted", "http_403", "http_429", "rate_limited", "wrong_answer", "refusal"} {
 		require.False(t, Retryable(Unknown(reason)), reason)
 	}
+	identityConflict := Unknown("conflicting_response_identity")
+	identityConflict.Diagnostic = &Diagnostic{Stage: "decode", Protocol: "responses"}
+	require.False(t, Retryable(identityConflict))
+	status, done := DecideRound("normal", []Outcome{{Status: identityConflict.Status, Retryable: Retryable(identityConflict)}})
+	require.True(t, done)
+	require.Equal(t, "unknown", status)
 	require.False(t, Retryable(Grade("29", fixtureCheck)))
 	r := Unknown("timeout")
 	r.Diagnostic = &Diagnostic{Transport: "plugin"}
 	require.False(t, Retryable(r))
+}
+
+func TestResponseIdentityConflictDiagnostics(t *testing.T) {
+	priorID := "resp_private_prior_41"
+	currentID := "resp_private_current_92"
+	body := `event: response.created` + "\n" + `data: {"type":"response.created","response":{"id":"` + priorID + `","status":"in_progress"}}` + "\n\n" +
+		`event: response.in_progress` + "\n" + `data: {"type":"response.in_progress","response":{"id":"` + currentID + `","status":"in_progress"}}` + "\n\n"
+	r := parseInput(strings.NewReader(body), true, false, fixtureCheck)
+	require.Equal(t, "unknown", r.Status)
+	require.Equal(t, "conflicting_response_identity", r.Reason)
+	require.Equal(t, responseIdentityFingerprint(priorID), r.Diagnostic.ResponseIDPriorHash)
+	require.Equal(t, responseIdentityFingerprint(currentID), r.Diagnostic.ResponseIDCurrentHash)
+	require.Len(t, r.Diagnostic.ResponseIDPriorHash, 12)
+	require.Len(t, r.Diagnostic.ResponseIDCurrentHash, 12)
+	diagnostic := string(r.Diagnostic.JSON())
+	require.NotContains(t, diagnostic, priorID)
+	require.NotContains(t, diagnostic, currentID)
 }
 
 func TestIQCompletedItemIdentityAndPartialTerminal(t *testing.T) {

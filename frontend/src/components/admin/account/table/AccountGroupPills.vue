@@ -140,7 +140,6 @@ import BottomSheet from '@/components/common/BottomSheet.vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import type { StatusDotTone } from '@/components/common/StatusDot.vue'
-import { iqModelLabel } from '@/components/admin/account/iqCheckPresentation'
 import { usePointerCoarse } from '@/composables/usePointerCoarse'
 import { qualityOpenerKey } from '@/composables/useSchedLayers'
 import type { Account, AdminGroup } from '@/types'
@@ -251,6 +250,7 @@ const restWorst = computed(() => {
 })
 
 const lineName = (dim: BackendDim) => t(`admin.schedQuality.dim.${dim}`)
+const qualityModelLabel = (model: string) => ({ 'gpt-6-astra': 'Astra', 'gpt-6.1-sol': 'Sol' })[model] ?? model
 /** A line on its own row of the card, named as the panel's column it sits in (首字慢: the reading is a share). */
 const colName = (dim: BackendDim) => t(`admin.schedQuality.panel.col.${dim}`)
 const reasonCell = (lines: BackendDim[]): TipCell => ({ text: lines.map((line) => t(`admin.accounts.table.dimReasons.${line}`)).join('、'), tone: 'back' })
@@ -286,7 +286,7 @@ function lineRow(model: string, detail: BackendLineDetail, identity: 'rear' | 't
  * the review when it does not say which; on trial, the line that ends last with its start and latest end.
  */
 function modelRows(item: BackendRear | BackendTrial, kind: 'rear' | 'trial', own: boolean): (string | TipCell)[][] {
-  const model = iqModelLabel(item.model)
+  const model = qualityModelLabel(item.model)
   if (own && item.line_details) return item.line_details.map((detail, index) => lineRow(index === 0 ? model : '', detail, detail.identity ?? kind))
   if (kind === 'trial') {
     const line = knownDim(item.until_line)

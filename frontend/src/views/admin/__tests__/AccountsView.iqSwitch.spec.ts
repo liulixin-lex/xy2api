@@ -5,8 +5,7 @@ import { defineComponent, h } from 'vue'
 import AccountsView from '../AccountsView.vue'
 import { PageBarStub } from './accountsViewStubs'
 
-// The IQ switch in the list behaves like the scheduling switch: it flips at once, is busy until the answer and goes
-// back on a failure (7e-1).
+// The list switch applies to configured targets only and never creates default models.
 
 const { listAccounts, setIQCheck, showError } = vi.hoisted(() => ({
   listAccounts: vi.fn(),
@@ -75,14 +74,14 @@ describe('admin AccountsView IQ switch', () => {
     localStorage.clear()
     showError.mockReset()
     setIQCheck.mockReset()
-    // An OpenAI account that has never had IQ checks: no targets at all.
+    // An OpenAI account with configured but disabled targets.
     listAccounts.mockReset().mockResolvedValue({
-      items: [{ id: 5, name: 'acc-5', platform: 'openai', type: 'oauth', status: 'active', schedulable: true, iq_targets: [] }],
+      items: [{ id: 5, name: 'acc-5', platform: 'openai', type: 'oauth', status: 'active', schedulable: true, iq_targets: [target('gpt-6.2-sol', false), target('gpt-6.2-astra', false)] }],
       total: 1, page: 1, page_size: 20, pages: 1
     })
   })
 
-  it('turns on before the answer, busy until it is in, for an account without targets yet', async () => {
+  it('enables every configured target before the answer and stays busy until the response', async () => {
     const answer = deferred<unknown>()
     setIQCheck.mockReturnValue(answer.promise)
     const wrapper = mountView()
@@ -93,8 +92,9 @@ describe('admin AccountsView IQ switch', () => {
     await toggle().trigger('click')
     expect(toggle().attributes('aria-checked')).toBe('true')
     expect(toggle().attributes('aria-busy')).toBe('true')
+    expect(setIQCheck).toHaveBeenCalledWith(5, { targets: [{ model: 'gpt-6.2-sol', enabled: true }, { model: 'gpt-6.2-astra', enabled: true }] })
 
-    answer.resolve([target('gpt-6-astra', true), target('gpt-6.1-sol', true)])
+    answer.resolve([target('gpt-6.2-sol', true), target('gpt-6.2-astra', true)])
     await flushPromises()
     expect(toggle().attributes('aria-checked')).toBe('true')
     expect(toggle().attributes('aria-busy')).toBeUndefined()
@@ -115,6 +115,19 @@ describe('admin AccountsView IQ switch', () => {
     expect(toggle().attributes('aria-checked')).toBe('false')
     expect(toggle().attributes('aria-busy')).toBeUndefined()
     expect(showError).toHaveBeenCalledWith('admin.accounts.failedWithReason')
+    wrapper.unmount()
+  })
+  it('keeps an account with zero targets untoggleable and sends no request', async () => {
+    listAccounts.mockResolvedValueOnce({
+      items: [{ id: 5, name: 'acc-5', platform: 'openai', type: 'oauth', status: 'active', schedulable: true, iq_targets: [] }],
+      total: 1, page: 1, page_size: 20, pages: 1
+    })
+    const wrapper = mountView()
+    await flushPromises()
+    const toggle = wrapper.get('[data-testid="iq-check-cell"] [role="switch"]')
+    expect(toggle.attributes('disabled')).toBeDefined()
+    await toggle.trigger('click')
+    expect(setIQCheck).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 })

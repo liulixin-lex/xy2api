@@ -4,6 +4,7 @@ import { nextTick } from 'vue'
 import BulkEditAccountModal from '../BulkEditAccountModal.vue'
 import ModelWhitelistSelector from '../ModelWhitelistSelector.vue'
 import IQCheckSettings from '../IQCheckSettings.vue'
+import Select from '@/components/common/Select.vue'
 import { adminAPI } from '@/api/admin'
 
 const { showError, showSuccess, translate } = vi.hoisted(() => ({
@@ -114,12 +115,14 @@ describe('BulkEditAccountModal', () => {
     const wrapper = mountModal({ selectedPlatforms: ['openai'] })
     const toggle = wrapper.findAll('label').find(label => label.text() === 'admin.accounts.iqBulkEdit')!
     await toggle.get('input').setValue(true)
-    const sol = wrapper.getComponent(IQCheckSettings).findAll('[data-testid="iq-target-row"]')[1]
-    expect(sol.text()).toContain('gpt-6.1-sol')
-    await sol.get('input[type="number"]').setValue('10')
+    const settings = wrapper.getComponent(IQCheckSettings)
+    expect(settings.findAll('[data-testid="iq-target-row"]')).toHaveLength(0)
+    await settings.get('[data-testid="iq-add-target"]').trigger('click')
+    settings.findAllComponents(Select)[0].vm.$emit('update:modelValue', 'gpt-6.2-sol')
+    await settings.get('[data-testid="iq-target-row"] input[type="number"]').setValue('10')
     await nextTick()
     await wrapper.get('form').trigger('submit'); await flushPromises()
-    expect(vi.mocked(adminAPI.accounts.bulkUpdate).mock.calls[0][1]?.iq_check).toEqual({ targets: [{ model: 'gpt-6.1-sol', interval_minutes: 10 }] })
+    expect(vi.mocked(adminAPI.accounts.bulkUpdate).mock.calls[0][1]?.iq_check).toEqual({ targets: [{ model: 'gpt-6.2-sol', interval_minutes: 10 }] })
   })
   beforeEach(() => {
     vi.mocked(adminAPI.accounts.bulkUpdate).mockReset()

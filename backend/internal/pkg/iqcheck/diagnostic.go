@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-const ParserVersion = "iq-response-v7"
+const ParserVersion = "iq-response-v8"
 
 type ModelIdentityDiagnostic struct {
 	Source string   `json:"source"`
@@ -41,21 +41,23 @@ type Diagnostic struct {
 	ReasoningTokens     int64                    `json:"reasoning_tokens,omitempty"`
 	RetryVisibility     string                   `json:"retry_visibility,omitempty"`
 
-	ParserVersion  string `json:"parser_version"`
-	Stage          string `json:"stage"`
-	Code           string `json:"code,omitempty"`
-	HTTPStatus     int    `json:"http_status,omitempty"`
-	MediaType      string `json:"media_type,omitempty"`
-	Encoding       string `json:"content_encoding,omitempty"`
-	Protocol       string `json:"protocol,omitempty"`
-	Transport      string `json:"transport,omitempty"`
-	FormatDetected bool   `json:"format_detected,omitempty"`
-	EventType      string `json:"event_type,omitempty"`
-	EventIndex     int    `json:"event_index,omitempty"`
-	Field          string `json:"field,omitempty"`
-	Offset         int64  `json:"offset,omitempty"`
-	BytesRead      int64  `json:"bytes_read,omitempty"`
-	RequestID      string `json:"request_id,omitempty"`
+	ParserVersion         string `json:"parser_version"`
+	Stage                 string `json:"stage"`
+	Code                  string `json:"code,omitempty"`
+	HTTPStatus            int    `json:"http_status,omitempty"`
+	MediaType             string `json:"media_type,omitempty"`
+	Encoding              string `json:"content_encoding,omitempty"`
+	Protocol              string `json:"protocol,omitempty"`
+	Transport             string `json:"transport,omitempty"`
+	FormatDetected        bool   `json:"format_detected,omitempty"`
+	EventType             string `json:"event_type,omitempty"`
+	EventIndex            int    `json:"event_index,omitempty"`
+	Field                 string `json:"field,omitempty"`
+	Offset                int64  `json:"offset,omitempty"`
+	BytesRead             int64  `json:"bytes_read,omitempty"`
+	RequestID             string `json:"request_id,omitempty"`
+	ResponseIDPriorHash   string `json:"response_id_prior_hash,omitempty"`
+	ResponseIDCurrentHash string `json:"response_id_current_hash,omitempty"`
 }
 
 func safeToken(s string, limit int) string {
@@ -130,6 +132,8 @@ func (d *Diagnostic) Bounded() *Diagnostic {
 	v.EventType = safeToken(v.EventType, 96)
 	v.Field = safeToken(v.Field, 128)
 	v.RequestID = safeToken(v.RequestID, 128)
+	v.ResponseIDPriorHash = safeToken(v.ResponseIDPriorHash, 16)
+	v.ResponseIDCurrentHash = safeToken(v.ResponseIDCurrentHash, 16)
 	return &v
 }
 
