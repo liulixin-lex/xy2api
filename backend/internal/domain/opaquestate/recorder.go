@@ -495,6 +495,14 @@ func (r *Recorder) beginDispatch(d DispatchStart, pre PreCounts, conv []Conversi
 	if outState == CensusUnknown {
 		out = CategoryCounts{}
 	}
+	// Capacity hint without adding the two lengths: one batch is usually
+	// empty, and anything else is capped at MaxConvPerDispatch anyway.
+	convCap := MaxConvPerDispatch
+	if len(conv) == 0 && len(d.Conv) < MaxConvPerDispatch {
+		convCap = len(d.Conv)
+	} else if len(d.Conv) == 0 && len(conv) < MaxConvPerDispatch {
+		convCap = len(conv)
+	}
 	rec := Dispatch{
 		Seq:           seq,
 		AccountID:     max(d.AccountID, 0),
@@ -506,7 +514,7 @@ func (r *Recorder) beginDispatch(d DispatchStart, pre PreCounts, conv []Conversi
 		OutState:      outState,
 		Pre:           pre,
 		Applied:       []ActionID{},
-		Conv:          make([]Conversion, 0, min(len(conv)+len(d.Conv), MaxConvPerDispatch)),
+		Conv:          make([]Conversion, 0, convCap),
 		credential:    d.Credential,
 		body:          identify(d.Body),
 	}

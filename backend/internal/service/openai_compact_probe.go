@@ -143,7 +143,7 @@ func mergeExtraUpdates(base map[string]any, more map[string]any) map[string]any 
 	if len(base) == 0 && len(more) == 0 {
 		return nil
 	}
-	out := make(map[string]any, len(base)+len(more))
+	out := make(map[string]any, max(len(base), len(more)))
 	for key, value := range base {
 		out[key] = value
 	}
