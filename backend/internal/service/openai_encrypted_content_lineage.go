@@ -24,6 +24,8 @@ type httpRejectedEncryptedItem struct {
 	Changed                  bool
 	// Unlocated: several top-level encrypted items and no usable location.
 	Unlocated bool
+	// LocationMismatch: explicit identifiers or positions could not be reconciled.
+	LocationMismatch bool
 }
 
 var httpEncryptedIndexPattern = regexp.MustCompile(`\binput(?:\[([0-9]+)\]|\.([0-9]+))`)
@@ -33,6 +35,10 @@ var httpEncryptedItemPattern = regexp.MustCompile("(?i)\\b(?:for\\s+item\\s+['\"
 // The error payload is inspected only in its structured error fields; request
 // content and nested tool output are not locator sources.
 func selectHTTPRejectedEncryptedItem(body, payload []byte) (httpRejectedEncryptedItem, error) {
+	return selectHTTPRejectedEncryptedItemWithProtection(body, payload, false)
+}
+
+func selectHTTPRejectedEncryptedItemWithProtection(body, payload []byte, protect bool) (httpRejectedEncryptedItem, error) {
 	result := httpRejectedEncryptedItem{Body: body, ItemIndex: -1}
 	root := gjson.ParseBytes(body)
 	if !gjson.ValidBytes(body) || !root.IsObject() || !codexCollabUniqueObject(root) {
@@ -44,6 +50,10 @@ func selectHTTPRejectedEncryptedItem(body, payload []byte) (httpRejectedEncrypte
 		items = []gjson.Result{input}
 	} else if !input.IsArray() {
 		return result, nil
+	}
+	if protect {
+		// Protection guards a checkpoint only. Without one the selection is the existing one.
+		protect = latestHTTPCheckpoint(items) >= 0
 	}
 	object := openAIStreamErrorObject(payload)
 	if !object.IsObject() {
@@ -57,6 +67,7 @@ func selectHTTPRejectedEncryptedItem(body, payload []byte) (httpRejectedEncrypte
 	selectIndex := func(index int) bool {
 		located = true
 		if index < 0 || index >= len(items) || (selected >= 0 && index != selected) {
+			result.LocationMismatch = protect
 			return false
 		}
 		selected = index
@@ -67,6 +78,7 @@ func selectHTTPRejectedEncryptedItem(body, payload []byte) (httpRejectedEncrypte
 		for i, item := range items {
 			if item.Get("id").String() == id {
 				if index >= 0 {
+					result.LocationMismatch = protect
 					return false
 				}
 				index = i
@@ -98,11 +110,13 @@ func selectHTTPRejectedEncryptedItem(body, payload []byte) (httpRejectedEncrypte
 		}
 		matches := httpEncryptedIndexPattern.FindAllStringSubmatch(text, -1)
 		if field == "param" && (strings.Contains(text, "input[") || strings.HasPrefix(text, "input.")) && len(matches) == 0 {
+			result.LocationMismatch = protect
 			return result, nil
 		}
 		for _, match := range matches {
 			index, err := strconv.Atoi(firstNonEmpty(match[1], match[2]))
 			if err != nil || !selectIndex(index) {
+				result.LocationMismatch = protect
 				return result, nil
 			}
 		}
@@ -116,7 +130,8 @@ func selectHTTPRejectedEncryptedItem(body, payload []byte) (httpRejectedEncrypte
 		// Without a usable location only the sole top-level encrypted item can
 		// be the rejected one.
 		for i, item := range items {
-			if !httpEncryptedRepairCandidate(item) {
+			candidate := httpEncryptedRepairCandidate(item) || protect && openAICheckpointItem(item)
+			if !candidate {
 				continue
 			}
 			if selected >= 0 {
@@ -130,6 +145,13 @@ func selectHTTPRejectedEncryptedItem(body, payload []byte) (httpRejectedEncrypte
 		return result, nil
 	}
 	item := items[selected]
+	if protect && len(unmatched) > 0 && openAICheckpointItem(item) {
+		// An id the request does not carry may still name another item, for
+		// example one whose id was dropped for store=false. It never removes a
+		// checkpoint.
+		result.LocationMismatch = true
+		return result, nil
+	}
 	for _, name := range unmatched {
 		if !httpEncryptedItemNameMatchesType(name, item.Get("type").String()) {
 			return result, nil
@@ -139,7 +161,7 @@ func selectHTTPRejectedEncryptedItem(body, payload []byte) (httpRejectedEncrypte
 	if id != "" && !selectID(id) {
 		return result, nil
 	}
-	return repairHTTPEncryptedItem(body, input, item, selected)
+	return repairHTTPEncryptedItemWithProtection(body, input, item, selected, protect)
 }
 
 func httpEncryptedRepairCandidate(item gjson.Result) bool {
@@ -228,12 +250,7 @@ func (s *OpenAIGatewayService) markHTTPInvalidEncryptedContent(group encryptedLi
 	}
 }
 
-// stripHTTPTopLevelEncryptedItems clears every remaining top-level
-// reasoning/compaction ciphertext. It is used only after a single-item repair
-// was rejected again for another item; nested M3 slots are left untouched.
-// With observe it also returns fixed-size type counts for the opaque-state
-// record; without it nothing extra is kept.
-func stripHTTPTopLevelEncryptedItems(body []byte, observe bool) ([]byte, []string, httpEncryptedItemKindCounts, error) {
+func stripHTTPTopLevelEncryptedItemsWithProtection(body []byte, observe, protect bool) ([]byte, []string, httpEncryptedItemKindCounts, error) {
 	root := gjson.ParseBytes(body)
 	if !gjson.ValidBytes(body) || !root.IsObject() || !codexCollabUniqueObject(root) {
 		return body, nil, httpEncryptedItemKindCounts{}, nil
@@ -248,8 +265,12 @@ func stripHTTPTopLevelEncryptedItems(body []byte, observe bool) ([]byte, []strin
 	next := body
 	var digests []string
 	var kindCounts httpEncryptedItemKindCounts
+	checkpoint := -1
+	if protect {
+		checkpoint = latestHTTPCheckpoint(items)
+	}
 	for i := len(items) - 1; i >= 0; i-- {
-		if !httpEncryptedRepairCandidate(items[i]) {
+		if !httpEncryptedRepairCandidate(items[i]) || (protect && httpCheckpointRepairProtected(items, i, checkpoint)) {
 			continue
 		}
 		selected, err := repairHTTPEncryptedItem(next, input, items[i], i)
@@ -277,6 +298,10 @@ func (counts *httpEncryptedItemKindCounts) add(family httpEncryptedItemFamily) {
 }
 
 func (s *OpenAIGatewayService) stripHTTPInvalidEncryptedContent(body []byte, group encryptedLineageGroup, session string, accountID int64, credentialVersion string) ([]byte, int) {
+	return s.stripHTTPInvalidEncryptedContentWithProtection(body, group, session, accountID, credentialVersion, false)
+}
+
+func (s *OpenAIGatewayService) stripHTTPInvalidEncryptedContentWithProtection(body []byte, group encryptedLineageGroup, session string, accountID int64, credentialVersion string, protect bool) ([]byte, int) {
 	if s == nil || credentialVersion == "" {
 		return body, 0
 	}
@@ -306,11 +331,18 @@ func (s *OpenAIGatewayService) stripHTTPInvalidEncryptedContent(body []byte, gro
 			counts[openAIEncryptedContentDigest(encrypted.String())]++
 		}
 	}
+	checkpoint := -1
+	if protect {
+		checkpoint = latestHTTPCheckpoint(items)
+	}
 	next, changed := body, 0
 	// Descending indices keep earlier locator positions stable when a selected
 	// compaction item or empty reasoning skeleton is removed.
 	for i := len(items) - 1; i >= 0; i-- {
 		item := items[i]
+		if protect && httpCheckpointRepairProtected(items, i, checkpoint) {
+			continue
+		}
 		digest := openAIEncryptedContentDigest(item.Get("encrypted_content").String())
 		if _, hit := invalid[digest]; !hit || counts[digest] != 1 || ids[item.Get("id").String()] > 1 {
 			continue

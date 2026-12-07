@@ -81,7 +81,8 @@ type RequestState struct {
 	currentAttempt       any
 
 	// groupID is the API key's group (0 when ungrouped or unknown).
-	groupID int64
+	groupID             int64
+	encryptedStateGroup atomic.Int64
 
 	// d tracks client delivery and disconnects (design §8).
 	d delivery
@@ -756,6 +757,9 @@ func (s *RequestState) SetGroup(groupID int64) {
 	defer unlock()
 	s.mu.Lock()
 	s.groupID = groupID
+	if s.originGroupID <= 0 {
+		s.encryptedStateGroup.Store(groupID)
+	}
 	s.updateClaudeSignatureBucketLocked(s.collabSettings.Load())
 	s.mu.Unlock()
 	s.noteTurnGroup()
@@ -1000,6 +1004,9 @@ func (s *RequestState) MarkFallback(originGroupID int64) bool {
 	}
 	s.fallbackUsed = true
 	s.originGroupID = originGroupID
+	if originGroupID > 0 {
+		s.encryptedStateGroup.Store(originGroupID)
+	}
 	s.updateClaudeSignatureBucketLocked(s.collabSettings.Load())
 	s.mu.Unlock()
 	s.noteTurnGroup()

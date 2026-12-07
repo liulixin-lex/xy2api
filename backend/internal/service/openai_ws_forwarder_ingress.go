@@ -662,6 +662,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 					return err
 				}
 			}
+			protectCheckpoint := openAIWSCompactionProtectionEnabled(ctx, resilience.StateFrom(ctx))
 			// Resolve from the client frame before bridge replay or sanitization.
 			turnHasEncryptedContent = openAIEncryptedContentForWSTurn(currentBridgePayload.rawForHash, turnHasEncryptedContent)
 			postOutputCtx := withOpenAIEncryptedContentTurnGuard(hooks.stickyTurnContext(ctx, turn), turnHasEncryptedContent)
@@ -675,7 +676,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 			}
 			// 剥离本会话已知失效的加密项，阻断同一失效密文随历史反复触发上游拒绝。
 			// A rejected encrypted item invalidates its saved replay prefix.
-			if invalidDigests := s.sessionInvalidEncryptedContentDigests(lineageGroup, sessionHash); len(invalidDigests) > 0 {
+			if invalidDigests := s.sessionInvalidEncryptedContentDigests(lineageGroup, sessionHash); len(invalidDigests) > 0 && (!protectCheckpoint || !openAIWSContainsCheckpoint(currentBridgePayload.payloadRaw, parent.items)) {
 				if _, removed := stripOpenAIInvalidEncryptedContentFromReplayItems(parent.items, invalidDigests); removed > 0 {
 					parent.items = nil
 				}
@@ -1018,6 +1019,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 	turnHasEncryptedContent := false
 	var replayPayload []byte
 	var sentTurnPayload []byte
+	var protectCheckpoint bool
 	sendAndRelay := func(shadow *resilience.OpaqueTurn, turn int, lease *openAIWSConnLease, payload []byte, payloadBytes int, originalModel string, imageBillingModel string, imageSizeTier string, imageInputSize string, requestedReasoningEffort *string) (schedResult *OpenAIForwardResult, schedErr error) {
 		shadowCompared := false
 		var schedCapture *schedAttemptCapture
@@ -1193,7 +1195,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 				if fallbackReason == openAIWSFallbackReasonInvalidEncryptedContent {
 					recordOpenAIWSEncryptedRejection(account, opaqueFrame, upstreamMessage, wroteDownstream)
 					// 记录被上游拒绝的密文摘要；错误照旧透传，下一轮进场时按摘要预剥离。
-					if digests := collectOpenAIEncryptedContentDigestsRaw(payload); len(digests) > 0 {
+					if digests := collectOpenAIEncryptedContentDigestsRaw(payload); len(digests) > 0 && (!protectCheckpoint || !openAIWSContainsCheckpoint(payload, nil)) {
 						s.markOpenAIWSInvalidEncryptedContentLineage(lineageGroup, sessionHash, digests)
 						logOpenAIWSModeInfo(
 							"ingress_ws_invalid_encrypted_lineage_mark account_id=%d turn=%d digests=%d",
@@ -1569,6 +1571,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 			}
 		}
 		if !skipBeforeTurn {
+			protectCheckpoint = openAIWSCompactionProtectionEnabled(ctx, state)
 			markers = startOpaqueMarkerWSMatch(currentMarkerCtx, currentClientPayload, false, s.opaqueMarkerAlert(currentMarkerCtx, account))
 			markerWriteFailed = false
 			shadow = opaqueClassifierTurnForWS(ctx, state)
@@ -1579,7 +1582,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 		skipBeforeTurn = false
 		// 剥离本会话已知失效的加密项，阻断同一失效密文随历史反复触发上游拒绝。
 		// A rejected encrypted item invalidates its saved replay prefix.
-		if invalidDigests := s.sessionInvalidEncryptedContentDigests(lineageGroup, sessionHash); len(invalidDigests) > 0 {
+		if invalidDigests := s.sessionInvalidEncryptedContentDigests(lineageGroup, sessionHash); len(invalidDigests) > 0 && (!protectCheckpoint || !openAIWSContainsCheckpoint(currentPayload, parent.items)) {
 			if _, removed := stripOpenAIInvalidEncryptedContentFromReplayItems(parent.items, invalidDigests); removed > 0 {
 				parent.items = nil
 			}

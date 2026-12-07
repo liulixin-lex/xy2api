@@ -131,7 +131,7 @@ func TestBudgetDeadlineConsumerASTU10(t *testing.T) {
 			"internal/service/openai_conversion_retry.go:OpenAIGatewayService.StartOpenAIConversionRetry":       1,
 			"internal/service/openai_fco_compat_runtime.go:openAIFCOCompatAttempt.afterHTTP":                    1,
 			"internal/service/antigravity_gateway_retry.go:AntigravityGatewayService.antigravityRetryLoop":      3,
-			"internal/service/openai_encrypted_content_http.go:planHTTPEncryptedContentRepair":                  1,
+			"internal/service/openai_encrypted_content_http.go:consumeHTTPEncryptedRepair":                      1,
 			"internal/service/openai_messages_continuation.go:resilienceContinuationReplayAllowed":              1,
 			"internal/service/resilience_budget.go:resilienceInServiceRetryAllowed":                             1,
 			"internal/service/resilience_request_repair_replay.go:newOpenAIRejectedFieldRepairSignal":           1,
@@ -145,6 +145,8 @@ func TestBudgetDeadlineConsumerASTU10(t *testing.T) {
 			"internal/service/gemini_messages_compat_service.go:geminiInPlaceRetryAllowed": 1,
 		},
 		"AdmissionRemaining": {
+			// The checkpoint policy checks slack before spending a grant or refreshing notice state.
+			"internal/service/openai_compaction_notice.go:OpenAIGatewayService.finishCompactionRejection": 1,
 			// The optional Claude resend installs a fresh guard bounded by this deadline.
 			"internal/service/gateway_claude_late_signature.go:GatewayService.tryClaudeLateSignature": 1,
 			// Explicit upstream hints must fit in admission slack, preserving the real retry boundary.

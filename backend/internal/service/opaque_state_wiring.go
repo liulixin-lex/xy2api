@@ -221,6 +221,17 @@ func recordOpenAIEncryptedRepair(ctx context.Context, plan httpEncryptedRepairPl
 	if rec == nil {
 		return
 	}
+	if !plan.CheckpointOmit.IsZero() {
+		seq := opaquestate.SeqRef(trigger.Seq())
+		if plan.GrantVersion > 0 {
+			rec.RecordAction(opaquestate.Action{TriggerSeq: seq, Code: opaquestate.ActionLossyGrantUsed,
+				GrantVersion: plan.GrantVersion, GrantPhase: opaquestate.GrantPreDelete})
+		}
+		slot.NoteApplied(rec.RecordAction(opaquestate.Action{TriggerSeq: seq, Code: plan.CheckpointOmit,
+			Scope: opaquestate.ScopeItem, Count: 1, Family: opaquestate.FamilyCompaction,
+			Protected: opaquestate.ProtectedCheckpoint, GrantVersion: plan.GrantVersion}))
+		return
+	}
 	kindCounts := plan.KindCounts
 	scope := opaquestate.ScopeFamily
 	if !plan.Bulk {

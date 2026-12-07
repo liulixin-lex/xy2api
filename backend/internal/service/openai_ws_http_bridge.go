@@ -429,7 +429,9 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 	writeClientMessage func([]byte) error,
 	acceptedReplayBody ...*[]byte,
 ) (schedResult *OpenAIForwardResult, schedErr error) {
-	shadow := opaqueClassifierTurnForWS(ctx, resilience.StateFrom(ctx))
+	state := resilience.StateFrom(ctx)
+	shadow := opaqueClassifierTurnForWS(ctx, state)
+	protectCheckpoint := openAIWSCompactionProtectionEnabled(ctx, state)
 	fcoCompat := armOpenAIFCOCompat(ctx, c, account, payload, true, turn)
 	defer func() { fcoCompat.completed(ctx, schedResult, schedErr) }()
 	var schedCapture *schedAttemptCapture
@@ -623,7 +625,7 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 		legacyOpaque := resp.StatusCode == http.StatusBadRequest &&
 			extractUpstreamErrorCode(respBody) == openAIWSFallbackReasonInvalidEncryptedContent
 		observeOpaqueRejection(shadow, account, opaquestate.DispatchRootRequest, opaquestate.CarrierBridge, opaquestate.StreamStatus{}, resp.StatusCode, 0, false, PreOutputProtocolResponses, resp, upstreamReq, respBody, openAIRejectionLegacyVersion, legacyOpaque)
-		if legacyOpaque {
+		if legacyOpaque && (!protectCheckpoint || !openAIWSContainsCheckpoint(body, nil)) {
 			s.markOpenAIWSInvalidEncryptedContentLineageFromPayload(
 				c, body, "ingress_ws_http_bridge_invalid_encrypted_lineage_mark", account.ID, turn,
 			)
@@ -905,7 +907,7 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 					statusCode = openAIWSErrorHTTPStatusFromRaw(errCodeRaw, errTypeRaw)
 				}
 				reason, _ = classifyOpenAIWSErrorEventFromRaw(errCodeRaw, errTypeRaw, errMessage)
-				if reason == openAIWSFallbackReasonInvalidEncryptedContent {
+				if reason == openAIWSFallbackReasonInvalidEncryptedContent && (!protectCheckpoint || !openAIWSContainsCheckpoint(body, nil)) {
 					s.markOpenAIWSInvalidEncryptedContentLineageFromPayload(
 						c, body, "ingress_ws_http_bridge_invalid_encrypted_lineage_mark", account.ID, turn,
 					)

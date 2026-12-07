@@ -491,7 +491,7 @@ func (s *OpenAIGatewayService) interceptOpenAIM3Failover(ctx context.Context, c 
 				return next, nil, true
 			}
 		}
-		if repairErr := newOpenAIRequestRepairSignal(ctx, c, account, failure.ResponseBody, message, failure.WrappedStatus); repairErr != nil {
+		if repairErr := s.newOpenAIRequestRepairSignal(ctx, c, account, failure.ResponseBody, message, failure.WrappedStatus); repairErr != nil {
 			if next, _, ok := s.openAIRequestRepairAfterSignal(ctx, c, account, resp, repairErr); ok {
 				return next, nil, true
 			}

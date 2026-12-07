@@ -140,7 +140,7 @@ func TestEncryptedContentAmbiguousRejectionContract(t *testing.T) {
 		repair.setBody([]byte(m3TwoItemRequest))
 		repair.m3 = svc.armOpenAIM3(req.c, account, repair.body, "fixture-version")
 		payload := []byte(`{"type":"response.failed","response":{"error":{"code":"400","status_code":400,"message":"Encrypted content could not be verified"}}}`)
-		err := newOpenAIRequestRepairSignal(req.ctx, req.c, account, payload, "Encrypted content could not be verified", 400)
+		err := (&OpenAIGatewayService{}).newOpenAIRequestRepairSignal(req.ctx, req.c, account, payload, "Encrypted content could not be verified", 400)
 		var signal *openAIRequestRepairSignal
 		require.ErrorAs(t, err, &signal)
 		require.Equal(t, "[encrypted content omitted]", gjson.GetBytes(signal.next, "input.0.content.0.text").String())

@@ -530,29 +530,36 @@ func writeOpenAIResponsesFallbackError(c *gin.Context, statusCode int, errType, 
 // heartbeat. True means this call claimed the terminal (including write failure).
 // An existing terminal, written JSON or canceled connection returns false.
 func WriteTargetProtocolError(c *gin.Context, protocol string, status int, errType, code, param, message string) bool {
+	claimed, _, _ := writeTargetProtocolError(c, protocol, status, errType, code, param, message, false)
+	return claimed
+}
+
+// For a checkpoint notice the caller needs the actual carrier and write
+// outcome to decide whether the user can be treated as informed.
+func writeTargetProtocolError(c *gin.Context, protocol string, status int, errType, code, param, message string, notice bool) (claimed, delivered, stream bool) {
 	if c == nil || c.Writer == nil {
-		return false
+		return false, false, false
 	}
 	switch protocol {
 	case PreOutputProtocolChat, PreOutputProtocolAnthropic, PreOutputProtocolResponses:
 	default:
-		return false
+		return false, false, false
 	}
 	StopOpenAICompactSSEKeepaliveCommitted(c)
 	if ProtocolTerminalClaimed(c) {
-		return false
+		return false, false, false
 	}
 	if c.Request != nil && c.Request.Context().Err() != nil &&
 		(!errors.Is(c.Request.Context().Err(), context.DeadlineExceeded) || status != http.StatusRequestTimeout || errType != "invalid_request_error" || code != "request_upload_timeout") || GatewayDeliveryFailed(c) {
-		return false
+		return false, false, false
 	}
 	written := c.Writer.Written()
 	sse := written && strings.Contains(strings.ToLower(c.Writer.Header().Get("Content-Type")), "text/event-stream")
 	if written && !sse {
-		return false
+		return false, false, false
 	}
 	if !ClaimProtocolTerminal(c) {
-		return false
+		return false, false, false
 	}
 	errorBody := gin.H{"type": errType, "message": message}
 	if errType == "" {
@@ -563,6 +570,8 @@ func WriteTargetProtocolError(c *gin.Context, protocol string, status int, errTy
 	}
 	if param != "" {
 		errorBody["param"] = param
+	} else if notice {
+		errorBody["param"] = nil
 	}
 	payload := gin.H{"error": errorBody}
 	if protocol == PreOutputProtocolAnthropic {
@@ -572,8 +581,17 @@ func WriteTargetProtocolError(c *gin.Context, protocol string, status int, errTy
 	MarkOpsGatewayTerminalStatus(c, status)
 	if !sse {
 		c.Header("Content-Type", "application/json; charset=utf-8")
+		if notice {
+			body, _ := json.Marshal(payload)
+			c.Status(status)
+			n, err := c.Writer.Write(body)
+			if err != nil {
+				_ = c.Error(err)
+			}
+			return true, err == nil && n == len(body) && !GatewayDeliveryFailed(c), false
+		}
 		writeOpenAICollaborationErrorJSON(c, status, payload)
-		return true
+		return true, false, false
 	}
 	MarkOpsStreamError(c, errType, message, status)
 	ctx := context.Background()
@@ -642,10 +660,11 @@ func WriteTargetProtocolError(c *gin.Context, protocol string, status int, errTy
 		body, _ := json.Marshal(gin.H{"type": "response.failed", "sequence_number": sequence, "response": response})
 		frame = append(frame, []byte("event: response.failed\ndata: "+string(restoreOpenAICollaborationError(c, body))+"\n\n")...)
 	}
-	if _, err := c.Writer.Write(frame); err != nil {
+	n, err := c.Writer.Write(frame)
+	if err != nil {
 		_ = c.Error(err)
-		return true
+		return true, false, true
 	}
 	c.Writer.Flush()
-	return true
+	return true, notice && n == len(frame) && !GatewayDeliveryFailed(c), true
 }

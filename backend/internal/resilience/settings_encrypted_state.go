@@ -768,11 +768,36 @@ func (v EncryptedStateView) Assignments() []opaquestate.Assignment {
 // fallback moved it. A collaboration child follows its request's group; the
 // group that serves the child is for scheduling and billing only.
 func (s *RequestState) EncryptedStateGroup() int64 {
-	r := s.root()
-	if origin := r.OriginGroupID(); origin > 0 {
-		return origin
+	if r := s.root(); r != nil {
+		return r.encryptedStateGroup.Load()
 	}
-	return r.GroupID()
+	return 0
+}
+
+// compactionConfigured reads only the group policy from the settings snapshot.
+func (s *Settings) compactionConfigured(group int64) bool {
+	mode := s.EncryptedState.CompactionOnReject
+	if group > 0 {
+		set(&mode, s.EncryptedState.GroupOverrides[group].CompactionOnReject)
+	}
+	return mode != CompactionLegacyOmit
+}
+
+// CompactionProtectionEnabled resolves session settings only for groups that
+// have opted into protection.
+func CompactionProtectionEnabled(ctx context.Context) bool {
+	if turn := OpaqueTurnFrom(ctx); turn != nil {
+		return turn.CompactionProtectionEnabled()
+	}
+	if st := StateFrom(ctx); st != nil {
+		root := st.root()
+		if !root.CollabSettingsSnapshot().compactionConfigured(root.EncryptedStateGroup()) {
+			return false
+		}
+	} else if !Current().compactionConfigured(0) {
+		return false
+	}
+	return EncryptedStateFrom(ctx).CompactionOnRejectAt(time.Time{}).Mode != CompactionLegacyOmit
 }
 
 // EncryptedStateFrom returns the view of the turn pinned to ctx (see
