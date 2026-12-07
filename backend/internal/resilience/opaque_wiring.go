@@ -463,6 +463,18 @@ func recordExposureShadows(snap opaquestate.Snapshot) []opaquestate.Shadow {
 		if recorded {
 			continue
 		}
+		if e.would == opaquestate.WouldRefuseCurrentTask {
+			for _, d := range snap.Dispatch {
+				if d.Delivery == opaquestate.DeliveryCompleted && d.Pre.Get(opaquestate.PreM3LegacyCurrentTask) > 0 {
+					shadows = append(shadows, opaquestate.Shadow{Seq: opaquestate.SeqRef(d.Seq), Policy: e.policy, Would: e.would})
+					recorded = true
+					break
+				}
+			}
+			if recorded {
+				continue
+			}
+		}
 	actions:
 		for _, a := range snap.Actions {
 			if a.Code != e.action {

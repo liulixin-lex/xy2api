@@ -209,10 +209,8 @@ func noteOpaqueM3Derive(ctx context.Context, replaced, fresh int) {
 // noteOpaqueM3Replace records an M3 replacement after a rejection as an
 // executed lossy action of the rejection on the current dispatch, carried by
 // the replay. It never claims learning: the stored evidence is the legacy
-// lineage, not a verified named item. Whether a replaced slot is a
-// sub-agent's current task is decided by the current-task work; until then
-// every replacement is m3_marker.
-func noteOpaqueM3Replace(ctx context.Context, account *Account, payload []byte, status int, family resilience.StateFamily, n int) {
+// lineage, not a verified named item. An authorized edit covers one named task part.
+func noteOpaqueM3Replace(ctx context.Context, account *Account, payload []byte, status int, family resilience.StateFamily, n int, grantVersion int64) {
 	defer opaqueGuard()
 	slot := resilience.DispatchSlotFrom(ctx)
 	trigger := slot.Current()
@@ -223,7 +221,12 @@ func noteOpaqueM3Replace(ctx context.Context, account *Account, payload []byte, 
 	// The refusal the replacement answers, on the dispatch that received it.
 	f, _ := opaquestate.ParseFamily(string(family))
 	recordOpaqueRepairTrigger(ctx, account, payload, status, f)
-	slot.NoteApplied(rec.RecordAction(opaquestate.Action{TriggerSeq: opaquestate.SeqRef(trigger.Seq()), Code: opaquestate.ActionM3Marker,
-		Scope: opaquestate.ScopeItem, Count: n}))
+	code := opaquestate.ActionM3Marker
+	if grantVersion > 0 {
+		code = opaquestate.ActionM3MarkerCurrentTask
+		slot.NoteApplied(rec.RecordAction(opaquestate.Action{TriggerSeq: opaquestate.SeqRef(trigger.Seq()), Code: opaquestate.ActionLossyGrantUsed, Count: 1, GrantVersion: grantVersion, GrantPhase: opaquestate.GrantPreDelete}))
+	}
+	slot.NoteApplied(rec.RecordAction(opaquestate.Action{TriggerSeq: opaquestate.SeqRef(trigger.Seq()), Code: code,
+		Scope: opaquestate.ScopeItem, Count: n, GrantVersion: grantVersion}))
 	rec.RecordPlaceholder(opaquestate.PlaceholderM3, n)
 }

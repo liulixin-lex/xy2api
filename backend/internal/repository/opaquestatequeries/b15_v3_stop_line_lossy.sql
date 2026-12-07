@@ -6,9 +6,8 @@
 -- behavior_terminal counts only failed terminals the gateway itself chose
 -- (a terminal action with its behavior), not every final that names a
 -- behavior. V3: the record carries no parent/child linkage yet, so V3 is
--- reported only as the "unknown" upper bound (v3_unknown); the resumed and
--- interrupted columns need that linkage and are not reported (absent, not
--- zero).
+-- counted as unknown. Without confirmation of the root outcome the known
+-- completed and interrupted series are unavailable (NULL).
 WITH rows AS (
 	SELECT 'usage'::text AS source, COALESCE(gateway_request_id::text, 'usage:' || id::text) AS gw, created_at, group_id,
 		CASE WHEN jsonb_typeof(opaque_state) = 'object' THEN opaque_state END AS doc
@@ -40,9 +39,18 @@ WITH rows AS (
 	FROM requests r
 	CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(r.doc->'shadow') = 'array' THEN r.doc->'shadow' ELSE '[]'::jsonb END) AS x(s)
 	WHERE jsonb_typeof(x.s) = 'object'
+), child_terminals AS (
+	SELECT gw, group_id FROM finals WHERE action = 'current_task_refused'
+	UNION
+	SELECT gw, group_id FROM actions WHERE action = 'current_task_refused'
+), child_counts AS (
+	SELECT group_id, COUNT(*) AS n FROM child_terminals GROUP BY group_id
 )
-SELECT 'v3_unknown' AS metric, group_id, '' AS label, COUNT(DISTINCT gw) AS value
-FROM actions WHERE action = 'current_task_refused' GROUP BY group_id
+SELECT v.metric, group_id, '' AS label, v.value
+FROM child_counts CROSS JOIN LATERAL (VALUES
+	('v3_total', n), ('v3_unknown', n), ('v3_parent_completed', NULL::bigint),
+	('v3_interrupted', NULL::bigint)
+) v(metric, value)
 UNION ALL
 SELECT 'behavior_terminal', group_id, behavior, COUNT(*)
 FROM finals WHERE behavior IS NOT NULL AND action IS NOT NULL AND outcome IN ('failed', 'failed_after_output')
