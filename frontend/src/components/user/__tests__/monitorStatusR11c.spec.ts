@@ -22,7 +22,8 @@ import MonitorTimeline from '../monitor/MonitorTimeline.vue'
  * Round 17 (the owner's layout 「A」 and colour decision 「丙」): the cards became status rows in a panel per provider; the
  * readings lost the display colours: the availability plain, the response time always in its band's ink, the ping
  * only when slow. Round 18 (the owner's layout 「B」): each panel is a table — a header row, then a row per channel with
- * one cell per column (the strip bare), the blocks' heights back (ok full, slow 60%, failed 35%), 3px apart at most.
+ * one cell per column (the strip bare), 3px apart at most. Round 22: every block one height; the provider's name heads
+ * the header row; 分组 and 倍率 only when some row fills them; the record at its own width, a gutter before it.
  */
 
 const mocks = vi.hoisted(() => ({ status: vi.fn(async () => ({ id: 1, name: 'x', provider: 'openai', group_name: '', models: [] })), showError: vi.fn() }))
@@ -193,11 +194,14 @@ describe('status row: one cell per column, the strip bare', () => {
     }
   })
 
-  it('shares the page’s columns down to every row (subgrid), the record taking what the others leave', () => {
+  it('shares the page’s columns down to every row (subgrid): identity left, the record at its own width right, a gutter between', () => {
     const grid = rule('.mg')
     const names = [...grid.matchAll(/\[([a-z]+)\]/g)].map((m) => m[1])
-    expect(names).toEqual(['name', 'model', 'group', 'rate', 'strip', 'availability', 'response', 'ping'])
-    expect(grid).toMatch(/\[strip\] minmax\(200px, 1fr\)/)
+    expect(names).toEqual(['name', 'model', 'gutter', 'strip', 'availability', 'response', 'ping'])
+    // 分组 and 倍率 are tracks only when some row on the page fills them (round 22)
+    expect(grid).toMatch(/\[model\] fit-content\(220px\)\s+var\(--mg-group,\)\s+var\(--mg-rate,\)\s+\[gutter\] minmax\(0, 1fr\)\s+\[strip\] auto/)
+    expect(rule('.mg--group')).toMatch(/--mg-group: \[group\] fit-content\(176px\);/)
+    expect(rule('.mg--rate')).toMatch(/--mg-rate: \[rate\] auto;/)
     const shared = css.slice(css.indexOf('.mg-sec,\n.mp,\n.mp-head,\n.mp-rows,\n.mr {'))
     expect(shared.slice(0, shared.indexOf('}'))).toMatch(/grid-template-columns: subgrid/)
     // the figures right-aligned under right-aligned words
@@ -206,23 +210,34 @@ describe('status row: one cell per column, the strip bare', () => {
     expect(css).toMatch(/\.mp-h--rate,\n\.mp-h--availability,\n\.mp-h--response,\n\.mp-h--ping \{\n {2}text-align: right;/)
   })
 
-  it('puts the model under the name where the eight columns do not fit (the main column under 1150px)', () => {
-    const narrow = css.slice(css.indexOf('@container maincol (max-width: 1149px)'), css.indexOf('@container maincol (max-width: 939px)'))
-    expect(narrow).toMatch(/\[name\] fit-content\(248px\)\s+\[group\]/) // no model column
-    expect(narrow).toMatch(/\.mp-h--model \{\s*display: none;/)
-    expect(narrow).toMatch(/\.mp-h__also \{\s*display: inline;/)
-    expect(narrow).toMatch(/\.mr > \.mr-c--model \{\s*grid-column: name;\s*grid-row: 2;/)
+  it('puts the model under the name where 分组 or 倍率 leave no room for it (main column 940–1099px)', () => {
+    const narrow = css.slice(css.indexOf('@container maincol (min-width: 940px) and (max-width: 1099px)'), css.indexOf('@container maincol (max-width: 939px)'))
+    expect(narrow.length).toBeGreaterThan(100)
+    expect(narrow).toMatch(/\.mg:is\(\.mg--group, \.mg--rate\) \{\s*grid-template-columns:\s*\[name\] fit-content\(248px\)\s+var\(--mg-group,\)/) // no model column
+    expect(narrow).toMatch(/\.mg:is\(\.mg--group, \.mg--rate\) \.mp-h--model \{\s*display: none;/)
+    expect(narrow).toMatch(/\.mg:is\(\.mg--group, \.mg--rate\) \.mr > \.mr-c--model \{\s*grid-column: name;\s*grid-row: 2;/)
+    // the alsoModel word is gone with the channel's word: the header's first cell is the provider's name
+    expect(css).not.toMatch(/mp-h__also/)
   })
 
-  it('stacks a row under 940px: no header row, each reading with its word, nothing wider than the phone', () => {
+  it('stacks a row under 940px in lines: name and availability; model with response and ping; group and rate; the record', () => {
     const phone = css.slice(css.indexOf('@container maincol (max-width: 939px)'))
-    expect(phone).toMatch(/\.mp-head \{\s*display: none;/)
-    expect(phone).toMatch(/\.mr \{\s*display: flex;\s*flex-wrap: wrap;/)
-    expect(phone).toMatch(/\.mr > \.mr-c--name \{\s*flex: 1 1 100%;/)
-    expect(phone).toMatch(/\.mr > \.mr-c--strip \{\s*flex: 1 1 100%;/)
+    expect(phone).toMatch(/\.mp-head \{\s*display: flex;/)
+    expect(phone).toMatch(/\.mp-head > \.mp-h:not\(\.mg-head\) \{\s*display: none;/) // the provider's name stays
+    expect(phone).toMatch(/\.mr \{\s*grid-template-columns: minmax\(0, 1fr\) auto auto;/)
+    expect(phone).toMatch(/\.mr > \.mr-c--name \{ grid-column: 1 \/ 3; grid-row: 1; \}/)
+    expect(phone).toMatch(/\.mr > \.mr-c--availability \{ grid-column: 3; grid-row: 1; \}/)
+    expect(phone).toMatch(/\.mr > \.mr-c--model \{ grid-column: 1; grid-row: 2; \}/)
+    expect(phone).toMatch(/\.mr > \.mr-c--strip \{ grid-column: 1 \/ -1; grid-row: 3;/)
+    expect(phone).toMatch(/\.mr--more > \.mr-c--strip \{ grid-row: 4; \}/)
     expect(phone).toMatch(/\.mr-k \{\s*position: static;/)
-    // the three readings in equal columns (word over figure), lined up from row to row
-    expect(phone).toMatch(/\.mr > :is\(\.mr-c--availability, \.mr-c--response, \.mr-c--ping\) \{\s*display: grid;\s*flex: 1 1 0;\s*max-width: 160px;/)
+    // the record across the row, its blocks narrowing to fit
+    expect(phone).toMatch(/grid-template-columns: repeat\(var\(--n, 60\), minmax\(0, 1fr\)\);/)
+    // a row with a group or a rate takes the extra line
+    const plain = mount(MonitorRow, { props: { item: item({ group_name: 'Synthetic fast' }), availabilityValue: 99.2 } })
+    expect(plain.classes()).not.toContain('mr--more')
+    expect(mount(MonitorRow, { props: { item: item(), availabilityValue: 99.2 } }).classes()).toContain('mr--more')
+    expect(mount(MonitorRow, { props: { item: item({ group_name: 'Synthetic fast' }), availabilityValue: 99.2, rate: 1.5 } }).classes()).toContain('mr--more')
   })
 
   it('writes the state and the provider count as small rounded rectangles, not round capsules', () => {

@@ -595,10 +595,9 @@ export default {
   channelStatus: {
     providerCount: '{n} channel | {n} channels',
     userRate: 'Rate',
-    // Round 18 (the owner's layout 「B」): a provider panel's header row (the record's word is monitorCommon.history60pts)
+    // Round 18 (the owner's layout 「B」): a provider panel's header row (the record's word is monitorCommon.history60pts;
+    // round 22: the provider's name heads the first column, in place of the channel's word)
     columns: {
-      channel: 'Channel',
-      alsoModel: ' · Model',
       model: 'Model',
       group: 'Group',
       rate: 'Rate',

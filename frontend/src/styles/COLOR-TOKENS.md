@@ -174,6 +174,7 @@ https://github.com/Wei-Shaw/sub2api 主线的一些部分配色你可以直接�
 | 倍率分档 | `--tier-1 … --tier-5`，各带 `-ink`、`-soft` | 倍率数字和倍率胶囊 |
 | 通用类别 | `--cat-1 … --cat-8`，各带 `-ink`、`-soft` | 角色、类型、方式这类没有顺序的标签 |
 | 探测 | `--probe-ok / slow / fail / empty` | 渠道状态的探测记录、健康点 |
+| 记录条（静止） | `--strip-ok / warn / fail / empty` | 第二十二轮：渠道状态每行的近 60 次记录静止时；黄、红收彩度、明度贴近绿。指向、聚焦、读数时换回 `--probe-*` |
 
 值在 `theme/graphite-light.css`、`theme/graphite-dark.css`（中性、交互、状态、指标、材质）和 `category.css`（平台、分档、类别、探测）里，深浅两色各一套，页面不用写 `dark:`。数值由 `设计规划/开发/C4/_work/palette.mjs` 按对比度算出；平台的色相沿用 C2，只调明度和彩度。
 
@@ -315,7 +316,7 @@ https://github.com/Wei-Shaw/sub2api 主线的一些部分配色你可以直接�
   - 分段筛选：`UiSegmented` 加 `seg--tone`，每个选项给 `tone: categoryTone(...)`；平台分段再加 `seg--pf`。
   - 新的类别加进这张表，不要在页面或组件里另写映射。
 - 旧的类型标签：`.hue-tag.hue-tag--<色>`，或者 `.hue-tag[data-pf]`（运维错误类型、用户角色）。新标签不要再用。
-- 探测：`components/admin/monitor/monitorStatus.ts` 的 `MONITOR_FILL`、`MONITOR_INK`、`monitorPillClass()`。
+- 探测：`components/admin/monitor/monitorStatus.ts` 的 `MONITOR_INK`、`monitorPillClass()`；记录条的块按 `data-state` 在 `components/user/monitor/monitorDesk.css` 里着色（渠道状态每行静止时用 `--strip-*`，第二十二轮）。
 - Tailwind 的 `amber-*`、`yellow-*` 色阶类仍能用（页面里还有几百处），但它们现在是同一条橙珊瑚色阶（`theme/accents.css`），新代码请用令牌。`primary-*` 是交互天蓝的色阶。
 
 ## 平台对应的颜色

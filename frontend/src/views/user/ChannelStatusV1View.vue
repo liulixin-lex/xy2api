@@ -15,7 +15,7 @@
          bar's refresh ring (and in the detail's record head), not under every panel. -->
     <MonitorRows
       :items="items"
-      :window="currentWindow"
+      :window="figuresWindow"
       :loading="loading"
       :detail-cache="detailCache"
       :rates="groupRates"
@@ -63,6 +63,12 @@ const appStore = useAppStore()
 const items = ref<UserMonitorView[]>([])
 const loading = ref(false)
 const currentWindow = ref<MonitorWindow>('7d')
+/**
+ * The window the rows' figures show: it follows the bar's choice once that window's figures are in, so each figure
+ * changes once, from the old value straight to the new one in its blur swap (round 22, 模糊切换), never through the
+ * empty mark while the details load.
+ */
+const figuresWindow = ref<MonitorWindow>('7d')
 const detailCache = reactive<Record<number, UserMonitorDetail>>({})
 const showDetail = ref(false)
 /**
@@ -148,6 +154,7 @@ async function ensureDetailsForWindow() {
 async function handleWindowChange(value: MonitorWindow) {
   currentWindow.value = value
   await ensureDetailsForWindow()
+  if (currentWindow.value === value) figuresWindow.value = value
 }
 
 function openDetail(row: UserMonitorView) {
