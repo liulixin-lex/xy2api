@@ -500,7 +500,7 @@ import AccountActionMenu from '@/components/admin/account/AccountActionMenu.vue'
 import AccountBulkActionsBar from '@/components/admin/account/AccountBulkActionsBar.vue'
 import AccountStreamOnlyBadge from '@/components/admin/account/AccountStreamOnlyBadge.vue'
 import AccountDrawer, { type DrawerTab } from '@/components/admin/account/drawer/AccountDrawer.vue'
-import { IQ_BUILTIN_MODELS, iqRunSummary, iqTargetsSwitched } from '@/components/admin/account/iqCheckPresentation'
+import { iqRunSummary, iqTargetsSwitched } from '@/components/admin/account/iqCheckPresentation'
 import SchedBatchDialog, { type SchedBatchAction } from '@/components/admin/account/quality/SchedBatchDialog.vue'
 import SchedPauseMark from '@/components/admin/account/quality/SchedPauseMark.vue'
 import SchedQualityLayers from '@/components/admin/account/quality/SchedQualityLayers.vue'
@@ -1536,15 +1536,16 @@ const handleToggleSchedulable = async (row: LiveAccount) => {
     togglingSchedulable.delete(row.id)
   }
 }
-// The list switch turns both built-in targets on or off; custom targets keep their own setting. Like the scheduling
-// switch it flips at once (an account without built-in targets yet gets them on the row) and shows busy until the
-// answer; a failure puts the old targets back (7e-1).
+// The list switch turns every configured target on or off. Accounts without IQ targets use account settings to add
+// models, so the switch never creates a target implicitly.
 const togglingIQ = reactive(new Set<number>())
 const handleToggleIQCheck = async (row: LiveAccount, enabled: boolean) => {
+  const targets = row.iq_targets ?? []
+  if (targets.length === 0) return
   togglingIQ.add(row.id)
   try {
-    await table.edit(row.id, 'iq_targets', iqTargetsSwitched(row.iq_targets, enabled), async () => ({
-      iq_targets: await adminAPI.accounts.setIQCheck(row.id, { targets: IQ_BUILTIN_MODELS.map((model) => ({ model, enabled })) })
+    await table.edit(row.id, 'iq_targets', iqTargetsSwitched(targets, enabled), async () => ({
+      iq_targets: await adminAPI.accounts.setIQCheck(row.id, { targets: targets.map((target) => ({ model: target.model, enabled })) })
     }))
   } catch (error) {
     console.error('Failed to toggle IQ check:', error)

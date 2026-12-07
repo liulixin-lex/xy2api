@@ -572,11 +572,6 @@ func (r *accountRepository) ListIQTargetViews(ctx context.Context, id int64) ([]
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if len(out) == 0 {
-		for _, m := range domain.DefaultIQModels {
-			out = append(out, domain.IQTargetView{Model: m, ReasoningEffort: domain.DefaultIQEffort, IntervalMinutes: 5, TimeoutSeconds: 120, Verdict: "unknown", State: "idle"})
-		}
-	}
 	return out, nil
 }
 func (r *accountRepository) SaveIQTargets(ctx context.Context, id int64, patch domain.IQTargetsPatch) error {

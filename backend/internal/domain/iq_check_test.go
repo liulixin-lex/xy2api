@@ -11,14 +11,20 @@ func TestIQTargetsPatchAcceptsLegacySettings(t *testing.T) {
 	enabled := true
 	var patch IQTargetsPatch
 	require.NoError(t, json.Unmarshal([]byte(`{"enabled":true,"model":"custom-model","reasoning_effort":"upstream_default","interval_minutes":15,"timeout_seconds":90,"output_mode":"strict"}`), &patch))
-	require.Len(t, patch.Targets, 3)
-	require.Equal(t, []string{IQModelAstra, IQModelSol, "custom-model"}, []string{patch.Targets[0].Model, patch.Targets[1].Model, patch.Targets[2].Model})
+	require.Len(t, patch.Targets, 1)
+	require.Equal(t, "custom-model", patch.Targets[0].Model)
 	for _, target := range patch.Targets {
 		require.Equal(t, &enabled, target.Enabled)
 		require.Equal(t, 15, *target.IntervalMinutes)
 		require.Equal(t, 90, *target.TimeoutSeconds)
 		require.Equal(t, "upstream_default", *target.ReasoningEffort)
 	}
+}
+
+func TestIQTargetsPatchLegacyModelOnlyCreatesOnlyThatTarget(t *testing.T) {
+	var patch IQTargetsPatch
+	require.NoError(t, json.Unmarshal([]byte(`{"model":"gpt-6.1-sol"}`), &patch))
+	require.Equal(t, []IQTargetSettings{{Model: IQModelSol}}, patch.Targets)
 }
 
 func TestIQTargetSettingsValidation(t *testing.T) {

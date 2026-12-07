@@ -125,16 +125,38 @@ func (r *iqRunTargetRepo) QueueIQTargets(_ context.Context, _ int64, models []st
 	return r.result, nil
 }
 
-func TestIQRequestRunCreatesDefaultTargetsAndAllowsStoppedAccounts(t *testing.T) {
+func TestIQRequestRunUsesExistingTargetsAndAllowsStoppedAccounts(t *testing.T) {
 	account := &Account{ID: 7, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Status: StatusActive, Schedulable: false, Credentials: map[string]any{"api_key": "fixture"}}
-	repo := &iqRunTargetRepo{result: []IQRunTarget{{Model: "gpt-6-astra", State: "queued"}, {Model: "gpt-6.1-sol", State: "queued"}, {Model: "custom-model", State: "queued"}}}
+	repo := &iqRunTargetRepo{result: []IQRunTarget{{Model: "custom-model", State: "queued"}}}
 	svc := &IQCheckService{accounts: &iqRunAccounts{accounts: map[int64]*Account{7: account}}, targetRepo: repo}
 	targets, err := svc.RequestRun(context.Background(), account.ID, nil)
 	require.NoError(t, err)
-	require.Len(t, targets, 3)
-	require.Len(t, repo.saved, 2)
-	require.Equal(t, []domain.IQTargetSettings{{Model: domain.IQModelAstra}, {Model: domain.IQModelSol}}, repo.saved)
+	require.Equal(t, []IQRunTarget{{Model: "custom-model", State: "queued"}}, targets)
+	require.Empty(t, repo.saved)
 	require.Nil(t, repo.queued, "omitting models queues all configured targets")
+}
+
+func TestIQRequestRunAllLeavesEmptyConfigurationEmpty(t *testing.T) {
+	account := &Account{ID: 7, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Status: StatusActive, Credentials: map[string]any{"api_key": "fixture"}}
+	repo := &iqRunTargetRepo{}
+	svc := &IQCheckService{accounts: &iqRunAccounts{accounts: map[int64]*Account{7: account}}, targetRepo: repo}
+	targets, err := svc.RequestRun(context.Background(), account.ID, nil)
+	require.NoError(t, err)
+	require.Empty(t, targets)
+	require.Empty(t, repo.saved)
+	require.Nil(t, repo.queued)
+}
+
+func TestIQProbeWithoutConfiguredTargetDoesNotFallBackToDefaultModel(t *testing.T) {
+	account := &Account{ID: 7, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Credentials: map[string]any{"api_key": "fixture"}}
+	transport := &targetProbeTransport{status: http.StatusOK, body: `{}`}
+	service := &IQCheckService{accounts: &targetProbeAccounts{account: account}, tester: &AccountTestService{cfg: &config.Config{}, httpUpstream: transport}}
+
+	result := service.probe(context.Background(), account.ID)
+
+	require.Equal(t, "target_unconfigured", result.Reason)
+	require.Nil(t, transport.request)
+	require.True(t, iqcheck.NotSent(result))
 }
 
 func TestIQRequestRunRejectsUnavailableCredentialsAndBatchMapsReasons(t *testing.T) {

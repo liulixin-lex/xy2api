@@ -19,29 +19,36 @@
         <div v-for="row in rows" :key="row.key" class="space-y-1" data-testid="iq-target-row">
           <div class="grid grid-cols-2 items-center gap-3" :class="gridClass">
             <div class="col-span-2 min-w-0 sm:col-span-1">
-              <Select v-if="row.isNew" :id="`${uid}-${row.key}-model`" :model-value="row.model" :options="modelOptions(row.model)" searchable creatable :creatable-prefix="t('admin.accounts.iqUseCustom')" :search-placeholder="t('admin.accounts.iqModelSearch')" :placeholder="t('admin.accounts.iqModelSearch')" :aria-label="t('admin.accounts.iqModel')" :loading="catalogLoading" :error="!!rowError(row)" @update:model-value="row.model = String($event ?? '').trim()" />
-              <span v-else class="block text-sm font-medium text-gray-900 [overflow-wrap:anywhere] dark:text-fg-primary" :title="row.model">{{ row.model }}</span>
+              <Select :id="`${uid}-${row.key}-model`" :model-value="row.model" :options="modelOptions(row.model)" searchable creatable :creatable-prefix="t('admin.accounts.iqUseCustom')" :search-placeholder="t('admin.accounts.iqModelSearch')" :placeholder="t('admin.accounts.iqModelSearch')" :aria-label="t('admin.accounts.iqModel')" :loading="catalogLoading" :error="!!rowError(row)" @update:model-value="row.model = String($event ?? '').trim()" />
             </div>
             <div>
-              <Select v-if="bulk" :model-value="row.enabled === null ? '' : row.enabled ? 'on' : 'off'" :options="bulkEnabledOptions" :aria-label="`${row.model || t('admin.accounts.iqModel')} ${t('admin.accounts.iqEnabled')}`" @update:model-value="row.enabled = $event === '' ? null : $event === 'on'" />
-              <Toggle v-else :model-value="!!row.enabled" :aria-label="`${row.model} ${t('admin.accounts.iqEnabled')}`" @update:model-value="row.enabled = $event" />
+              <Select v-if="bulk" :model-value="row.enabled === null ? '' : row.enabled ? 'on' : 'off'" :options="bulkEnabledOptions" :aria-label="`${iqModelLabel(row.model) || t('admin.accounts.iqModel')} ${t('admin.accounts.iqEnabled')}`" @update:model-value="row.enabled = $event === '' ? null : $event === 'on'" />
+              <Toggle v-else :model-value="!!row.enabled" :aria-label="`${iqModelLabel(row.model)} ${t('admin.accounts.iqEnabled')}`" @update:model-value="row.enabled = $event" />
             </div>
             <div class="min-w-0">
-              <Select :id="`${uid}-${row.key}-effort`" :model-value="row.reasoning_effort" :options="effortOptions(row)" searchable :creatable="!authoritative(row.model)" :creatable-prefix="t('admin.accounts.iqUseCustom')" :aria-label="`${row.model || t('admin.accounts.iqModel')} ${t('admin.accounts.iqEffort')}`" :aria-describedby="`${uid}-${row.key}-effort-source`" :error="!!effortError(row)" @update:model-value="row.reasoning_effort = String($event ?? '').trim()" />
+              <Select :id="`${uid}-${row.key}-effort`" :model-value="row.reasoning_effort" :options="effortOptions(row)" searchable :creatable="!authoritative(row.model)" :creatable-prefix="t('admin.accounts.iqUseCustom')" :aria-label="`${iqModelLabel(row.model) || t('admin.accounts.iqModel')} ${t('admin.accounts.iqEffort')}`" :aria-describedby="`${uid}-${row.key}-effort-source`" :error="!!effortError(row)" @update:model-value="row.reasoning_effort = String($event ?? '').trim()" />
             </div>
-            <input type="number" class="input w-full" min="1" max="1440" step="1" :placeholder="bulk ? t('admin.accounts.iqKeep') : ''" :aria-label="`${row.model || t('admin.accounts.iqModel')} ${t('admin.accounts.iqInterval')}`" :value="row.interval_minutes ?? ''" @input="row.interval_minutes = numberValue($event)" />
-            <button v-if="row.isNew || !isIQBuiltinModel(row.model)" type="button" class="btn btn-ghost h-9 w-9 p-0 text-gray-500 hover:text-red-600" :aria-label="t('admin.accounts.iqRemoveTarget', { model: row.model })" :title="t('admin.accounts.iqRemoveTarget', { model: row.model })" @click="removeRow(row)">
+            <input type="number" class="input w-full" min="1" max="1440" step="1" :placeholder="bulk ? t('admin.accounts.iqKeep') : ''" :aria-label="`${iqModelLabel(row.model) || t('admin.accounts.iqModel')} ${t('admin.accounts.iqInterval')}`" :value="row.interval_minutes ?? ''" @input="row.interval_minutes = numberValue($event)" />
+            <button type="button" class="btn btn-ghost h-9 w-9 p-0 text-gray-500 hover:text-red-600" :aria-label="t('admin.accounts.iqRemoveTarget', { model: iqModelLabel(row.model) })" :title="t('admin.accounts.iqRemoveTarget', { model: iqModelLabel(row.model) })" @click="removeRow(row)">
               <Icon name="trash" size="sm" />
             </button>
-            <span v-else />
           </div>
           <p :id="`${uid}-${row.key}-effort-source`" class="text-xs text-gray-500 dark:text-dark-400">{{ capabilitySource(row.model) }}<template v-if="row.reasoning_effort === 'upstream_default'"> {{ t('admin.accounts.iqDefaultEffortHint') }}</template></p>
           <p v-if="rowError(row)" role="alert" class="text-sm text-red-600 dark:text-red-400">{{ rowError(row) }}</p>
         </div>
       </div>
 
+      <div v-if="bulk && removals.length" class="space-y-2" data-testid="iq-bulk-removals">
+        <div v-for="removal in removals" :key="removal.key" class="flex items-start gap-2" data-testid="iq-remove-target-row">
+          <Select :id="`${uid}-${removal.key}-remove-model`" :model-value="removal.model" :options="modelOptions(removal.model)" searchable creatable :creatable-prefix="t('admin.accounts.iqUseCustom')" :search-placeholder="t('admin.accounts.iqModelSearch')" :placeholder="t('admin.accounts.iqModelSearch')" :aria-label="t('admin.accounts.iqRemoveTargetLabel')" :error="!!removalError(removal)" @update:model-value="removal.model = String($event ?? '').trim()" />
+          <button type="button" class="btn btn-ghost h-9 w-9 shrink-0 p-0 text-gray-500 hover:text-red-600" :aria-label="t('admin.accounts.iqRemoveTarget', { model: iqModelLabel(removal.model) })" @click="removeRemoval(removal)"><Icon name="trash" size="sm" /></button>
+          <p v-if="removalError(removal)" role="alert" class="text-sm text-red-600 dark:text-red-400">{{ removalError(removal) }}</p>
+        </div>
+      </div>
+
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
         <button type="button" class="btn btn-secondary btn-sm inline-flex items-center gap-1.5" data-testid="iq-add-target" @click="addRow"><Icon name="plus" size="sm" />{{ t('admin.accounts.iqAddTarget') }}</button>
+        <button v-if="bulk" type="button" class="btn btn-secondary btn-sm inline-flex items-center gap-1.5" data-testid="iq-add-removal" @click="addRemoval"><Icon name="trash" size="sm" />{{ t('admin.accounts.iqBulkRemoveTarget') }}</button>
         <template v-if="accountId">
           <button type="button" data-testid="iq-sync-models" class="btn btn-secondary btn-sm inline-flex items-center gap-1.5" :disabled="catalogLoading || discoveryDisabled" @click="fetchModels">
             <Icon name="refresh" size="sm" :class="catalogLoading && 'animate-spin'" />{{ t(catalogLoading ? 'admin.accounts.syncUpstreamModelsLoading' : 'admin.accounts.syncUpstreamModels') }}
@@ -62,7 +69,7 @@
         <summary class="cursor-pointer text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('admin.accounts.iqAdvanced') }}</summary>
         <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label v-for="row in rows" :key="row.key" class="min-w-0">
-            <span class="input-label [overflow-wrap:anywhere]">{{ t('admin.accounts.iqTimeoutFor', { model: row.model || '—' }) }}</span>
+            <span class="input-label [overflow-wrap:anywhere]">{{ t('admin.accounts.iqTimeoutFor', { model: iqModelLabel(row.model) || '—' }) }}</span>
             <input type="number" class="input w-full" min="30" max="300" step="1" :placeholder="bulk ? t('admin.accounts.iqKeep') : ''" :value="row.timeout_seconds ?? ''" data-testid="iq-timeout" @input="row.timeout_seconds = numberValue($event)" />
           </label>
         </div>
@@ -79,10 +86,10 @@ import Toggle from '@/components/common/Toggle.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { getIQCheck, getIQCheckModels } from '@/api/admin/accounts'
 import type { IQModelCatalog, IQTargetSettings, IQTargetsPatch } from '@/types'
-import { IQ_BUILTIN_MODELS, isIQBuiltinModel, sortIQTargets } from '@/components/admin/account/iqCheckPresentation'
+import { iqModelLabel, sortIQTargets } from '@/components/admin/account/iqCheckPresentation'
 
-// Edit mode (accountId) loads the account's targets and emits only changed fields; bulk mode starts from the built-in
-// targets with every field on "keep" and emits only the fields the admin set.
+// Edit mode (accountId) loads the account's targets and emits only changed fields; bulk mode starts empty and adds only
+// the model rows and fields the admin explicitly selected.
 const props = defineProps<{ accountId?: number; bulk?: boolean; discoveryDisabled?: boolean }>()
 const emit = defineEmits<{ patch: [patch: IQTargetsPatch | null]; validity: [valid: boolean] }>()
 const { t } = useI18n()
@@ -91,9 +98,11 @@ const gridClass = 'sm:grid-cols-[minmax(0,1.5fr)_auto_minmax(0,1fr)_5.5rem_2.25r
 
 type Field = 'enabled' | 'reasoning_effort' | 'interval_minutes' | 'timeout_seconds'
 type Row = { key: number; model: string; enabled: boolean | null; reasoning_effort: string; interval_minutes: number | null; timeout_seconds: number | null; isNew: boolean }
+type ModelRemoval = { key: number; model: string }
 const fields: Field[] = ['enabled', 'reasoning_effort', 'interval_minutes', 'timeout_seconds']
 let nextKey = 0
 const rows = ref<Row[]>([])
+const removals = ref<ModelRemoval[]>([])
 const original = new Map<string, Row>()
 const loading = ref(false)
 const loadFailed = ref(false)
@@ -106,11 +115,13 @@ function blankRow(model: string, isNew: boolean): Row {
 }
 const addRow = () => { rows.value.push(blankRow('', true)) }
 const removeRow = (row: Row) => { rows.value = rows.value.filter(item => item !== row) }
+const addRemoval = () => { removals.value.push({ key: nextKey++, model: '' }) }
+const removeRemoval = (removal: ModelRemoval) => { removals.value = removals.value.filter(item => item !== removal) }
 
 let loadVersion = 0
 async function load() {
   original.clear()
-  if (props.bulk || !props.accountId) { rows.value = IQ_BUILTIN_MODELS.map(model => blankRow(model, false)); return }
+  if (props.bulk || !props.accountId) { rows.value = []; return }
   const version = ++loadVersion
   loading.value = true; loadFailed.value = false; rows.value = []
   try {
@@ -142,7 +153,7 @@ async function fetchModels() {
   catch { if (version === catalogRequest) catalogFailed.value = true }
   finally { if (version === catalogRequest) catalogLoading.value = false }
 }
-const modelOptions = (current: string) => [...new Set([...(catalog.value?.models.map(item => item.id) ?? []), current].filter(Boolean))].map(value => ({ value, label: value }))
+const modelOptions = (current: string) => [...new Set([...(catalog.value?.models.map(item => item.id) ?? []), current].filter(Boolean))].map(value => ({ value, label: iqModelLabel(value) }))
 const catalogModel = (model: string) => catalog.value?.models.find(item => item.id === model)
 // Reference-only hints from the pinned GPT-6.1 Sol descriptor. Upstream capabilities stay authoritative.
 const gpt61SolReferenceLevels = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra']
@@ -191,8 +202,14 @@ function rowError(row: Row) {
   if (outOfRange(row.timeout_seconds, 30, 300) || (!props.bulk && row.timeout_seconds === null)) return t('admin.accounts.iqTimeoutInvalid')
   return effortError(row)
 }
+function removalError(removal: ModelRemoval) {
+  const model = removal.model
+  if (!model || model.length > 256 || /\s/.test(model)) return t('admin.accounts.iqModelInvalid')
+  if (rows.value.some(row => row.model === model) || removals.value.filter(item => item.model === model).length > 1) return t('admin.accounts.iqModelDuplicate')
+  return ''
+}
 // While loading or after a failed load there are no rows, so the account form stays savable without IQ changes.
-const valid = computed(() => rows.value.every(row => !rowError(row)))
+const valid = computed(() => rows.value.every(row => !rowError(row)) && removals.value.every(removal => !removalError(removal)))
 
 // ---- patch ----
 const patch = computed<IQTargetsPatch | null>(() => {
@@ -204,7 +221,9 @@ const patch = computed<IQTargetsPatch | null>(() => {
     if (!changed.length && !(props.bulk && row.isNew)) continue
     targets.push(Object.fromEntries([['model', row.model], ...changed.map(field => [field, row[field]])]) as unknown as IQTargetSettings)
   }
-  const remove = [...original.keys()].filter(model => !rows.value.some(row => row.model === model))
+  const remove = props.bulk
+    ? removals.value.map(removal => removal.model).filter(Boolean)
+    : [...original.keys()].filter(model => !rows.value.some(row => row.model === model))
   if (!targets.length && !remove.length) return null
   return { ...(targets.length ? { targets } : {}), ...(remove.length ? { remove } : {}) }
 })

@@ -155,7 +155,7 @@ func NotSent(r Result) bool {
 		return false
 	}
 	switch r.Reason {
-	case "waiting_state", "transport_unavailable", "account_unavailable", "unsupported_model", "authentication_unavailable", "invalid_endpoint", "unsupported_account_type", "cancelled_by_account_change":
+	case "waiting_state", "transport_unavailable", "account_unavailable", "unsupported_model", "target_unconfigured", "authentication_unavailable", "invalid_endpoint", "unsupported_account_type", "cancelled_by_account_change":
 		return true
 	}
 	return false
@@ -167,7 +167,7 @@ func Retryable(r Result) bool {
 		return false
 	}
 	switch r.Reason {
-	case "quota_exhausted", "http_403", "http_429", "rate_limited":
+	case "quota_exhausted", "http_403", "http_429", "rate_limited", "conflicting_response_identity":
 		return false
 	}
 	if d := r.Diagnostic; d != nil && (d.Transport == "plugin" || d.HTTPStatus == http.StatusForbidden || d.HTTPStatus == http.StatusTooManyRequests || d.RetryAfter != nil || d.RetryAfterUnbounded) {

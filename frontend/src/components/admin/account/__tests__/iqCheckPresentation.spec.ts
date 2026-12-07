@@ -4,7 +4,7 @@ import { baseCompile } from '@intlify/message-compiler'
 const messageCompiler = (message: unknown) => new Function('return ' + baseCompile(String(message), { mode: 'normal' }).code)()
 import zh from '@/i18n/locales/zh/admin/accounts'
 import en from '@/i18n/locales/en/admin/accounts'
-import { iqEffortLabel, iqRunSummary, iqTechnicalRows, iqTokenSummary } from '../iqCheckPresentation'
+import { iqEffortLabel, iqModelLabel, iqRunSummary, iqTargetsSwitched, iqTechnicalRows, iqTokenSummary, sortIQTargets } from '../iqCheckPresentation'
 import type { IQAttempt, IQDiagnostic } from '@/types'
 
 const attempt = (status: IQAttempt['status'], diagnostic: IQDiagnostic | null, reason = ''): IQAttempt => ({ attempt_no: 1, effort: 'low', challenge: null, expected: '21', answer: '', reported_model: '', model_class: '', status, reason, latency_ms: null, diagnostic })
@@ -23,6 +23,14 @@ describe('IQ presentation', () => {
    { account_id: 2, reason: 'not_found', targets: [] },
    { account_id: 3, reason: 'not_openai', targets: [] }
   ])).toEqual({ queued: 1, rejected: 3, reasons: ['not_found', 'not_openai', 'unknown_target'] })
+ })
+ it('displays model names without the leading gpt prefix and treats targets uniformly', () => {
+  expect(['gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.2-sol', 'gpt-6.2-astra'].map(iqModelLabel)).toEqual(['6-astra', '6.1-sol', '6.2-sol', '6.2-astra'])
+  expect(iqModelLabel('claude-sonnet-5')).toBe('claude-sonnet-5')
+  const targets = [{ model: 'gpt-6.2-sol', enabled: false }, { model: 'gpt-6-astra', enabled: true }]
+  expect(sortIQTargets(targets).map(target => target.model)).toEqual(['gpt-6-astra', 'gpt-6.2-sol'])
+  expect(iqTargetsSwitched(targets, false).map(target => [target.model, target.enabled])).toEqual([['gpt-6.2-sol', false], ['gpt-6-astra', false]])
+  expect(iqTargetsSwitched([], true)).toEqual([])
  })
  it('shows request ID, timing and tokens for the compact diagnostic of a correct answer', () => {
   expect(rows(attempt('smart', { request_id: 'req-1', http_status: 200, first_byte_ms: 11670, total_ms: 16200, input_tokens: 243, output_tokens: 241, reasoning_tokens: 230 }))).toEqual({

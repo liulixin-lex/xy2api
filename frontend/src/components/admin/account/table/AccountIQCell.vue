@@ -1,6 +1,6 @@
 <template>
   <div v-if="account.platform === 'openai'" class="iq" data-testid="iq-check-cell">
-    <AccountSwitch :checked="enabled" :label="t('admin.accounts.iqCheck') + ' · ' + account.name" :disabled="disabled" :busy="busy" tone="iq" @toggle="emit('toggle', $event)" />
+    <AccountSwitch :checked="enabled" :label="t('admin.accounts.iqCheck') + ' · ' + account.name" :disabled="disabled || !targets.length" :busy="busy" tone="iq" @toggle="emit('toggle', $event)" />
     <button
       v-if="lines.length"
       type="button"
@@ -25,13 +25,13 @@
 /**
  * IQ check column (spec 4.4, 7c, prototype): the switch and one line per model, at most two, then "+N". Round 17 (#8): no
  * capsule and no dot — each line is the state word in its status ink, smart green, checking (queued included) amber,
- * degraded red, paused the faint ink, then the model's short name in the second ink, uncoloured. Unknown and disabled
+ * degraded red, paused the faint ink, then the model name without its "gpt-" prefix in the second ink, uncoloured. Unknown and disabled
  * targets show "—". The records button has one tip card (12.7) listing every model, the folded ones too, with its
  * state, last check and recheck; a tap opens the records, which list every model with its recheck (touch has no hover).
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { iqGateEntries, iqModelLabel, isIQBuiltinModel, sortIQTargets } from '@/components/admin/account/iqCheckPresentation'
+import { iqGateEntries, iqModelLabel, sortIQTargets } from '@/components/admin/account/iqCheckPresentation'
 import { currentTime } from '@/composables/useLiveClock'
 import type { Account, IQTargetSummary } from '@/types'
 import { vTip, type TipCard, type TipTone } from '@/utils/tip'
@@ -43,7 +43,7 @@ const emit = defineEmits<{ toggle: [enabled: boolean]; records: [] }>()
 const { t } = useI18n()
 
 const targets = computed(() => sortIQTargets(props.account.iq_targets ?? []))
-const enabled = computed(() => targets.value.some((target) => isIQBuiltinModel(target.model) && target.enabled))
+const enabled = computed(() => targets.value.some((target) => target.enabled))
 
 type LineState = 'smart' | 'degraded' | 'checking' | 'paused'
 const stateOf = (target: IQTargetSummary): LineState | null => {
@@ -86,7 +86,7 @@ function tipCard(): TipCard {
       const next = recheckAt(target, state)
       const left = next ? msLeft(next, currentTime()) : null
       return [
-        target.model,
+        iqModelLabel(target.model),
         { text: t(`admin.accounts.table.iqStates.${state}`), tone: STATE_TONES[state] },
         formatShortTime(target.last_run_at),
         !next ? '—' : left === null ? t('admin.accounts.table.tip.iqDue') : t('admin.accounts.table.tip.iqIn', { time: formatRemaining(t, left) })
@@ -120,8 +120,7 @@ function tipCard(): TipCard {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
-/* Round 17 (#8): a line of plain words, 18px — the state in its status ink, a space, the model in the second ink. The
-   model's short name is a word ("Astra"); another model's full name is cut at the column's edge, whole in the tip. */
+/* Round 17 (#8): a line of plain words, 18px — the state in its status ink, a space, the model in the second ink. */
 .iq__line {
   display: flex;
   max-width: 100%;

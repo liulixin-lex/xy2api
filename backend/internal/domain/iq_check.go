@@ -15,7 +15,6 @@ const (
 	DefaultIQEffort = "low"
 )
 
-var DefaultIQModels = []string{IQModelAstra, IQModelSol}
 var iqEffortPattern = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
 
 type IQTargetSettings struct {
@@ -45,26 +44,15 @@ func (p *IQTargetsPatch) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	p.Targets, p.Remove = v.Targets, v.Remove
-	if len(p.Targets) == 0 && (v.Enabled != nil || v.Model != "" || v.ReasoningEffort != "" || v.IntervalMinutes != nil || v.TimeoutSeconds != nil) {
+	if len(p.Targets) == 0 && strings.TrimSpace(v.Model) != "" {
 		model := strings.TrimSpace(v.Model)
-		if model == "" {
-			model = IQModelAstra
-		}
 		var effort *string
 		if v.ReasoningEffort != "" {
 			effort = &v.ReasoningEffort
 		}
 		legacy := IQTargetSettings{Enabled: v.Enabled, ReasoningEffort: effort, IntervalMinutes: v.IntervalMinutes, TimeoutSeconds: v.TimeoutSeconds}
-		for _, defaultModel := range DefaultIQModels {
-			target := legacy
-			target.Model = defaultModel
-			p.Targets = append(p.Targets, target)
-		}
-		if model != IQModelAstra && model != IQModelSol {
-			target := legacy
-			target.Model = model
-			p.Targets = append(p.Targets, target)
-		}
+		legacy.Model = model
+		p.Targets = append(p.Targets, legacy)
 	}
 	return nil
 }

@@ -6,6 +6,8 @@ import (
 	"compress/gzip"
 	"compress/zlib"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -245,6 +247,8 @@ func (p *streamParser) collectResponseIdentity(raw []byte, terminal bool) error 
 	}
 	if r.ID != "" {
 		if p.identityResponseID != "" && p.identityResponseID != r.ID {
+			p.d.ResponseIDPriorHash = responseIdentityFingerprint(p.identityResponseID)
+			p.d.ResponseIDCurrentHash = responseIdentityFingerprint(r.ID)
 			return failure("conflicting_response_identity")
 		}
 		p.identityResponseID = r.ID
@@ -253,6 +257,13 @@ func (p *streamParser) collectResponseIdentity(raw []byte, terminal bool) error 
 		return err
 	}
 	return p.collectHeaders(r.Headers, terminal)
+}
+
+// Response IDs can be sensitive correlation handles. Keep only a short digest
+// in diagnostics so a conflict can be traced across events without persisting IDs.
+func responseIdentityFingerprint(id string) string {
+	digest := sha256.Sum256([]byte(id))
+	return hex.EncodeToString(digest[:6])
 }
 
 func (p *streamParser) consume(raw []byte, eventName string) error {
