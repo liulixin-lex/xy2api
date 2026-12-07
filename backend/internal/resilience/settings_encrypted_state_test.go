@@ -692,3 +692,24 @@ func TestEncryptedStateStoredOriginRetryOn(t *testing.T) {
 	fixed.EncryptedState.GroupOverrides[7] = o
 	require.NoError(t, CheckEncryptedStateTransition(s, fixed))
 }
+
+func TestGeminiSignatureSettingsRequireGroupOptIn(t *testing.T) {
+	s, err := Parse(`{"encrypted_state":{"gemini_native_missing_signature":"preserve","group_overrides":{
+		"1":{"gemini_bridge_provenance":true,"gemini_bridge_sentinel":"legacy_bridge","gemini_native_missing_signature":"preserve"},
+		"2":{"gemini_bridge_provenance":false,"gemini_native_missing_signature":"sentinel"},
+		"3":{"gemini_bridge_sentinel":"legacy_bridge"}
+	}}}`)
+	require.NoError(t, err)
+	on := s.EncryptedStateFor(1, "")
+	require.True(t, on.GeminiBridgeProvenance)
+	require.True(t, on.GeminiNativePreserveForGroup)
+	require.Equal(t, GeminiBridgeSentinelLegacy, on.GeminiBridgeSentinel)
+	for _, id := range []int64{0, 2, 3, 4} {
+		view := s.EncryptedStateFor(id, "")
+		require.False(t, view.GeminiBridgeProvenance)
+		require.False(t, view.GeminiNativePreserveForGroup)
+	}
+	clone := s.Clone()
+	*clone.EncryptedState.GroupOverrides[1].GeminiBridgeProvenance = false
+	require.True(t, s.EncryptedStateFor(1, "").GeminiBridgeProvenance)
+}

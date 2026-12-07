@@ -51,6 +51,7 @@ type EncryptedStateSettings struct {
 // the global value. negative_global_max_items (a per-process cap), the
 // error budget mode and window, and lossy_grants are global only.
 type EncryptedStateOverride struct {
+	GeminiBridgeProvenance       *bool                             `json:"gemini_bridge_provenance,omitempty"`
 	RolloutPercent               *int                              `json:"rollout_percent,omitempty"`
 	CompactionHoldoutPercent     *int                              `json:"compaction_holdout_percent,omitempty"`
 	CurrentTaskHoldoutPercent    *int                              `json:"current_task_holdout_percent,omitempty"`
@@ -306,6 +307,7 @@ func clonePtr[T any](p *T) *T {
 
 func (o EncryptedStateOverride) clone() EncryptedStateOverride {
 	c := EncryptedStateOverride{
+		GeminiBridgeProvenance:       clonePtr(o.GeminiBridgeProvenance),
 		RolloutPercent:               clonePtr(o.RolloutPercent),
 		CompactionHoldoutPercent:     clonePtr(o.CompactionHoldoutPercent),
 		CurrentTaskHoldoutPercent:    clonePtr(o.CurrentTaskHoldoutPercent),
@@ -464,6 +466,8 @@ func validGrantText(s string, maxRunes int) bool {
 // grants and return a decision. There is no field to compare against omit or
 // marker directly.
 type EncryptedStateView struct {
+	GeminiBridgeProvenance       bool
+	GeminiNativePreserveForGroup bool
 	GroupID                      int64
 	MarkerDetection              bool
 	Classifier                   EncryptedClassifierMode
@@ -525,6 +529,10 @@ func (s *Settings) EncryptedStateFor(groupID int64, sessionKey string) Encrypted
 		ErrorBudget:                  eff.ErrorBudget,
 		compactionOnReject:           eff.CompactionOnReject,
 		currentTaskOnReject:          eff.CurrentTaskOnReject,
+	}
+	if o, ok := e.GroupOverrides[groupID]; ok && groupID > 0 {
+		v.GeminiBridgeProvenance = o.GeminiBridgeProvenance != nil && *o.GeminiBridgeProvenance
+		v.GeminiNativePreserveForGroup = o.GeminiNativeMissingSignature != nil && *o.GeminiNativeMissingSignature == GeminiNativePreserve
 	}
 	for _, g := range e.LossyGrants {
 		if g.GroupID == groupID && groupID > 0 {
@@ -788,6 +796,17 @@ func EncryptedStateFrom(ctx context.Context) EncryptedStateView {
 	root := st.root()
 	_, session := root.SessionIdentity()
 	return root.CollabSettingsSnapshot().EncryptedStateFor(root.EncryptedStateGroup(), session)
+}
+
+// GeminiSignatureViewFrom reads the frozen request policy when the turn has
+// resolved its session. Other callers use the normal settings snapshot.
+func GeminiSignatureViewFrom(ctx context.Context) EncryptedStateView {
+	if turn := OpaqueTurnFrom(ctx); turn != nil {
+		if view := turn.frozen.Load(); view != nil {
+			return *view
+		}
+	}
+	return EncryptedStateFrom(ctx)
 }
 
 // ClaudeSignatureClockFrom reads the clock selected by the request or turn.

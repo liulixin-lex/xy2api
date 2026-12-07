@@ -337,8 +337,9 @@ Codex 客户端会发出不带 `call_id` 的具名 `function_call_output`（`nam
 | `compaction_on_reject` | `legacy_omit` | 全局：`legacy_omit`、`inform_then_omit`；分组另可 `fail`、`omit` | 唯一的压缩检查点在无损恢复之后仍被上游拒绝时：`legacy_omit` 保持现行（修复路径可以删除检查点）；`inform_then_omit` 同一会话、同一检查点第一次返回一条说明错误，再次发送时删除检查点继续；`fail` 始终返回错误；`omit` 不告知直接删除，只在该组有有效的 `lossy_grants` 授权时生效，否则按 `inform_then_omit` |
 | `compaction_notice_ttl_seconds` | 3600 | 60–86400 | 上述“已告知”状态的有效期 |
 | `current_task_on_reject` | `legacy_marker` | 全局：`legacy_marker`、`fail`；分组另可 `marker` | 子代理的当前任务无法被上游读取时：`legacy_marker` 保持现行（替换为短标记）；`fail` 不替换，结束该子代理请求；`marker` 替换为短标记，只在该组有有效授权时生效，否则按 `fail` |
-| `gemini_bridge_sentinel` | `off` | 全局：`off`；分组另可 `legacy_bridge` | 协议桥接入站缺少思考签名时的旧桥补位例外，只能按组授权 |
-| `gemini_native_missing_signature` | `sentinel` | `preserve`、`sentinel` | Gemini 原生入站、来源不明的缺签调用：`sentinel` 保持现行补位（过渡值，全部分组改为 `preserve` 后删除）；`preserve` 保持原件并记录缺失 |
+| `gemini_bridge_provenance` | false | 仅分组 | 开启后回放 Chat 工具调用上的 Google 签名载体，并按分组授权收窄历史调用的补位。默认桥接仍沿用原有发送行为 |
+| `gemini_bridge_sentinel` | `off` | 全局：`off`；分组另可 `legacy_bridge` | 启用来源策略的分组可用 `legacy_bridge` 为已核实的 Google Gemini 3 API Key 路径授权旧桥兼容补位，仅限当前轮每步第一个缺签调用。授权分组和截止日应记录在部署记录中 |
+| `gemini_native_missing_signature` | `sentinel` | `preserve`、`sentinel` | 显式设为 `preserve` 的分组不补齐首调用缺失的签名字段，已有无效值继续按现有规则清理。其它分组维持现行首调用补位 |
 | `grok_compact_failed_status` | `legacy_completed` | `as_upstream`、`legacy_completed` | Grok 压缩启用 `as_upstream` 后，成功必须有明确的 completed 状态、数组 output 和恰好一个可用的 compaction 检查点（`compaction_summary` 也按该类型计数）。失败时，JSON 客户端收到带上游原因的 HTTP 502，流式客户端收到 `response.created` 后的 `response.failed` 或 `response.incomplete`。`legacy_completed` 保留过渡期行为，仅在旧路径实际写出改写后的完成结果时记录 `would_fail_grok_compact`。SSE 密文补回仅在响应归属与输出项位置都能证明时执行，归属或槽位有歧义时保留旧完整输出。compact 回放保留密文原有的首尾空白。|
 | `claude_signature_clock` | `fixed_10s` | `request_budget`、`fixed_10s` | Claude Messages 收到明确的思考签名拒绝时，`request_budget` 允许 10 秒门槛之后按一级整流重发一次，`fixed_10s` 使用固定门槛。实验开关 |
 | `origin_retry` | `shadow` | `off`、`shadow` | 不可替代内容被上游拒绝时的处理线索：`shadow` 只记录（不改变请求），`off` 不记录。`on`（把原样的请求先换一个账号发送一次）此版本尚未提供：保存时返回 400，库里已存的 `on` 照常加载、按 `shadow` 运行。见下 |

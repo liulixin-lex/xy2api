@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/apicompat"
 	"github.com/liulixin-lex/xy2api/internal/pkg/geminicli"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
@@ -55,6 +56,9 @@ func (s *GeminiMessagesCompatService) ForwardAsChatCompletions(
 		convertChat = func(req *apicompat.ChatCompletionsRequest) (*apicompat.ResponsesRequest, error) {
 			return apicompat.ChatCompletionsToResponsesWithOptions(req, opts)
 		}
+	}
+	if geminiBridgePolicyFrom(ctx).provenance {
+		ccReq.ReadGeminiToolSignatures(body)
 	}
 	responsesReq, err := convertChat(&ccReq)
 	if err != nil {
@@ -142,11 +146,19 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 		mappedModel = account.GetMappedModel(req.Model)
 	}
 
-	convertRequest := convertClaudeMessagesToGeminiGenerateContent
+	policy := geminiBridgePolicyFrom(ctx)
+	var bridgeChanges geminiBridgeChanges
+	var changes *geminiBridgeChanges
+	if opaquestate.FromContext(ctx) != nil {
+		changes = &bridgeChanges
+	}
+	convertRequest := func(body []byte) ([]byte, error) {
+		return policy.convert(body, geminiContentOptions{}, changes)
+	}
 	if account.Type == AccountTypeAPIKey {
 		opts := geminiCompatConversionOptions(ctx)
 		convertRequest = func(body []byte) ([]byte, error) {
-			return buildGeminiAPIKeyCompatRequest(body, mappedModel, opts)
+			return buildGeminiAPIKeyCompatRequestWithPolicy(body, mappedModel, opts, policy, changes)
 		}
 	}
 	geminiReq, err := convertRequest(claudeBody)
@@ -158,7 +170,7 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 		_ = s.writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return nil, err
 	}
-	geminiReq = ensureGeminiFunctionCallThoughtSignatures(geminiReq)
+	geminiReq = policy.finishCalls(geminiReq, account, mappedModel, changes)
 
 	proxyURL := ""
 	if account.ProxyID != nil && account.Proxy != nil {
@@ -189,6 +201,7 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 	var resp *http.Response
 	inPlaceRetries := 0
 	for attempt := 1; attempt <= geminiMaxRetries; attempt++ {
+		recordGeminiBridgeChanges(ctx, bridgeChanges)
 		upstreamReq, idHeader, err := buildReq(attemptGuard.ctx)
 		if err != nil {
 			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
@@ -275,6 +288,7 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 
 	if resp.StatusCode >= 400 {
 		respBody := s.readUpstreamErrorBody(resp)
+		recordGeminiMissingSignature(ctx, policy.provenance, opaquestate.ActionGeminiMissingSignatureBridge, resp.StatusCode, respBody)
 		policy := ErrorPolicyNone
 		if s.rateLimitService != nil {
 			policy = s.rateLimitService.CheckErrorPolicy(ctx, account, resp.StatusCode, respBody, mappedModel)

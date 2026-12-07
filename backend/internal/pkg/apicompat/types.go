@@ -282,7 +282,8 @@ type ResponsesRequest struct {
 	PreviousResponseID   string                 `json:"previous_response_id,omitempty"`
 
 	// Chat tool/function markers by Input index, for the Anthropic converter only.
-	chatCacheControls []*AnthropicCacheControl
+	chatCacheControls    []*AnthropicCacheControl
+	geminiToolSignatures map[int]string
 	// Stops survive in-memory Chat/Anthropic chains, never the Responses wire.
 	bridgeStop json.RawMessage
 }
@@ -326,7 +327,8 @@ type ResponsesInputItem struct {
 	Output    string `json:"output,omitempty"`
 	outputRaw json.RawMessage
 	// Chat tool/function markers carried to the Anthropic converter only; not part of the Responses wire.
-	chatCacheControl *AnthropicCacheControl
+	chatCacheControl    *AnthropicCacheControl
+	geminiToolSignature string
 }
 
 func (i *ResponsesInputItem) UnmarshalJSON(data []byte) error {
@@ -747,6 +749,7 @@ type ResponsesStreamEvent struct {
 
 // ChatCompletionsRequest is the request body for POST /v1/chat/completions.
 type ChatCompletionsRequest struct {
+	geminiToolSignaturesRead  bool
 	Metadata                  json.RawMessage `json:"metadata,omitempty"`
 	User                      json.RawMessage `json:"user,omitempty"`
 	Reasoning                 json.RawMessage `json:"reasoning,omitempty"`
@@ -859,10 +862,11 @@ type ChatFunction struct {
 // ChatToolCall represents a tool call made by the assistant.
 // Index is only populated in streaming chunks (omitted in non-streaming responses).
 type ChatToolCall struct {
-	Index    *int             `json:"index,omitempty"`
-	ID       string           `json:"id,omitempty"`
-	Type     string           `json:"type,omitempty"` // "function"
-	Function ChatFunctionCall `json:"function"`
+	Index               *int             `json:"index,omitempty"`
+	ID                  string           `json:"id,omitempty"`
+	Type                string           `json:"type,omitempty"` // "function"
+	Function            ChatFunctionCall `json:"function"`
+	geminiToolSignature string
 }
 
 // ChatFunctionCall contains the function name and arguments.

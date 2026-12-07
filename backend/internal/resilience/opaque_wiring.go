@@ -442,6 +442,7 @@ var opaqueExposure = []struct {
 }{
 	{opaquestate.ActionCompactionOmit, opaquestate.PolicyCompactionOnReject, opaquestate.WouldRefuseCheckpoint},
 	{opaquestate.ActionM3MarkerCurrentTask, opaquestate.PolicyCurrentTaskOnReject, opaquestate.WouldRefuseCurrentTask},
+	{opaquestate.ActionGeminiSentinelBridge, opaquestate.PolicyGeminiBridgeSentinel, opaquestate.WouldFailMissingSignatureBridge},
 	{opaquestate.ActionGeminiSentinelNativeUnknown, opaquestate.PolicyGeminiNativeMissingSignature, opaquestate.WouldFailMissingSignatureNative},
 	{opaquestate.ActionGrokCompactNonterminal, opaquestate.PolicyGrokCompactFailedStatus, opaquestate.WouldFailGrokCompact},
 }

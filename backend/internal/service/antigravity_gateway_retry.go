@@ -33,6 +33,7 @@ type antigravityRetryLoopParams struct {
 	accessToken     string
 	action          string
 	body            []byte
+	bridgeChanges   geminiBridgeChanges
 	c               *gin.Context
 	httpUpstream    HTTPUpstream
 	settingService  *SettingService
@@ -547,6 +548,7 @@ urlFallbackLoop:
 				return nil, err
 			}
 
+			recordGeminiBridgeChanges(p.ctx, p.bridgeChanges)
 			resp, err = p.httpUpstream.Do(upstreamReq, p.proxyURL, p.account.ID, p.account.Concurrency)
 			if err == nil && resp == nil {
 				err = errors.New("upstream returned nil response")

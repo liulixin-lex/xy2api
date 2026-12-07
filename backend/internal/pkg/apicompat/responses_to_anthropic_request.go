@@ -56,7 +56,7 @@ func responsesToAnthropicRequest(req *ResponsesRequest, preserveThinking bool, o
 			return nil, err
 		}
 	}
-	system, messages, err := convertResponsesInputToAnthropicWithOptions(req.Instructions, input, preserveThinking, opts, req.chatCacheControls...)
+	system, messages, err := convertResponsesInputToAnthropicWithOptions(req.Instructions, input, preserveThinking, opts, req.geminiToolSignatures, req.chatCacheControls...)
 	if err != nil {
 		return nil, err
 	}
@@ -74,10 +74,10 @@ func responsesToAnthropicRequest(req *ResponsesRequest, preserveThinking bool, o
 // (for Anthropic's polymorphic system field) and a list of Anthropic messages.
 // chatCacheControls are ResponsesRequest.chatCacheControls, aligned with input.
 func convertResponsesInputToAnthropic(instructions string, inputRaw json.RawMessage, preserveThinking bool, chatCacheControls ...*AnthropicCacheControl) (json.RawMessage, []AnthropicMessage, error) {
-	return convertResponsesInputToAnthropicWithOptions(instructions, inputRaw, preserveThinking, nil, chatCacheControls...)
+	return convertResponsesInputToAnthropicWithOptions(instructions, inputRaw, preserveThinking, nil, nil, chatCacheControls...)
 }
 
-func convertResponsesInputToAnthropicWithOptions(instructions string, inputRaw json.RawMessage, preserveThinking bool, opts *ConversionOptions, chatCacheControls ...*AnthropicCacheControl) (json.RawMessage, []AnthropicMessage, error) {
+func convertResponsesInputToAnthropicWithOptions(instructions string, inputRaw json.RawMessage, preserveThinking bool, opts *ConversionOptions, geminiToolSignatures map[int]string, chatCacheControls ...*AnthropicCacheControl) (json.RawMessage, []AnthropicMessage, error) {
 	var systemParts []string
 	var systemBlocks []AnthropicContentBlock
 	if instructions != "" {
@@ -142,10 +142,11 @@ func convertResponsesInputToAnthropicWithOptions(instructions string, inputRaw j
 				input = json.RawMessage(item.Arguments)
 			}
 			block := AnthropicContentBlock{
-				Type:  "tool_use",
-				ID:    fromResponsesCallIDToAnthropic(item.CallID),
-				Name:  item.Name,
-				Input: input,
+				Type:      "tool_use",
+				ID:        fromResponsesCallIDToAnthropic(item.CallID),
+				Name:      item.Name,
+				Input:     input,
+				Signature: geminiToolSignatures[itemIndex],
 			}
 			block.CacheControl = responsesItemCacheControl(item)
 			blockJSON, _ := json.Marshal([]AnthropicContentBlock{block})

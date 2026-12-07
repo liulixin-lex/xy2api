@@ -58,6 +58,16 @@ func ChatCompletionsToResponsesWithOptions(req *ChatCompletionsRequest, opts Con
 	out.anthropicChatSource = &source
 	out.anthropicN = req.anthropicN
 	out.chatCacheControls = chatInputCacheControls(input)
+	if req.geminiToolSignaturesRead {
+		for i, item := range input {
+			if item.geminiToolSignature != "" {
+				if out.geminiToolSignatures == nil {
+					out.geminiToolSignatures = make(map[int]string)
+				}
+				out.geminiToolSignatures[i] = item.geminiToolSignature
+			}
+		}
+	}
 
 	storeFalse := false
 	out.Store = &storeFalse
@@ -448,10 +458,11 @@ func chatAssistantToResponses(m ChatMessage, opts ConversionOptions, messageInde
 			args = "{}"
 		}
 		items = append(items, ResponsesInputItem{
-			Type:      "function_call",
-			CallID:    tc.ID,
-			Name:      tc.Function.Name,
-			Arguments: args,
+			Type:                "function_call",
+			CallID:              tc.ID,
+			Name:                tc.Function.Name,
+			Arguments:           args,
+			geminiToolSignature: tc.geminiToolSignature,
 		})
 	}
 

@@ -570,13 +570,14 @@ var (
 	PolicyCompactionOnReject           = ShadowPolicy{enum: enum{"compaction_on_reject"}}
 	PolicyCurrentTaskOnReject          = ShadowPolicy{enum: enum{"current_task_on_reject"}}
 	PolicyGeminiNativeMissingSignature = ShadowPolicy{enum: enum{"gemini_native_missing_signature"}}
+	PolicyGeminiBridgeSentinel         = ShadowPolicy{enum: enum{"gemini_bridge_sentinel"}}
 	PolicyGrokCompactFailedStatus      = ShadowPolicy{enum: enum{"grok_compact_failed_status"}}
 	PolicyPhysicalDispatchLimit        = ShadowPolicy{enum: enum{"physical_dispatch_limit"}}
 )
 
 var shadowPolicies = newRegistry(PolicyM3Strict, PolicyClassifier, PolicyOriginRetry,
 	PolicyCompactionOnReject, PolicyCurrentTaskOnReject, PolicyGeminiNativeMissingSignature,
-	PolicyGrokCompactFailedStatus, PolicyPhysicalDispatchLimit)
+	PolicyGrokCompactFailedStatus, PolicyPhysicalDispatchLimit, PolicyGeminiBridgeSentinel)
 
 func ShadowPolicies() []ShadowPolicy                  { return shadowPolicies.list() }
 func ParseShadowPolicy(s string) (ShadowPolicy, bool) { return shadowPolicies.parse(s) }
@@ -592,6 +593,7 @@ var (
 	WouldRefuseCheckpoint           = Would{enum: enum{"refuse_checkpoint"}}
 	WouldRefuseCurrentTask          = Would{enum: enum{"refuse_current_task"}}
 	WouldFailMissingSignatureNative = Would{enum: enum{"fail_missing_signature_native"}}
+	WouldFailMissingSignatureBridge = Would{enum: enum{"fail_missing_signature_bridge"}}
 	WouldFailGrokCompact            = Would{enum: enum{"fail_grok_compact"}}
 	WouldFailM3Strict               = Would{enum: enum{"fail_m3_strict"}}
 	WouldNotTrigger                 = Would{enum: enum{"not_trigger"}}
@@ -604,7 +606,7 @@ var (
 
 var woulds = newRegistry(WouldRefuseCheckpoint, WouldRefuseCurrentTask, WouldFailMissingSignatureNative,
 	WouldFailGrokCompact, WouldFailM3Strict, WouldNotTrigger, WouldFailClassifier,
-	WouldExceedLimitThenSucceed, WouldOriginRetry, WouldCandidateRetry, WouldNoAction)
+	WouldExceedLimitThenSucceed, WouldOriginRetry, WouldCandidateRetry, WouldNoAction, WouldFailMissingSignatureBridge)
 
 func Woulds() []Would                   { return woulds.list() }
 func ParseWould(s string) (Would, bool) { return woulds.parse(s) }
