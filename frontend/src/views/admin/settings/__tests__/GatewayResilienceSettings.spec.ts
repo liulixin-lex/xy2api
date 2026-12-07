@@ -71,6 +71,16 @@ describe('gateway resilience settings', () => {
     mocks.save.mockImplementation(async (payload: Settings) => ({ settings: payload, defaults: settings() }))
   })
 
+  it('shows the saved-only grant policy outside the editable document', async () => {
+    mocks.get.mockResolvedValue({ settings: settings(), defaults: settings(), lossy_grant_consumption_enabled: false })
+    const w = mountSettings()
+    await flushPromises()
+    expect(w.get('details.set-advanced').text()).toContain('admin.resilience.settings.grantConsumptionDisabled')
+    const draft = JSON.parse(w.get<HTMLTextAreaElement>('[data-testid="resilience-json"]').element.value)
+    expect(draft).not.toHaveProperty('lossy_grant_consumption_enabled')
+    w.unmount()
+  })
+
   it.each([
     null, { ladder: null }, { records: 'future' }, { local_ending: null },
     { local_ending: { mode: 'future', groups: [] } }, { local_ending: { groups: null } }
@@ -275,6 +285,16 @@ describe('gateway resilience settings', () => {
     await w.get('[data-testid="resilience-apply-json"]').trigger('click')
     await w.get('[data-testid="resilience-save"]').trigger('click'); await flushPromises()
     expect(mocks.save.mock.calls[0][0].collab.ladder).toBe(true)
+    w.unmount()
+  })
+
+  it('shows the saved-only grant policy outside the editable document', async () => {
+    mocks.get.mockResolvedValue({ settings: settings(), defaults: settings(), lossy_grant_consumption_enabled: false })
+    const w = mountSettings()
+    await flushPromises()
+    expect(w.get('details.set-advanced').text()).toContain('admin.resilience.settings.grantConsumptionDisabled')
+    const draft = JSON.parse(w.get<HTMLTextAreaElement>('[data-testid="resilience-json"]').element.value)
+    expect(draft).not.toHaveProperty('lossy_grant_consumption_enabled')
     w.unmount()
   })
 

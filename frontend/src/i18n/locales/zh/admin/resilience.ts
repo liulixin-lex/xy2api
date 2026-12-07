@@ -136,6 +136,7 @@ export default {
         full: '最多追加 {max} 个条目名'
       },
       advanced: '高级（完整 JSON）',
+      grantConsumptionDisabled: '有损授权可以保存，本版本不消费。',
       advancedHint: '包含全部配置项；保存时由服务端校验，未通过不会生效。',
       applyAdvanced: '应用 JSON 到表单',
       invalidJson: 'JSON 格式错误',

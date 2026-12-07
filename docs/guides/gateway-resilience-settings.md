@@ -363,7 +363,7 @@ Codex 客户端会发出不带 `call_id` 的具名 `function_call_output`（`nam
 
 流式重发已经输出内容后，如果上游再次返回内置规则识别的思考签名错误，客户端在流内错误中看到第一次签名拒绝的原文。启用流式开场暂存时，客户端在重发的开场暂存期间断开，转发与早到重发一样立即结束，并保留已观察到的用量。
 
-- `lossy_grants` 每条授权的字段：`group_id`（正整数，至多 9007199254740991）、`category`（`compaction_omit` 或 `m3_marker_current_task`）、`max_count`（1–1000000）、`expires_at`（RFC 3339 时间，必填）、`reviewer`（复核人，1–64 字符）、`end_condition`（结束条件，1–256 字符）、`version`（正整数，至多 9007199254740991）。组号与版本的上限是浏览器能精确往返的最大整数，更大的值会被管理页舍入，所以直接拒绝。同一分组、类别与版本不能重复。到期的授权保留在文档里但不再生效；次数用尽或计数存储不可用时同样回到保护。
+- `lossy_grants` 每条授权的字段：`group_id`（正整数，至多 9007199254740991）、`category`（`compaction_omit` 或 `m3_marker_current_task`）、`max_count`（1–1000000）、`expires_at`（RFC 3339 时间，必填）、`reviewer`（复核人，1–64 字符）、`end_condition`（结束条件，1–256 字符）、`version`（正整数，至多 9007199254740991）。组号与版本的上限是浏览器能精确往返的最大整数，更大的值会被管理页舍入，所以直接拒绝。同一分组、类别与版本不能重复。本版本不消费，记录保留在文档中；有损操作回到保护。
 - `PUT` 时本节字段“未提交即保留当前值”；`group_overrides` 或 `lossy_grants` 一旦出现在请求体里就整体替换（用来删除分组或授权），写 `null` 即清空；某个分组的覆盖整体替换，不与原有覆盖合并。未知字段拒绝；只能按组设置的取值写在全局时返回 400。
 - 两位管理员同时编辑时，后保存的一方会覆盖先保存的改动（保存以各自打开页面时的内容为底稿）。授权与分组的改动请一个人串行保存，保存后刷新确认。
 - 回滚到不含本节的旧版本后，如果在旧版本的管理页再保存一次韧性设置，本节内容会丢失，升级回来后按默认值生效。蓝绿两个版本同时在线期间，不要通过旧版本的管理页保存。
@@ -386,3 +386,26 @@ Codex 客户端会发出不带 `call_id` 的具名 `function_call_output`（`nam
 每次 HTTP 转发尝试或 WebSocket 轮次最多扫描 256 KiB 已交付输出。超出输出预算或没有可扫描文本时，`output_scannable` 为 `false`，计数为 `null`。SSE 按输出项和文本块跨分片匹配，复用完成事件中的项标识去重。
 
 `first_output` 命中触发 `opaque_state.marker`，包含账号 ID、上游主机摘要、指纹家族和固定标记类别 `gateway_m3`、`ranxi`、`riteldevs` 或 `cpa_bps`。每实例同一账号和标记类别每五分钟最多排队一条告警。`marker_alert_queue_dropped_total` 和 `marker_alert_dedup_dropped_total` 分别记录队列和去重表满时本进程累计丢弃的告警。检测只用于观测，记录和告警使用计数、枚举与摘要。
+
+### 加密状态试验止损线
+
+`encrypted_state.error_budget.mode` 默认是 `observe`。后台每 15 秒读取已落库的计费和未计费终局，在共享 Redis 中按网关请求、保护行为和规则版本去重。计数与告警可以用于灰度准备。请求线程继续使用已有设置快照。
+
+最近 168 个 UTC 小时桶构成滚动窗口，最早边界有不到一小时的误差。小时桶保留 8 天。同一请求命中多项保护时，每个行为各计一次，组总量计一次。默认单项上限为 5，子代理专用终止另设上限 20。组总量上限为同期该组 V0 的 10%，分母取同窗已确认不透明拒绝伴随终局失败的去重请求。零分母只检查绝对线。第 6 个普通终局以及之后的在途超量都计入，剩余额度可以为负数。Gemini 损坏签名计数、告警，保留厂商要求的保护。
+
+**管理端接口**沿用 `/api/v1/admin` 的认证和韧性设置 PUT 的字段合并规则。
+
+| 操作 | 接口及参数 |
+| --- | --- |
+| 看实时计数与锁 | `GET /resilience/groups/:id/error-budget`，返回行为计数、余量、锁定原因与最早复核 Unix 时间、组总量、V0 和各授权版本余量。 |
+| 查同组效果 | `GET /resilience/groups/:id/error-budget/report`。按相同模型、客户端族、试验、分桶规则版本给出每万次差值和 Wilson 区间端点之差。请求与可信逻辑轮分列；缺对照的一侧、缺可比内容的分母以空值表示。可用 `baseline_week_start`（RFC 3339）指定已测量的历史周，对有损动作检查 1.5 倍告警线，基线为零时每周 20 次告警。 |
+| 启用执行 | 两色均升级、核对 Redis、补记进度和同组数据后，`PUT /settings/gateway-resilience` 写入 `encrypted_state.error_budget.mode=enforce`。请求头带 `X-Budget-Deployment: both-supported` 和 `X-Budget-Review-ID: <正整数部署记录号>`。部署记录由站点管理员核实。 |
+| 扩大试验 | 先单独完成执行模式发布，再在设置 PUT 上带 `X-Budget-Review-ID`，引用同组无损恢复实测或保守暴露上界和明示有界试验授权。越线时暂停该行为的扩大。紧急扩大另加 `X-Budget-Override: emergency`，以独立审计事件登记。 |
+| 人工解锁 | 越线满 7 天后 `PUT /resilience/groups/:id/error-budget/unlock`，提交如 `{"behavior":"checkpoint_protection","rule_version":1,"review_id":42}`。复核当前版本成功后，规则版本加一，重新计数；锁本身没有 TTL。 |
+| 停用执行 | 用设置 PUT 把模式改为 `observe`。持久锁可由管理员复核，观察模式暂停扩大，仍可保存普通配置。 |
+
+有损授权可以保存，本版本不消费。管理端高级 JSON 可维护 `lossy_grants`；设置 GET 和 PUT 在设置文档外返回 `lossy_grant_consumption_enabled=false`，状态接口的各授权可消费余量为 0。扣减入口总是返回 false，消费者对 `omit` 采用 `inform_then_omit`、对 `marker` 采用 `fail`。部署时两色均需升级，并重新确认执行模式以清除旧清单。Redis 备份可能包含旧余额。从备份恢复 Redis 后，撤销并重新签发所有授权（新版本）。重新签发的记录在本版本同样只作保存。
+
+扩大保护试验需要共享发布记录已确认为 `enforce` 且可读，同时符合既有证据和锁定条件。观察模式、Redis 失联、发布缺失或尚在进行时，扩大请求返回 HTTP 409，管理端返回拒绝原因。普通设置及符合既有迁移规则的收缩仍可保存。
+
+报表里的 `comparison` 分别列出可归属请求和可关联、两端完整的逻辑轮，取消、未知与 V3 单列。`b13_v0`、`b13_terminals_by_rule`、`b14_logical_turns`、`b15_v3_stop_line_lossy` 使用已有观测查询，可对照拒绝归因、链内恢复、有损次数、授权阶段和影子暴露上界。报表中的记录覆盖仅统计已落库请求；独立入口分母仍取 `opaque_state.entry_count` 的平台汇总。缺少历史周、可关联链、对照样本或实际交付证据时，先补足数据再决定是否扩大。

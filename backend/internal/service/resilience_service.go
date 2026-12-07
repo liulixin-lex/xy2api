@@ -82,6 +82,8 @@ type ResilienceService struct {
 	negCache *resilience.NegativeCache
 	fastFail *resilience.FastFail
 
+	budgetWorker *budgetWorker
+
 	settingsWriteMu sync.Mutex
 	settingsEpoch   atomic.Uint64
 
@@ -272,6 +274,10 @@ func (s *ResilienceService) GetSettings() resilience.Settings {
 
 // UpdateSettings validates, stores and publishes a new document.
 func (s *ResilienceService) UpdateSettings(ctx context.Context, next resilience.Settings) (resilience.Settings, error) {
+	return s.UpdateSettingsWithBudgetApproval(ctx, next, BudgetApproval{})
+}
+
+func (s *ResilienceService) UpdateSettingsWithBudgetApproval(ctx context.Context, next resilience.Settings, approval BudgetApproval) (resilience.Settings, error) {
 	next = next.Normalized()
 	if err := next.Validate(); err != nil {
 		return resilience.Settings{}, infraerrors.BadRequest("GATEWAY_RESILIENCE_SETTINGS_INVALID", err.Error())
@@ -282,15 +288,8 @@ func (s *ResilienceService) UpdateSettings(ctx context.Context, next resilience.
 	}
 	s.settingsWriteMu.Lock()
 	defer s.settingsWriteMu.Unlock()
-	// A group that already left a legacy encrypted_state value cannot be
-	// moved back by a save; the live settings are the "before" side.
-	if err := resilience.CheckEncryptedStateTransition(*resilience.Current(), next); err != nil {
-		return resilience.Settings{}, infraerrors.BadRequest("GATEWAY_RESILIENCE_SETTINGS_INVALID", err.Error())
-	}
-	if s.settingRepo != nil {
-		if err := s.settingRepo.Set(ctx, resilience.SettingKey, string(raw)); err != nil {
-			return resilience.Settings{}, err
-		}
+	if err = s.saveBudgetSettings(ctx, next, string(raw), approval); err != nil {
+		return resilience.Settings{}, err
 	}
 	s.settingsEpoch.Add(1)
 	resilience.Publish(next)

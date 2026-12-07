@@ -21,7 +21,8 @@ import (
 
 // This test only creates its own database over a private Unix socket. It never
 // reads a connection URL or accesses an existing database.
-func TestCollabObservationPostgresRoundTrip(t *testing.T) {
+func newObservationPostgres(t *testing.T) *sql.DB {
+	t.Helper()
 	initdb, err := exec.LookPath("initdb")
 	if err != nil {
 		t.Skip("local PostgreSQL initdb unavailable")
@@ -53,6 +54,11 @@ func TestCollabObservationPostgresRoundTrip(t *testing.T) {
 	db, err := sql.Open("postgres", fmt.Sprintf("host='%s' dbname=postgres user=observation_test sslmode=disable", socket))
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	return db
+}
+
+func TestCollabObservationPostgresRoundTrip(t *testing.T) {
+	db := newObservationPostgres(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	columns := strings.Split(usageLogSelectColumns, ",")
@@ -64,7 +70,7 @@ func TestCollabObservationPostgresRoundTrip(t *testing.T) {
 		}
 	}
 	schema = append(schema, "UNIQUE(request_id,api_key_id)")
-	_, err = db.ExecContext(ctx, "CREATE TABLE usage_logs ("+strings.Join(schema, ",")+")")
+	_, err := db.ExecContext(ctx, "CREATE TABLE usage_logs ("+strings.Join(schema, ",")+")")
 	require.NoError(t, err)
 	_, err = db.ExecContext(ctx, "CREATE TABLE gateway_unbilled_requests (id BIGSERIAL PRIMARY KEY, request_id TEXT UNIQUE,created_at TIMESTAMPTZ,user_id BIGINT,api_key_id BIGINT,group_id BIGINT,account_id BIGINT,platform TEXT,model TEXT,stream BOOLEAN,result SMALLINT,error_class TEXT,http_status INTEGER,switches SMALLINT,fallback BOOLEAN,takeover BOOLEAN,first_output_ms INTEGER,duration_ms INTEGER,input_tokens INTEGER,cache_read_tokens INTEGER,cache_creation_tokens INTEGER,request_type SMALLINT,request_scope TEXT,usage_observed BOOLEAN,usage_source TEXT,terminal_event_seen BOOLEAN,terminal_event_valid BOOLEAN,response_body_type TEXT,degradations JSONB,profit_basis JSONB,dispatch_phases JSONB)")
 	require.NoError(t, err)

@@ -188,6 +188,7 @@
 
       <details class="set-advanced" @toggle="onAdvancedToggle">
         <summary class="set-advanced__sum">{{ t('admin.resilience.settings.advanced') }}<UiHint :text="t('admin.resilience.settings.advancedHint')" /></summary>
+        <p v-if="grantConsumptionDisabled" class="set-note">{{ t('admin.resilience.settings.grantConsumptionDisabled') }}</p>
         <label for="resilience-json" class="sr-only">{{ t('admin.resilience.settings.advanced') }}</label>
         <textarea id="resilience-json" v-model="advancedText" rows="14" class="input mt-3 font-mono text-xs" :disabled="saving" spellcheck="false" data-testid="resilience-json" />
         <div class="set-inline-acts set-inline-acts--end">
@@ -260,6 +261,7 @@ const draft = ref<Settings | null>(null)
 const defaults = ref<Settings | null>(null)
 const baseline = ref('')
 const serverCollab = ref<unknown>(undefined)
+const grantConsumptionDisabled = ref(false)
 const advancedText = ref('')
 const loading = ref(false), saving = ref(false), loaded = ref(false), loadFailed = ref(false), saved = ref(false)
 const error = ref('')
@@ -542,6 +544,7 @@ async function load() {
     const result = await adminAPI.resilience.getSettings()
     if (disposed) return
     if (!isSettings(result?.settings)) throw new Error('unexpected gateway resilience settings')
+    grantConsumptionDisabled.value = result.lossy_grant_consumption_enabled === false
     accept(withFCOCompat(result.settings), isSettings(result.defaults) ? withFCOCompat(result.defaults) : undefined)
     loaded.value = true
   } catch {
@@ -567,6 +570,7 @@ async function save() {
     const result = await adminAPI.resilience.updateSettings(payload)
     if (disposed) return
     if (!isSettings(result?.settings)) throw new Error('unexpected gateway resilience settings')
+    grantConsumptionDisabled.value = result.lossy_grant_consumption_enabled === false
     accept(withFCOCompat(result.settings), isSettings(result.defaults) ? withFCOCompat(result.defaults) : undefined)
     saved.value = true
   } catch (cause) {

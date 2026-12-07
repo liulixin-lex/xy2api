@@ -1203,6 +1203,7 @@ func ProvideResilienceService(
 	openai *OpenAIGatewayService,
 ) *ResilienceService {
 	s := NewResilienceService(settingRepo, store)
+	s.configureErrorBudget(repo)
 	s.ConfigureOutputP99(repo)
 	s.ConfigureUndelivered(undelivered)
 	s.ConfigureFallbackGroups(accounts, groups)
