@@ -472,7 +472,7 @@
   .mr > .mr-c--ping { grid-column: 3; grid-row: 2; }
   .mr > .mr-c--group { grid-column: 1; grid-row: 3; }
   .mr > .mr-c--rate { grid-column: 2 / 4; grid-row: 3; }
-  .mr > .mr-c--strip { grid-column: 1 / -1; grid-row: 3; justify-self: stretch; margin-top: 8px; }
+  .mr > .mr-c--strip { grid-column: 1 / -1; grid-row: 3; justify-self: start; max-width: 100%; margin-top: 8px; }
   .mr--more > .mr-c--strip { grid-row: 4; }
   .mr > :is(.mr-c--model, .mr-c--group) {
     padding-left: 25px; /* under the name: the icon's 18px and its 7px gap */
@@ -493,9 +493,11 @@
     color: var(--ink-3);
     font-size: var(--fs-micro);
   }
-  /* the record across the row, 14px high: a tap reads a check, its target 24px high (5px more above and below) */
+  /* the record across the row, 14px high: a tap reads a check, its target 24px high (5px more above and below). The
+     blocks narrow to fit a phone but never pass the desktop's 6px, so a tablet-wide row keeps thin blocks (a shorter
+     record, left-aligned) instead of 10px slabs. */
   .mr .mc-tl__bars {
-    grid-template-columns: repeat(var(--n, 60), minmax(0, 1fr));
+    grid-template-columns: repeat(var(--n, 60), minmax(0, 6px));
     height: 24px;
     margin-block: -5px;
     padding-block: 5px;
