@@ -91,6 +91,19 @@ var _ service.GatewayCache = StubGatewayCache{}
 
 type StubGatewayCache struct{}
 
+func (StubGatewayCache) GetSessionBinding(context.Context, int64, string) (service.StickySessionBinding, error) {
+	return service.StickySessionBinding{}, service.ErrStickySessionNotFound
+}
+func (StubGatewayCache) CommitSessionBinding(context.Context, int64, string, service.StickySessionBinding, int64, time.Duration, service.BindingCommitOptions) (service.BindingCommitResult, error) {
+	return service.BindingCommitResult{Status: service.BindingChanged}, nil
+}
+func (StubGatewayCache) RefreshSessionBinding(context.Context, int64, string, service.StickySessionBinding, time.Duration, bool) (bool, error) {
+	return false, nil
+}
+func (StubGatewayCache) DeleteSessionBinding(context.Context, int64, string, service.StickySessionBinding) (bool, error) {
+	return false, nil
+}
+
 func (c StubGatewayCache) GetSessionAccountID(_ context.Context, _ int64, _ string) (int64, error) {
 	return 0, nil
 }
@@ -116,13 +129,6 @@ func (c StubGatewayCache) ClaimGrokVideoBilled(_ context.Context, _ string, _ ti
 
 func (c StubGatewayCache) ReleaseGrokVideoBilled(_ context.Context, _ string) error {
 	return nil
-}
-
-func (c StubGatewayCache) SetReasoningContent(_ context.Context, _ string, _ string, _ time.Duration) error {
-	return nil
-}
-func (c StubGatewayCache) GetReasoningContent(_ context.Context, _ string) (string, error) {
-	return "", service.ErrReasoningContentNotFound
 }
 
 // ============================================================

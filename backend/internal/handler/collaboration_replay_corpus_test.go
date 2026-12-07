@@ -23,22 +23,25 @@ type replayRule struct {
 }
 
 type replayCase struct {
-	Name              string            `json:"name"`
-	Items             []json.RawMessage `json:"items"`
-	First             []replayRule      `json:"first"`
-	Second            []replayRule      `json:"second"`
-	Identity          string            `json:"identity"`
-	Route             string            `json:"route"`
-	Form              string            `json:"form"`
-	Turns             int               `json:"turns"`
-	Warmup            bool              `json:"warmup,omitempty"`
-	SecondUnavailable bool              `json:"second_unavailable,omitempty"`
-	Pointer           bool              `json:"pointer,omitempty"`
-	Duplicate         bool              `json:"duplicate,omitempty"`
-	Structured        bool              `json:"structured,omitempty"`
-	Stream            bool              `json:"stream"`
-	Passthrough       bool              `json:"passthrough"`
-	Attempts          int               `json:"attempts"`
+	PreOutputSeconds   int               `json:"pre_output_seconds,omitempty"`
+	FirstOutputSeconds int               `json:"first_output_seconds,omitempty"`
+	Name               string            `json:"name"`
+	Items              []json.RawMessage `json:"items"`
+	First              []replayRule      `json:"first"`
+	Second             []replayRule      `json:"second"`
+	Identity           string            `json:"identity"`
+	Route              string            `json:"route"`
+	Form               string            `json:"form"`
+	Turns              int               `json:"turns"`
+	Warmup             bool              `json:"warmup,omitempty"`
+	SecondConcurrency  int               `json:"second_concurrency,omitempty"`
+	SecondUnavailable  bool              `json:"second_unavailable,omitempty"`
+	Pointer            bool              `json:"pointer,omitempty"`
+	Duplicate          bool              `json:"duplicate,omitempty"`
+	Structured         bool              `json:"structured,omitempty"`
+	Stream             bool              `json:"stream"`
+	Passthrough        bool              `json:"passthrough"`
+	Attempts           int               `json:"attempts"`
 	// A future-only precondition cannot be silently advertised as exercised.
 	PendingSetup       string `json:"pending_setup,omitempty"`
 	WaitBeforeRetry    bool   `json:"wait_before_retry,omitempty"`

@@ -2518,7 +2518,9 @@ func (s *AccountTestService) testAntigravityAccountConnection(c *gin.Context, ac
 	// 调用 AntigravityGatewayService.TestConnection（复用协议转换逻辑）
 	result, err := s.antigravityGatewayService.TestConnection(ctx, account, testModelID)
 	if err != nil {
-		return s.sendErrorAndEnd(c, err.Error())
+		logAccountTestError(c, err.Error())
+		s.sendEvent(c, TestEvent{Type: "error", Error: clientErrorText(err)})
+		return err
 	}
 
 	// 发送响应内容

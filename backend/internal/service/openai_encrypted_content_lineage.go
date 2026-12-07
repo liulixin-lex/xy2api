@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 )
@@ -19,9 +20,12 @@ type httpRejectedEncryptedItem struct {
 	Body                     []byte
 	ItemIndex                int
 	ItemType, ItemID, Digest string
+	family                   httpEncryptedItemFamily
 	Changed                  bool
 	// Unlocated: several top-level encrypted items and no usable location.
 	Unlocated bool
+	// LocationMismatch: explicit identifiers or positions could not be reconciled.
+	LocationMismatch bool
 }
 
 var httpEncryptedIndexPattern = regexp.MustCompile(`\binput(?:\[([0-9]+)\]|\.([0-9]+))`)
@@ -31,6 +35,10 @@ var httpEncryptedItemPattern = regexp.MustCompile("(?i)\\b(?:for\\s+item\\s+['\"
 // The error payload is inspected only in its structured error fields; request
 // content and nested tool output are not locator sources.
 func selectHTTPRejectedEncryptedItem(body, payload []byte) (httpRejectedEncryptedItem, error) {
+	return selectHTTPRejectedEncryptedItemWithProtection(body, payload, false)
+}
+
+func selectHTTPRejectedEncryptedItemWithProtection(body, payload []byte, protect bool) (httpRejectedEncryptedItem, error) {
 	result := httpRejectedEncryptedItem{Body: body, ItemIndex: -1}
 	root := gjson.ParseBytes(body)
 	if !gjson.ValidBytes(body) || !root.IsObject() || !codexCollabUniqueObject(root) {
@@ -42,6 +50,10 @@ func selectHTTPRejectedEncryptedItem(body, payload []byte) (httpRejectedEncrypte
 		items = []gjson.Result{input}
 	} else if !input.IsArray() {
 		return result, nil
+	}
+	if protect {
+		// Protection guards a checkpoint only. Without one the selection is the existing one.
+		protect = latestHTTPCheckpoint(items) >= 0
 	}
 	object := openAIStreamErrorObject(payload)
 	if !object.IsObject() {
@@ -55,6 +67,7 @@ func selectHTTPRejectedEncryptedItem(body, payload []byte) (httpRejectedEncrypte
 	selectIndex := func(index int) bool {
 		located = true
 		if index < 0 || index >= len(items) || (selected >= 0 && index != selected) {
+			result.LocationMismatch = protect
 			return false
 		}
 		selected = index
@@ -65,6 +78,7 @@ func selectHTTPRejectedEncryptedItem(body, payload []byte) (httpRejectedEncrypte
 		for i, item := range items {
 			if item.Get("id").String() == id {
 				if index >= 0 {
+					result.LocationMismatch = protect
 					return false
 				}
 				index = i
@@ -96,11 +110,13 @@ func selectHTTPRejectedEncryptedItem(body, payload []byte) (httpRejectedEncrypte
 		}
 		matches := httpEncryptedIndexPattern.FindAllStringSubmatch(text, -1)
 		if field == "param" && (strings.Contains(text, "input[") || strings.HasPrefix(text, "input.")) && len(matches) == 0 {
+			result.LocationMismatch = protect
 			return result, nil
 		}
 		for _, match := range matches {
 			index, err := strconv.Atoi(firstNonEmpty(match[1], match[2]))
 			if err != nil || !selectIndex(index) {
+				result.LocationMismatch = protect
 				return result, nil
 			}
 		}
@@ -114,7 +130,8 @@ func selectHTTPRejectedEncryptedItem(body, payload []byte) (httpRejectedEncrypte
 		// Without a usable location only the sole top-level encrypted item can
 		// be the rejected one.
 		for i, item := range items {
-			if !httpEncryptedRepairCandidate(item) {
+			candidate := httpEncryptedRepairCandidate(item) || protect && openAICheckpointItem(item)
+			if !candidate {
 				continue
 			}
 			if selected >= 0 {
@@ -128,6 +145,13 @@ func selectHTTPRejectedEncryptedItem(body, payload []byte) (httpRejectedEncrypte
 		return result, nil
 	}
 	item := items[selected]
+	if protect && len(unmatched) > 0 && openAICheckpointItem(item) {
+		// An id the request does not carry may still name another item, for
+		// example one whose id was dropped for store=false. It never removes a
+		// checkpoint.
+		result.LocationMismatch = true
+		return result, nil
+	}
 	for _, name := range unmatched {
 		if !httpEncryptedItemNameMatchesType(name, item.Get("type").String()) {
 			return result, nil
@@ -137,7 +161,7 @@ func selectHTTPRejectedEncryptedItem(body, payload []byte) (httpRejectedEncrypte
 	if id != "" && !selectID(id) {
 		return result, nil
 	}
-	return repairHTTPEncryptedItem(body, input, item, selected)
+	return repairHTTPEncryptedItemWithProtection(body, input, item, selected, protect)
 }
 
 func httpEncryptedRepairCandidate(item gjson.Result) bool {
@@ -161,7 +185,8 @@ func httpEncryptedItemNameMatchesType(name, kind string) bool {
 func repairHTTPEncryptedItem(body []byte, input, item gjson.Result, selected int) (httpRejectedEncryptedItem, error) {
 	result := httpRejectedEncryptedItem{Body: body, ItemIndex: -1}
 	kind, id := item.Get("type").String(), item.Get("id").String()
-	if !item.IsObject() || !codexCollabUniqueObject(item) || !openAIEncryptedLineageItemType(kind) {
+	result.family = httpEncryptedFamily(kind)
+	if !item.IsObject() || !codexCollabUniqueObject(item) || result.family == 0 {
 		return result, nil
 	}
 	result.ItemIndex, result.ItemType, result.ItemID = selected, kind, id
@@ -215,55 +240,73 @@ func httpEncryptedLineageKey(session string, accountID int64, credentialVersion 
 	return openAIEncryptedLineageVersionedSession(session, strconv.FormatInt(accountID, 10)+":"+credentialVersion)
 }
 
-func (s *OpenAIGatewayService) markHTTPInvalidEncryptedContent(groupID int64, session string, accountID int64, credentialVersion string, digests []string) {
+func (s *OpenAIGatewayService) markHTTPInvalidEncryptedContent(group encryptedLineageGroup, session string, accountID int64, credentialVersion string, digests []string) {
 	if s == nil || len(digests) == 0 || credentialVersion == "" {
 		return
 	}
 	key := httpEncryptedLineageKey(session, accountID, credentialVersion)
 	if key != "" {
-		s.markOpenAIWSInvalidEncryptedContentLineage(groupID, key, digests)
+		s.markOpenAIWSInvalidEncryptedContentLineage(group, key, digests)
 	}
 }
 
-// stripHTTPTopLevelEncryptedItems clears every remaining top-level
-// reasoning/compaction ciphertext. It is used only after a single-item repair
-// was rejected again for another item; nested M3 slots are left untouched.
-func stripHTTPTopLevelEncryptedItems(body []byte) ([]byte, []string, error) {
+func stripHTTPTopLevelEncryptedItemsWithProtection(body []byte, observe, protect bool) ([]byte, []string, httpEncryptedItemKindCounts, error) {
 	root := gjson.ParseBytes(body)
 	if !gjson.ValidBytes(body) || !root.IsObject() || !codexCollabUniqueObject(root) {
-		return body, nil, nil
+		return body, nil, httpEncryptedItemKindCounts{}, nil
 	}
 	input := root.Get("input")
 	items := input.Array()
 	if input.IsObject() {
 		items = []gjson.Result{input}
 	} else if !input.IsArray() {
-		return body, nil, nil
+		return body, nil, httpEncryptedItemKindCounts{}, nil
 	}
 	next := body
 	var digests []string
+	var kindCounts httpEncryptedItemKindCounts
+	checkpoint := -1
+	if protect {
+		checkpoint = latestHTTPCheckpoint(items)
+	}
 	for i := len(items) - 1; i >= 0; i-- {
-		if !httpEncryptedRepairCandidate(items[i]) {
+		if !httpEncryptedRepairCandidate(items[i]) || (protect && httpCheckpointRepairProtected(items, i, checkpoint)) {
 			continue
 		}
 		selected, err := repairHTTPEncryptedItem(next, input, items[i], i)
 		if err != nil {
-			return body, nil, err
+			return body, nil, httpEncryptedItemKindCounts{}, err
 		}
 		if selected.Changed {
 			next = selected.Body
 			digests = append(digests, selected.Digest)
+			if observe {
+				kindCounts.add(selected.family)
+			}
 		}
 	}
-	return next, digests, nil
+	return next, digests, kindCounts, nil
 }
 
-func (s *OpenAIGatewayService) stripHTTPInvalidEncryptedContent(body []byte, groupID int64, session string, accountID int64, credentialVersion string) ([]byte, int) {
+func (counts *httpEncryptedItemKindCounts) add(family httpEncryptedItemFamily) {
+	switch family {
+	case httpEncryptedReasoning:
+		counts.reasoning++
+	case httpEncryptedCompaction:
+		counts.compaction++
+	}
+}
+
+func (s *OpenAIGatewayService) stripHTTPInvalidEncryptedContent(body []byte, group encryptedLineageGroup, session string, accountID int64, credentialVersion string) ([]byte, int) {
+	return s.stripHTTPInvalidEncryptedContentWithProtection(body, group, session, accountID, credentialVersion, false)
+}
+
+func (s *OpenAIGatewayService) stripHTTPInvalidEncryptedContentWithProtection(body []byte, group encryptedLineageGroup, session string, accountID int64, credentialVersion string, protect bool) ([]byte, int) {
 	if s == nil || credentialVersion == "" {
 		return body, 0
 	}
 	key := httpEncryptedLineageKey(session, accountID, credentialVersion)
-	invalid := s.sessionInvalidEncryptedContentDigests(groupID, key)
+	invalid := s.sessionInvalidEncryptedContentDigests(group, key)
 	if len(invalid) == 0 {
 		return body, 0
 	}
@@ -288,11 +331,18 @@ func (s *OpenAIGatewayService) stripHTTPInvalidEncryptedContent(body []byte, gro
 			counts[openAIEncryptedContentDigest(encrypted.String())]++
 		}
 	}
+	checkpoint := -1
+	if protect {
+		checkpoint = latestHTTPCheckpoint(items)
+	}
 	next, changed := body, 0
 	// Descending indices keep earlier locator positions stable when a selected
 	// compaction item or empty reasoning skeleton is removed.
 	for i := len(items) - 1; i >= 0; i-- {
 		item := items[i]
+		if protect && httpCheckpointRepairProtected(items, i, checkpoint) {
+			continue
+		}
 		digest := openAIEncryptedContentDigest(item.Get("encrypted_content").String())
 		if _, hit := invalid[digest]; !hit || counts[digest] != 1 || ids[item.Get("id").String()] > 1 {
 			continue
@@ -332,11 +382,24 @@ func openAIEncryptedContentDigest(encrypted string) string {
 // sanitizeEncryptedReasoningInputItem 能处理的类型对称；其他类型即使携带
 // encrypted_content 也不收摘要，避免记入永远剥不掉的摘要后每轮空转解码。
 func openAIEncryptedLineageItemType(itemType string) bool {
+	return httpEncryptedFamily(itemType) != 0
+}
+
+type httpEncryptedItemFamily uint8
+
+const (
+	httpEncryptedReasoning httpEncryptedItemFamily = iota + 1
+	httpEncryptedCompaction
+)
+
+func httpEncryptedFamily(itemType string) httpEncryptedItemFamily {
 	switch strings.TrimSpace(itemType) {
-	case "reasoning", "compaction", "compaction_summary":
-		return true
+	case "reasoning":
+		return httpEncryptedReasoning
+	case "compaction", "compaction_summary":
+		return httpEncryptedCompaction
 	default:
-		return false
+		return 0
 	}
 }
 
@@ -562,7 +625,7 @@ func stripOpenAIInvalidEncryptedContentRaw(payload []byte, invalid map[string]st
 
 // markOpenAIWSInvalidEncryptedContentLineage 把本次被上游拒绝的密文摘要写入
 // 会话 lineage。digests 须在剥离前收集。
-func (s *OpenAIGatewayService) markOpenAIWSInvalidEncryptedContentLineage(groupID int64, sessionHash string, digests []string) {
+func (s *OpenAIGatewayService) markOpenAIWSInvalidEncryptedContentLineage(group encryptedLineageGroup, sessionHash string, digests []string) {
 	if s == nil || len(digests) == 0 || strings.TrimSpace(sessionHash) == "" {
 		return
 	}
@@ -570,12 +633,13 @@ func (s *OpenAIGatewayService) markOpenAIWSInvalidEncryptedContentLineage(groupI
 	if stateStore == nil {
 		return
 	}
-	stateStore.MarkSessionInvalidEncryptedContent(groupID, sessionHash, digests, s.openAIWSSessionStickyTTL())
+	stateStore.MarkSessionInvalidEncryptedContent(group, sessionHash, digests, s.openAIWSSessionStickyTTL())
+	resilience.CountEncryptedCompatibility(resilience.EncryptedTopLevelLearn)
 }
 
 // sessionInvalidEncryptedContentDigests 返回会话已知失效密文摘要；全局无记录
 // 时（常态）零成本返回 nil。
-func (s *OpenAIGatewayService) sessionInvalidEncryptedContentDigests(groupID int64, sessionHash string) map[string]struct{} {
+func (s *OpenAIGatewayService) sessionInvalidEncryptedContentDigests(group encryptedLineageGroup, sessionHash string) map[string]struct{} {
 	if s == nil || strings.TrimSpace(sessionHash) == "" {
 		return nil
 	}
@@ -583,7 +647,7 @@ func (s *OpenAIGatewayService) sessionInvalidEncryptedContentDigests(groupID int
 	if stateStore == nil || !stateStore.HasAnySessionInvalidEncryptedContent() {
 		return nil
 	}
-	return stateStore.GetSessionInvalidEncryptedContentDigests(groupID, sessionHash)
+	return stateStore.GetSessionInvalidEncryptedContentDigests(group, sessionHash)
 }
 
 // openAIWSLineageSessionHashFromContext 取 lineage 会话键：优先 ingress 循环
@@ -611,7 +675,7 @@ func (s *OpenAIGatewayService) markOpenAIWSInvalidEncryptedContentLineageFromPay
 		return
 	}
 	s.markOpenAIWSInvalidEncryptedContentLineage(
-		getOpenAIGroupIDFromContext(c),
+		encryptedLineageGroupFrom(c),
 		s.openAIWSLineageSessionHashFromContext(c, payload),
 		digests,
 	)
@@ -649,4 +713,15 @@ func (s *OpenAIGatewayService) stripSessionInvalidEncryptedContentLogged(
 		)
 	}
 	return strippedPayload, strippedCount
+}
+
+func encryptedLineageGroupFrom(c *gin.Context) encryptedLineageGroup {
+	if c == nil {
+		return encryptedLineageGroup{}
+	}
+	group := encryptedLineageGroup{groupID: getOpenAIGroupIDFromContext(c)}
+	if key := getAPIKeyFromContext(c); key != nil && key.UserID > 0 {
+		group.userID = key.UserID
+	}
+	return group
 }

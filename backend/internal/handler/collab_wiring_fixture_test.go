@@ -12,6 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/liulixin-lex/xy2api/internal/config"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/tlsfingerprint"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/liulixin-lex/xy2api/internal/server/middleware"
@@ -36,11 +37,12 @@ func (u *collabWiringUpstream) DoWithTLS(req *http.Request, proxy string, accoun
 }
 
 type collabWiringFixture struct {
-	handler  *OpenAIGatewayHandler
-	gateway  *service.OpenAIGatewayService
-	usage    *openAIWSUsageHandlerUsageLogRepoStub
-	upstream *collabWiringUpstream
-	repo     *openAIWSFailoverHandlerAccountRepoStub
+	opaqueRecorder *opaquestate.Recorder
+	handler        *OpenAIGatewayHandler
+	gateway        *service.OpenAIGatewayService
+	usage          *openAIWSUsageHandlerUsageLogRepoStub
+	upstream       *collabWiringUpstream
+	repo           *openAIWSFailoverHandlerAccountRepoStub
 }
 
 func newCollabWiringFixture(t *testing.T, settings resilience.Settings, respond func(*http.Request, int64) (*http.Response, error), caches ...service.GatewayCache) *collabWiringFixture {
@@ -83,6 +85,11 @@ func (f *collabWiringFixture) request(body []byte) (*httptest.ResponseRecorder, 
 		group := int64(1)
 		c.Set(string(middleware.ContextKeyAPIKey), &service.APIKey{ID: 1, UserID: 1, GroupID: &group, Group: &service.Group{ID: group, Platform: service.PlatformOpenAI}, User: &service.User{ID: 1}})
 		c.Set(string(middleware.ContextKeyUser), middleware.AuthSubject{UserID: 1})
+		if f.opaqueRecorder != nil {
+			ctx := c.Request.Context()
+			turn, _ := resilience.StateFrom(ctx).BeginOpaqueTurn(f.opaqueRecorder, opaquestate.TenantDigester{})
+			c.Request = c.Request.WithContext(resilience.WithOpaqueTurn(ctx, turn))
+		}
 		f.handler.Responses(c)
 		state = resilience.StateFrom(c.Request.Context())
 	})

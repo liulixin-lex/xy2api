@@ -317,13 +317,6 @@ type stringerValue string
 func (s stringerValue) String() string { return string(s) }
 
 func TestOpsSystemLogSink_HelperFunctions(t *testing.T) {
-	src := map[string]any{"a": 1}
-	cloned := copyMap(src)
-	src["a"] = 2
-	v, ok := cloned["a"].(int)
-	if !ok || v != 1 {
-		t.Fatalf("copyMap should create copy")
-	}
 	if got := asString(stringerValue(" hello ")); got != "hello" {
 		t.Fatalf("asString stringer = %q", got)
 	}

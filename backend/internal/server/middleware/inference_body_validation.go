@@ -10,9 +10,11 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/httputil"
 	"github.com/liulixin-lex/xy2api/internal/pkg/requestmodel"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
+	"github.com/liulixin-lex/xy2api/internal/service"
 )
 
 // InferenceBodyValidation runs after authentication and before routing rewrites.
@@ -59,9 +61,50 @@ func InferenceBodyValidation(maxBodyBytes int64, onReadError ...func(*gin.Contex
 			inferenceBodyValidationError(c, "duplicate_model", "model", "Duplicate top-level field: model")
 			return
 		}
+		if opaqueIngressObserved(c) {
+			// The frozen inbound body's opaque items and its chain digest,
+			// within one ingress budget, kept until the request's turn begins.
+			service.SetOpaqueIngress(c, resilience.TakeOpaqueIngress(view, ingressOpaquePlatform(c), opaquestate.DispatchRootRequest))
+		}
 		resilience.StateFrom(c.Request.Context()).BeginDispatchPhase("routing_validation_ms", time.Now())
 		c.Next()
 	}
+}
+
+// opaqueIngressObserved reports whether ingress observes this request's
+// body: only when observation is on, the request will begin a turn (it has
+// request state and an authenticated key) and its path can carry opaque
+// items. Otherwise nothing reads the body for observation.
+func opaqueIngressObserved(c *gin.Context) bool {
+	if !resilience.OpaqueObservationEnabled() || resilience.StateFrom(c.Request.Context()) == nil {
+		return false
+	}
+	if key, ok := GetAPIKeyFromContext(c); !ok || key == nil {
+		return false
+	}
+	return opaqueIngressPath(c.Request.URL.Path)
+}
+
+// opaqueIngressPath reports whether a path's requests may begin an
+// opaque-state turn (model inference that can carry opaque items):
+// token counting, embeddings and images do not.
+func opaqueIngressPath(path string) bool {
+	switch {
+	case strings.HasSuffix(path, "/count_tokens"), strings.HasSuffix(path, ":countTokens"),
+		strings.HasSuffix(path, "/input_tokens"), strings.HasSuffix(path, "/embeddings"),
+		strings.Contains(path, "/images/"):
+		return false
+	}
+	return true
+}
+
+// ingressOpaquePlatform is the authenticated group's platform (composite
+// and unknown groups are "other"); it only selects census categories.
+func ingressOpaquePlatform(c *gin.Context) opaquestate.Platform {
+	if key, ok := GetAPIKeyFromContext(c); ok && key != nil && key.Group != nil {
+		return opaquestate.ParsePlatform(key.Group.Platform)
+	}
+	return opaquestate.Platform{}
 }
 
 func inferenceResponsesBodyPath(path string) bool {

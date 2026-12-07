@@ -47,7 +47,7 @@ func (s *OpenAIGatewayService) forwardAnthropicViaNativeAnthropicEndpoint(
 
 	originalModel := strings.TrimSpace(gjson.GetBytes(body, "model").String())
 	if originalModel == "" {
-		writeAnthropicError(c, http.StatusBadRequest, "invalid_request_error", "model is required")
+		writeAnthropicError(c, http.StatusBadRequest, "invalid_request_error", MarkOpsGatewayTerminalError(c, "model is required"))
 		return nil, fmt.Errorf("missing model in request")
 	}
 	clientStream := gjson.GetBytes(body, "stream").Bool()
@@ -183,7 +183,7 @@ func (s *OpenAIGatewayService) buildNativeAnthropicUpstreamRequest(
 	// 地址而非 CC/Responses 地址），详见 helper 注释。
 	body = clampOllamaCloudAnthropicMessagesMaxTokens(account, account.GetAnthropicProtocolBaseURL(), body)
 
-	req, err := newGroupPromptUpstreamRequest(ctx, http.MethodPost, targetURL, body, GroupPromptAnthropic)
+	req, err := newGroupPromptUnregisteredRequest(ctx, http.MethodPost, targetURL, body, GroupPromptAnthropic)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -31,19 +31,19 @@ func TestEncryptedContentAmbiguousRejectionContract(t *testing.T) {
 			selected, _ := selectHTTPRejectedEncryptedItem(body, []byte(tc.payload))
 			err := newOpenAIEncryptedContentRejection(context.Background(), nil, account, body, []byte(tc.payload), selected)
 			require.Equal(t, tc.param, err.Param)
-			require.Contains(t, err.Message, "Upstream detail:")
+			require.Contains(t, err.rawUpstreamMessage(), "Upstream detail:")
 			if tc.unique {
-				require.Contains(t, err.Message, "Remove only the identified encrypted item")
+				require.Contains(t, err.rawUpstreamMessage(), "Remove only the identified encrypted item")
 			} else {
-				require.Contains(t, err.Message, "Rebuild the request from complete readable history")
-				require.NotContains(t, err.Message, "Remove only")
+				require.Contains(t, err.rawUpstreamMessage(), "Rebuild the request from complete readable history")
+				require.NotContains(t, err.rawUpstreamMessage(), "Remove only")
 			}
-			require.NotContains(t, err.Message, "cipher-bad")
-			require.NotContains(t, err.Message, "fixture-credential-secret")
-			require.NotContains(t, err.Message, "arbitrary response body")
+			require.NotContains(t, err.rawUpstreamMessage(), "cipher-bad")
+			require.NotContains(t, err.rawUpstreamMessage(), "fixture-credential-secret")
+			require.NotContains(t, err.rawUpstreamMessage(), "arbitrary response body")
 			if tc.name == "conflicting" {
-				require.Contains(t, err.Message, "rs_good")
-				require.Contains(t, err.Message, "input[0].encrypted_content")
+				require.Contains(t, err.rawUpstreamMessage(), "rs_good")
+				require.Contains(t, err.rawUpstreamMessage(), "input[0].encrypted_content")
 			}
 		})
 	}
@@ -140,7 +140,7 @@ func TestEncryptedContentAmbiguousRejectionContract(t *testing.T) {
 		repair.setBody([]byte(m3TwoItemRequest))
 		repair.m3 = svc.armOpenAIM3(req.c, account, repair.body, "fixture-version")
 		payload := []byte(`{"type":"response.failed","response":{"error":{"code":"400","status_code":400,"message":"Encrypted content could not be verified"}}}`)
-		err := newOpenAIRequestRepairSignal(req.ctx, req.c, account, payload, "Encrypted content could not be verified", 400)
+		err := (&OpenAIGatewayService{}).newOpenAIRequestRepairSignal(req.ctx, req.c, account, payload, "Encrypted content could not be verified", 400)
 		var signal *openAIRequestRepairSignal
 		require.ErrorAs(t, err, &signal)
 		require.Equal(t, "[encrypted content omitted]", gjson.GetBytes(signal.next, "input.0.content.0.text").String())
@@ -239,17 +239,17 @@ func TestEncryptedContentTerminalShadowLocator(t *testing.T) {
 			repair.credentialRepo = tc.repo
 			selected, _ := selectHTTPRejectedEncryptedItem(body, payload)
 			rejection := newOpenAIEncryptedContentRejection(req.ctx, req.c, account, body, payload, selected)
-			require.NotContains(t, rejection.Message, "parent-fixture-access-token")
-			require.NotContains(t, rejection.Message, "cipher-bad")
+			require.NotContains(t, rejection.rawUpstreamMessage(), "parent-fixture-access-token")
+			require.NotContains(t, rejection.rawUpstreamMessage(), "cipher-bad")
 			if tc.resolved {
 				require.Equal(t, "input[0].encrypted_content", rejection.Param)
-				require.Contains(t, rejection.Message, "The upstream rejected encrypted content at input[0].encrypted_content.")
-				require.Contains(t, rejection.Message, "rs_bad")
+				require.Contains(t, rejection.rawUpstreamMessage(), "The upstream rejected encrypted content at input[0].encrypted_content.")
+				require.Contains(t, rejection.rawUpstreamMessage(), "rs_bad")
 				return
 			}
 			require.Empty(t, rejection.Param)
-			require.NotContains(t, rejection.Message, "at item [redacted")
-			require.Contains(t, rejection.Message, "could not identify a single item")
+			require.NotContains(t, rejection.rawUpstreamMessage(), "at item [redacted")
+			require.Contains(t, rejection.rawUpstreamMessage(), "could not identify a single item")
 		})
 	}
 }

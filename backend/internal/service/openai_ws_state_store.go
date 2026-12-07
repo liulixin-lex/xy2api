@@ -52,6 +52,25 @@ type openAIWSSessionConnBinding struct {
 	expiresAt time.Time
 }
 
+// The two capacity pools keep direct service calls from evicting authenticated
+// sessions. Within the authenticated pool the API key owner's ID is part of the key.
+type encryptedLineageGroup struct {
+	groupID int64
+	userID  int64
+}
+
+func (g encryptedLineageGroup) pool() int {
+	if g.userID > 0 {
+		return 1
+	}
+	return 0
+}
+
+type encryptedLineageSession struct {
+	userID       int64
+	groupSession string
+}
+
 // openAIWSInvalidEncryptedBinding 记录一个会话中已被上游判定失效的
 // encrypted_content 摘要（invalid_encrypted_content lineage）。
 type openAIWSInvalidEncryptedBinding struct {
@@ -92,13 +111,13 @@ type OpenAIWSStateStore interface {
 	// invalid_encrypted_content lineage：按会话记录已被上游拒绝的
 	// encrypted_content 摘要，后续 turn 进场时仅剥离命中项，避免同一失效
 	// 密文随客户端历史反复触发"整包被拒→剥离→重试/重连"。仅进程内有效。
-	MarkSessionInvalidEncryptedContent(groupID int64, sessionHash string, digests []string, ttl time.Duration)
-	GetSessionInvalidEncryptedContentDigests(groupID int64, sessionHash string) map[string]struct{}
+	MarkSessionInvalidEncryptedContent(group encryptedLineageGroup, sessionHash string, digests []string, ttl time.Duration)
+	GetSessionInvalidEncryptedContentDigests(group encryptedLineageGroup, sessionHash string) map[string]struct{}
 	// HasAnySessionInvalidEncryptedContent 是热路径快速探测：全局无记录时
 	// 调用方可跳过会话哈希计算与摘要匹配。
 	HasAnySessionInvalidEncryptedContent() bool
-	MarkSessionBadEncryptedSlots(groupID int64, sessionHash string, accountID int64, slots []openAIBadEncryptedSlot, ttl time.Duration) int
-	GetSessionBadEncryptedSlots(groupID int64, sessionHash string, accountID int64) map[openAIBadEncryptedSlot]struct{}
+	MarkSessionBadEncryptedSlots(group encryptedLineageGroup, sessionHash string, accountID int64, slots []openAIBadEncryptedSlot, ttl time.Duration) int
+	GetSessionBadEncryptedSlots(group encryptedLineageGroup, sessionHash string, accountID int64) map[openAIBadEncryptedSlot]struct{}
 }
 
 type defaultOpenAIWSStateStore struct {
@@ -118,10 +137,10 @@ type defaultOpenAIWSStateStore struct {
 	sessionToConn        map[string]openAIWSSessionConnBinding
 
 	sessionInvalidEncryptedMu sync.RWMutex
-	sessionInvalidEncrypted   map[string]openAIWSInvalidEncryptedBinding
+	sessionInvalidEncrypted   [2]map[encryptedLineageSession]openAIWSInvalidEncryptedBinding
 
 	sessionBadEncryptedMu sync.RWMutex
-	sessionBadEncrypted   map[openAIBadEncryptedScope]openAIBadEncryptedBinding
+	sessionBadEncrypted   [2]map[openAIBadEncryptedScope]openAIBadEncryptedBinding
 
 	lastCleanupUnixNano atomic.Int64
 }
@@ -129,14 +148,12 @@ type defaultOpenAIWSStateStore struct {
 // NewOpenAIWSStateStore 创建默认 WS 状态存储。
 func NewOpenAIWSStateStore(cache GatewayCache) OpenAIWSStateStore {
 	store := &defaultOpenAIWSStateStore{
-		cache:                   cache,
-		sessionBadEncrypted:     make(map[openAIBadEncryptedScope]openAIBadEncryptedBinding),
-		responseToAccount:       make(map[string]openAIWSAccountBinding, 256),
-		responseOwners:          make(map[string]openAIHTTPResponseOwnerBinding, 256),
-		responseToConn:          make(map[string]openAIWSConnBinding, 256),
-		sessionToTurnState:      make(map[string]openAIWSTurnStateBinding, 256),
-		sessionToConn:           make(map[string]openAIWSSessionConnBinding, 256),
-		sessionInvalidEncrypted: make(map[string]openAIWSInvalidEncryptedBinding),
+		cache:              cache,
+		responseToAccount:  make(map[string]openAIWSAccountBinding, 256),
+		responseOwners:     make(map[string]openAIHTTPResponseOwnerBinding, 256),
+		responseToConn:     make(map[string]openAIWSConnBinding, 256),
+		sessionToTurnState: make(map[string]openAIWSTurnStateBinding, 256),
+		sessionToConn:      make(map[string]openAIWSSessionConnBinding, 256),
 	}
 	store.lastCleanupUnixNano.Store(time.Now().UnixNano())
 	return store
@@ -430,9 +447,9 @@ func (s *defaultOpenAIWSStateStore) DeleteSessionConn(groupID int64, sessionHash
 	s.sessionToConnMu.Unlock()
 }
 
-func (s *defaultOpenAIWSStateStore) MarkSessionInvalidEncryptedContent(groupID int64, sessionHash string, digests []string, ttl time.Duration) {
-	key := openAIWSSessionTurnStateKey(groupID, sessionHash)
-	if key == "" || len(digests) == 0 {
+func (s *defaultOpenAIWSStateStore) MarkSessionInvalidEncryptedContent(group encryptedLineageGroup, sessionHash string, digests []string, ttl time.Duration) {
+	key := encryptedLineageSession{group.userID, openAIWSSessionTurnStateKey(group.groupID, sessionHash)}
+	if key.groupSession == "" || len(digests) == 0 {
 		return
 	}
 	ttl = normalizeOpenAIWSTTL(ttl)
@@ -441,8 +458,13 @@ func (s *defaultOpenAIWSStateStore) MarkSessionInvalidEncryptedContent(groupID i
 	now := time.Now()
 	overflowed := 0
 	s.sessionInvalidEncryptedMu.Lock()
-	ensureBindingCapacity(s.sessionInvalidEncrypted, key, openAIWSStateStoreMaxEntriesPerMap)
-	binding, ok := s.sessionInvalidEncrypted[key]
+	pool := s.sessionInvalidEncrypted[group.pool()]
+	if pool == nil {
+		pool = make(map[encryptedLineageSession]openAIWSInvalidEncryptedBinding)
+		s.sessionInvalidEncrypted[group.pool()] = pool
+	}
+	ensureBindingCapacity(pool, key, openAIWSStateStoreMaxEntriesPerMap)
+	binding, ok := pool[key]
 	if !ok || now.After(binding.expiresAt) || binding.digests == nil {
 		binding = openAIWSInvalidEncryptedBinding{digests: make(map[string]struct{}, len(digests))}
 	}
@@ -460,7 +482,7 @@ func (s *defaultOpenAIWSStateStore) MarkSessionInvalidEncryptedContent(groupID i
 		binding.digests[digest] = struct{}{}
 	}
 	binding.expiresAt = now.Add(ttl)
-	s.sessionInvalidEncrypted[key] = binding
+	pool[key] = binding
 	s.sessionInvalidEncryptedMu.Unlock()
 
 	// HasAny/Get 在每个 OpenAI 请求热路径上抢同一把锁，日志 IO 必须在锁外。
@@ -473,9 +495,9 @@ func (s *defaultOpenAIWSStateStore) MarkSessionInvalidEncryptedContent(groupID i
 	}
 }
 
-func (s *defaultOpenAIWSStateStore) GetSessionInvalidEncryptedContentDigests(groupID int64, sessionHash string) map[string]struct{} {
-	key := openAIWSSessionTurnStateKey(groupID, sessionHash)
-	if key == "" {
+func (s *defaultOpenAIWSStateStore) GetSessionInvalidEncryptedContentDigests(group encryptedLineageGroup, sessionHash string) map[string]struct{} {
+	key := encryptedLineageSession{group.userID, openAIWSSessionTurnStateKey(group.groupID, sessionHash)}
+	if key.groupSession == "" {
 		return nil
 	}
 	s.maybeCleanup()
@@ -483,7 +505,7 @@ func (s *defaultOpenAIWSStateStore) GetSessionInvalidEncryptedContentDigests(gro
 	now := time.Now()
 	s.sessionInvalidEncryptedMu.RLock()
 	defer s.sessionInvalidEncryptedMu.RUnlock()
-	binding, ok := s.sessionInvalidEncrypted[key]
+	binding, ok := s.sessionInvalidEncrypted[group.pool()][key]
 	if !ok || now.After(binding.expiresAt) || len(binding.digests) == 0 {
 		return nil
 	}
@@ -497,7 +519,7 @@ func (s *defaultOpenAIWSStateStore) GetSessionInvalidEncryptedContentDigests(gro
 func (s *defaultOpenAIWSStateStore) HasAnySessionInvalidEncryptedContent() bool {
 	s.sessionInvalidEncryptedMu.RLock()
 	defer s.sessionInvalidEncryptedMu.RUnlock()
-	return len(s.sessionInvalidEncrypted) > 0
+	return len(s.sessionInvalidEncrypted[0])+len(s.sessionInvalidEncrypted[1]) > 0
 }
 
 func (s *defaultOpenAIWSStateStore) maybeCleanup() {
@@ -535,12 +557,14 @@ func (s *defaultOpenAIWSStateStore) maybeCleanup() {
 	s.sessionToConnMu.Unlock()
 
 	s.sessionInvalidEncryptedMu.Lock()
-	cleanupExpiredInvalidEncryptedBindings(s.sessionInvalidEncrypted, now, openAIWSStateStoreCleanupMaxPerMap)
+	for _, pool := range s.sessionInvalidEncrypted {
+		cleanupExpiredInvalidEncryptedBindings(pool, now, openAIWSStateStoreCleanupMaxPerMap)
+	}
 	s.sessionInvalidEncryptedMu.Unlock()
 	s.cleanupBadEncrypted(now)
 }
 
-func cleanupExpiredInvalidEncryptedBindings(bindings map[string]openAIWSInvalidEncryptedBinding, now time.Time, maxScan int) {
+func cleanupExpiredInvalidEncryptedBindings(bindings map[encryptedLineageSession]openAIWSInvalidEncryptedBinding, now time.Time, maxScan int) {
 	if len(bindings) == 0 || maxScan <= 0 {
 		return
 	}

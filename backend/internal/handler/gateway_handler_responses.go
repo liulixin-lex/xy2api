@@ -28,13 +28,13 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 
 	apiKey, ok := middleware2.GetAPIKeyFromContext(c)
 	if !ok {
-		h.responsesErrorResponse(c, http.StatusUnauthorized, "authentication_error", "Invalid API key")
+		h.responsesErrorResponse(c, http.StatusUnauthorized, "authentication_error", service.MarkOpsGatewayTerminalError(c, "Invalid API key"))
 		return
 	}
 
 	subject, ok := middleware2.GetAuthSubjectFromContext(c)
 	if !ok {
-		h.responsesErrorResponse(c, http.StatusInternalServerError, "api_error", "User context not found")
+		h.responsesErrorResponse(c, http.StatusInternalServerError, "api_error", service.MarkOpsGatewayTerminalError(c, "User context not found"))
 		return
 	}
 	reqLog := requestLogger(
@@ -53,7 +53,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 	}
 
 	if len(body) == 0 {
-		h.responsesErrorResponse(c, http.StatusBadRequest, "invalid_request_error", "Request body is empty")
+		h.responsesErrorResponse(c, http.StatusBadRequest, "invalid_request_error", service.MarkOpsGatewayTerminalError(c, "Request body is empty"))
 		return
 	}
 
@@ -62,7 +62,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 	// Validate JSON
 	if !gjson.ValidBytes(body) {
 		logRequestBodyParseFailure(reqLog, body, nil)
-		h.responsesErrorResponse(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
+		h.responsesErrorResponse(c, http.StatusBadRequest, "invalid_request_error", service.MarkOpsGatewayTerminalError(c, "Failed to parse request body"))
 		return
 	}
 
@@ -73,7 +73,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 	}
 	modelResult := gjson.GetBytes(body, "model")
 	if !modelResult.Exists() || modelResult.Type != gjson.String || modelResult.String() == "" {
-		h.responsesErrorResponse(c, http.StatusBadRequest, "invalid_request_error", "model is required")
+		h.responsesErrorResponse(c, http.StatusBadRequest, "invalid_request_error", service.MarkOpsGatewayTerminalError(c, "model is required"))
 		return
 	}
 	reqModel := modelResult.String()
@@ -81,7 +81,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 	ensureCompositeTargetPlatform(c, apiKey, reqModel)
 	_, _, _ = applyOpenAIReasoningEffortPolicyForRequest(c, apiKey, body)
 	if !compositeTargetPlatformResolved(c, apiKey, reqModel) {
-		h.responsesErrorResponse(c, http.StatusBadRequest, "invalid_request_error", "Model is not supported by composite groups")
+		h.responsesErrorResponse(c, http.StatusBadRequest, "invalid_request_error", service.MarkOpsGatewayTerminalError(c, "Model is not supported by composite groups"))
 		return
 	}
 	if rejectSystemOneOnlyPlatform(c, apiKey, h.responsesErrorResponse) {
@@ -89,7 +89,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 	}
 	reqStream, ok := parseOpenAICompatibleStream(body)
 	if !ok {
-		h.responsesErrorResponse(c, http.StatusBadRequest, "invalid_request_error", invalidStreamFieldTypeMessage)
+		h.responsesErrorResponse(c, http.StatusBadRequest, "invalid_request_error", service.MarkOpsGatewayTerminalError(c, invalidStreamFieldTypeMessage))
 		return
 	}
 	reqLog = reqLog.With(zap.String("model", reqModel), zap.Bool("stream", reqStream))
@@ -122,7 +122,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 	// it is rejected here.
 	if apiKey.Group != nil && apiKey.Group.ClaudeCodeOnly && apiKey.Group.FallbackGroupID == nil {
 		h.responsesErrorResponse(c, http.StatusForbidden, "permission_error",
-			"This group is restricted to Claude Code clients (/v1/messages only)")
+			service.MarkOpsGatewayTerminalError(c, "This group is restricted to Claude Code clients (/v1/messages only)"))
 		return
 	}
 
@@ -154,7 +154,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 	// 2. Re-check billing
 	if err := h.billingCacheService.CheckBillingEligibility(requestCtx, apiKey.User, apiKey, apiKey.Group, subscription, service.QuotaPlatform(requestCtx, apiKey)); err != nil {
 		reqLog.Info("gateway.responses.billing_check_failed", zap.Error(err))
-		status, code, message, retryAfter := billingErrorDetails(err)
+		status, code, message, retryAfter := billingErrorDetails(c, err)
 		if retryAfter > 0 {
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
 		}
@@ -171,7 +171,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 	inflightRelease, err := reserveInflightBalance(c, h.billingCacheService, h.gatewayService, apiKey, subscription, inflightEstimate)
 	if err != nil {
 		reqLog.Info("gateway.responses.inflight_reservation_rejected", zap.Error(err))
-		status, code, message, retryAfter := billingErrorDetails(err)
+		status, code, message, retryAfter := billingErrorDetails(c, err)
 		if retryAfter > 0 {
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
 		}
@@ -192,12 +192,12 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		UserAgent: c.GetHeader("User-Agent"),
 		APIKeyID:  apiKey.ID,
 	}
-	sessionHash := h.gatewayService.GenerateSessionHash(parsedReq)
+	sessionHash, sessionSource := h.gatewayService.GenerateSessionHashWithSource(parsedReq)
+	service.NoteSessionSource(c, sessionSource)
 	requestCtx = service.WithAnthropicCompatSessionHash(c.Request.Context(), sessionHash)
 	c.Request = c.Request.WithContext(requestCtx)
 
 	defer beginGatewayRequestWithScope(c, func() *service.APIKey { return apiKey }, reqModel, reqStream, h.gatewayService, resilience.GatewayRequestScopeText)()
-	requestCtx = c.Request.Context()
 
 	// 3. Account selection + failover loop
 	fs := NewFailoverState(h.maxAccountSwitches, false)
@@ -208,6 +208,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		if failoverClientGone(c) {
 			return
 		}
+		requestCtx = beginStickySelection(c)
 		selection, err := h.gatewayService.SelectAccountWithLoadAwareness(requestCtx, apiKey.GroupID, sessionHash, reqModel, fs.FailedAccountIDs, "", int64(0))
 		if err != nil {
 			if failoverClientGone(c) {
@@ -240,7 +241,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 				if fs.LastFailoverErr != nil {
 					h.handleResponsesFailoverExhausted(c, fs.LastFailoverErr, streamStarted)
 				} else {
-					h.responsesErrorResponse(c, http.StatusBadGateway, "server_error", "All available accounts exhausted")
+					h.responsesErrorResponse(c, http.StatusBadGateway, "server_error", service.MarkOpsGatewayTerminalError(c, "All available accounts exhausted"))
 				}
 				return
 			}
@@ -253,7 +254,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		if !selection.Acquired {
 			if selection.WaitPlan == nil {
 				markOpsRoutingCapacityLimited(c)
-				h.responsesErrorResponse(c, http.StatusServiceUnavailable, "api_error", "No available accounts")
+				h.responsesErrorResponse(c, http.StatusServiceUnavailable, "api_error", service.MarkOpsGatewayTerminalError(c, "No available accounts"))
 				return
 			}
 			accountReleaseFunc, err = h.concurrencyHelper.AcquireAccountSlotWithWaitTimeout(
@@ -283,7 +284,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 			reqLog.Debug("gateway.responses.account_slot_profit_vetoed", zap.Int64("account_id", account.ID), zap.String("reason", reason))
 			if fs.RecordProfitVeto(account.ID) == FailoverExhausted {
 				reqLog.Warn("gateway.responses.profit_veto_attempts_exhausted", zap.Int("profit_veto_count", fs.ProfitVetoCount()))
-				h.responsesErrorResponse(c, http.StatusServiceUnavailable, "api_error", profitVetoExhaustedMessage)
+				h.responsesErrorResponse(c, http.StatusServiceUnavailable, "api_error", service.MarkOpsGatewayTerminalError(c, profitVetoExhaustedMessage))
 				return
 			}
 			continue
@@ -309,7 +310,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		setActualUpstreamEndpoint(c, "")
 		if shouldUseAntigravityCompat(account) {
 			if h.antigravityGatewayService == nil {
-				h.responsesErrorResponse(c, http.StatusBadGateway, "upstream_error", "Antigravity compatibility service is not configured")
+				h.responsesErrorResponse(c, http.StatusBadGateway, "upstream_error", service.MarkOpsGatewayTerminalError(c, "Antigravity compatibility service is not configured"))
 				if accountReleaseFunc != nil {
 					accountReleaseFunc()
 				}
@@ -470,9 +471,9 @@ func (h *GatewayHandler) handleResponsesFailoverExhausted(c *gin.Context, lastEr
 	if lastErr != nil && lastErr.StatusCode > 0 {
 		statusCode = lastErr.StatusCode
 	}
-	status, code, message := statusCode, "server_error", "All available accounts exhausted"
+	status, code, message := statusCode, "server_error", service.MarkOpsGatewayTerminalError(c, "All available accounts exhausted")
 	if lastErr != nil && lastErr.IsCredentialFailure() {
-		status, message = credentialFailoverClientResponse(lastErr)
+		status, message = credentialFailoverClientResponse(c, lastErr)
 	} else if lastErr != nil && lastErr.IsOpenAICapacityShed() && strings.TrimSpace(lastErr.ClientMessage) != "" {
 		status = lastErr.ClientStatusCode
 		if status <= 0 {
@@ -480,10 +481,10 @@ func (h *GatewayHandler) handleResponsesFailoverExhausted(c *gin.Context, lastEr
 		}
 		message = lastErr.ClientMessage
 	} else if lastErr != nil && service.IsOpenAISilentRefusalErrorBody(lastErr.ResponseBody) {
-		service.SetOpsUpstreamError(c, statusCode, service.OpenAISilentRefusalClientMessage(), "")
-		status, code, message = http.StatusBadGateway, "upstream_error", service.OpenAISilentRefusalClientMessage()
+		service.SetOpsGatewayUpstreamError(c, statusCode, service.OpenAISilentRefusalClientMessage())
+		status, code, message = http.StatusBadGateway, "upstream_error", service.MarkOpsGatewayTerminalError(c, service.OpenAISilentRefusalClientMessage())
 	} else if lastErr != nil && statusCode == http.StatusTooManyRequests {
-		status, code, message = http.StatusTooManyRequests, "rate_limit_error", "All available accounts are currently rate-limited. Please retry later."
+		status, code, message = http.StatusTooManyRequests, "rate_limit_error", service.MarkOpsGatewayTerminalError(c, "All available accounts are currently rate-limited. Please retry later.")
 	}
 	// xy2api resilience: a content-safety refusal is the client's 400.
 	if msg, rejected := resilienceContentRejection(c, lastErr); rejected {

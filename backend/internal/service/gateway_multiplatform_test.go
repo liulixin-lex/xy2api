@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/liulixin-lex/xy2api/internal/config"
 	"github.com/liulixin-lex/xy2api/internal/pkg/ctxkey"
 	"github.com/liulixin-lex/xy2api/internal/pkg/pagination"
@@ -242,6 +243,9 @@ var _ AccountRepository = (*mockAccountRepoForPlatform)(nil)
 
 // mockGatewayCacheForPlatform 单平台测试用的 cache mock
 type mockGatewayCacheForPlatform struct {
+	generation      map[string]string
+	readFailure     error
+	refreshed       time.Duration
 	sessionBindings map[string]int64
 	deletedSessions map[string]int
 }
@@ -253,10 +257,53 @@ func (m *mockGatewayCacheForPlatform) GetSessionAccountID(ctx context.Context, g
 	return 0, errors.New("not found")
 }
 
+func (m *mockGatewayCacheForPlatform) GetSessionBinding(_ context.Context, _ int64, key string) (StickySessionBinding, error) {
+	if m.readFailure != nil {
+		return StickySessionBinding{}, m.readFailure
+	}
+	id := m.sessionBindings[key]
+	if id == 0 {
+		return StickySessionBinding{}, ErrStickySessionNotFound
+	}
+	if m.generation == nil {
+		m.generation = make(map[string]string)
+	}
+	if m.generation[key] == "" {
+		m.generation[key] = uuid.NewString()
+	}
+	return StickySessionBinding{AccountID: id, Generation: m.generation[key]}, nil
+}
+func (m *mockGatewayCacheForPlatform) CommitSessionBinding(ctx context.Context, g int64, key string, e StickySessionBinding, id int64, ttl time.Duration, _ BindingCommitOptions) (BindingCommitResult, error) {
+	current, _ := m.GetSessionBinding(ctx, g, key)
+	if current != e {
+		return BindingCommitResult{Status: BindingChanged}, nil
+	}
+	if err := m.SetSessionAccountID(ctx, g, key, id, ttl); err != nil {
+		return BindingCommitResult{}, err
+	}
+	next, _ := m.GetSessionBinding(ctx, g, key)
+	return BindingCommitResult{Status: BindingCommitted, NewGen: next.Generation}, nil
+}
+func (m *mockGatewayCacheForPlatform) RefreshSessionBinding(ctx context.Context, g int64, key string, e StickySessionBinding, ttl time.Duration, _ bool) (bool, error) {
+	current, err := m.GetSessionBinding(ctx, g, key)
+	if err == nil && current == e {
+		m.refreshed = ttl
+	}
+	return current == e, err
+}
+func (m *mockGatewayCacheForPlatform) DeleteSessionBinding(ctx context.Context, g int64, key string, e StickySessionBinding) (bool, error) {
+	current, err := m.GetSessionBinding(ctx, g, key)
+	if err != nil || current != e {
+		return false, err
+	}
+	return true, m.DeleteSessionAccountID(ctx, g, key)
+}
+
 func (m *mockGatewayCacheForPlatform) SetSessionAccountID(ctx context.Context, groupID int64, sessionHash string, accountID int64, ttl time.Duration) error {
 	if m.sessionBindings == nil {
 		m.sessionBindings = make(map[string]int64)
 	}
+	delete(m.generation, sessionHash)
 	m.sessionBindings[sessionHash] = accountID
 	return nil
 }
@@ -289,13 +336,6 @@ func (m *mockGatewayCacheForPlatform) ClaimGrokVideoBilled(_ context.Context, _ 
 
 func (m *mockGatewayCacheForPlatform) ReleaseGrokVideoBilled(_ context.Context, _ string) error {
 	return nil
-}
-
-func (m *mockGatewayCacheForPlatform) SetReasoningContent(_ context.Context, _ string, _ string, _ time.Duration) error {
-	return nil
-}
-func (m *mockGatewayCacheForPlatform) GetReasoningContent(_ context.Context, _ string) (string, error) {
-	return "", ErrReasoningContentNotFound
 }
 
 type mockGroupRepoForGateway struct {

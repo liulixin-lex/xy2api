@@ -12,8 +12,11 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/antigravity"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
+	"github.com/liulixin-lex/xy2api/internal/resilience"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 )
 
 // Forward 转发 Claude 协议请求（Claude → Gemini 转换）
@@ -28,6 +31,7 @@ import (
 //	          ├─ 成功 → 正常返回
 //	          └─ 失败 → 设置模型限流 + 清除粘性绑定 → 切换账号
 func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context, account *Account, body []byte, isStickySession bool) (*ForwardResult, error) {
+	shadow := resilience.OpaqueClassifierTurnFrom(ctx)
 	beginUpstreamResponseModelObservation(c)
 	// 上游透传账号直接转发，不走 OAuth token 刷新
 	if account.Type == AccountTypeUpstream {
@@ -92,8 +96,14 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 	transformOpts := s.getClaudeTransformOptions(ctx)
 	transformOpts.EnableIdentityPatch = true // 强制启用，Antigravity 上游必需
 
+	policy := geminiBridgePolicyFrom(ctx)
+	var bridgeChanges geminiBridgeChanges
+	var changes *geminiBridgeChanges
+	if opaquestate.FromContext(ctx) != nil {
+		changes = &bridgeChanges
+	}
 	// 转换 Claude 请求为 Gemini 格式
-	geminiBody, err := antigravity.TransformClaudeToGeminiWithOptions(&claudeReq, projectID, mappedModel, transformOpts)
+	geminiBody, err := policy.transformAntigravity(&claudeReq, projectID, mappedModel, transformOpts, changes)
 	if err != nil {
 		return nil, s.writeClaudeError(c, http.StatusBadRequest, "invalid_request_error", "Invalid request")
 	}
@@ -111,6 +121,7 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 		accessToken:     accessToken,
 		action:          action,
 		body:            geminiBody,
+		bridgeChanges:   bridgeChanges,
 		c:               c,
 		httpUpstream:    s.httpUpstream,
 		settingService:  s.settingService,
@@ -144,10 +155,13 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 		// 优先检测 thinking block 的 signature 相关错误（400）并重试一次：
 		// Antigravity /v1internal 链路在部分场景会对 thought/thinking signature 做严格校验，
 		// 当历史消息携带的 signature 不合法时会直接 400；去除 thinking 后可继续完成请求。
-		if resp.StatusCode == http.StatusBadRequest && isSignatureRelatedError(respBody) && s.settingService.IsSignatureRectifierEnabled(ctx) {
+		rectify := resp.StatusCode == http.StatusBadRequest && isSignatureRelatedError(respBody) && s.settingService.IsSignatureRectifierEnabled(ctx)
+		geminiProvenance := policy.provenance && strings.HasPrefix(strings.ToLower(mappedModel), "gemini-")
+		observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootGeminiRequest, resp, nil, respBody, PreOutputProtocolAnthropic, antigravitySignatureLegacyVersion, rectify)
+		if rectify {
 			upstreamMsg := strings.TrimSpace(extractAntigravityErrorMessage(respBody))
 			upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
-			logBody, maxBytes := s.getLogConfig()
+			logBody := s.logUpstreamErrorBody()
 			upstreamDetail := s.getUpstreamErrorDetail(respBody)
 			appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 				ProxyID:            opsUpstreamProxyID(account),
@@ -159,6 +173,7 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 				UpstreamRequestID:  resp.Header.Get("x-request-id"),
 				Kind:               "signature_error",
 				Message:            upstreamMsg,
+				ruleBodyLimit:      s.opsRuleBodyLimit(),
 				Detail:             upstreamDetail,
 			})
 
@@ -185,7 +200,9 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 
 				logger.LegacyPrintf("service.antigravity_gateway", "Antigravity account %d: detected signature-related 400, retrying once (%s)", account.ID, stage.name)
 
-				retryGeminiBody, txErr := antigravity.TransformClaudeToGeminiWithOptions(&retryClaudeReq, projectID, mappedModel, s.getClaudeTransformOptions(ctx))
+				bridgeChanges = geminiBridgeChanges{}
+				// Signature recovery uses the original transform options.
+				retryGeminiBody, txErr := (geminiBridgePolicy{}).transformAntigravity(&retryClaudeReq, projectID, mappedModel, s.getClaudeTransformOptions(ctx), changes)
 				if txErr != nil {
 					continue
 				}
@@ -197,6 +214,7 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 					accessToken:     accessToken,
 					action:          action,
 					body:            retryGeminiBody,
+					bridgeChanges:   bridgeChanges,
 					c:               c,
 					httpUpstream:    s.httpUpstream,
 					settingService:  s.settingService,
@@ -237,7 +255,7 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 					if retryResp.Request != nil && retryResp.Request.URL != nil {
 						retryBaseURL = retryResp.Request.URL.Scheme + "://" + retryResp.Request.URL.Host
 					}
-					logger.LegacyPrintf("service.antigravity_gateway", "%s status=429 rate_limited base_url=%s retry_stage=%s body=%s", prefix, retryBaseURL, stage.name, truncateForLog(retryBody, 200))
+					logger.LegacyPrintf("service.antigravity_gateway", "%s status=429 rate_limited base_url=%s retry_stage=%s body=%s", prefix, retryBaseURL, stage.name, logredact.OpaqueErrorBody(retryBody, opaquestate.DigesterFromContext(ctx)))
 				}
 				kind := "signature_retry"
 				if strings.TrimSpace(stage.name) != "" {
@@ -247,7 +265,7 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 				retryUpstreamMsg = sanitizeUpstreamErrorMessage(retryUpstreamMsg)
 				retryUpstreamDetail := ""
 				if logBody {
-					retryUpstreamDetail = truncateString(string(retryBody), maxBytes)
+					retryUpstreamDetail = string(retryBody)
 				}
 				appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 					ProxyID:            opsUpstreamProxyID(account),
@@ -259,11 +277,14 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 					UpstreamRequestID:  retryResp.Header.Get("x-request-id"),
 					Kind:               kind,
 					Message:            retryUpstreamMsg,
+					ruleBodyLimit:      s.opsRuleBodyLimit(),
 					Detail:             retryUpstreamDetail,
 				})
 
 				// If this stage fixed the signature issue, we stop; otherwise we may try the next stage.
-				if retryResp.StatusCode != http.StatusBadRequest || !isSignatureRelatedError(retryBody) {
+				signatureRelated := retryResp.StatusCode == http.StatusBadRequest && isSignatureRelatedError(retryBody)
+				observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootGeminiRequest, retryResp, nil, retryBody, PreOutputProtocolAnthropic, antigravitySignatureLegacyVersion, signatureRelated)
+				if !signatureRelated {
 					respBody = retryBody
 					resp = &http.Response{
 						StatusCode: retryResp.StatusCode,
@@ -297,6 +318,7 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 					UpstreamRequestID:  resp.Header.Get("x-request-id"),
 					Kind:               "budget_constraint_error",
 					Message:            errMsg,
+					ruleBodyLimit:      s.opsRuleBodyLimit(),
 					Detail:             s.getUpstreamErrorDetail(respBody),
 				})
 
@@ -315,7 +337,8 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 
 					logger.LegacyPrintf("service.antigravity_gateway", "Antigravity account %d: detected budget_tokens constraint error, retrying with rectified budget (budget_tokens=%d, max_tokens=%d)", account.ID, BudgetRectifyBudgetTokens, BudgetRectifyMaxTokens)
 
-					retryGeminiBody, txErr := antigravity.TransformClaudeToGeminiWithOptions(&retryClaudeReq, projectID, mappedModel, transformOpts)
+					bridgeChanges = geminiBridgeChanges{}
+					retryGeminiBody, txErr := policy.transformAntigravity(&retryClaudeReq, projectID, mappedModel, transformOpts, changes)
 					if txErr == nil {
 						retryResult, retryErr := s.antigravityRetryLoop(antigravityRetryLoopParams{
 							ctx:             ctx,
@@ -325,6 +348,7 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 							accessToken:     accessToken,
 							action:          action,
 							body:            retryGeminiBody,
+							bridgeChanges:   bridgeChanges,
 							c:               c,
 							httpUpstream:    s.httpUpstream,
 							settingService:  s.settingService,
@@ -343,6 +367,7 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 								respBody = nil
 							} else {
 								retryBody := s.readUpstreamErrorBody(retryResp)
+								observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootGeminiRequest, retryResp, nil, retryBody, PreOutputProtocolAnthropic, antigravitySignatureLegacyVersion, false)
 								_ = retryResp.Body.Close()
 								respBody = retryBody
 								resp = &http.Response{
@@ -361,14 +386,15 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 
 		// 处理错误响应（重试后仍失败或不触发重试）
 		if resp.StatusCode >= 400 {
+			recordGeminiMissingSignature(ctx, geminiProvenance, opaquestate.ActionGeminiMissingSignatureBridge, resp.StatusCode, respBody)
 			// 检测 prompt too long 错误，返回特殊错误类型供上层 fallback
 			if resp.StatusCode == http.StatusBadRequest && isPromptTooLongError(respBody) {
 				upstreamMsg := strings.TrimSpace(extractAntigravityErrorMessage(respBody))
 				upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 				upstreamDetail := s.getUpstreamErrorDetail(respBody)
-				logBody, maxBytes := s.getLogConfig()
+				logBody := s.logUpstreamErrorBody()
 				if logBody {
-					logger.LegacyPrintf("service.antigravity_gateway", "%s status=400 prompt_too_long=true upstream_message=%q request_id=%s body=%s", prefix, upstreamMsg, resp.Header.Get("x-request-id"), truncateForLog(respBody, maxBytes))
+					logger.LegacyPrintf("service.antigravity_gateway", "%s status=400 prompt_too_long=true upstream_message=%q request_id=%s body=%s", prefix, logredact.OpaqueText(upstreamMsg, opaquestate.DigesterFromContext(ctx)), logredact.UpstreamRequestID(resp.Header.Get("x-request-id"), opaquestate.DigesterFromContext(ctx)), logredact.OpaqueErrorBody(respBody, opaquestate.DigesterFromContext(ctx)))
 				}
 				appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 					ProxyID:            opsUpstreamProxyID(account),
@@ -380,6 +406,7 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 					UpstreamRequestID:  resp.Header.Get("x-request-id"),
 					Kind:               "prompt_too_long",
 					Message:            upstreamMsg,
+					ruleBodyLimit:      s.opsRuleBodyLimit(),
 					Detail:             upstreamDetail,
 				})
 				return nil, &PromptTooLongError{
@@ -397,7 +424,7 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 				if isGoogleProjectConfigError(msg) {
 					upstreamMsg := sanitizeUpstreamErrorMessage(strings.TrimSpace(extractAntigravityErrorMessage(respBody)))
 					upstreamDetail := s.getUpstreamErrorDetail(respBody)
-					log.Printf("%s status=400 google_config_error failover=true upstream_message=%q account=%d", prefix, upstreamMsg, account.ID)
+					log.Printf("%s status=400 google_config_error failover=true upstream_message=%q account=%d", prefix, logredact.OpaqueText(upstreamMsg, opaquestate.DigesterFromContext(ctx)), account.ID)
 					appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 						ProxyID:            opsUpstreamProxyID(account),
 						ProxyName:          opsUpstreamProxyName(account),
@@ -408,6 +435,7 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 						UpstreamRequestID:  resp.Header.Get("x-request-id"),
 						Kind:               "failover",
 						Message:            upstreamMsg,
+						ruleBodyLimit:      s.opsRuleBodyLimit(),
 						Detail:             upstreamDetail,
 					})
 					return nil, &UpstreamFailoverError{StatusCode: resp.StatusCode, ResponseBody: respBody, RetryableOnSameAccount: true}
@@ -428,6 +456,7 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 					UpstreamRequestID:  resp.Header.Get("x-request-id"),
 					Kind:               "failover",
 					Message:            upstreamMsg,
+					ruleBodyLimit:      s.opsRuleBodyLimit(),
 					Detail:             upstreamDetail,
 				})
 				return nil, &UpstreamFailoverError{StatusCode: resp.StatusCode, ResponseBody: respBody}

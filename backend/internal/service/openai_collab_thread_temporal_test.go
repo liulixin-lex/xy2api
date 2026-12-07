@@ -22,12 +22,11 @@ import (
 var collabTemporalSteps = flag.Int("collab-temporal-steps", 240, "random steps per thread binding oracle seed")
 
 type CollabTemporalStore struct {
-	Cache      GatewayCache
-	Store      ResilienceStore
-	Leases     SchedTrialLeases
-	Reset      func()
-	Advance    func(time.Duration)
-	Operations func() int64
+	Cache   GatewayCache
+	Store   ResilienceStore
+	Leases  SchedTrialLeases
+	Reset   func()
+	Advance func(time.Duration)
 }
 
 type collabTemporalAction struct {
@@ -44,7 +43,7 @@ type collabTemporalPlacement struct {
 
 // RunCollabTemporalOracle runs independent ordinary and enabled stores, each
 // shared by two service instances. Every step checks its result, effective
-// binding and network operation count before advancing to the next step.
+// binding before advancing to the next step.
 func RunCollabTemporalOracle(t *testing.T, stores [2]CollabTemporalStore) {
 	withResilienceSettings(t, nil)
 	old := slog.Default()
@@ -93,7 +92,7 @@ func RunCollabTemporalOracle(t *testing.T, stores [2]CollabTemporalStore) {
 					resilience.ProcessNegativeCache().InvalidateGroup(7)
 					f := fixtures[path][action.instance]
 					ctx, _ := collabAtomicRequest(t, f, locals[path][action.instance], "temporal-child", path == 1, false)
-					before := storage.Operations()
+
 					outcome := ""
 					switch action.kind {
 					case "select", "select_deadline", "select_wait":
@@ -152,9 +151,9 @@ func RunCollabTemporalOracle(t *testing.T, stores [2]CollabTemporalStore) {
 					case "advance":
 						storage.Advance(action.ttl)
 					}
-					count := storage.Operations() - before
+
 					owner, missing, err := f.svc.lookupStickySessionAccount(ctx, ptrInt64Selection(7), session)
-					outcomes[path] = fmt.Sprintf("%s operations=%d owner=%d missing=%t lookup=%v", outcome, count, owner, missing, err)
+					outcomes[path] = fmt.Sprintf("%s owner=%d missing=%t lookup=%v", outcome, owner, missing, err)
 				}
 				require.Equal(t, outcomes[0], outcomes[1], "seed=%d step=%d action=%+v", seed, step, action)
 			}

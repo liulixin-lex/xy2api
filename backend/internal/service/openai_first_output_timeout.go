@@ -336,7 +336,7 @@ func (s *OpenAIGatewayService) newOpenAIFirstOutputTimeoutError(
 		bodyBytes = profile.BodyBytes
 
 	}
-	appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
+	appendOpsGatewayError(c, OpsUpstreamErrorEvent{
 		TimeoutDiagnostics: plan.Diagnostics(),
 		Warm:               warm, BodyBytes: bodyBytes, Effort: reasoningEffort,
 		AttemptElapsedMs: elapsed.Milliseconds(), TimeoutMs: timeout.Milliseconds(),

@@ -44,8 +44,10 @@ type TransformOptions struct {
 	EnableIdentityPatch bool
 	// IdentityPatch 可选：自定义注入到 systemInstruction 开头的身份防护提示词；
 	// 为空时使用默认模板（包含 [IDENTITY_PATCH] 及 SYSTEM_PROMPT_BEGIN 标记）。
-	IdentityPatch string
-	EnableMCPXML  bool
+	IdentityPatch                       string
+	EnableMCPXML                        bool
+	PreserveMissingGeminiToolSignatures bool
+	GeminiSentinels                     *int
 }
 
 func DefaultTransformOptions() TransformOptions {
@@ -111,7 +113,7 @@ func TransformClaudeToGeminiWithOptions(claudeReq *ClaudeRequest, projectID, map
 	allowDummyThought := strings.HasPrefix(targetModel, "gemini-")
 
 	// 1. 构建 contents
-	contents, messageSystemParts, strippedThinking, err := buildContents(claudeReq.Messages, toolIDToName, isThinkingEnabled, allowDummyThought)
+	contents, messageSystemParts, strippedThinking, err := buildContents(claudeReq.Messages, toolIDToName, isThinkingEnabled, allowDummyThought, opts)
 	if err != nil {
 		return nil, fmt.Errorf("build contents: %w", err)
 	}
@@ -418,7 +420,7 @@ func buildSystemInstruction(system json.RawMessage, modelName string, opts Trans
 }
 
 // buildContents 构建 contents
-func buildContents(messages []ClaudeMessage, toolIDToName map[string]string, isThinkingEnabled, allowDummyThought bool) ([]GeminiContent, []GeminiPart, bool, error) {
+func buildContents(messages []ClaudeMessage, toolIDToName map[string]string, isThinkingEnabled, allowDummyThought bool, opts TransformOptions) ([]GeminiContent, []GeminiPart, bool, error) {
 	var contents []GeminiContent
 	var systemParts []GeminiPart
 	strippedThinking := false
@@ -429,7 +431,7 @@ func buildContents(messages []ClaudeMessage, toolIDToName map[string]string, isT
 			role = "model"
 		}
 
-		parts, strippedThisMsg, err := buildParts(msg.Content, toolIDToName, allowDummyThought)
+		parts, strippedThisMsg, err := buildPartsWithSignaturePolicy(msg.Content, toolIDToName, allowDummyThought, opts)
 		if err != nil {
 			return nil, nil, false, fmt.Errorf("build parts for message %d: %w", i, err)
 		}
@@ -454,6 +456,9 @@ func buildContents(messages []ClaudeMessage, toolIDToName map[string]string, isT
 				}
 			}
 			if !hasThoughtPart && len(parts) > 0 {
+				if opts.GeminiSentinels != nil {
+					(*opts.GeminiSentinels)++
+				}
 				// 在开头添加 dummy thinking block
 				parts = append([]GeminiPart{{
 					Text:             "Thinking...",
@@ -484,6 +489,10 @@ const DummyThoughtSignature = "skip_thought_signature_validator"
 // buildParts 构建消息的 parts
 // allowDummyThought: 只有 Gemini 模型支持 dummy thought signature
 func buildParts(content json.RawMessage, toolIDToName map[string]string, allowDummyThought bool) ([]GeminiPart, bool, error) {
+	return buildPartsWithSignaturePolicy(content, toolIDToName, allowDummyThought, TransformOptions{})
+}
+
+func buildPartsWithSignaturePolicy(content json.RawMessage, toolIDToName map[string]string, allowDummyThought bool, opts TransformOptions) ([]GeminiPart, bool, error) {
 	var parts []GeminiPart
 	strippedThinking := false
 
@@ -527,8 +536,10 @@ func buildParts(content json.RawMessage, toolIDToName map[string]string, allowDu
 				strippedThinking = true
 				continue
 			} else {
-				// Gemini 模型使用 dummy signature
 				part.ThoughtSignature = DummyThoughtSignature
+				if opts.GeminiSentinels != nil {
+					(*opts.GeminiSentinels)++
+				}
 			}
 			parts = append(parts, part)
 
@@ -560,8 +571,11 @@ func buildParts(content json.RawMessage, toolIDToName map[string]string, allowDu
 			// - Gemini 模型（allowDummyThought=true）：优先透传真实 signature，缺失时使用 dummy signature
 			if block.Signature != "" && (allowDummyThought || block.Signature != DummyThoughtSignature) {
 				part.ThoughtSignature = block.Signature
-			} else if allowDummyThought {
+			} else if allowDummyThought && !opts.PreserveMissingGeminiToolSignatures {
 				part.ThoughtSignature = DummyThoughtSignature
+				if opts.GeminiSentinels != nil {
+					(*opts.GeminiSentinels)++
+				}
 			}
 			parts = append(parts, part)
 

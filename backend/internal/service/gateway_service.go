@@ -12,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,9 +20,11 @@ import (
 	"unsafe"
 
 	"github.com/liulixin-lex/xy2api/internal/config"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
 	"github.com/liulixin-lex/xy2api/internal/pkg/xai"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"github.com/liulixin-lex/xy2api/internal/util/responseheaders"
 	gocache "github.com/patrickmn/go-cache"
 	"github.com/tidwall/gjson"
@@ -247,119 +248,17 @@ func shortSessionHash(sessionHash string) string {
 	return sessionHash[:8]
 }
 
-func redactAuthHeaderValue(v string) string {
-	v = strings.TrimSpace(v)
-	if v == "" {
-		return ""
-	}
-	// Keep scheme for debugging, redact secret.
-	if strings.HasPrefix(strings.ToLower(v), "bearer ") {
-		return "Bearer [redacted]"
-	}
-	return "[redacted]"
-}
-
-func safeHeaderValueForLog(key string, v string) string {
-	key = strings.ToLower(strings.TrimSpace(key))
-	switch key {
-	case "authorization", "x-api-key":
-		return redactAuthHeaderValue(v)
-	default:
-		return strings.TrimSpace(v)
-	}
-}
-
-func extractSystemPreviewFromBody(body []byte) string {
-	if len(body) == 0 {
-		return ""
-	}
-	sys := gjson.GetBytes(body, "system")
-	if !sys.Exists() {
-		return ""
-	}
-
-	switch {
-	case sys.IsArray():
-		for _, item := range sys.Array() {
-			if !item.IsObject() {
-				continue
-			}
-			if strings.EqualFold(item.Get("type").String(), "text") {
-				if t := item.Get("text").String(); strings.TrimSpace(t) != "" {
-					return t
-				}
-			}
-		}
-		return ""
-	case sys.Type == gjson.String:
-		return sys.String()
-	default:
-		return ""
-	}
-}
-
 func buildClaudeMimicDebugLine(req *http.Request, body []byte, account *Account, tokenType string, mimicClaudeCode bool) string {
 	if req == nil {
 		return ""
 	}
 
-	// Only log a minimal fingerprint to avoid leaking user content.
-	interesting := []string{
-		"user-agent",
-		"x-app",
-		"anthropic-dangerous-direct-browser-access",
-		"anthropic-version",
-		"anthropic-beta",
-		"x-stainless-lang",
-		"x-stainless-package-version",
-		"x-stainless-os",
-		"x-stainless-arch",
-		"x-stainless-runtime",
-		"x-stainless-runtime-version",
-		"x-stainless-retry-count",
-		"x-stainless-timeout",
-		"authorization",
-		"x-api-key",
-		"content-type",
-		"accept",
-		"x-stainless-helper-method",
-	}
-
-	h := make([]string, 0, len(interesting))
-	for _, k := range interesting {
-		if v := req.Header.Get(k); v != "" {
-			h = append(h, fmt.Sprintf("%s=%q", k, safeHeaderValueForLog(k, v)))
-		}
-	}
-
-	metaUserID := strings.TrimSpace(gjson.GetBytes(body, "metadata.user_id").String())
-	sysPreview := strings.TrimSpace(extractSystemPreviewFromBody(body))
-
-	// Truncate preview to keep logs sane.
-	if len(sysPreview) > 300 {
-		sysPreview = sysPreview[:300] + "..."
-	}
-	sysPreview = strings.ReplaceAll(sysPreview, "\n", "\\n")
-	sysPreview = strings.ReplaceAll(sysPreview, "\r", "\\r")
-
-	aid := int64(0)
-	aname := ""
+	var accountID int64
 	if account != nil {
-		aid = account.ID
-		aname = account.Name
+		accountID = account.ID
 	}
-
-	return fmt.Sprintf(
-		"url=%s account=%d(%s) tokenType=%s mimic=%t meta.user_id=%q system.preview=%q headers={%s}",
-		req.URL.String(),
-		aid,
-		aname,
-		tokenType,
-		mimicClaudeCode,
-		metaUserID,
-		sysPreview,
-		strings.Join(h, " "),
-	)
+	return fmt.Sprintf("account=%d token_type=%s mimic=%t header_count=%d body=%s",
+		accountID, tokenType, mimicClaudeCode, len(req.Header), logredact.OmittedBody(body, logredact.Tenant(req)))
 }
 
 func logClaudeMimicDebug(req *http.Request, body []byte, account *Account, tokenType string, mimicClaudeCode bool) {
@@ -432,16 +331,13 @@ var allowedHeaders = map[string]bool{
 // cache implementation (e.g. redis.Nil), mirroring ErrRefreshTokenNotFound.
 var ErrStickySessionNotFound = errors.New("sticky session not found")
 
-// ErrReasoningContentNotFound is returned by GatewayCache.GetReasoningContent
-// when no cached reasoning content exists for the reasoning item ID.
-var ErrReasoningContentNotFound = errors.New("reasoning content not found")
-
 // GatewayCache 定义网关服务的缓存操作接口。
 // 提供粘性会话（Sticky Session）的存储、查询、刷新和删除功能。
 //
 // GatewayCache defines cache operations for gateway service.
 // Provides sticky session storage, retrieval, refresh and deletion capabilities.
 type GatewayCache interface {
+	StickyBindingCache
 	// GetSessionAccountID 获取粘性会话绑定的账号 ID；无绑定时返回
 	// ErrStickySessionNotFound，使 service 层无需依赖具体缓存实现即可
 	// 区分"未绑定"与真实读取失败。
@@ -470,16 +366,6 @@ type GatewayCache interface {
 	ClaimGrokVideoBilled(ctx context.Context, key string, ttl time.Duration) (bool, error)
 	// ReleaseGrokVideoBilled clears a claim so a failed RecordUsage can retry billing.
 	ReleaseGrokVideoBilled(ctx context.Context, key string) error
-
-	// Reasoning content cache (Responses→Chat Completions 桥接）。
-	// SetReasoningContent 按 reasoning item id 缓存 reasoning 全文，供后续请求
-	// 在客户端不回传明文 summary 时回注 reasoning_content（DeepSeek thinking
-	// mode 要求回传，否则 400）。
-	SetReasoningContent(ctx context.Context, itemID string, content string, ttl time.Duration) error
-	// GetReasoningContent 返回缓存的 reasoning 全文；未命中返回
-	// ErrReasoningContentNotFound，使 service 层无需依赖具体缓存实现即可
-	// 区分"未缓存"与真实读取失败。
-	GetReasoningContent(ctx context.Context, itemID string) (string, error)
 }
 
 // derefGroupID safely dereferences *int64 to int64, returning 0 if nil
@@ -512,17 +398,22 @@ func compositeModelOwnershipCacheKey(groupID int64, model string) string {
 	return fmt.Sprintf("%s%d|%s", compositeModelOwnershipCachePrefix, groupID, strings.TrimSpace(model))
 }
 
-func prefetchedStickyGroupIDFromContext(ctx context.Context) (int64, bool) {
-	return PrefetchedStickyGroupIDFromContext(ctx)
-}
-
-func prefetchedStickyAccountIDFromContext(ctx context.Context, groupID *int64) int64 {
-	prefetchedGroupID, ok := prefetchedStickyGroupIDFromContext(ctx)
-	if !ok || prefetchedGroupID != derefGroupID(groupID) {
+func prefetchedStickyAccountIDFromContext(ctx context.Context, groupID *int64, session string) int64 {
+	group, ok := PrefetchedStickyGroupIDFromContext(ctx)
+	if !ok || group != derefGroupID(groupID) {
 		return 0
 	}
-	if accountID, ok := PrefetchedStickyAccountIDFromContext(ctx); ok && accountID > 0 {
-		return accountID
+	hint, ok := PrefetchedStickyAccountIDFromContext(ctx)
+	if !ok || hint <= 0 {
+		return 0
+	}
+	// Handler metadata survives a retry. Only reuse a hint backed by this
+	// attempt's observation of the exact session and group.
+	scope, _ := ctx.Value(stickyBindingReadsKey{}).(*stickyBindingReads)
+	if read := scope.cached(stickyBindingKey{group: group, key: session}); read != nil {
+		if binding, err := read.snapshot(); err == nil && binding.AccountID == hint {
+			return hint
+		}
 	}
 	return 0
 }
@@ -568,6 +459,7 @@ type AccountSelectionResult struct {
 	WaitPlan                *AccountWaitPlan // nil means no wait allowed
 	// stickySessionHit 标记账号来自会话粘性绑定命中，供非高级调度路径回填决策标签。
 	stickySessionHit bool
+	stickyReads      *stickyBindingReads
 	admissionWaited  bool
 	// profitGate 携带本次选号真实生效的利润门（无门为 nil）。门安装在调度栈的
 	// 局部 ctx 上，handler 必须经 ContextWithSelectionProfitGate 重放后才能在
@@ -972,8 +864,17 @@ func NewGatewayService(
 
 // GenerateSessionHash 从预解析请求计算粘性会话 hash
 func (s *GatewayService) GenerateSessionHash(parsed *ParsedRequest) string {
+	hash, _ := s.GenerateSessionHashWithSource(parsed)
+	return hash
+}
+
+// GenerateSessionHashWithSource is GenerateSessionHash that also says which
+// branch chose the hash (observation only: a fixed value per branch, no
+// extra work): metadata.user_id is a key in the body, the stable anchor a
+// content seed, no hash none.
+func (s *GatewayService) GenerateSessionHashWithSource(parsed *ParsedRequest) (string, opaquestate.SessionSource) {
 	if parsed == nil {
-		return ""
+		return "", opaquestate.SessionNone
 	}
 
 	// 1. 最高优先级：从 metadata.user_id 提取 session_xxx
@@ -986,7 +887,7 @@ func (s *GatewayService) GenerateSessionHash(parsed *ParsedRequest) string {
 				"device_id", uid.DeviceID,
 				"is_new_format", uid.IsNewFormat,
 			)
-			return uid.SessionID
+			return uid.SessionID, opaquestate.SessionBodyKey
 		}
 		slog.Info("sticky.hash_metadata_parse_failed",
 			"metadata_user_id", parsed.MetadataUserID,
@@ -996,15 +897,16 @@ func (s *GatewayService) GenerateSessionHash(parsed *ParsedRequest) string {
 
 	if hash := s.stableSessionAnchorHash(parsed); hash != "" {
 		slog.Info("sticky.hash_source", "source", "stable_anchor", "hash", hash)
-		return hash
+		return hash, opaquestate.SessionContentSeed
 	}
 
-	return ""
+	return "", opaquestate.SessionNone
 }
 
-// BindStickySession sets session -> account binding with standard TTL.
+// BindStickySession creates an absent binding or renews the observed owner.
+// A successful response or a digest hint cannot replace a different owner.
 func (s *GatewayService) BindStickySession(ctx context.Context, groupID *int64, sessionHash string, accountID int64) error {
-	return s.bindGatewayStickySession(ctx, groupID, sessionHash, accountID, resilience.StateFrom(ctx).Model())
+	return s.bindGatewayStickySession(ctx, groupID, sessionHash, accountID, resilience.StateFrom(ctx).Model(), false)
 }
 
 // bindGatewayStickySessionDuringSelection preserves the normal eager sticky
@@ -1015,7 +917,7 @@ func (s *GatewayService) bindGatewayStickySessionDuringSelection(ctx context.Con
 	if gatewayProfitControlGateActive(ctx) {
 		return nil
 	}
-	return s.bindGatewayStickySession(ctx, groupID, sessionHash, accountID, requestedModel)
+	return s.bindGatewayStickySession(ctx, groupID, sessionHash, accountID, requestedModel, true)
 }
 
 // BindStickySessionAfterProfitAdmission records a terminally admitted
@@ -1029,19 +931,7 @@ func (s *GatewayService) BindStickySessionAfterProfitAdmission(ctx context.Conte
 	if sessionHash == "" || accountID <= 0 || s.cache == nil {
 		return nil
 	}
-	if !gatewayProfitControlGateActive(ctx) {
-		return s.BindStickySession(ctx, groupID, sessionHash, accountID)
-	}
-	existingAccountID, err := s.cache.GetSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
-	if err != nil && !errors.Is(err, ErrStickySessionNotFound) {
-		// 读失败时无法判断既有绑定，保守跳过而不是冒着覆盖健康绑定的风险写入。
-		slog.Warn("profit_control_sticky_binding_read_failed", "group_id", derefGroupID(groupID), "account_id", accountID, "error", err)
-		return nil
-	}
-	if existingAccountID > 0 && existingAccountID != accountID {
-		return nil
-	}
-	return s.BindStickySession(ctx, groupID, sessionHash, accountID)
+	return s.bindGatewayStickySession(ctx, groupID, sessionHash, accountID, resilience.StateFrom(ctx).Model(), !gatewayProfitControlGateActive(ctx))
 }
 
 // GetCachedSessionAccountID retrieves the account ID bound to a sticky session.
@@ -1051,7 +941,7 @@ func (s *GatewayService) GetCachedSessionAccountID(ctx context.Context, groupID 
 	if sessionHash == "" || s.cache == nil {
 		return 0, nil
 	}
-	accountID, err := s.cache.GetSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
+	accountID, err := gatewayStickyOwner(ctx, s.cache, derefGroupID(groupID), sessionHash)
 	if err != nil {
 		return 0, err
 	}
@@ -1281,14 +1171,10 @@ func (s *GatewayService) DoGrokNativeResponsesJSON(ctx context.Context, account 
 		}
 	}
 	if resp.StatusCode >= 400 {
-		msg := string(respBytes)
-		if len(msg) > 200 {
-			msg = msg[:200]
-		}
 		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusPaymentRequired || resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
 			return nil, &UpstreamFailoverError{StatusCode: resp.StatusCode, ResponseBody: respBytes}
 		}
-		return nil, fmt.Errorf("grok upstream %d: %s", resp.StatusCode, msg)
+		return nil, fmt.Errorf("grok upstream %d: %s", resp.StatusCode, logredact.OpaqueErrorBody(respBytes, opaquestate.DigesterFromContext(ctx)))
 	}
 	return respBytes, nil
 }
@@ -1545,60 +1431,18 @@ func (s *GatewayService) initDebugGatewayBodyFile(path string) {
 	slog.Info("gateway debug logging enabled", "path", path)
 }
 
-// debugLogGatewaySnapshot 将网关请求的完整快照（headers + body）写入独立的调试日志文件，
-// 用于对比客户端原始请求和上游转发请求。
-//
-// 启用方式（环境变量）：
-//
-//	SUB2API_DEBUG_GATEWAY_BODY=1                          # 写入 gateway_debug.log
-//	SUB2API_DEBUG_GATEWAY_BODY=/tmp/gateway_debug.log     # 写入指定路径
-//
-// tag: "CLIENT_ORIGINAL" 或 "UPSTREAM_FORWARD"
-func (s *GatewayService) debugLogGatewaySnapshot(tag string, headers http.Header, body []byte, extra map[string]string) {
+// debugLogGatewaySnapshot compares body identity and sizes across gateway
+// stages. Arbitrary headers and context values may contain request content.
+func (s *GatewayService) debugLogGatewaySnapshot(ctx context.Context, tag string, headers http.Header, body []byte, extra map[string]string) {
 	f := s.debugGatewayBodyFile.Load()
 	if f == nil {
 		return
 	}
-
-	var buf strings.Builder
-	ts := time.Now().Format("2006-01-02 15:04:05.000")
-	fmt.Fprintf(&buf, "\n========== [%s] %s ==========\n", ts, tag)
-
-	// 1. context
-	if len(extra) > 0 {
-		fmt.Fprint(&buf, "--- context ---\n")
-		extraKeys := make([]string, 0, len(extra))
-		for k := range extra {
-			extraKeys = append(extraKeys, k)
-		}
-		sort.Strings(extraKeys)
-		for _, k := range extraKeys {
-			fmt.Fprintf(&buf, "  %s: %s\n", k, extra[k])
-		}
+	switch tag {
+	case "CLIENT_ORIGINAL", "UPSTREAM_FORWARD", "UPSTREAM_FORWARD_VERTEX_ANTHROPIC":
+	default:
+		tag = "UNKNOWN"
 	}
-
-	// 2. headers（按真实 Claude CLI wire 顺序排列，便于与抓包对比；auth 脱敏）
-	fmt.Fprint(&buf, "--- headers ---\n")
-	for _, k := range sortHeadersByWireOrder(headers) {
-		for _, v := range headers[k] {
-			fmt.Fprintf(&buf, "  %s: %s\n", k, safeHeaderValueForLog(k, v))
-		}
-	}
-
-	// 3. body（完整输出，格式化 JSON 便于 diff）
-	fmt.Fprint(&buf, "--- body ---\n")
-	if len(body) == 0 {
-		fmt.Fprint(&buf, "  (empty)\n")
-	} else {
-		var pretty bytes.Buffer
-		if json.Indent(&pretty, body, "  ", "  ") == nil {
-			fmt.Fprintf(&buf, "  %s\n", pretty.Bytes())
-		} else {
-			// JSON 格式化失败时原样输出
-			fmt.Fprintf(&buf, "  %s\n", body)
-		}
-	}
-
-	// 写入文件（调试用，并发写入可能交错但不影响可读性）
-	_, _ = f.WriteString(buf.String())
+	_, _ = fmt.Fprintf(f, "%s %s header_count=%d context_count=%d body=%s\n",
+		time.Now().Format(time.RFC3339Nano), tag, len(headers), len(extra), logredact.OmittedBody(body, opaquestate.DigesterFromContext(ctx)))
 }

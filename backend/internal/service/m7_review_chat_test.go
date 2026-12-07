@@ -22,7 +22,7 @@ func m7ReviewChatStream(t *testing.T, target, wire string) (*OpenAIForwardResult
 	var err error
 	switch target {
 	case "responses":
-		result, err = svc.streamChatCompletionsAsResponses(c, resp, account, "fixture", nil, nil, false, nil, "fixture", "fixture", nil, nil, time.Now(), opts)
+		result, err = svc.streamChatCompletionsAsResponses(c, resp, account, "fixture", nil, nil, false, nil, "fixture", "fixture", nil, nil, time.Now(), nil, opts)
 	case "messages":
 		result, err = svc.streamChatCompletionsAsAnthropic(c, resp, account, "fixture", "fixture", "fixture", nil, nil, time.Now(), opts)
 	default:

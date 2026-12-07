@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
+
 	"io"
 	"net/http"
 	"strings"
@@ -212,7 +214,7 @@ func (s *GatewayService) ForwardAsChatCompletions(
 		}
 
 		writeGatewayCCError(c, mapUpstreamStatusCode(resp.StatusCode), "server_error", SanitizeUpstreamErrorMessage(upstreamMsg))
-		return nil, fmt.Errorf("upstream error: %d %s", resp.StatusCode, upstreamMsg)
+		return nil, newUpstreamError(fmt.Sprintf("upstream error: %d ", resp.StatusCode), upstreamMsg, opaquestate.DigesterFromContext(ctx))
 	}
 
 	// 13. Handle normal response
@@ -371,7 +373,7 @@ func (s *GatewayService) handleCCBufferedFromAnthropic(
 	}
 
 	if err := evidence.finish(readErr, finalResp != nil); err != nil {
-		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", "Upstream stream ended without a complete response", nil)
+		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", gatewayConversionText("Upstream stream ended without a complete response"), nil)
 		return nil, err
 	}
 
@@ -389,14 +391,14 @@ func (s *GatewayService) handleCCBufferedFromAnthropic(
 
 	responsesResp, conversionErr := apicompat.AnthropicToResponsesResponseWithBridgeOptions(finalResp, opts)
 	if conversionErr != nil {
-		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", conversionErr.Error(), conversionErr)
+		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", conversionErrorText(conversionErr), conversionErr)
 		return nil, conversionErr
 	}
 	if err := m7RestoreBridgeResponse(responsesResp, opts); err != nil {
 		return nil, err
 	}
 	if err := apicompat.ValidateResponsesForChat(responsesResp); opts.Bridge != nil && err != nil {
-		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", err.Error(), err)
+		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", conversionErrorText(err), err)
 		return nil, err
 	}
 	ccResp := apicompat.ResponsesToChatCompletions(responsesResp, originalModel)
@@ -482,7 +484,7 @@ func (s *GatewayService) handleCCStreamingFromAnthropic(
 			ccChunks = apicompat.ResponsesEventToChatChunks(resEvt, ccState)
 		}
 		if err := ccState.Err(); err != nil {
-			writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", err.Error(), err)
+			writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", conversionErrorText(err), err)
 			return nil
 		}
 		var frames []string
@@ -528,7 +530,7 @@ func (s *GatewayService) handleCCStreamingFromAnthropic(
 		}
 		if !stream.sawStop || stream.sawFailure {
 			apicompat.FinalizeResponsesChatStreamWithTerminal(ccState, false)
-			writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", "Upstream stream ended without a terminal event", nil)
+			writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", gatewayConversionText("Upstream stream ended without a terminal event"), nil)
 			return nil
 		}
 		var frames []string
@@ -585,7 +587,7 @@ func (s *GatewayService) handleCCStreamingFromAnthropic(
 	result.ResponseFactsKnown, result.UsagePresent, result.UsageSource = outcome.ResponseFactsKnown, outcome.UsagePresent, outcome.UsageSource
 	result.TerminalSeen, result.TerminalValid, result.ResponseBodyKind = outcome.TerminalSeen, outcome.TerminalValid, outcome.ResponseBodyKind
 	if err := ccState.Err(); err != nil && outcome.err == nil {
-		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", err.Error(), err)
+		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", conversionErrorText(err), err)
 		outcome.err = err
 	}
 	result.ClientDisconnect = stream.guarded && stream.gone

@@ -15,7 +15,7 @@ func mapAnthropicReasoning(req *ResponsesRequest, out *AnthropicRequest) error {
 	effort := ""
 	if len(normalizedRawJSON(req.anthropicAliases.ReasoningEffort)) > 0 && req.Reasoning == nil {
 		if json.Unmarshal(req.anthropicAliases.ReasoningEffort, &effort) != nil {
-			return unsupportedConversion("reasoning_effort", "expected a reasoning effort string")
+			return gatewayUnsupportedConversion("reasoning_effort", "expected a reasoning effort string")
 		}
 	}
 	if req.Reasoning != nil {
@@ -24,7 +24,7 @@ func mapAnthropicReasoning(req *ResponsesRequest, out *AnthropicRequest) error {
 	switch effort {
 	case "", "none", "minimal", "low", "medium", "high", "xhigh", "max":
 	default:
-		return unsupportedConversion("reasoning.effort", "expected none, minimal, low, medium, high or xhigh (max is also supported by the gateway)")
+		return gatewayUnsupportedConversion("reasoning.effort", "expected none, minimal, low, medium, high or xhigh (max is also supported by the gateway)")
 	}
 	if req.conversionTarget == "gemini" {
 		if effort == "none" {
@@ -123,7 +123,7 @@ func mapAnthropicReasoning(req *ResponsesRequest, out *AnthropicRequest) error {
 	}
 	if effort != "low" {
 		if out.MaxTokens <= 1024 {
-			return unsupportedConversion("max_output_tokens", "limit cannot accommodate Anthropic's minimum thinking budget")
+			return gatewayUnsupportedConversion("max_output_tokens", "limit cannot accommodate Anthropic's minimum thinking budget")
 		}
 		budget := map[string]int{"medium": 4096, "high": 10240, "max": 32768}[effort]
 		out.Thinking = &AnthropicThinking{Type: "enabled", BudgetTokens: min(budget, out.MaxTokens-1)}

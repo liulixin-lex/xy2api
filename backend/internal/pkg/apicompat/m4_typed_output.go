@@ -10,6 +10,7 @@ type bridgeChatPart struct {
 	output     ResponsesOutput
 	index      int
 	kind, text string
+	reasoning  reasoningCacheParts
 }
 
 func hasThinkingPart(parts []ChatOutputPart) bool {
@@ -40,12 +41,14 @@ func applyBridgeBufferedParts(out *ResponsesResponse, resp *ChatCompletionsRespo
 		return nil
 	}
 	var outputs []ResponsesOutput
-	if !hasThinkingPart(parts) && message.reasoningText() != "" {
-		outputs = append(outputs, ResponsesOutput{Type: "reasoning", ID: generateReasoningItemID(), Summary: []ResponsesSummary{{Type: "summary_text", Text: message.reasoningText()}}})
+	if reasoning := message.reasoningText(); !hasThinkingPart(parts) && reasoning != "" {
+		outputs = append(outputs, ResponsesOutput{Type: "reasoning", ID: generateReasoningItemID(), Summary: []ResponsesSummary{{Type: "summary_text", Text: reasoning}}, ChatReasoningParts: []string{reasoning}})
 	}
 	for _, part := range parts {
 		if part.Kind == "thinking" {
-			outputs = append(outputs, ResponsesOutput{Type: "reasoning", ID: generateReasoningItemID(), Summary: []ResponsesSummary{{Type: "summary_text", Text: part.Text}}})
+			var reasoning reasoningCacheParts
+			part.captureThinkingParts(&reasoning)
+			outputs = append(outputs, ResponsesOutput{Type: "reasoning", ID: generateReasoningItemID(), Summary: []ResponsesSummary{{Type: "summary_text", Text: part.Text}}, ChatReasoningParts: reasoning.parts})
 		} else {
 			outputs = append(outputs, ResponsesOutput{Type: "message", ID: generateItemID(), Role: "assistant", Status: "completed", Content: []ResponsesContentPart{{Type: "output_text", Text: part.Text}}})
 		}
@@ -129,6 +132,13 @@ func ChatCompletionsChunkToResponsesEventsWithBridgeOptions(raw []byte, state *C
 		return nil
 	}
 	if len(arrays) == 0 && len(state.bridgeParts) == 0 {
+		for _, choice := range chunk.Choices {
+			if choice.Delta.Content != nil || choice.Delta.reasoningText() != nil || choice.FinishReason != nil ||
+				choice.Delta.Refusal != nil || len(choice.Delta.ToolCalls) > 0 {
+				state.bridgeLeadingThinking = reasoningCacheParts{}
+				break
+			}
+		}
 		return ChatCompletionsChunkToResponsesEvents(chunk, state)
 	}
 	header := *chunk
@@ -150,6 +160,7 @@ func ChatCompletionsChunkToResponsesEventsWithBridgeOptions(raw []byte, state *C
 			parts = []ChatOutputPart{{Kind: "text", Text: *choice.Delta.Content}}
 		}
 		if !hasThinkingPart(parts) && choice.Delta.reasoningText() != nil {
+			state.bridgeLeadingThinking = reasoningCacheParts{}
 			reasoning := *chunk
 			reasoning.Choices = []ChatChunkChoice{{Delta: ChatDelta{ReasoningContent: choice.Delta.reasoningText()}}}
 			events = append(events, ChatCompletionsChunkToResponsesEvents(&reasoning, state)...)
@@ -163,6 +174,9 @@ func ChatCompletionsChunkToResponsesEventsWithBridgeOptions(raw []byte, state *C
 		}
 		tail := *chunk
 		tail.Choices = []ChatChunkChoice{{Index: choice.Index, Delta: ChatDelta{ToolCalls: choice.Delta.ToolCalls, Refusal: choice.Delta.Refusal}, FinishReason: choice.FinishReason}}
+		if choice.FinishReason != nil || choice.Delta.Refusal != nil || len(choice.Delta.ToolCalls) > 0 {
+			state.bridgeLeadingThinking = reasoningCacheParts{}
+		}
 		if len(choice.Delta.ToolCalls) > 0 {
 			events = append(events, closeBridgeChatPart(state)...)
 		}
@@ -200,7 +214,21 @@ func ChatCompletionsChunkToAnthropicEventsWithBridgeOptions(raw []byte, state *C
 }
 
 func appendBridgeChatPart(state *ChatCompletionsToResponsesStreamState, part ChatOutputPart) []ResponsesStreamEvent {
+	if part.Kind != "thinking" {
+		state.bridgeLeadingThinking = reasoningCacheParts{}
+	}
 	if part.Text == "" {
+		// Track empty thinking fragments without opening an item on the wire.
+		if state.CaptureReasoningParts && part.Kind == "thinking" {
+			pending := &state.bridgeLeadingThinking
+			if state.bridgePartOpen {
+				entry := &state.bridgeParts[len(state.bridgeParts)-1]
+				if entry.kind == "thinking" {
+					pending = &entry.reasoning
+				}
+			}
+			part.captureThinkingParts(pending)
+		}
 		return nil
 	}
 	var events []ResponsesStreamEvent
@@ -212,7 +240,8 @@ func appendBridgeChatPart(state *ChatCompletionsToResponsesStreamState, part Cha
 		if part.Kind == "thinking" {
 			item = ResponsesOutput{ID: generateReasoningItemID(), Type: "reasoning", Status: "in_progress"}
 		}
-		entry := bridgeChatPart{output: item, index: state.allocOutputIndex(), kind: part.Kind}
+		entry := bridgeChatPart{output: item, index: state.allocOutputIndex(), kind: part.Kind, reasoning: state.bridgeLeadingThinking}
+		state.bridgeLeadingThinking = reasoningCacheParts{}
 		state.bridgeParts = append(state.bridgeParts, entry)
 		state.bridgePartOpen = true
 		events = append(events, chatToResponsesEvent(state, "response.output_item.added", &ResponsesStreamEvent{OutputIndex: entry.index, Item: &item}))
@@ -227,6 +256,9 @@ func appendBridgeChatPart(state *ChatCompletionsToResponsesStreamState, part Cha
 	}
 	entry := &state.bridgeParts[len(state.bridgeParts)-1]
 	entry.text += part.Text
+	if state.CaptureReasoningParts && part.Kind == "thinking" {
+		part.captureThinkingParts(&entry.reasoning)
+	}
 	typ := "response.output_text.delta"
 	if part.Kind == "refusal" {
 		typ = "response.refusal.delta"
@@ -244,6 +276,8 @@ func closeBridgeChatPart(state *ChatCompletionsToResponsesStreamState) []Respons
 	state.bridgePartOpen = false
 	entry := &state.bridgeParts[len(state.bridgeParts)-1]
 	entry.output.Status = "completed"
+	entry.output.ChatReasoningParts = entry.reasoning.parts
+	entry.reasoning = reasoningCacheParts{}
 	textType, partType, contentType := "response.output_text.done", "response.content_part.done", "output_text"
 	if entry.kind == "thinking" {
 		textType, partType, contentType = "response.reasoning_summary_text.done", "response.reasoning_summary_part.done", "summary_text"

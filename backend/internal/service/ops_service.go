@@ -13,14 +13,15 @@ import (
 	"time"
 
 	"github.com/liulixin-lex/xy2api/internal/config"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	infraerrors "github.com/liulixin-lex/xy2api/internal/pkg/errors"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 )
 
 var ErrOpsDisabled = infraerrors.NotFound("OPS_DISABLED", "Ops monitoring is disabled")
 
 const (
-	opsMaxStoredErrorBodyBytes = 20 * 1024
 	// OpsErrorLogQueueBodyMaxBytes bounds attacker-controlled response data while
 	// it waits in the asynchronous error-log queue.
 	OpsErrorLogQueueBodyMaxBytes = 8 * 1024
@@ -396,12 +397,6 @@ func (s *OpsService) storeAdvancedSettingsSnapshot(cfg *OpsAdvancedSettings) {
 	s.runtimeSettingsMu.Unlock()
 }
 
-// SanitizeOpsErrorBodyForQueue removes credentials and truncates the body
-// before it can consume capacity in the asynchronous queue.
-func SanitizeOpsErrorBodyForQueue(raw string) (string, bool) {
-	return sanitizeErrorBodyForStorage(raw, OpsErrorLogQueueBodyMaxBytes)
-}
-
 // SanitizeOpsUpstreamErrorsForQueue bounds and serializes attempt-level data
 // before the entry can consume asynchronous queue capacity.
 func SanitizeOpsUpstreamErrorsForQueue(entry *OpsInsertErrorLogInput) error {
@@ -537,49 +532,21 @@ func (s *OpsService) prepareErrorLogInput(ctx context.Context, entry *OpsInsertE
 			code := 0
 			entry.UpstreamStatusCode = &code
 			entry.UpstreamErrorMessage = nil
+			entry.GatewayUpstreamMessage = last.GatewayMessage
 			if message := strings.TrimSpace(last.Message); message != "" {
 				entry.UpstreamErrorMessage = &message
 			}
 			entry.UpstreamErrorDetail = nil
 			if detail := strings.TrimSpace(last.Detail); detail != "" {
 				entry.UpstreamErrorDetail = &detail
+				entry.CaptureOpsAttemptDetail(last)
 			}
 		}
 		break
 	}
 
-	// Sanitize + truncate error_body to avoid storing sensitive data.
-	if strings.TrimSpace(entry.ErrorBody) != "" {
-		sanitized, _ := sanitizeErrorBodyForStorage(entry.ErrorBody, opsMaxStoredErrorBodyBytes)
-		entry.ErrorBody = sanitized
-	}
-
-	// Sanitize upstream error context if provided by gateway services.
 	if entry.UpstreamStatusCode != nil && *entry.UpstreamStatusCode <= 0 && entry.ErrorPhase != string(GatewayFailureStageAccountAuth) {
 		entry.UpstreamStatusCode = nil
-	}
-	if entry.UpstreamErrorMessage != nil {
-		msg := strings.TrimSpace(*entry.UpstreamErrorMessage)
-		msg = sanitizeUpstreamErrorMessage(msg)
-		msg = truncateString(msg, 2048)
-		if strings.TrimSpace(msg) == "" {
-			entry.UpstreamErrorMessage = nil
-		} else {
-			entry.UpstreamErrorMessage = &msg
-		}
-	}
-	if entry.UpstreamErrorDetail != nil {
-		detail := strings.TrimSpace(*entry.UpstreamErrorDetail)
-		if detail == "" {
-			entry.UpstreamErrorDetail = nil
-		} else {
-			sanitized, _ := sanitizeErrorBodyForStorage(detail, opsMaxStoredErrorBodyBytes)
-			if strings.TrimSpace(sanitized) == "" {
-				entry.UpstreamErrorDetail = nil
-			} else {
-				entry.UpstreamErrorDetail = &sanitized
-			}
-		}
 	}
 
 	if err := sanitizeOpsUpstreamErrors(entry); err != nil {
@@ -595,8 +562,7 @@ const (
 	opsUpstreamErrorsBodyWindow = 16
 	// Attempts older than the body window keep scalar metadata only, with URL
 	// and message trimmed harder than the newest attempts (2048).
-	opsUpstreamErrorsOlderURLMaxLen     = 512
-	opsUpstreamErrorsOlderMessageMaxLen = 512
+	opsUpstreamErrorsOlderURLMaxLen = 512
 	// Hard bounds for the upstream_errors array of one queued entry. Newest
 	// attempts win; the oldest retained attempt records the dropped count.
 	opsUpstreamErrorsMaxEvents     = 256
@@ -604,8 +570,19 @@ const (
 )
 
 func sanitizeOpsUpstreamErrors(entry *OpsInsertErrorLogInput) error {
-	if entry == nil || len(entry.UpstreamErrors) == 0 {
+	if entry == nil || entry.upstreamErrorsProjected {
 		return nil
+	}
+	projection := newOpsErrorProjection(entry)
+	projection.terminal(entry)
+
+	if len(entry.UpstreamErrors) == 0 && entry.UpstreamErrorsJSON != nil {
+		events, err := ParseOpsUpstreamErrors(*entry.UpstreamErrorsJSON)
+		entry.UpstreamErrorsJSON = nil
+		if err != nil {
+			return err
+		}
+		entry.UpstreamErrors = events
 	}
 
 	events := make([]*OpsUpstreamErrorEvent, 0, len(entry.UpstreamErrors))
@@ -622,24 +599,35 @@ func sanitizeOpsUpstreamErrors(entry *OpsInsertErrorLogInput) error {
 	sanitized := make([]*OpsUpstreamErrorEvent, 0, len(events))
 	for i, ev := range events {
 		out := *ev
+		out.bodyDiagnostic = opsBodyDiagnostic{}
+		out.responseBodyDiagnostic = opsBodyDiagnostic{}
 		normalizeOpsUpstreamProxyAttribution(&out)
 		// Only boundOpsUpstreamErrors may stamp this; never trust caller input.
 		out.DroppedEarlierAttempts = 0
 		keepBody := i >= firstEventWithBody
-		urlMaxLen, messageMaxLen := 2048, 2048
+		urlMaxLen := 2048
 		if !keepBody {
-			urlMaxLen, messageMaxLen = opsUpstreamErrorsOlderURLMaxLen, opsUpstreamErrorsOlderMessageMaxLen
+			urlMaxLen = opsUpstreamErrorsOlderURLMaxLen
 		}
 
 		out.Platform = truncateString(strings.TrimSpace(out.Platform), 32)
 		out.AccountName = truncateString(strings.TrimSpace(out.AccountName), 128)
 		out.ProxyName = truncateString(strings.TrimSpace(out.ProxyName), 128)
-		out.UpstreamRequestID = truncateString(strings.TrimSpace(out.UpstreamRequestID), 128)
+		out.UpstreamRequestID = logredact.UpstreamRequestID(out.UpstreamRequestID, projection.tenant)
 		out.UpstreamURL = truncateString(strings.TrimSpace(out.UpstreamURL), urlMaxLen)
 		if body := strings.TrimSpace(out.UpstreamResponseBody); keepBody && body != "" {
-			out.UpstreamResponseBody, _ = sanitizeErrorBodyForStorage(body, OpsErrorLogQueueBodyMaxBytes)
+			out.UpstreamResponseBody = ev.responseBodyDiagnostic.projected
+			if out.UpstreamResponseBody == "" {
+				out.UpstreamResponseBody = projection.projectBody(ev.UpstreamResponseBody)
+			}
 		} else {
 			out.UpstreamResponseBody = ""
+		}
+		switch out.RejectedField {
+		case "max_output_tokens", "truncation", "top_p", "metadata", "temperature", "frequency_penalty",
+			"presence_penalty", "prompt_cache_breakpoint", "input", "tools", "model", "reasoning", "reasoning.effort", "reasoning_effort":
+		default:
+			out.RejectedField = opaquestate.ProjectParam(out.RejectedField).Position.String()
 		}
 		out.Effort = truncateString(sanitizeUpstreamErrorMessage(strings.TrimSpace(out.Effort)), 32)
 		out.BodyBytes = max(0, out.BodyBytes)
@@ -664,9 +652,9 @@ func sanitizeOpsUpstreamErrors(entry *OpsInsertErrorLogInput) error {
 			out.AtUnixMs = 0
 		}
 
-		msg := sanitizeUpstreamErrorMessage(redactOpsProtocolJSON(strings.TrimSpace(out.Message)))
-		msg = truncateString(msg, messageMaxLen)
-		out.Message = msg
+		if !out.GatewayMessage {
+			out.Message = projection.projectText(out.Message)
+		}
 
 		detail := strings.TrimSpace(out.Detail)
 		// Drop fully-empty events (can happen if only status code was known).
@@ -677,8 +665,10 @@ func sanitizeOpsUpstreamErrors(entry *OpsInsertErrorLogInput) error {
 		}
 		if keepBody && detail != "" {
 			// Keep upstream detail small while the event waits in the queue.
-			sanitizedDetail, _ := sanitizeErrorBodyForStorage(detail, OpsErrorLogQueueBodyMaxBytes)
-			out.Detail = sanitizedDetail
+			out.Detail = ev.bodyDiagnostic.projected
+			if out.Detail == "" {
+				out.Detail = projection.projectBody(ev.Detail)
+			}
 		} else {
 			out.Detail = ""
 		}
@@ -690,6 +680,7 @@ func sanitizeOpsUpstreamErrors(entry *OpsInsertErrorLogInput) error {
 	sanitized, _ = boundOpsUpstreamErrors(sanitized)
 	entry.UpstreamErrorsJSON = marshalOpsUpstreamErrors(sanitized)
 	entry.UpstreamErrors = nil
+	entry.upstreamErrorsProjected = true
 	return nil
 }
 

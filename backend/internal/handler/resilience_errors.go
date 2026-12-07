@@ -81,6 +81,9 @@ func resilienceContentRejection(c *gin.Context, failoverErr *service.UpstreamFai
 	upstreamMsg := service.SanitizeUpstreamErrorMessage(strings.TrimSpace(service.ExtractUpstreamErrorMessage(failoverErr.ResponseBody)))
 	service.SetOpsUpstreamError(c, failoverErr.StatusCode, upstreamMsg, "")
 	service.MarkOpsUpstreamContentPolicy(c)
+	if strings.TrimSpace(upstreamMsg) == "" {
+		return service.MarkOpsGatewayTerminalError(c, contentRejectionFallbackMessage), true
+	}
 	return sanitizeContentRejectionMessage(upstreamMsg), true
 }
 
@@ -98,6 +101,7 @@ func sanitizeContentRejectionMessage(upstreamMsg string) string {
 // resilienceTranslateError maps internal error types to the client-facing
 // type and code, and appends the retry hint to no-account messages.
 func resilienceTranslateError(c *gin.Context, status int, errType, code, message string) (string, string, string) {
+	gatewayText := service.IsOpsGatewayTerminalError(c, message)
 	if suppressResilienceTerminalReason(c, errType, code) || (c != nil && c.GetBool(ginKeyResilienceTurnCapped)) {
 		message = (resilience.RetryAdvice{Suppress: true}).Message(message)
 	}
@@ -118,12 +122,18 @@ func resilienceTranslateError(c *gin.Context, status int, errType, code, message
 	// A committed Responses frame owns its retry message. Appending the
 	// legacy HTTP suffix first would invent punctuation when advice removes it.
 	if c != nil && c.Writer != nil && c.Writer.Written() && inboundIsResponses(c) && resilience.Current().FailedFrameRetryAfterOn() {
+		if gatewayText {
+			service.MarkOpsGatewayTerminalError(c, message)
+		}
 		return errType, code, message
 	}
 	if c != nil && (status == http.StatusServiceUnavailable || resilienceTerminalHint(c, status)) {
 		if secs := c.GetInt(ginKeyResilienceRetryAfter); secs > 0 && !strings.Contains(strings.ToLower(message), "try again in") {
 			message = strings.TrimRight(strings.TrimSpace(message), ". ") + fmt.Sprintf(". Please try again in %ds.", secs)
 		}
+	}
+	if gatewayText {
+		service.MarkOpsGatewayTerminalError(c, message)
 	}
 	return errType, code, message
 }
@@ -350,5 +360,5 @@ func resilienceHideUpstreamBalance(c *gin.Context, diag any, failoverErr *servic
 	service.SetOpsUpstreamError(c, failoverErr.StatusCode, upstreamMsg, "")
 	apiKey, _ := middleware2.GetAPIKeyFromContext(c)
 	applyNoAccountRetryHints(c, diag, apiKey, "", noAccountErrorClassification{Status: http.StatusServiceUnavailable})
-	return http.StatusServiceUnavailable, "api_error", "Service temporarily unavailable", true
+	return http.StatusServiceUnavailable, "api_error", service.MarkOpsGatewayTerminalError(c, "Service temporarily unavailable"), true
 }

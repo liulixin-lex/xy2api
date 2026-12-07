@@ -113,6 +113,10 @@ func (c *collabEffectsCache) ClaimSessionAccountID(ctx context.Context, group in
 	return owner, nil
 }
 func (c *collabEffectsCache) DeleteSessionAccountIDIfOwner(ctx context.Context, group int64, key string, id int64) error {
+	_, err := c.DeleteSessionAccountIDIfOwnerAndReport(ctx, group, key, id)
+	return err
+}
+func (c *collabEffectsCache) DeleteSessionAccountIDIfOwnerAndReport(ctx context.Context, group int64, key string, id int64) (bool, error) {
 	if binding, ok := StickyThreadBindingFrom(ctx); ok {
 		var finish func()
 		ctx, finish = collabFakeThreadOperation(ctx, binding, c, group, c.values, c.until, "delete", id, 0)
@@ -122,19 +126,25 @@ func (c *collabEffectsCache) DeleteSessionAccountIDIfOwner(ctx context.Context, 
 	if owner, _ := c.GetSessionAccountID(ctx, group, key); owner == id {
 		delete(c.values, key)
 		delete(c.until, key)
+		return true, nil
 	}
-	return nil
+	return false, nil
 }
 func (c *collabEffectsCache) DeleteSessionAccountID(ctx context.Context, group int64, key string) error {
+	_, err := c.DeleteSessionAccountIDAndReport(ctx, group, key)
+	return err
+}
+func (c *collabEffectsCache) DeleteSessionAccountIDAndReport(ctx context.Context, group int64, key string) (bool, error) {
 	if binding, ok := StickyThreadBindingFrom(ctx); ok {
 		var finish func()
 		ctx, finish = collabFakeThreadOperation(ctx, binding, c, group, c.values, c.until, "delete", 0, 0)
 		defer finish()
 	}
 
+	present := time.Now().Before(c.until[key]) && c.values[key] > 0
 	delete(c.values, key)
 	delete(c.until, key)
-	return nil
+	return present, nil
 }
 
 func TestCollabThreadBindingClaimAndRefresh(t *testing.T) {

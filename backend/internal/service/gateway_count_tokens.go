@@ -9,8 +9,11 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/claude"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
+	"github.com/liulixin-lex/xy2api/internal/resilience"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"github.com/tidwall/gjson"
 
 	"github.com/gin-gonic/gin"
@@ -170,7 +173,7 @@ func (s *GatewayService) ForwardCountTokens(ctx context.Context, c *gin.Context,
 	// 发送请求
 	resp, err := s.httpUpstream.DoWithTLS(upstreamReq, proxyURL, account.ID, account.Concurrency, s.tlsFPProfileService.ResolveTLSProfile(account))
 	if err != nil {
-		setOpsUpstreamError(c, 0, sanitizeUpstreamErrorMessage(err.Error()), "")
+		SetOpsGatewayUpstreamError(c, 0, sanitizeUpstreamErrorMessage(err.Error()))
 		s.countTokensError(c, http.StatusBadGateway, "upstream_error", "Request failed")
 		return fmt.Errorf("upstream request failed: %w", err)
 	}
@@ -189,7 +192,13 @@ func (s *GatewayService) ForwardCountTokens(ctx context.Context, c *gin.Context,
 	}
 
 	// 检测 thinking block 签名错误（400）并重试一次（过滤 thinking blocks）
-	if resp.StatusCode == 400 && s.shouldRectifySignatureError(ctx, account, respBody, reqModel) {
+	rectify := resp.StatusCode == 400 && s.shouldRectifySignatureError(ctx, account, respBody, reqModel)
+	var shadow *resilience.OpaqueTurn
+	if resp.StatusCode >= 400 {
+		shadow = resilience.OpaqueClassifierTurnFrom(ctx)
+		observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, resp, upstreamReq, respBody, PreOutputProtocolAnthropic, claudeSignatureLegacyVersion, rectify)
+	}
+	if rectify {
 		logger.LegacyPrintf("service.gateway", "Account %d: detected thinking block signature error on count_tokens, retrying with filtered thinking blocks", account.ID)
 
 		filteredBody := FilterThinkingBlocksForRetry(body, reqModel)
@@ -209,6 +218,9 @@ func (s *GatewayService) ForwardCountTokens(ctx context.Context, c *gin.Context,
 						s.countTokensError(c, http.StatusBadGateway, "upstream_error", "Failed to read response")
 					}
 					return err
+				}
+				if resp.StatusCode >= 400 {
+					observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, resp, retryReq, respBody, PreOutputProtocolAnthropic, claudeSignatureLegacyVersion, false)
 				}
 			}
 		}
@@ -230,11 +242,7 @@ func (s *GatewayService) ForwardCountTokens(ctx context.Context, c *gin.Context,
 		upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 		upstreamDetail := ""
 		if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-			maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-			if maxBytes <= 0 {
-				maxBytes = 2048
-			}
-			upstreamDetail = truncateString(string(respBody), maxBytes)
+			upstreamDetail = string(respBody)
 		}
 		setOpsUpstreamError(c, resp.StatusCode, upstreamMsg, upstreamDetail)
 
@@ -246,7 +254,7 @@ func (s *GatewayService) ForwardCountTokens(ctx context.Context, c *gin.Context,
 				account.ID,
 				account.Platform,
 				account.Type,
-				truncateForLog(respBody, s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes),
+				logredact.OpaqueErrorBody(respBody, opaquestate.DigesterFromContext(ctx)),
 			)
 		}
 
@@ -262,7 +270,7 @@ func (s *GatewayService) ForwardCountTokens(ctx context.Context, c *gin.Context,
 		if upstreamMsg == "" {
 			return fmt.Errorf("upstream error: %d", resp.StatusCode)
 		}
-		return fmt.Errorf("upstream error: %d message=%s", resp.StatusCode, upstreamMsg)
+		return newUpstreamError(fmt.Sprintf("upstream error: %d message=", resp.StatusCode), upstreamMsg, opaquestate.DigesterFromContext(ctx))
 	}
 
 	// 透传成功响应
@@ -271,6 +279,7 @@ func (s *GatewayService) ForwardCountTokens(ctx context.Context, c *gin.Context,
 }
 
 func (s *GatewayService) forwardCountTokensAnthropicAPIKeyPassthrough(ctx context.Context, c *gin.Context, account *Account, body []byte) error {
+	shadow := resilience.OpaqueClassifierTurnFrom(ctx)
 	token, tokenType, err := s.GetAccessToken(ctx, account)
 	if err != nil {
 		s.countTokensError(c, http.StatusBadGateway, "upstream_error", "Failed to get access token")
@@ -294,8 +303,8 @@ func (s *GatewayService) forwardCountTokensAnthropicAPIKeyPassthrough(ctx contex
 
 	resp, err := s.httpUpstream.DoWithTLS(upstreamReq, proxyURL, account.ID, account.Concurrency, s.tlsFPProfileService.ResolveTLSProfile(account))
 	if err != nil {
-		setOpsUpstreamError(c, 0, sanitizeUpstreamErrorMessage(err.Error()), "")
-		appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
+		SetOpsGatewayUpstreamError(c, 0, sanitizeUpstreamErrorMessage(err.Error()))
+		appendOpsGatewayError(c, OpsUpstreamErrorEvent{
 			ProxyID:            opsUpstreamProxyID(account),
 			ProxyName:          opsUpstreamProxyName(account),
 			Platform:           account.Platform,
@@ -324,6 +333,7 @@ func (s *GatewayService) forwardCountTokensAnthropicAPIKeyPassthrough(ctx contex
 	}
 
 	if resp.StatusCode >= 400 {
+		observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, resp, upstreamReq, respBody, PreOutputProtocolAnthropic, claudeSignatureLegacyVersion, false)
 		if s.rateLimitService != nil {
 			s.rateLimitService.HandleUpstreamError(ctx, account, resp.StatusCode, resp.Header, respBody)
 		}
@@ -337,18 +347,14 @@ func (s *GatewayService) forwardCountTokensAnthropicAPIKeyPassthrough(ctx contex
 		if isCountTokensUnsupported404(resp.StatusCode, respBody) {
 			logger.LegacyPrintf("service.gateway",
 				"[count_tokens] Upstream does not support count_tokens (404), returning 404: account=%d name=%s msg=%s",
-				account.ID, account.Name, truncateString(upstreamMsg, 512))
+				account.ID, account.Name, logredact.OpaqueText(upstreamMsg, opaquestate.DigesterFromContext(ctx)))
 			s.countTokensError(c, http.StatusNotFound, "not_found_error", "count_tokens endpoint is not supported by upstream")
 			return nil
 		}
 
 		upstreamDetail := ""
 		if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-			maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-			if maxBytes <= 0 {
-				maxBytes = 2048
-			}
-			upstreamDetail = truncateString(string(respBody), maxBytes)
+			upstreamDetail = string(respBody)
 		}
 		setOpsUpstreamError(c, resp.StatusCode, upstreamMsg, upstreamDetail)
 		appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
@@ -363,6 +369,7 @@ func (s *GatewayService) forwardCountTokensAnthropicAPIKeyPassthrough(ctx contex
 			Passthrough:        true,
 			Kind:               "http_error",
 			Message:            upstreamMsg,
+			ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 			Detail:             upstreamDetail,
 		})
 
@@ -377,7 +384,7 @@ func (s *GatewayService) forwardCountTokensAnthropicAPIKeyPassthrough(ctx contex
 		if upstreamMsg == "" {
 			return fmt.Errorf("upstream error: %d", resp.StatusCode)
 		}
-		return fmt.Errorf("upstream error: %d message=%s", resp.StatusCode, upstreamMsg)
+		return newUpstreamError(fmt.Sprintf("upstream error: %d message=", resp.StatusCode), upstreamMsg, opaquestate.DigesterFromContext(ctx))
 	}
 
 	writeAnthropicPassthroughResponseHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)

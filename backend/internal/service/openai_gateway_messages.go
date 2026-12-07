@@ -13,12 +13,14 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/apicompat"
 	"github.com/liulixin-lex/xy2api/internal/pkg/claude"
 	pkghttputil "github.com/liulixin-lex/xy2api/internal/pkg/httputil"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
 	"github.com/liulixin-lex/xy2api/internal/pkg/openai"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"github.com/liulixin-lex/xy2api/internal/util/responseheaders"
 	"github.com/tidwall/gjson"
 	"go.uber.org/zap"
@@ -36,6 +38,10 @@ func (s *OpenAIGatewayService) ForwardAsAnthropic(
 	promptCacheKey string,
 	defaultMappedModel string,
 ) (forwardResult *OpenAIForwardResult, forwardErr error) {
+	// This account attempt's dispatch state (observation only).
+	ctx = withOpaqueAttempt(ctx, account)
+	defer startOpaqueMarkerHTTP(ctx, c, body, s.opaqueMarkerAlert(ctx, account))(&forwardErr)
+	shadow := resilience.OpaqueClassifierTurnFrom(ctx)
 	normalizedBody, streamErr := pkghttputil.NormalizeInferenceStream(body)
 	if streamErr != nil {
 		writeAnthropicError(c, http.StatusBadRequest, "invalid_request_error", streamErr.Error())
@@ -256,7 +262,7 @@ func (s *OpenAIGatewayService) ForwardAsAnthropic(
 	if previousResponseID != "" {
 		logFields = append(logFields,
 			zap.Bool("compat_previous_response_id_attached", true),
-			zap.String("compat_previous_response_id", truncateOpenAIWSLogValue(previousResponseID, openAIWSIDValueMaxLen)),
+			zap.String("compat_previous_response_id", openAIWSIdentifierForLog(previousResponseID, ctx)),
 		)
 	}
 	if compatTurnState != "" {
@@ -441,7 +447,7 @@ retryMessagesResponsesWire:
 	defer firstEvent.close()
 	var upstreamReq *http.Request
 	if account.Platform == PlatformGrok {
-		upstreamReq, err = buildGrokResponsesRequest(upstreamCtx, c, account, responsesBody, token, grokCacheIdentity, s.cfg, s.settingService)
+		upstreamReq, err = buildGrokUnregisteredResponsesRequest(upstreamCtx, c, account, responsesBody, token, grokCacheIdentity, s.cfg, s.settingService)
 	} else {
 		upstreamReq, err = s.buildUpstreamRequest(upstreamCtx, c, account, responsesBody, token, isStream, promptCacheKey, false)
 	}
@@ -495,14 +501,14 @@ retryMessagesResponsesWire:
 			forwardResult.ReasoningEffort = actualReasoningEffort
 		}
 	}()
-	var resp *http.Response
+	var resp, comparedGrokResponse *http.Response
 	for attempt := 0; ; attempt++ {
 		if attempt > 0 {
 			if account.Platform != PlatformGrok {
 				break
 			}
 			upstreamCtxRetry, releaseRetry := detachUpstreamContext(ctx)
-			upstreamReq, err = buildGrokResponsesRequest(upstreamCtxRetry, c, account, responsesBody, token, grokCacheIdentity, s.cfg, s.settingService)
+			upstreamReq, err = buildGrokUnregisteredResponsesRequest(upstreamCtxRetry, c, account, responsesBody, token, grokCacheIdentity, s.cfg, s.settingService)
 			releaseRetry()
 			if err != nil {
 				return nil, fmt.Errorf("build grok retry request: %w", err)
@@ -532,8 +538,12 @@ retryMessagesResponsesWire:
 		// Prefer explicit decrypt errors; also strip once on any 400 when the
 		// outbound body still carries reasoning.encrypted_content (account
 		// switch often returns opaque "Upstream error: 400").
-		shouldStrip := isGrokInvalidEncryptedContentResponse(resp.StatusCode, respBody) ||
-			requestHasGrokEncryptedReasoning(responsesBody)
+		explicit := isGrokInvalidEncryptedContentResponse(resp.StatusCode, respBody)
+		shouldStrip := explicit || requestHasGrokEncryptedReasoning(responsesBody)
+		if shadow != nil {
+			observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, resp, upstreamReq, respBody, PreOutputProtocolResponses, grokRejectionLegacyVersion, shouldStrip)
+			comparedGrokResponse = resp
+		}
 		if !shouldStrip {
 			resp.Body = io.NopCloser(bytes.NewReader(respBody))
 			break
@@ -547,10 +557,13 @@ retryMessagesResponsesWire:
 			break
 		}
 		responsesBody = retryBody
+		if !explicit {
+			resilience.CountEncryptedCompatibility(resilience.EncryptedMessagesOrdinaryStrip)
+		}
 		logger.L().Info("openai messages: retrying after stripping invalid Grok encrypted_content",
 			zap.Int64("account_id", account.ID),
 			zap.Bool("cache_identity_present", strings.TrimSpace(grokCacheIdentity) != ""),
-			zap.String("upstream_error_preview", truncateOpenAIWSLogValue(string(respBody), 240)),
+			zap.String("upstream_diagnostic", logredact.OpaqueErrorBody(respBody, opaquestate.DigesterFromContext(ctx))),
 		)
 	}
 	defer func(a *schedAttemptCapture) {
@@ -567,7 +580,11 @@ retryMessagesResponsesWire:
 		_ = firstEvent.disarm()
 		respBody, upstreamMsg := s.readOpenAIUpstreamError(resp)
 		schedCapture.finishHTTP(resp, respBody)
-		if rejection := s.handleM7EncryptedFailure(ctx, c, account, respBody, resp.StatusCode, false, false); rejection != nil {
+		rejection := s.handleM7EncryptedFailure(ctx, c, account, respBody, resp.StatusCode, false, false)
+		if shadow != nil && comparedGrokResponse != resp {
+			observeOpenAIHTTPRejection(shadow, account, resp, upstreamReq, respBody, rejection != nil)
+		}
+		if rejection != nil {
 			if next, _, ok := s.openAIRequestRepairAfterSignal(ctx, c, account, resp, rejection); ok {
 				responsesBody = next
 				ResumeCommittedPreOutputKeepalive(c, time.Duration(resilience.Current().Keepalive.IntervalSeconds)*time.Second)
@@ -596,7 +613,7 @@ retryMessagesResponsesWire:
 			}
 			logger.L().Info("openai messages: previous_response_id unavailable, retrying without continuation",
 				zap.Int64("account_id", account.ID),
-				zap.String("previous_response_id", truncateOpenAIWSLogValue(previousResponseID, openAIWSIDValueMaxLen)),
+				zap.String("previous_response_id", openAIWSIdentifierForLog(previousResponseID, ctx)),
 				zap.String("upstream_model", upstreamModel),
 			)
 			replayed, replayErr := s.ForwardAsAnthropic(ctx, c, account, body, promptCacheKey, defaultMappedModel)
@@ -737,6 +754,7 @@ func (s *OpenAIGatewayService) handleAnthropicBufferedStreamingResponse(
 	upstreamModel string,
 	startTime time.Time,
 ) (result *OpenAIForwardResult, retErr error) {
+	shadow := opaqueClassifierTurnForRequest(c)
 	beginResponsesSourceObservation(c)
 	requestID := resp.Header.Get("x-request-id")
 	outcome := openAICompatBufferedOutcome{}
@@ -755,7 +773,7 @@ func (s *OpenAIGatewayService) handleAnthropicBufferedStreamingResponse(
 	if err != nil {
 		var conversion *apicompat.UpstreamConversionError
 		if errors.As(err, &conversion) {
-			writeUpstreamConversionError(c, resp, "responses", PreOutputProtocolAnthropic, "server_error", conversion.Field, "Invalid upstream response event", err)
+			writeUpstreamConversionError(c, resp, "responses", PreOutputProtocolAnthropic, "server_error", conversion.Field, gatewayConversionText("Invalid upstream response event"), err)
 		}
 		var readErr *openAICompatBufferedReadError
 		if errors.As(err, &readErr) && readErr != nil {
@@ -766,7 +784,7 @@ func (s *OpenAIGatewayService) handleAnthropicBufferedStreamingResponse(
 
 	if finalResponse == nil {
 		err := fmt.Errorf("upstream stream ended without terminal event")
-		writeAnthropicError(c, http.StatusBadGateway, "api_error", "Upstream stream ended without a terminal response event")
+		writeAnthropicError(c, http.StatusBadGateway, "api_error", MarkOpsGatewayTerminalError(c, "Upstream stream ended without a terminal response event"))
 		return nil, err
 	}
 	observer := upstreamResponseModelObserverFromContext(c)
@@ -778,6 +796,7 @@ func (s *OpenAIGatewayService) handleAnthropicBufferedStreamingResponse(
 
 	if strings.TrimSpace(finalResponse.Status) == "failed" {
 		payload := outcome.payload
+
 		code := openAIStreamErrorField(payload, "code").String()
 		param := openAIStreamErrorField(payload, "param").String()
 		if hit, code, msg := detectOpenAICyberPolicy(payload); hit {
@@ -794,10 +813,11 @@ func (s *OpenAIGatewayService) handleAnthropicBufferedStreamingResponse(
 				clientMsg = "Request blocked by upstream cyber-security policy"
 			}
 			writeAnthropicError(c, http.StatusBadRequest, "invalid_request_error", clientMsg)
-			return nil, fmt.Errorf("openai cyber_policy: %s", msg)
+			return nil, newUpstreamError("openai cyber_policy: ", msg, opaqueDiagnosticTenant(c))
 		}
 		message := openAICompatFailedResponseMessage(finalResponse)
-		captureOpenAIStateRejection(c, account, payload, message, "messages", false, nil)
+		legacyOpaque := captureOpenAIStateRejection(c, account, payload, message, "messages", false, nil)
+		observeOpenAISSETerminalRejection(shadow, account, resp, "response.failed", 0, payload, false, legacyOpaque)
 		if openAIStreamFailedEventShouldFailover(payload, message) {
 			return nil, s.newOpenAIStreamFailoverErrorWithModel(c, account, false, requestID, payload, message, upstreamModel, resp.Header)
 		}
@@ -812,10 +832,10 @@ func (s *OpenAIGatewayService) handleAnthropicBufferedStreamingResponse(
 			}
 			MarkResponseCommitted(c)
 			WriteTargetProtocolError(c, PreOutputProtocolAnthropic, status, errType, code, param, errMsg)
-			return nil, fmt.Errorf("upstream response failed (passthrough): %s", errMsg)
+			return nil, newUpstreamError("upstream response failed (passthrough): ", errMsg, opaqueDiagnosticTenant(c))
 		}
 		WriteTargetProtocolError(c, PreOutputProtocolAnthropic, http.StatusBadGateway, "api_error", code, param, message)
-		return nil, fmt.Errorf("upstream response failed: %s", message)
+		return nil, newUpstreamError("upstream response failed: ", message, opaqueDiagnosticTenant(c))
 	}
 	if strings.TrimSpace(finalResponse.Status) == "completed" {
 		logOpenAISuccessMissingUsage(c.Request.Context(), c, account, resp, &usage, "response.completed", false, facts.UsagePresent)
@@ -826,11 +846,11 @@ func (s *OpenAIGatewayService) handleAnthropicBufferedStreamingResponse(
 	acc.SupplementResponseOutput(finalResponse)
 
 	if err := acc.Err(); err != nil {
-		writeUpstreamConversionError(c, resp, "responses", PreOutputProtocolAnthropic, "api_error", "", err.Error(), err)
+		writeUpstreamConversionError(c, resp, "responses", PreOutputProtocolAnthropic, "api_error", "", conversionErrorText(err), err)
 		return nil, err
 	}
 	if err := apicompat.ValidateResponsesForAnthropic(finalResponse); err != nil {
-		writeUpstreamConversionError(c, resp, "responses", PreOutputProtocolAnthropic, "api_error", "", err.Error(), err)
+		writeUpstreamConversionError(c, resp, "responses", PreOutputProtocolAnthropic, "api_error", "", conversionErrorText(err), err)
 		return nil, err
 	}
 	anthropicResp := apicompat.ResponsesToAnthropicWithOptions(finalResponse, originalModel, m7ConversionOptions(c.Request.Context()))
@@ -1054,6 +1074,7 @@ func (s *OpenAIGatewayService) readOpenAICompatBufferedTerminal(
 				event.Response.Status = terminal.Status
 			}
 		}
+		noteConvertedOpaqueMarkerTool(c, event.Type, payload)
 		acc.ProcessEvent(&event)
 		if err := acc.Err(); err != nil {
 			return nil, err
@@ -1131,6 +1152,7 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 	upstreamModel string,
 	startTime time.Time,
 ) (result *OpenAIForwardResult, retErr error) {
+	shadow := opaqueClassifierTurnForRequest(c)
 	beginResponsesSourceObservation(c)
 	facts := OpenAIForwardResult{ResponseFactsKnown: true, UsageSource: "missing", ResponseBodyKind: "sse"}
 	var conversionErr error
@@ -1241,7 +1263,7 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 	relayLive := relayLivenessFor(c, account)
 	scanner := s.newUpstreamSSEScanner(resp.Body, relayLive)
 	firstEvent := openAICompatFirstEventOf(resp)
-	latchConversionError := func(err error, message string) bool {
+	latchConversionError := func(err error, message conversionTerminalText) bool {
 		conversionBeforeOutput = !c.Writer.Written()
 		conversionErr, streamNonFailoverErr = err, err
 		pendingPrelude.take()
@@ -1317,7 +1339,7 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 			event.Type = terminal.EventType
 		} else if err := json.Unmarshal([]byte(payload), &event); err != nil {
 			if conversionErr := m7ResponseDecodeError(payload, terminal, err); conversionErr != nil {
-				return latchConversionError(conversionErr, "Invalid upstream response event") || (terminal.Seen && terminal.Valid)
+				return latchConversionError(conversionErr, gatewayConversionText("Invalid upstream response event")) || (terminal.Seen && terminal.Valid)
 			}
 			return false // Unknown extension DTO fields retain the existing ignore behavior.
 		}
@@ -1361,6 +1383,7 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 			// 回写让客户端感知并停止重试（F4），丢弃后续转换输出。
 			if terminal.Failure {
 				payloadBytes := []byte(payload)
+
 				if hit, code, msg := detectOpenAICyberPolicy(payloadBytes); hit {
 					MarkOpsCyberPolicy(c, CyberPolicyMark{
 						Code:           code,
@@ -1386,6 +1409,7 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 				}
 				message := extractOpenAISSEErrorMessage(payloadBytes)
 				if rejection := s.handleM7EncryptedFailure(c.Request.Context(), c, account, payloadBytes, terminal.WrappedStatus, openAIStreamClientOutputStarted(c, clientOutputStarted), true); rejection != nil {
+					observeOpenAISSETerminalRejection(shadow, account, resp, eventType, terminal.WrappedStatus, payloadBytes, clientOutputStarted, true)
 					streamNonFailoverErr = rejection
 					return true
 				}
@@ -1393,7 +1417,8 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 				// Once Anthropic output has started, switching accounts would splice
 				// two model streams together. Surface a proper Anthropic error event
 				// instead of returning a failover error that the handler cannot retry.
-				captureOpenAIStateRejection(c, account, payloadBytes, message, "messages", clientOutputStarted, nil)
+				legacyOpaque := captureOpenAIStateRejection(c, account, payloadBytes, message, "messages", clientOutputStarted, nil)
+				observeOpenAISSETerminalRejection(shadow, account, resp, eventType, terminal.WrappedStatus, payloadBytes, clientOutputStarted, legacyOpaque)
 				wrappedStatus, malformed := terminal.WrappedStatus, !terminal.Valid
 				if !malformed && !clientDisconnected && !openAIStreamClientOutputStarted(c, clientOutputStarted) && c.Request.Context().Err() == nil {
 					if failure := s.failoverOpenAIStreamModelAvailability(c.Request.Context(), c, account, payloadBytes, message, resp.Header, upstreamModel, false, wrappedStatus); failure != nil {
@@ -1436,11 +1461,12 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 					WriteTargetProtocolError(c, PreOutputProtocolAnthropic, errStatus, errType, code, param, errMsg)
 				}
 
-				streamNonFailoverErr = fmt.Errorf("upstream response failed: %s", errMsg)
+				streamNonFailoverErr = newUpstreamError("upstream response failed: ", errMsg, opaqueDiagnosticTenant(c))
 				return true
 			}
 		}
 
+		noteConvertedOpaqueMarkerTool(c, event.Type, payload)
 		// Convert to Anthropic events
 		if holdPrelude {
 			if err := pendingPrelude.add(event, len(payload)); err != nil {
@@ -1454,7 +1480,7 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 			}
 			deferredOpenAIAnthropicEvents(&event, state, true)
 			if err := state.Err(); err != nil {
-				return latchConversionError(err, err.Error()) || (terminal.Seen && terminal.Valid)
+				return latchConversionError(err, conversionErrorText(err)) || (terminal.Seen && terminal.Valid)
 			}
 			return false
 		}
@@ -1471,7 +1497,7 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 			events = apicompat.ResponsesEventToAnthropicEvents(&event, state)
 		}
 		if err := state.Err(); err != nil {
-			return latchConversionError(err, err.Error()) || (terminal.Seen && terminal.Valid)
+			return latchConversionError(err, conversionErrorText(err)) || (terminal.Seen && terminal.Valid)
 		}
 		if !clientDisconnected {
 			for _, evt := range events {
@@ -1522,7 +1548,7 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 		}
 		finalEvents := apicompat.FinalizeResponsesAnthropicStream(state)
 		if err := state.Err(); err != nil {
-			writeUpstreamConversionError(c, resp, "responses", PreOutputProtocolAnthropic, "api_error", "", err.Error(), err)
+			writeUpstreamConversionError(c, resp, "responses", PreOutputProtocolAnthropic, "api_error", "", conversionErrorText(err), err)
 			return resultWithUsage(), err
 		}
 		if len(finalEvents) > 0 && !clientDisconnected {
@@ -1597,7 +1623,7 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 			return terminal.Seen && terminal.Valid
 		}
 		if terminal.Failure && !terminal.Valid {
-			return latchConversionError(&apicompat.UpstreamConversionError{Field: "response", Reason: terminal.Reason, SourceProtocol: "responses"}, "Invalid upstream response event")
+			return latchConversionError(&apicompat.UpstreamConversionError{Field: "response", Reason: terminal.Reason, SourceProtocol: "responses"}, gatewayConversionText("Invalid upstream response event"))
 		}
 		payload := frame.Data
 		if !terminal.Failure {

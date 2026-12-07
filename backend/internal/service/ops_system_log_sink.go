@@ -11,7 +11,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
+	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 )
 
@@ -149,7 +151,8 @@ func (s *OpsSystemLogSink) WriteLogEvent(event *logger.LogEvent) {
 }
 
 // SetPersistAccessLogs controls whether high-volume request access logs are
-// copied into PostgreSQL. Warning/error, audit and sched_quality events are retained.
+// copied into PostgreSQL. Warning/error, audit, sched_quality and opaque_state
+// events are retained.
 func (s *OpsSystemLogSink) SetPersistAccessLogs(enabled bool) {
 	if s == nil {
 		return
@@ -169,6 +172,10 @@ func (s *OpsSystemLogSink) shouldIndex(event *logger.LogEvent) bool {
 		return true
 	}
 
+	if event.Message == opaquestate.EventFingerprint {
+		return true
+	}
+
 	component := strings.ToLower(strings.TrimSpace(event.Component))
 	// zap 的 LoggerName 往往为空或不等于业务组件名；业务组件名通常以字段 component 透传。
 	if event.Fields != nil {
@@ -179,7 +186,7 @@ func (s *OpsSystemLogSink) shouldIndex(event *logger.LogEvent) bool {
 	if strings.Contains(component, "http.access") {
 		return s.persistAccessLogs.Load()
 	}
-	if strings.Contains(component, "audit") || strings.Contains(component, "sched_quality") {
+	if strings.Contains(component, "audit") || strings.Contains(component, "sched_quality") || component == resilience.OpaqueStateLogComponent {
 		return true
 	}
 	return false
@@ -277,7 +284,7 @@ func (s *OpsSystemLogSink) flushBatch(baseCtx context.Context, batch []*logger.L
 			createdAt = time.Now().UTC()
 		}
 
-		fields := copyMap(event.Fields)
+		fields := event.Fields
 		requestID := asString(fields["request_id"])
 		clientRequestID := asString(fields["client_request_id"])
 		platform := asString(fields["platform"])
@@ -295,7 +302,7 @@ func (s *OpsSystemLogSink) flushBatch(baseCtx context.Context, batch []*logger.L
 		accountID := asInt64Ptr(fields["account_id"])
 
 		// 统一脱敏后写入索引。
-		message := logredact.RedactText(strings.TrimSpace(event.Message))
+		message := logredact.RedactText(event.Message)
 		redactedExtra := logredact.RedactMap(fields)
 		extraJSONBytes, _ := json.Marshal(redactedExtra)
 		extraJSON := string(extraJSONBytes)
@@ -356,17 +363,6 @@ func (s *OpsSystemLogSink) Health() OpsSystemLogSinkHealth {
 		AvgWriteDelayMs: avgDelay,
 		LastError:       strings.TrimSpace(lastErr),
 	}
-}
-
-func copyMap(in map[string]any) map[string]any {
-	if len(in) == 0 {
-		return map[string]any{}
-	}
-	out := make(map[string]any, len(in))
-	for k, v := range in {
-		out[k] = v
-	}
-	return out
 }
 
 func asString(v any) string {

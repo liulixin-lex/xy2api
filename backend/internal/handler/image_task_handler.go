@@ -89,7 +89,7 @@ func (h *AsyncImageHandler) HandlePreferAsync(c *gin.Context) bool {
 // the 202 means: no task, no generation, no usage.
 func (h *AsyncImageHandler) Submit(c *gin.Context) {
 	if !h.enabled() {
-		imageTaskJSONError(c, http.StatusNotFound, "not_found_error", "async image tasks are not enabled")
+		imageTaskJSONError(c, http.StatusNotFound, "not_found_error", service.MarkOpsGatewayTerminalError(c, "async image tasks are not enabled"))
 		return
 	}
 	if h.draining.Load() {
@@ -106,12 +106,12 @@ func (h *AsyncImageHandler) Submit(c *gin.Context) {
 		platform = apiKey.Group.Platform
 	}
 	if platform != service.PlatformOpenAI && platform != service.PlatformGrok {
-		imageTaskJSONError(c, http.StatusNotFound, "not_found_error", "Images API is not supported for this platform")
+		imageTaskJSONError(c, http.StatusNotFound, "not_found_error", service.MarkOpsGatewayTerminalError(c, "Images API is not supported for this platform"))
 		return
 	}
 	switch service.ImageGenerationGate(c.Request.Context(), apiKey) {
 	case service.GroupGateDenied:
-		imageTaskJSONError(c, http.StatusForbidden, "permission_error", service.ImageGenerationPermissionMessage())
+		imageTaskJSONError(c, http.StatusForbidden, "permission_error", service.MarkOpsGatewayTerminalError(c, service.ImageGenerationPermissionMessage()))
 		return
 	case service.GroupGateNoAccount:
 		cls := fallbackGateNoAccount(c, nil, apiKey, "")
@@ -132,18 +132,18 @@ func (h *AsyncImageHandler) Submit(c *gin.Context) {
 	body, err := pkghttputil.ReadRequestBodyWithPrealloc(c.Request)
 	if err != nil {
 		if maxErr, ok := extractMaxBytesError(err); ok {
-			imageTaskJSONError(c, http.StatusRequestEntityTooLarge, "invalid_request_error", buildBodyTooLargeMessage(maxErr.Limit))
+			imageTaskJSONError(c, http.StatusRequestEntityTooLarge, "invalid_request_error", service.MarkOpsGatewayTerminalError(c, buildBodyTooLargeMessage(maxErr.Limit)))
 			return
 		}
-		imageTaskJSONError(c, http.StatusBadRequest, "invalid_request_error", "Failed to read request body")
+		imageTaskJSONError(c, http.StatusBadRequest, "invalid_request_error", service.MarkOpsGatewayTerminalError(c, "Failed to read request body"))
 		return
 	}
 	if len(body) == 0 {
-		imageTaskJSONError(c, http.StatusBadRequest, "invalid_request_error", "Request body is empty")
+		imageTaskJSONError(c, http.StatusBadRequest, "invalid_request_error", service.MarkOpsGatewayTerminalError(c, "Request body is empty"))
 		return
 	}
 	if asyncImageRequestStreams(c.GetHeader("Content-Type"), body) {
-		imageTaskJSONError(c, http.StatusBadRequest, "invalid_request_error", "streaming image requests cannot be submitted as asynchronous tasks")
+		imageTaskJSONError(c, http.StatusBadRequest, "invalid_request_error", service.MarkOpsGatewayTerminalError(c, "streaming image requests cannot be submitted as asynchronous tasks"))
 		return
 	}
 	model, err := h.validateRequest(c, platform, body)
@@ -304,7 +304,7 @@ func (h *AsyncImageHandler) checkSecurityAuditBeforeSubmit(c *gin.Context, apiKe
 	}
 	subject, ok := middleware2.GetAuthSubjectFromContext(c)
 	if !ok {
-		imageTaskJSONError(c, http.StatusInternalServerError, "api_error", "User context not found")
+		imageTaskJSONError(c, http.StatusInternalServerError, "api_error", service.MarkOpsGatewayTerminalError(c, "User context not found"))
 		return false
 	}
 	model := ""
@@ -342,7 +342,7 @@ func (h *AsyncImageHandler) Get(c *gin.Context) {
 	// strand tasks that were already accepted — their results are still in Redis
 	// and their submitters are still polling.
 	if !h.pollable() {
-		imageTaskJSONError(c, http.StatusNotFound, "not_found_error", "async image tasks are not enabled")
+		imageTaskJSONError(c, http.StatusNotFound, "not_found_error", service.MarkOpsGatewayTerminalError(c, "async image tasks are not enabled"))
 		return
 	}
 	apiKey, ok := middleware2.GetAPIKeyFromContext(c)
@@ -414,7 +414,7 @@ func (h *AsyncImageHandler) longPollWait(raw string) time.Duration {
 // not a cancel: a running task returns 409 and keeps running.
 func (h *AsyncImageHandler) Delete(c *gin.Context) {
 	if !h.pollable() {
-		imageTaskJSONError(c, http.StatusNotFound, "not_found_error", "async image tasks are not enabled")
+		imageTaskJSONError(c, http.StatusNotFound, "not_found_error", service.MarkOpsGatewayTerminalError(c, "async image tasks are not enabled"))
 		return
 	}
 	apiKey, ok := middleware2.GetAPIKeyFromContext(c)
@@ -591,7 +591,7 @@ func (h *AsyncImageHandler) validateRequest(c *gin.Context, platform string, bod
 
 func (h *AsyncImageHandler) executeWithGateway(platform string, c *gin.Context) {
 	if h.openAI == nil {
-		imageTaskJSONError(c, http.StatusServiceUnavailable, "api_error", "image gateway is unavailable")
+		imageTaskJSONError(c, http.StatusServiceUnavailable, "api_error", service.MarkOpsGatewayTerminalError(c, "image gateway is unavailable"))
 		return
 	}
 	if platform == service.PlatformGrok {
@@ -608,7 +608,7 @@ func (h *AsyncImageHandler) run(taskID string, apiKeyID int64, platform string, 
 	defer job.cancel(nil)
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			logger.L().Error("image_task.execution_panicked", zap.String("task_id", taskID), zap.Any("panic", recovered))
+			logger.L().Error("image_task.execution_panicked", zap.String("task_id", taskID), zap.String("panic", logger.PanicDiagnostic(recovered)))
 			h.failTask(taskID, http.StatusInternalServerError, imageTaskErrorPayload("api_error", "image generation task panicked"), "")
 		}
 	}()

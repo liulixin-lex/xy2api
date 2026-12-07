@@ -10,11 +10,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Same event and same available queue bytes on both trees. Unknown observation
-// fields are ignored by the baseline, just as when reading newer JSON.
+// The diagnostic projection changes message size. Observation fields still do
+// not count toward queue admission.
 func TestOpsObservationDoesNotChangeQueueAdmission(t *testing.T) {
 	var event service.OpsUpstreamErrorEvent
 	require.NoError(t, json.Unmarshal([]byte(`{"kind":"first_output_timeout","account_id":7,"upstream_status_code":504,"reason":"planned_first_output_timeout","message":"Upstream produced no output before the deadline","timeout_ms":5000,"timeout_source":"remaining_cap","tier_ms":30000,"planned_timeout_ms":235000,"effective_timeout_ms":5000,"budget_remaining_ms_at_start":5000,"would_budget_cut":true,"attempt_start_offset_ms":235000,"committed_at_start":true,"shadow_eof_remaining_ms":55000,"ttfo_lower_bound_ms":5000}`), &event))
+	event.GatewayMessage = true // Timeout text originates in the gateway.
 	entry := &service.OpsInsertErrorLogInput{UpstreamErrors: []*service.OpsUpstreamErrorEvent{&event}}
 	require.NoError(t, service.SanitizeOpsUpstreamErrorsForQueue(entry))
 	stored := *entry.UpstreamErrorsJSON

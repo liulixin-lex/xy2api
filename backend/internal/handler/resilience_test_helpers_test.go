@@ -11,6 +11,9 @@ func withHandlerResilience(t *testing.T, mutate func(*resilience.Settings)) {
 	t.Helper()
 	orig := *resilience.Current()
 	s := resilience.Defaults()
+	// Handler fixtures exercise unrelated resilience behavior using the prior encrypted-state policy.
+	s.EncryptedState = resilience.LegacyEncryptedStateSettings()
+	s.CollaborationPlaintext.ObserveCoverage = false
 	if mutate != nil {
 		mutate(&s)
 	}

@@ -1146,7 +1146,8 @@ func TestProxyOpenAIWSHTTPBridgeTurnBareErrorEOFSynthesizesFailed(t *testing.T) 
 		return nil
 	})
 
-	require.EqualError(t, err, "bad request")
+	require.ErrorContains(t, err, "unknown_template")
+	require.Equal(t, "bad request", rawUpstreamErrorMessage(err))
 	require.NotNil(t, result)
 	require.Equal(t, "response.failed", result.UpstreamTerminalEvent)
 	require.Len(t, writes, 2)

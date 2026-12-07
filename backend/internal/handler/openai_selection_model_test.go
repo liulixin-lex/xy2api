@@ -26,6 +26,15 @@ func (c *selectionModelCache) GetSessionAccountID(_ context.Context, _ int64, ke
 	return 0, nil
 }
 
+func (c *selectionModelCache) GetSessionBinding(ctx context.Context, g int64, k string) (service.StickySessionBinding, error) {
+	_, _ = c.GetSessionAccountID(ctx, g, k)
+	return service.StickySessionBinding{}, service.ErrStickySessionNotFound
+}
+func (c *selectionModelCache) ResolveSessionBinding(ctx context.Context, g int64, k, alias string, _ bool) (service.StickySessionBinding, error) {
+	b, err := c.GetSessionBinding(ctx, g, k)
+	b.LegacyKey, b.BothKeysMissing = alias, true
+	return b, err
+}
 func TestOpenAISelectionHandlerFrozenEvidenceModel(t *testing.T) {
 	for _, name := range []string{"compact", "chat", "codex"} {
 		t.Run(name, func(t *testing.T) {

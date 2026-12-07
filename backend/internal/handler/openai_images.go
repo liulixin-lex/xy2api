@@ -15,6 +15,7 @@ import (
 	"github.com/liulixin-lex/xy2api/internal/resilience"
 	middleware2 "github.com/liulixin-lex/xy2api/internal/server/middleware"
 	"github.com/liulixin-lex/xy2api/internal/service"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"go.uber.org/zap"
 )
 
@@ -29,13 +30,13 @@ func (h *OpenAIGatewayHandler) Images(c *gin.Context) {
 
 	apiKey, ok := middleware2.GetAPIKeyFromContext(c)
 	if !ok {
-		h.errorResponse(c, http.StatusUnauthorized, "authentication_error", "Invalid API key")
+		h.errorResponse(c, http.StatusUnauthorized, "authentication_error", service.MarkOpsGatewayTerminalError(c, "Invalid API key"))
 		return
 	}
 
 	subject, ok := middleware2.GetAuthSubjectFromContext(c)
 	if !ok {
-		h.errorResponse(c, http.StatusInternalServerError, "api_error", "User context not found")
+		h.errorResponse(c, http.StatusInternalServerError, "api_error", service.MarkOpsGatewayTerminalError(c, "User context not found"))
 		return
 	}
 	reqLog := requestLogger(
@@ -52,14 +53,14 @@ func (h *OpenAIGatewayHandler) Images(c *gin.Context) {
 	body, err := pkghttputil.ReadRequestBodyWithPrealloc(c.Request)
 	if err != nil {
 		if maxErr, ok := extractMaxBytesError(err); ok {
-			h.errorResponse(c, http.StatusRequestEntityTooLarge, "invalid_request_error", buildBodyTooLargeMessage(maxErr.Limit))
+			h.errorResponse(c, http.StatusRequestEntityTooLarge, "invalid_request_error", service.MarkOpsGatewayTerminalError(c, buildBodyTooLargeMessage(maxErr.Limit)))
 			return
 		}
-		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "Failed to read request body")
+		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", service.MarkOpsGatewayTerminalError(c, "Failed to read request body"))
 		return
 	}
 	if len(body) == 0 {
-		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "Request body is empty")
+		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", service.MarkOpsGatewayTerminalError(c, "Request body is empty"))
 		return
 	}
 
@@ -82,7 +83,7 @@ func (h *OpenAIGatewayHandler) Images(c *gin.Context) {
 		routingModel = resolvedModel
 	}
 	if !compositeTargetPlatformAllowed(c, apiKey, requestModel, service.PlatformOpenAI) {
-		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "Model is not supported by this OpenAI-compatible endpoint for composite groups")
+		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", service.MarkOpsGatewayTerminalError(c, "Model is not supported by this OpenAI-compatible endpoint for composite groups"))
 		return
 	}
 
@@ -98,7 +99,7 @@ func (h *OpenAIGatewayHandler) Images(c *gin.Context) {
 
 	switch service.ImageGenerationGate(c.Request.Context(), apiKey) {
 	case service.GroupGateDenied:
-		h.errorResponse(c, http.StatusForbidden, "permission_error", service.ImageGenerationPermissionMessage())
+		h.errorResponse(c, http.StatusForbidden, "permission_error", service.MarkOpsGatewayTerminalError(c, service.ImageGenerationPermissionMessage()))
 		return
 	case service.GroupGateNoAccount:
 		cls := fallbackGateNoAccount(c, h.gatewayService, apiKey, requestModel)
@@ -141,7 +142,7 @@ func (h *OpenAIGatewayHandler) Images(c *gin.Context) {
 
 	if err := h.billingCacheService.CheckBillingEligibility(c.Request.Context(), apiKey.User, apiKey, apiKey.Group, subscription, service.QuotaPlatform(c.Request.Context(), apiKey)); err != nil {
 		reqLog.Info("openai.images.billing_eligibility_check_failed", zap.Error(err))
-		status, code, message, retryAfter := billingErrorDetails(err)
+		status, code, message, retryAfter := billingErrorDetails(c, err)
 		if retryAfter > 0 {
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
 		}
@@ -152,7 +153,7 @@ func (h *OpenAIGatewayHandler) Images(c *gin.Context) {
 	// 余额模式在途预留（与计费同口径估算；计费任务扣减余额缓存后才释放）。
 	inflightDone, inflightErr := reserveInflightBalance(c, h.billingCacheService, h.gatewayService, apiKey, subscription, service.InflightEstimateRequest{Model: routingModel, BodyBytes: len(body), Kind: service.InflightEstimateImage, Units: parsed.N})
 	if inflightErr != nil {
-		status, code, message, retryAfter := billingErrorDetails(inflightErr)
+		status, code, message, retryAfter := billingErrorDetails(c, inflightErr)
 		if retryAfter > 0 {
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
 		}
@@ -164,7 +165,6 @@ func (h *OpenAIGatewayHandler) Images(c *gin.Context) {
 	defer beginGatewayRequestWithScope(c, func() *service.APIKey { return apiKey }, requestModel, parsed.Stream, h.gatewayService, resilience.GatewayRequestScopeImage)()
 
 	sessionHash := h.gatewayService.GenerateExplicitSessionHash(c, body)
-	requestCtx := service.WithOpenAIImagesEndpoint(service.WithOpenAIImageGenerationIntent(c.Request.Context()))
 
 	maxAccountSwitches := h.maxAccountSwitches
 	switchCount := 0
@@ -179,6 +179,7 @@ func (h *OpenAIGatewayHandler) Images(c *gin.Context) {
 
 	for {
 		reqLog.Debug("openai.images.account_selecting", zap.Int("excluded_account_count", len(failedAccountIDs)))
+		requestCtx := service.WithOpenAIImagesEndpoint(service.WithOpenAIImageGenerationIntent(beginStickySelection(c)))
 		selection, scheduleDecision, err := h.gatewayService.SelectAccountWithSchedulerForImages(
 			requestCtx,
 			apiKey.GroupID,
@@ -203,7 +204,7 @@ func (h *OpenAIGatewayHandler) Images(c *gin.Context) {
 				}
 				message := cls.Message
 				if !cls.ModelNotFound {
-					message = "No available compatible accounts"
+					message = service.MarkOpsGatewayTerminalError(c, "No available compatible accounts")
 				}
 				h.handleStreamingAwareError(c, cls.Status, cls.ErrType, message, streamStarted)
 				return
@@ -222,7 +223,7 @@ func (h *OpenAIGatewayHandler) Images(c *gin.Context) {
 			}
 			message := cls.Message
 			if !cls.ModelNotFound {
-				message = "No available compatible accounts"
+				message = service.MarkOpsGatewayTerminalError(c, "No available compatible accounts")
 			}
 			h.handleStreamingAwareError(c, cls.Status, cls.ErrType, message, streamStarted)
 			return
@@ -305,8 +306,8 @@ func (h *OpenAIGatewayHandler) Images(c *gin.Context) {
 					reqLog.Warn(logEvent,
 						zap.Int64("account_id", account.ID),
 						zap.Int("status_code", imageUpstreamErr.StatusCode),
-						zap.String("error_type", imageUpstreamErr.ErrorType),
-						zap.String("error_code", imageUpstreamErr.Code),
+						zap.String("error_type", imageUpstreamErr.DiagnosticType()),
+						zap.String("error_code", imageUpstreamErr.DiagnosticCode(logredact.Tenant(c.Request))),
 						zap.Error(err),
 					)
 					return

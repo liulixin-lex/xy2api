@@ -134,11 +134,7 @@ func (s *OpenAIGatewayService) failoverOpenAIUpstreamHTTPError(
 	}
 	upstreamDetail := ""
 	if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-		maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-		if maxBytes <= 0 {
-			maxBytes = 2048
-		}
-		upstreamDetail = truncateString(string(respBody), maxBytes)
+		upstreamDetail = string(respBody)
 	}
 	appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 		ProxyID:            opsUpstreamProxyID(account),
@@ -151,6 +147,7 @@ func (s *OpenAIGatewayService) failoverOpenAIUpstreamHTTPError(
 		UpstreamRequestID:  resp.Header.Get("x-request-id"),
 		Kind:               "failover",
 		Message:            upstreamMsg,
+		ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 		Detail:             upstreamDetail,
 	})
 	shouldDisable := tempUnscheduled
@@ -224,7 +221,7 @@ func (s *OpenAIGatewayService) sendCCUpstreamRequest(
 	// passed back to the API"。在共用出站点补空格占位，真实明文不覆盖。
 	body = ensureDeepSeekChatReasoningPlaceholders(account, body)
 	upstreamCtx, releaseUpstreamCtx := detachUpstreamContext(ctx)
-	upstreamReq, err := newGroupPromptUpstreamRequest(upstreamCtx, http.MethodPost, targetURL, body, GroupPromptChat)
+	upstreamReq, err := newGroupPromptUnregisteredRequest(upstreamCtx, http.MethodPost, targetURL, body, GroupPromptChat)
 	releaseUpstreamCtx()
 	if err != nil {
 		return nil, fmt.Errorf("build upstream request: %w", err)
@@ -447,7 +444,7 @@ func writeCCStreamReadError(c *gin.Context, protocol string, err error, response
 	code, message := classifyOpenAIUpstreamStreamReadError(err)
 	var conversion *apicompat.UpstreamConversionError
 	if errors.As(err, &conversion) {
-		message = "Invalid upstream Chat Completions stream"
+		const conversionMessage = "Invalid upstream Chat Completions stream"
 		errType := "server_error"
 		if protocol == PreOutputProtocolAnthropic {
 			errType = "api_error"
@@ -456,14 +453,14 @@ func writeCCStreamReadError(c *gin.Context, protocol string, err error, response
 		if len(responses) > 0 {
 			resp = responses[0]
 		}
-		writeUpstreamConversionError(c, resp, "chat", protocol, errType, "", message, err)
+		writeUpstreamConversionError(c, resp, "chat", protocol, errType, "", gatewayConversionText(conversionMessage), err)
 		return
 	}
 	errType := "server_error"
 	if protocol == PreOutputProtocolAnthropic {
 		errType = "api_error"
 	}
-	WriteTargetProtocolError(c, protocol, http.StatusBadGateway, errType, code, "", message)
+	WriteTargetProtocolError(c, protocol, http.StatusBadGateway, errType, code, "", MarkOpsGatewayTerminalError(c, message))
 }
 
 // logCCStreamMissingDoneSentinel 记录"上游未发 [DONE] 哨兵即结束"的 debug 日志。
@@ -533,29 +530,36 @@ func writeOpenAIResponsesFallbackError(c *gin.Context, statusCode int, errType, 
 // heartbeat. True means this call claimed the terminal (including write failure).
 // An existing terminal, written JSON or canceled connection returns false.
 func WriteTargetProtocolError(c *gin.Context, protocol string, status int, errType, code, param, message string) bool {
+	claimed, _, _ := writeTargetProtocolError(c, protocol, status, errType, code, param, message, false)
+	return claimed
+}
+
+// For a checkpoint notice the caller needs the actual carrier and write
+// outcome to decide whether the user can be treated as informed.
+func writeTargetProtocolError(c *gin.Context, protocol string, status int, errType, code, param, message string, notice bool) (claimed, delivered, stream bool) {
 	if c == nil || c.Writer == nil {
-		return false
+		return false, false, false
 	}
 	switch protocol {
 	case PreOutputProtocolChat, PreOutputProtocolAnthropic, PreOutputProtocolResponses:
 	default:
-		return false
+		return false, false, false
 	}
 	StopOpenAICompactSSEKeepaliveCommitted(c)
 	if ProtocolTerminalClaimed(c) {
-		return false
+		return false, false, false
 	}
 	if c.Request != nil && c.Request.Context().Err() != nil &&
 		(!errors.Is(c.Request.Context().Err(), context.DeadlineExceeded) || status != http.StatusRequestTimeout || errType != "invalid_request_error" || code != "request_upload_timeout") || GatewayDeliveryFailed(c) {
-		return false
+		return false, false, false
 	}
 	written := c.Writer.Written()
 	sse := written && strings.Contains(strings.ToLower(c.Writer.Header().Get("Content-Type")), "text/event-stream")
 	if written && !sse {
-		return false
+		return false, false, false
 	}
 	if !ClaimProtocolTerminal(c) {
-		return false
+		return false, false, false
 	}
 	errorBody := gin.H{"type": errType, "message": message}
 	if errType == "" {
@@ -566,6 +570,8 @@ func WriteTargetProtocolError(c *gin.Context, protocol string, status int, errTy
 	}
 	if param != "" {
 		errorBody["param"] = param
+	} else if notice {
+		errorBody["param"] = nil
 	}
 	payload := gin.H{"error": errorBody}
 	if protocol == PreOutputProtocolAnthropic {
@@ -575,8 +581,17 @@ func WriteTargetProtocolError(c *gin.Context, protocol string, status int, errTy
 	MarkOpsGatewayTerminalStatus(c, status)
 	if !sse {
 		c.Header("Content-Type", "application/json; charset=utf-8")
+		if notice {
+			body, _ := json.Marshal(payload)
+			c.Status(status)
+			n, err := c.Writer.Write(body)
+			if err != nil {
+				_ = c.Error(err)
+			}
+			return true, err == nil && n == len(body) && !GatewayDeliveryFailed(c), false
+		}
 		writeOpenAICollaborationErrorJSON(c, status, payload)
-		return true
+		return true, false, false
 	}
 	MarkOpsStreamError(c, errType, message, status)
 	ctx := context.Background()
@@ -645,10 +660,11 @@ func WriteTargetProtocolError(c *gin.Context, protocol string, status int, errTy
 		body, _ := json.Marshal(gin.H{"type": "response.failed", "sequence_number": sequence, "response": response})
 		frame = append(frame, []byte("event: response.failed\ndata: "+string(restoreOpenAICollaborationError(c, body))+"\n\n")...)
 	}
-	if _, err := c.Writer.Write(frame); err != nil {
+	n, err := c.Writer.Write(frame)
+	if err != nil {
 		_ = c.Error(err)
-		return true
+		return true, false, true
 	}
 	c.Writer.Flush()
-	return true
+	return true, notice && n == len(frame) && !GatewayDeliveryFailed(c), true
 }

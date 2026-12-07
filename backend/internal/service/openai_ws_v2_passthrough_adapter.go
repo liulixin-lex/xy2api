@@ -15,6 +15,7 @@ import (
 
 	coderws "github.com/coder/websocket"
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
 	"github.com/liulixin-lex/xy2api/internal/pkg/openai"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
@@ -32,6 +33,7 @@ type openAIWSClientFrameConn struct {
 	// model identifier they supplied for the current turn.
 	restoreResponseModel func([]byte) []byte
 	restoreToolNames     func([]byte) []byte
+	observeMarkers       func([]byte)
 }
 
 // openAIWSPolicyEnforcingFrameConn wraps a client-side FrameConn and runs
@@ -442,6 +444,9 @@ func (c *openAIWSTerminalClientConn) finishTerminalWrite(succeeded bool, onSucce
 type openAIWSPassthroughFirstOutputFrameConn struct {
 	inner             openaiwsv2.FrameConn
 	beforeSend        func(payload []byte) *schedAttemptCapture
+	opaqueAccount     int64                        // the account frames are written for (opaque-state record)
+	opaquePlatform    opaquestate.Platform         // its platform
+	opaqueDialHeaders *atomic.Pointer[http.Header] // the headers the current route was dialed with
 	resolveDeadline   func(payload []byte) openAIWSPassthroughFirstOutputDeadline
 	activeReadTimeout time.Duration
 
@@ -469,7 +474,7 @@ func (c *openAIWSPassthroughFirstOutputFrameConn) ReadFrame(ctx context.Context)
 		defer resilience.RecoverCollabWorker()
 
 		msgType, payload, err := c.inner.ReadFrame(readCtx)
-		readResultCh <- readResult{msgType: msgType, payload: payload, err: err}
+		readResultCh <- readResult{msgType: msgType, payload: payload, err: WSReadErrorForDiagnostics(readCtx, err)}
 	}()
 
 	var timer *time.Timer
@@ -554,14 +559,39 @@ func (c *openAIWSPassthroughFirstOutputFrameConn) WriteFrame(ctx context.Context
 	if isCreate && c.beforeSend != nil {
 		capture = c.beforeSend(payload)
 	}
-	if err := c.inner.WriteFrame(ctx, msgType, payload); err != nil {
+	if !isCreate {
+		if err := c.inner.WriteFrame(ctx, msgType, payload); err != nil {
+			c.disarmDeadline(generation)
+			return err
+		}
+		return nil
+	}
+	// The client's frame is written as it is: the dispatch registers the
+	// very slice handed to the writer.
+	err := resilience.WriteDispatchFrame(ctx, c.opaqueFrameSend(), payload, func(d *resilience.FrameDispatch, frame []byte) error {
+		capture.bindOpaque(d)
+		return c.inner.WriteFrame(ctx, msgType, frame)
+	})
+	if err != nil {
 		c.disarmDeadline(generation)
 		return err
 	}
-	if isCreate {
-		capture.confirmNativeWSWrite(ctx)
-	}
+	capture.confirmNativeWSWrite(ctx)
 	return nil
+}
+
+// opaqueFrameSend is the connection facts of a request frame (observation
+// only): its account, the headers the current route was dialed with (the
+// credential digest is taken from them only when the frame is recorded) and
+// the account's platform.
+func (c *openAIWSPassthroughFirstOutputFrameConn) opaqueFrameSend() resilience.FrameSend {
+	f := resilience.FrameSend{AccountID: c.opaqueAccount, Platform: c.opaquePlatform}
+	if c.opaqueDialHeaders != nil {
+		if h := c.opaqueDialHeaders.Load(); h != nil {
+			f.DialHeaders = *h
+		}
+	}
+	return f
 }
 
 func (c *openAIWSPassthroughFirstOutputFrameConn) Close() error {
@@ -749,6 +779,9 @@ func (c *openAIWSClientFrameConn) WriteFrame(ctx context.Context, msgType coderw
 	err := c.conn.Write(ctx, msgType, payload)
 	if err == nil {
 		noteGatewayWSOutput(c.controlCtx, payload)
+		if c.observeMarkers != nil {
+			c.observeMarkers(payload)
+		}
 	}
 	return err
 }
@@ -815,7 +848,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 		"relay_start account_id=%d model=%s previous_response_id=%s first_message_type=%s first_message_bytes=%d",
 		account.ID,
 		truncateOpenAIWSLogValue(requestModel, openAIWSLogValueMaxLen),
-		truncateOpenAIWSLogValue(requestPreviousResponseID, openAIWSIDValueMaxLen),
+		openAIWSIdentifierForLog(requestPreviousResponseID, ctx),
 		openaiwsv2RelayMessageTypeName(coderws.MessageText),
 		len(firstClientMessage),
 	)
@@ -1050,9 +1083,14 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 		"relay_dial_ok account_id=%d status_code=%d upstream_request_id=%s",
 		account.ID,
 		statusCode,
-		openAIWSHeaderValueForLog(handshakeHeaders, "x-request-id"),
+		openAIWSHeaderValueForLog(handshakeHeaders, "x-request-id", ctx),
 	)
 
+	// Observation only: the headers each request frame is sent under (their
+	// credential is digested only when a frame is recorded).
+	opaqueDialHeaders := &atomic.Pointer[http.Header]{}
+	dialedWith := headers
+	opaqueDialHeaders.Store(&dialedWith)
 	upstreamFrameConn, ok := upstreamConn.(openaiwsv2.FrameConn)
 	if !ok {
 		_ = upstreamConn.Close()
@@ -1090,6 +1128,8 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 		if err := route.replace(frames); err != nil {
 			return err
 		}
+		redialedWith := nextHeaders
+		opaqueDialHeaders.Store(&redialedWith)
 		activeRoutingHint = hint
 		return nil
 	}
@@ -1102,6 +1142,9 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 	relayUpstreamFrameConn := &openAIWSPassthroughFirstOutputFrameConn{
 		inner:             upstreamFrameConn,
 		beforeSend:        schedBeforeSend,
+		opaqueAccount:     account.ID,
+		opaquePlatform:    opaqueAccountPlatform(account),
+		opaqueDialHeaders: opaqueDialHeaders,
 		activeReadTimeout: s.openAIWSPassthroughIdleTimeout(),
 		deadlineChanged:   make(chan struct{}, 1),
 		resolveDeadline: func(payload []byte) openAIWSPassthroughFirstOutputDeadline {
@@ -1135,7 +1178,16 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 	turnHasEncryptedContent.Store(openAIEncryptedContentForWSTurn(originalFirstClientMessage, false))
 	turnLifecycle := newOpenAIWSPassthroughTurnLifecycle(true)
 	var acceptedTurnStartedAt atomic.Pointer[time.Time]
+	// The client relay installs the next turn before it writes upstream.
+	// The upstream relay exclusively observes and settles that turn's writes.
+	var markers atomic.Pointer[opaqueMarkerMatch]
+	// The client relay owns this flag. Control frames can add persistent
+	// upstream context that a later response.create does not carry.
+	var sessionMarkerHistory bool
+	markers.Store(startOpaqueMarkerWSMatch(firstCtx, originalFirstClientMessage, false, s.opaqueMarkerAlert(firstCtx, account)))
+	defer func() { markers.Swap(nil).finish(true) }()
 	clientFrameConn := &openAIWSClientFrameConn{
+		observeMarkers:       func(payload []byte) { markers.Load().observeWS(payload) },
 		conn:                 clientConn,
 		controlCtx:           ctx,
 		interTurnIdleTimeout: s.openAIWSIngressInterTurnIdleTimeout(),
@@ -1343,6 +1395,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 				SetOpsUpstreamModel(c, actualModel)
 				responseCreateAtCopy := responseCreateAt
 				acceptedTurnStartedAt.Store(&responseCreateAtCopy)
+				markers.Store(startOpaqueMarkerWSMatch(policyCtx, originalPayload, sessionMarkerHistory, s.opaqueMarkerAlert(policyCtx, account)))
 				turnHasEncryptedContent.Store(openAIEncryptedContentForWSTurn(originalPayload, turnHasEncryptedContent.Load()))
 				acceptedTurn = true
 			}
@@ -1382,8 +1435,18 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 			if readErr != nil {
 				return msgType, payload, readErr
 			}
-			if (msgType == coderws.MessageText || msgType == coderws.MessageBinary) && strings.TrimSpace(gjson.GetBytes(payload, "type").String()) == "response.create" {
-				return msgType, payload, nil
+			if msgType == coderws.MessageText || msgType == coderws.MessageBinary {
+				switch strings.TrimSpace(gjson.GetBytes(payload, "type").String()) {
+				case "response.create":
+					return msgType, payload, nil
+				case "response.cancel":
+					// Cancellation cannot supply new model context.
+				default:
+					// Arm before the write. Upstream output can race with
+					// its completion, and a failed write ends the relay.
+					sessionMarkerHistory = true
+					markers.Load().markPartialHistory()
+				}
 			}
 			if writeErr := upstreamFrameConn.WriteFrame(readCtx, msgType, payload); writeErr != nil {
 				return msgType, payload, &openAIWSControlWriteError{err: writeErr}
@@ -1432,14 +1495,11 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 			FirstMessageSent:                upstreamFirstMessageSent,
 			StartClientAfterFirstDownstream: true,
 			ReadClientFrame:                 readNextClientFrame,
-			OnUsageParseFailure: func(eventType string, usageRaw string) {
-				logOpenAIWSV2Passthrough(
-					"usage_parse_failed event_type=%s usage_raw=%s",
-					truncateOpenAIWSLogValue(eventType, openAIWSLogValueMaxLen),
-					truncateOpenAIWSLogValue(usageRaw, openAIWSLogValueMaxLen),
-				)
+			OnUsageParseFailure: func(failure openaiwsv2.UsageParseFailure) {
+				logOpenAIWSV2Passthrough("usage_parse_failed event_category=%s kind=%s usage_bytes=%d", failure.EventCategory, failure.Kind, failure.Bytes)
 			},
 			OnTurnComplete: func(turn openaiwsv2.RelayTurnResult) {
+				markers.Swap(nil).finish(turn.ClientWriteError != nil)
 				turnNo := int(completedTurns.Add(1))
 				if hooks != nil && hooks.TurnStarted != nil && !turn.StartedAt.IsZero() {
 					hooks.TurnStarted(turnNo, turn.StartedAt)
@@ -1492,7 +1552,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 					"relay_turn_completed account_id=%d turn=%d request_id=%s terminal_event=%s turn_requested_model=%s turn_upstream_model=%s duration_ms=%d first_token_ms=%d input_tokens=%d output_tokens=%d cache_read_tokens=%d",
 					account.ID,
 					turnNo,
-					truncateOpenAIWSLogValue(turnResult.RequestID, openAIWSIDValueMaxLen),
+					openAIWSIdentifierForLog(turnResult.RequestID, ctx),
 					truncateOpenAIWSLogValue(turn.TerminalEventType, openAIWSLogValueMaxLen),
 					truncateOpenAIWSLogValue(turnRequestModel, openAIWSLogValueMaxLen),
 					truncateOpenAIWSLogValue(turnUpstreamModel, openAIWSLogValueMaxLen),
@@ -1606,8 +1666,9 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 					if markOpenAIWSV2PassthroughCyberPolicy(c, payload) {
 						return nil
 					}
-					postOutputCtx := withOpenAIEncryptedContentTurnGuard(ctx, turnHasEncryptedContent.Load())
-					s.resilienceOpenAIWSFailedAfterOutput(postOutputCtx, account, int(completedTurns.Load())+1, eventType, payload, wroteDownstream, true)
+					turn := int(completedTurns.Load()) + 1
+					postOutputCtx := withOpenAIEncryptedContentTurnGuard(hooks.stickyTurnContext(ctx, turn), turnHasEncryptedContent.Load())
+					s.resilienceOpenAIWSFailedAfterOutput(postOutputCtx, account, turn, eventType, payload, wroteDownstream, true)
 				}
 				errCodeRaw, errTypeRaw, errMsgRaw := parseOpenAIWSErrorEventFields(payload)
 				isPreOutputRateLimit := eventType == "error" && !wroteDownstream && isOpenAIWSRateLimitError(errCodeRaw, errTypeRaw, errMsgRaw)
@@ -1621,12 +1682,13 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 					return nil
 				}
 				s.persistOpenAIWSRateLimitSignal(ctx, account, handshakeHeaders, payload, errCodeRaw, errTypeRaw, errMsgRaw, capturedSessionModel)
+				code, errType, diagnostic := summarizeOpenAIWSErrorEventFieldsFromRaw(opaquestate.DigesterFromContext(ctx), errCodeRaw, errTypeRaw, errMsgRaw)
 				logOpenAIWSV2Passthrough(
 					"relay_rate_limit_failover account_id=%d err_code=%s err_type=%s err_message=%s",
 					account.ID,
-					truncateOpenAIWSLogValue(errCodeRaw, openAIWSLogValueMaxLen),
-					truncateOpenAIWSLogValue(errTypeRaw, openAIWSLogValueMaxLen),
-					truncateOpenAIWSLogValue(errMsgRaw, openAIWSLogValueMaxLen),
+					code,
+					errType,
+					diagnostic,
 				)
 				if completedTurns.Load() > 0 {
 					return NewOpenAIWSClientCloseError(
@@ -1711,12 +1773,15 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 	observer := qualityObserver.Load()
 	observer.finishTierRefusal()
 	observer.attachTierEvidence(result)
+	// A matcher left after the relay exits never had its terminal callback.
+	// Settle it before the fallback AfterTurn callbacks can seal the record.
+	markers.Swap(nil).finish(true)
 	turnCount := int(completedTurns.Load())
 	if relayExit == nil {
 		logOpenAIWSV2Passthrough(
 			"relay_completed account_id=%d request_id=%s terminal_event=%s duration_ms=%d c2u_frames=%d u2c_frames=%d dropped_frames=%d turns=%d",
 			account.ID,
-			truncateOpenAIWSLogValue(result.RequestID, openAIWSIDValueMaxLen),
+			openAIWSIdentifierForLog(result.RequestID, ctx),
 			truncateOpenAIWSLogValue(relayResult.TerminalEventType, openAIWSLogValueMaxLen),
 			result.Duration.Milliseconds(),
 			relayResult.ClientToUpstreamFrames,

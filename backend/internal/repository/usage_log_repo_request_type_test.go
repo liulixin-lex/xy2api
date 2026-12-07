@@ -145,6 +145,7 @@ func TestUsageLogRepositoryCreateSyncRequestTypeAndLegacyFields(t *testing.T) {
 			nil,              // collab_observation
 			nil,              // metering_adjustment
 			nil,              // supplier_cost_estimate
+			nil,              // opaque_state
 		).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "created_at"}).AddRow(int64(99), createdAt))
 
@@ -282,6 +283,7 @@ func TestUsageLogRepositoryCreate_PersistsServiceTier(t *testing.T) {
 			nil,              // collab_observation
 			nil,              // metering_adjustment
 			nil,              // supplier_cost_estimate
+			nil,              // opaque_state
 		).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "created_at"}).AddRow(int64(100), createdAt))
 
@@ -1088,6 +1090,7 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			[]byte(nil),       // collab_observation
 			[]byte(nil),       // metering_adjustment
 			sql.NullFloat64{}, // supplier_cost_estimate
+			[]byte(nil),       // opaque_state
 		}})
 		require.NoError(t, err)
 		require.Equal(t, 2, log.ImageCount)
@@ -1210,6 +1213,7 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			[]byte(nil),       // collab_observation
 			[]byte(nil),       // metering_adjustment
 			sql.NullFloat64{}, // supplier_cost_estimate
+			[]byte(nil),       // opaque_state
 		}})
 		require.NoError(t, err)
 		require.NotNil(t, log.ServiceTier)
@@ -1315,6 +1319,7 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			[]byte(nil),       // collab_observation
 			[]byte(nil),       // metering_adjustment
 			sql.NullFloat64{}, // supplier_cost_estimate
+			[]byte(nil),       // opaque_state
 		}})
 		require.NoError(t, err)
 		require.NotNil(t, log.ServiceTier)
@@ -1422,6 +1427,7 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			[]byte(nil),                              // collab_observation
 			[]byte(nil),                              // metering_adjustment
 			sql.NullFloat64{},                        // supplier_cost_estimate
+			[]byte(nil),                              // opaque_state
 		}})
 		require.NoError(t, err)
 		require.NotNil(t, log.ServiceTier)

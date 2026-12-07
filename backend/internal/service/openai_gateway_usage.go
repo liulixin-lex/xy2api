@@ -544,6 +544,8 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	if resilienceUndeliveredUsage(ctx, usageLog, cost, accountRateMultiplier) {
 		return nil
 	}
+	// The row is decided: billing exports the turn's opaque-state record.
+	applyGatewayOpaqueState(ctx, usageLog)
 	var meteringAdjustments []meteringAdjustmentKind
 	if usageLog.ActualCost != settledActual {
 		meteringAdjustments = append(meteringAdjustments, meteringAdjustmentKind{Kind: "legacy_undelivered_abuse"})

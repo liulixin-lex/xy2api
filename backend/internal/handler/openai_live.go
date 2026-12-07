@@ -22,36 +22,36 @@ import (
 func (h *OpenAIGatewayHandler) Live(c *gin.Context) {
 	apiKey, ok := middleware2.GetAPIKeyFromContext(c)
 	if !ok {
-		h.errorResponse(c, http.StatusUnauthorized, "authentication_error", "Invalid API key")
+		h.errorResponse(c, http.StatusUnauthorized, "authentication_error", service.MarkOpsGatewayTerminalError(c, "Invalid API key"))
 		return
 	}
 	subject, ok := middleware2.GetAuthSubjectFromContext(c)
 	if !ok {
-		h.errorResponse(c, http.StatusInternalServerError, "api_error", "User context not found")
+		h.errorResponse(c, http.StatusInternalServerError, "api_error", service.MarkOpsGatewayTerminalError(c, "User context not found"))
 		return
 	}
 	if apiKey.Group == nil || (apiKey.Group.Platform != service.PlatformOpenAI && apiKey.Group.Platform != service.PlatformComposite) {
-		h.errorResponse(c, http.StatusNotFound, "not_found_error", "Live is not supported for this platform")
+		h.errorResponse(c, http.StatusNotFound, "not_found_error", service.MarkOpsGatewayTerminalError(c, "Live is not supported for this platform"))
 		return
 	}
 	if !liveEnabledForAPIKey(service.BillingAPIKey(c.Request.Context(), apiKey)) {
-		h.errorResponse(c, http.StatusForbidden, "permission_error", "Live is not enabled for this group")
+		h.errorResponse(c, http.StatusForbidden, "permission_error", service.MarkOpsGatewayTerminalError(c, "Live is not enabled for this group"))
 		return
 	}
 	request, err := parseLiveCallRequest(c)
 	if err != nil {
-		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", err.Error())
+		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", service.MarkOpsGatewayTerminalError(c, err.Error()))
 		return
 	}
 	model := strings.TrimSpace(gjson.GetBytes(request.Session, "model").String())
 	if !compositeTargetPlatformAllowed(c, apiKey, model, service.PlatformOpenAI) {
-		h.errorResponse(c, http.StatusNotFound, "not_found_error", "Live only supports OpenAI models for Composite groups")
+		h.errorResponse(c, http.StatusNotFound, "not_found_error", service.MarkOpsGatewayTerminalError(c, "Live only supports OpenAI models for Composite groups"))
 		return
 	}
 	if upstreamModel, ok := service.ResolvedUpstreamModelFromContext(c.Request.Context()); ok && upstreamModel != model {
 		rewrittenSession, rewriteErr := sjson.SetBytes(request.Session, "model", upstreamModel)
 		if rewriteErr != nil {
-			h.errorResponse(c, http.StatusInternalServerError, "api_error", "Failed to apply Composite model route")
+			h.errorResponse(c, http.StatusInternalServerError, "api_error", service.MarkOpsGatewayTerminalError(c, "Failed to apply Composite model route"))
 			return
 		}
 		request.Session = rewrittenSession
@@ -78,7 +78,7 @@ func (h *OpenAIGatewayHandler) Live(c *gin.Context) {
 
 	subscription, _ := middleware2.GetSubscriptionFromContext(c)
 	if h.billingCacheService == nil {
-		h.errorResponse(c, http.StatusServiceUnavailable, "api_error", "Billing service unavailable")
+		h.errorResponse(c, http.StatusServiceUnavailable, "api_error", service.MarkOpsGatewayTerminalError(c, "Billing service unavailable"))
 		return
 	}
 	if err := h.billingCacheService.CheckBillingEligibility(
@@ -89,7 +89,7 @@ func (h *OpenAIGatewayHandler) Live(c *gin.Context) {
 		subscription,
 		service.QuotaPlatform(c.Request.Context(), apiKey),
 	); err != nil {
-		status, code, message, retryAfter := billingErrorDetails(err)
+		status, code, message, retryAfter := billingErrorDetails(c, err)
 		if retryAfter > 0 {
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
 		}
@@ -103,12 +103,12 @@ func (h *OpenAIGatewayHandler) Live(c *gin.Context) {
 		subject.Concurrency,
 	)
 	if err != nil {
-		h.errorResponse(c, http.StatusServiceUnavailable, "api_error", "Live concurrency unavailable")
+		h.errorResponse(c, http.StatusServiceUnavailable, "api_error", service.MarkOpsGatewayTerminalError(c, "Live concurrency unavailable"))
 		return
 	}
 	if !acquired {
 		applyConcurrencyRetryHint(c, http.StatusTooManyRequests, gatewayConcurrencyLimitCode)
-		h.errorResponse(c, http.StatusTooManyRequests, "rate_limit_error", "Live concurrency limit reached")
+		h.errorResponse(c, http.StatusTooManyRequests, "rate_limit_error", service.MarkOpsGatewayTerminalError(c, "Live concurrency limit reached"))
 		return
 	}
 	defer userRelease()
@@ -182,9 +182,9 @@ func (h *OpenAIGatewayHandler) writeLiveCreateError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, service.ErrLiveConcurrencyFull):
 		applyConcurrencyRetryHint(c, http.StatusTooManyRequests, gatewayConcurrencyLimitCode)
-		h.errorResponse(c, http.StatusTooManyRequests, "rate_limit_error", "Live concurrency limit reached")
+		h.errorResponse(c, http.StatusTooManyRequests, "rate_limit_error", service.MarkOpsGatewayTerminalError(c, "Live concurrency limit reached"))
 	case errors.Is(err, service.ErrLiveUnavailable):
-		h.errorResponse(c, http.StatusServiceUnavailable, "api_error", "Live is unavailable")
+		h.errorResponse(c, http.StatusServiceUnavailable, "api_error", service.MarkOpsGatewayTerminalError(c, "Live is unavailable"))
 	default:
 		var attestationErr *service.LiveAttestationUnavailableError
 		if errors.As(err, &attestationErr) {
@@ -193,26 +193,26 @@ func (h *OpenAIGatewayHandler) writeLiveCreateError(c *gin.Context, err error) {
 		}
 		var upstreamErr *service.UpstreamFailoverError
 		if errors.As(err, &upstreamErr) && upstreamErr.StatusCode >= 400 && upstreamErr.StatusCode < 500 {
-			h.errorResponse(c, upstreamErr.StatusCode, "invalid_request_error", "Live upstream rejected the request")
+			h.errorResponse(c, upstreamErr.StatusCode, "invalid_request_error", service.MarkOpsGatewayTerminalError(c, "Live upstream rejected the request"))
 			return
 		}
-		h.errorResponse(c, http.StatusBadGateway, "api_error", "Live upstream request failed")
+		h.errorResponse(c, http.StatusBadGateway, "api_error", service.MarkOpsGatewayTerminalError(c, "Live upstream request failed"))
 	}
 }
 
 func (h *OpenAIGatewayHandler) LiveSideband(c *gin.Context) {
 	apiKey, ok := middleware2.GetAPIKeyFromContext(c)
 	if !ok {
-		h.errorResponse(c, http.StatusUnauthorized, "authentication_error", "Invalid API key")
+		h.errorResponse(c, http.StatusUnauthorized, "authentication_error", service.MarkOpsGatewayTerminalError(c, "Invalid API key"))
 		return
 	}
 	subject, ok := middleware2.GetAuthSubjectFromContext(c)
 	if !ok {
-		h.errorResponse(c, http.StatusInternalServerError, "api_error", "User context not found")
+		h.errorResponse(c, http.StatusInternalServerError, "api_error", service.MarkOpsGatewayTerminalError(c, "User context not found"))
 		return
 	}
 	if !liveEnabledForAPIKey(service.BillingAPIKey(c.Request.Context(), apiKey)) {
-		h.errorResponse(c, http.StatusForbidden, "permission_error", "Live is not enabled for this group")
+		h.errorResponse(c, http.StatusForbidden, "permission_error", service.MarkOpsGatewayTerminalError(c, "Live is not enabled for this group"))
 		return
 	}
 	// xy2api resilience: the call belongs to the group it was made for,
@@ -225,10 +225,10 @@ func (h *OpenAIGatewayHandler) LiveSideband(c *gin.Context) {
 	record, err := h.gatewayService.GetLiveCallForIdentity(c.Request.Context(), c.Param("call_id"), identity)
 	if err != nil {
 		if errors.Is(err, service.ErrLiveIdentityMismatch) {
-			h.errorResponse(c, http.StatusForbidden, "permission_error", "Live call belongs to another identity")
+			h.errorResponse(c, http.StatusForbidden, "permission_error", service.MarkOpsGatewayTerminalError(c, "Live call belongs to another identity"))
 			return
 		}
-		h.errorResponse(c, http.StatusNotFound, "not_found_error", "Live call not found")
+		h.errorResponse(c, http.StatusNotFound, "not_found_error", service.MarkOpsGatewayTerminalError(c, "Live call not found"))
 		return
 	}
 	downstream, err := coderws.Accept(c.Writer, c.Request, &coderws.AcceptOptions{

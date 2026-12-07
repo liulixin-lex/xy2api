@@ -98,16 +98,16 @@ func TestSelectionWSTouchHandoff(t *testing.T) {
 	}
 }
 
-type reviewBindPanic struct{ GatewayCache }
+type reviewBindPanic struct{ stubGatewayCache }
 
-func (reviewBindPanic) SetSessionAccountID(context.Context, int64, string, int64, time.Duration) error {
+func (*reviewBindPanic) CommitSessionBinding(context.Context, int64, string, StickySessionBinding, int64, time.Duration, BindingCommitOptions) (BindingCommitResult, error) {
 	panic("bind-before-handler")
 }
 func TestSelectionGeminiServiceBindPanic(t *testing.T) {
 	a := selectionFixtureAccount(1, 1)
 	a.Platform = PlatformGemini
 	var acquired, released []int64
-	s := &GatewayService{cfg: testConfig(), cache: reviewBindPanic{}, concurrencyService: NewConcurrencyService(schedulerTestConcurrencyCache{acquiredIDs: &acquired, releasedIDs: &released})}
+	s := &GatewayService{cfg: testConfig(), cache: &reviewBindPanic{}, concurrencyService: NewConcurrencyService(schedulerTestConcurrencyCache{acquiredIDs: &acquired, releasedIDs: &released})}
 	require.PanicsWithValue(t, "bind-before-handler", func() {
 		_, _, _ = s.tryAcquireByLegacyOrder(selectionReviewContext(), []*Account{&a}, ptrInt64Selection(7), "session", "gemini-2.5-flash", false)
 	})

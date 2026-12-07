@@ -11,22 +11,30 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/apicompat"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
 	"github.com/liulixin-lex/xy2api/internal/pkg/openai"
 	"github.com/liulixin-lex/xy2api/internal/pkg/openai_compat"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"github.com/tidwall/gjson"
 	"go.uber.org/zap"
 )
 
 // Forward forwards request to OpenAI API
 func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, account *Account, body []byte) (result *OpenAIForwardResult, forwardErr error) {
+	// This account attempt's dispatch state (observation only).
+	ctx = withOpaqueAttempt(ctx, account)
+	defer startOpaqueMarkerHTTP(ctx, c, body, s.opaqueMarkerAlert(ctx, account))(&forwardErr)
+	shadow := resilience.OpaqueClassifierTurnFrom(ctx)
 	if err := s.CheckBackgroundAccount(c, account); err != nil {
 		WriteBackgroundError(c, err)
 		return nil, err
 	}
-	if request := openAICollabRequestFrom(ctx); request != nil {
+	single := collabSingleAttemptFrom(ctx)
+	collabRequest := openAICollabRequestFrom(ctx)
+	if request := collabRequest; request != nil {
 		request.gateway = s
 		defer request.sealSend()
 	}
@@ -229,6 +237,9 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	}
 	passthroughEnabled := account.IsOpenAIPassthroughEnabled()
 	compactPath := isOpenAIResponsesCompactPath(c)
+	if request := collabRequest; request != nil && request.coverage != nil {
+		request.coverage.route(c, account, validationModel, wsDecision.Transport, passthroughEnabled, compactPath, !legacyUsesNativeResponses)
+	}
 	if shouldFlattenOpenAIResponsesNamespaces(account, wsDecision.Transport, passthroughEnabled, compactPath) {
 		body, err = flattenOpenAIResponsesNamespaces(c, body)
 		if err != nil {
@@ -284,6 +295,9 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		if normalized, changed, normalizeErr := normalizeOpenAIAPIKeyStoreFalseReasoningReplay(body, isOpenAIResponsesCompactPath(c)); normalizeErr != nil {
 			return nil, normalizeErr
 		} else if changed {
+			// The step changed this body (1: applied; its items are not
+			// counted, which would read the body again).
+			noteOpaquePre(ctx, opaquestate.PreStoreFalseNormalize, 1)
 			body = normalized
 			originalBody = normalized
 		}
@@ -298,7 +312,11 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	if account.IsOpenCodeGo() && IsOpenCodeUnsupportedModel(routingModel) {
 		return nil, writeOpenCodeUnsupportedModelError(c, false, routingModel)
 	}
-	switch s.resolveUpstreamProtocolFor(ctx, account, APIProtocolResponses, routingModel) {
+	upstreamProtocol := s.resolveUpstreamProtocolFor(ctx, account, APIProtocolResponses, routingModel)
+	if single != nil && (upstreamProtocol != APIProtocolResponses || wsDecision.Transport != OpenAIUpstreamTransportHTTPSSE || passthroughEnabled) {
+		return nil, errCollabSingleUnavailable
+	}
+	switch upstreamProtocol {
 	case APIProtocolAnthropic:
 		// Responses 客户端 × Anthropic 上游：转成 Anthropic 请求走原生端点。不能落到
 		// raw-CC 分支——其 URL 构造会把 anthropic base 当 CC base 用。
@@ -841,13 +859,13 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	// 阻断同一失效密文随客户端历史在每一轮重复触发"被拒→剥离→重试/重连"。
 	// lineage 会话键统一按进场形态的 body 派生：后续重试可能改写 body，
 	// 延迟计算会与下一请求的进场键漂移。
-	lineageGroupID := getOpenAIGroupIDFromContext(c)
+	lineageGroup := encryptedLineageGroupFrom(c)
 	lineageEntryBody := body
 	lineageSessionHash := ""
 	credentialVersion := ""
 	if stateStore := s.getOpenAIWSStateStore(); wsDecision.Transport == OpenAIUpstreamTransportResponsesWebsocketV2 && stateStore != nil && stateStore.HasAnySessionInvalidEncryptedContent() {
 		lineageSessionHash = s.GenerateSessionHash(c, body)
-		if invalidDigests := stateStore.GetSessionInvalidEncryptedContentDigests(lineageGroupID, lineageSessionHash); len(invalidDigests) > 0 {
+		if invalidDigests := stateStore.GetSessionInvalidEncryptedContentDigests(lineageGroup, lineageSessionHash); len(invalidDigests) > 0 {
 			strippedBody, strippedCount := s.stripSessionInvalidEncryptedContentLogged(
 				body, invalidDigests, "invalid_encrypted_lineage_strip", account.ID, 0,
 			)
@@ -859,7 +877,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		}
 	}
 	markEncryptedLineage := func(digests []string) {
-		s.markHTTPInvalidEncryptedContent(lineageGroupID, lineageSessionHash, account.ID, credentialVersion, digests)
+		s.markHTTPInvalidEncryptedContent(lineageGroup, lineageSessionHash, account.ID, credentialVersion, digests)
 	}
 	imageBillingModel := ""
 	imageSizeTier := ""
@@ -893,7 +911,8 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			lineageSessionHash = lineage.session
 		}
 		if resilience.CollabAttemptFrom(ctx).AccountEffectsAllowed() {
-			if stripped, count := s.stripHTTPInvalidEncryptedContent(body, lineageGroupID, lineageSessionHash, account.ID, credentialVersion); count > 0 {
+			if stripped, count := s.stripHTTPInvalidEncryptedContentWithProtection(body, lineageGroup, lineageSessionHash, account.ID, credentialVersion, resilience.CompactionProtectionEnabled(ctx)); count > 0 {
+				noteOpaquePre(ctx, opaquestate.PreNegativeHit, count)
 				body, requestView, reqBody = stripped, newOpenAIRequestView(stripped), nil
 			}
 		}
@@ -958,7 +977,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 				"reconnect_prev_response_recovery account_id=%d attempt=%d action=drop_previous_response_id retry=1 previous_response_id=%s previous_response_id_kind=%s",
 				account.ID,
 				attempt,
-				truncateOpenAIWSLogValue(previousResponseID, openAIWSIDValueMaxLen),
+				openAIWSIdentifierForLog(previousResponseID, ctx),
 				normalizeOpenAIWSLogValue(ClassifyOpenAIPreviousResponseIDKind(previousResponseID)),
 			)
 			return true
@@ -984,7 +1003,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 				if lineageSessionHash == "" {
 					lineageSessionHash = s.GenerateSessionHash(c, lineageEntryBody)
 				}
-				s.markOpenAIWSInvalidEncryptedContentLineage(lineageGroupID, lineageSessionHash, invalidDigests)
+				s.markOpenAIWSInvalidEncryptedContentLineage(lineageGroup, lineageSessionHash, invalidDigests)
 			}
 			previousResponseID := openAIWSPayloadString(wsReqBody, "previous_response_id")
 			hasFunctionCallOutput := HasFunctionCallOutput(wsReqBody)
@@ -994,7 +1013,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 				account.ID,
 				attempt,
 				previousResponseID != "",
-				truncateOpenAIWSLogValue(previousResponseID, openAIWSIDValueMaxLen),
+				openAIWSIdentifierForLog(previousResponseID, ctx),
 				normalizeOpenAIWSLogValue(ClassifyOpenAIPreviousResponseIDKind(previousResponseID)),
 				hasFunctionCallOutput,
 				false,
@@ -1115,7 +1134,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			}
 			requestID := ""
 			if wsResult != nil {
-				requestID = strings.TrimSpace(wsResult.RequestID)
+				requestID = openAIWSIdentifierForLog(wsResult.RequestID, ctx)
 			}
 			logOpenAIWSModeDebug(
 				"forward_succeeded account_id=%d request_id=%s stream=%v has_first_token_ms=%v first_token_ms=%d ws_attempts=%d",
@@ -1142,8 +1161,12 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	}
 
 	// Native Responses HTTP only; each attempt freezes its own restore plan.
-	collabEligible := openAICollaborationEligible(c, account, upstreamModel, wsDecision.Transport, passthroughEnabled, compactPath, compatMessagesBridge)
+	collabSkip := openAICollaborationSkip(c, account, upstreamModel, wsDecision.Transport, passthroughEnabled, compactPath, compatMessagesBridge)
+	collabEligible := collabSkip.IsZero()
 	collabBody, collabAttempt := armOpenAICollaboration(c, body, upstreamModel, !collabRawBlocked && collabEligible)
+	if request := collabRequest; request != nil && request.coverage != nil {
+		request.coverage.decision(collabSkip)
+	}
 	// Raw conflicts stay visible as conflict for eligible traffic instead of a generic exclusion.
 	if collabAttempt != nil && collabEligible && collabRawConflict {
 		collabAttempt.outcome, collabAttempt.eligibilitySource = codexCollabConflict, "account"
@@ -1192,6 +1215,9 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	requestRepair.m3 = s.armOpenAIM3(c, account, body, credentialVersion)
 	replayAttempt := false
 	for {
+		if single != nil && single.used {
+			return nil, errCollabSingleUnavailable
+		}
 		if replayAttempt {
 			ResumeCommittedPreOutputKeepalive(c, time.Duration(resilience.Current().Keepalive.IntervalSeconds)*time.Second)
 		}
@@ -1272,7 +1298,22 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			}
 			return nil, err
 		}
+		if single != nil && !single.prepare(ctx, account, upstreamReq) {
+			if headerGuard != nil {
+				headerGuard.close()
+			}
+			return nil, errCollabSingleUnavailable
+		}
 		resp, err := s.sendSchedHTTP(ctx, account, upstreamReq, proxyURL, body, reqStream, &schedCapture)
+		if single != nil && (err != nil || resp == nil || resp.StatusCode != http.StatusOK || isEventStreamResponse(resp.Header)) {
+			if resp != nil && resp.Body != nil {
+				_ = resp.Body.Close()
+			}
+			if headerGuard != nil {
+				headerGuard.close()
+			}
+			return nil, errCollabSingleUnavailable
+		}
 		beginOpenAICollabRestoration(c, true)
 		fcoCompat.dispatched(ctx, account, resp)
 		noteOpenAIRequestRepairResent(ctx, c, account)
@@ -1354,8 +1395,14 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			encryptedErrorPayload := respBody
 			respBody = s.redactAgentIdentitySensitiveBody(ctx, account, respBody)
 			resp.Body = io.NopCloser(bytes.NewReader(respBody))
-			if (resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusBadGateway) && isHTTPReasoningEncryptedRejection(body, encryptedErrorPayload, upstreamMsg) {
-				plan, ok := planHTTPEncryptedContentRepair(ctx, c, account, requestRepair, body, encryptedErrorPayload)
+			legacyOpaque := (resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusBadGateway) && isHTTPReasoningEncryptedRejection(body, encryptedErrorPayload, upstreamMsg)
+			observeOpenAIHTTPRejection(shadow, account, resp, upstreamReq, encryptedErrorPayload, legacyOpaque)
+			if legacyOpaque {
+				recordOpenAIEncryptedRejection(ctx, account, encryptedErrorPayload, resp.StatusCode, opaquestate.CarrierHTTP, opaquestate.DeliveryNone)
+				plan, ok, err := s.planCheckpointAwareHTTPRepair(ctx, c, account, requestRepair, body, encryptedErrorPayload, openAIRouteNativeHTTP)
+				if err != nil {
+					return nil, err
+				}
 				if ok {
 					markEncryptedLineage(plan.Digests)
 					body, requestView, reqBody = plan.Next, newOpenAIRequestView(plan.Next), nil
@@ -1365,6 +1412,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 						zap.Int64("account_id", account.ID), zap.String("kind", resilience.ReasonEncryptedContent), zap.String("form", "http"))
 					continue
 				}
+				openAICheckpointAtTerminal(ctx, c, account, body, encryptedErrorPayload, plan.Selected, false, openAIRouteNativeHTTP)
 				rejection := newOpenAIEncryptedContentRejection(ctx, c, account, body, encryptedErrorPayload, plan.Selected)
 				captureOpenAIStateRejection(c, account, encryptedErrorPayload, upstreamMsg, "native_http", false, body)
 				writeOpenAIEncryptedContentRejection(c, openAIHTTPErrorProtocol(c), rejection)
@@ -1398,7 +1446,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 				logger.LegacyPrintf(
 					"service.openai_gateway",
 					"[OpenAI] Retrying explicit compact request once with fallback model (account: %s, from: %s, to: %s, upstream_code: %s)",
-					account.Name, fromModel, fallbackModel, upstreamCode,
+					account.Name, fromModel, fallbackModel, logredact.OpaqueCode(upstreamCode, opaquestate.DigesterFromContext(ctx)),
 				)
 				continue
 			}
@@ -1424,11 +1472,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			if s.shouldFailoverOpenAIUpstreamResponse(account, resp.StatusCode, upstreamMsg, respBody) {
 				upstreamDetail := ""
 				if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-					maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-					if maxBytes <= 0 {
-						maxBytes = 2048
-					}
-					upstreamDetail = truncateString(string(respBody), maxBytes)
+					upstreamDetail = string(respBody)
 				}
 				appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 					ProxyID:            opsUpstreamProxyID(account),
@@ -1441,6 +1485,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 					UpstreamRequestID:  resp.Header.Get("x-request-id"),
 					Kind:               "failover",
 					Message:            upstreamMsg,
+					ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 					Detail:             upstreamDetail,
 				})
 
@@ -1806,7 +1851,11 @@ func (s *OpenAIGatewayService) buildUpstreamRequestWithBody(ctx context.Context,
 	if err := validateOpenAIHTTPParentRoute(ctx, c, account, wire, gjson.GetBytes(wire, "model").String()); err != nil {
 		return nil, nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, bytes.NewReader(wire))
+	// Identity rotation, GPT-5.5 Lite compatibility, function-output rewrites
+	// and conversion replays may still replace this request's body after it
+	// is built: the dispatch registers nothing and keeps only its send count
+	// and transport facts.
+	req, err := http.NewRequestWithContext(resilience.PlanUnregisteredDispatch(ctx), http.MethodPost, targetURL, bytes.NewReader(wire))
 	if err != nil {
 		return nil, nil, err
 	}

@@ -37,10 +37,16 @@ func (c *selectionBoardLoads) GetAccountsLoadBatch(context.Context, []AccountWit
 }
 
 type selectionBoardBindings struct {
-	GatewayCache
+	stubGatewayCache
 	*selectionBindingFake
 }
 
+func (c *selectionBoardBindings) GetSessionBinding(ctx context.Context, g int64, k string) (StickySessionBinding, error) {
+	return c.selectionBindingFake.GetSessionBinding(ctx, g, k)
+}
+func (c *selectionBoardBindings) CommitSessionBinding(ctx context.Context, g int64, k string, e StickySessionBinding, id int64, ttl time.Duration, o BindingCommitOptions) (BindingCommitResult, error) {
+	return c.selectionBindingFake.CommitSessionBinding(ctx, g, k, e, id, ttl, o)
+}
 func TestSchedBoardOrderAdmissionAndNoMutation(t *testing.T) {
 	now := time.Now()
 	future := now.Add(time.Hour)

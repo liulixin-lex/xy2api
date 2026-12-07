@@ -126,10 +126,12 @@ func TestBudgetDeadlineConsumerASTU10(t *testing.T) {
 			"internal/service/openai_gateway_chat_completions.go:OpenAIGatewayService.forwardAsChatCompletions": 1,
 		},
 		"ConsumeInPlaceRetry": {
+			// A terminal original consumes the same parent allowance at the final send boundary.
+			"internal/service/openai_collab_single_send.go:collabSingleAttempt.prepare":                         1,
 			"internal/service/openai_conversion_retry.go:OpenAIGatewayService.StartOpenAIConversionRetry":       1,
 			"internal/service/openai_fco_compat_runtime.go:openAIFCOCompatAttempt.afterHTTP":                    1,
 			"internal/service/antigravity_gateway_retry.go:AntigravityGatewayService.antigravityRetryLoop":      3,
-			"internal/service/openai_encrypted_content_http.go:planHTTPEncryptedContentRepair":                  1,
+			"internal/service/openai_encrypted_content_http.go:consumeHTTPEncryptedRepair":                      1,
 			"internal/service/openai_messages_continuation.go:resilienceContinuationReplayAllowed":              1,
 			"internal/service/resilience_budget.go:resilienceInServiceRetryAllowed":                             1,
 			"internal/service/resilience_request_repair_replay.go:newOpenAIRejectedFieldRepairSignal":           1,
@@ -143,6 +145,10 @@ func TestBudgetDeadlineConsumerASTU10(t *testing.T) {
 			"internal/service/gemini_messages_compat_service.go:geminiInPlaceRetryAllowed": 1,
 		},
 		"AdmissionRemaining": {
+			// The checkpoint policy checks slack before spending a grant or refreshing notice state.
+			"internal/service/openai_compaction_notice.go:OpenAIGatewayService.finishCompactionRejection": 1,
+			// The optional Claude resend installs a fresh guard bounded by this deadline.
+			"internal/service/gateway_claude_late_signature.go:GatewayService.tryClaudeLateSignature": 1,
 			// Explicit upstream hints must fit in admission slack, preserving the real retry boundary.
 			"internal/service/gemini_cooldown.go:geminiRetryFits":             1,
 			"internal/handler/resilience_budget.go:resilienceSlotWaitTimeout": 1,
@@ -153,6 +159,8 @@ func TestBudgetDeadlineConsumerASTU10(t *testing.T) {
 			"internal/service/gemini_messages_compat_service.go:sleepGeminiBackoffCtx": 1,
 		},
 		"Remaining": {
+			// After the saved terminal error there is no pending baseline send to reserve.
+			"internal/handler/collab_single_send.go:OpenAIGatewayHandler.rescueCollabOriginal": 1,
 			// Optional collaboration steps bound themselves to the slack beyond the existing repair budget.
 			"internal/handler/collab_borrow_wiring.go:OpenAIGatewayHandler.tryCollabBorrow": 1,
 			"internal/handler/collab_lossless.go:OpenAIGatewayHandler.armCollabLossless":    1,

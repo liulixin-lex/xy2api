@@ -233,13 +233,9 @@ type stickyDeleteFailureCache struct {
 	deleteAttempts int
 }
 
-func (c *stickyDeleteFailureCache) DeleteSessionAccountIDIfOwner(context.Context, int64, string, int64) error {
+func (c *stickyDeleteFailureCache) DeleteSessionBinding(context.Context, int64, string, StickySessionBinding) (bool, error) {
 	c.deleteAttempts++
-	return errors.New("cache deletion failed")
-}
-
-func (c *stickyDeleteFailureCache) DeleteSessionAccountIDIfOwnerAndReport(ctx context.Context, groupID int64, session string, owner int64) (bool, error) {
-	return false, c.DeleteSessionAccountIDIfOwner(ctx, groupID, session, owner)
+	return false, errors.New("cache deletion failed")
 }
 
 func TestResilienceOpenAILoadBatchStickyDeleteFailureIsInfo(t *testing.T) {

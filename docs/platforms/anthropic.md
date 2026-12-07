@@ -151,7 +151,7 @@ Cline、Cherry Studio、new-api 中转、OpenAI SDK 等客户端使用同一个 
 
 Fable 5.2、Mythos 5.2 与 5.5 相同：`/v1/chat/completions`、`/v1/responses` 历史中网关先前返回的已签名 thinking 会发回上游；没有签名的 thinking 照旧处理。
 
-兼容账号对 thinking 签名历史的处理与普通 API Key 账号完全相同。
+兼容账号对 thinking 签名历史的处理与普通 API Key 账号完全相同。常规 Messages 转发开启 thinking 时，首发过滤按 `data` 是否为非空字符串校验 assistant 历史中的 `redacted_thinking`。例如 Sonnet 4.6 工具轮的有效块会按原顺序随 `tool_use` 发出。
 
 经 OpenAI 分组的 `/v1/messages` 转为 Responses 时，历史 thinking 签名的过滤见 [OpenAI](openai.md#claude-code-与-opencode)。
 
@@ -165,7 +165,9 @@ Fable 5.2、Mythos 5.2 与 5.5 相同：`/v1/chat/completions`、`/v1/responses`
 
 #### 签名重试
 
-兼容账号上的签名类 400 与普通 API Key 账号一样，沿用「设置 → 网关服务 → 请求整流器」中的「API Key 签名整流」开关（需同时开启请求整流器总开关）：开启时，网关去掉历史中的 thinking 后重试一次。
+上游返回认证或请求签名错误（例如 SigV4 签名过期）时，Messages 和 token 计数都按各自的上游错误流程处理，即使报文命中了自定义的 `signature` 关键词也会跳过 thinking 整流。
+
+兼容账号上的 thinking 签名类 400 与普通 API Key 账号一样，沿用「设置 → 网关服务 → 请求整流器」中的「API Key 签名整流」开关（需同时开启请求整流器总开关）：开启时，网关去掉历史中的 thinking 后重试一次。
 
 | 项 | 说明 |
 |---|---|
@@ -181,7 +183,7 @@ Fable 5.2、Mythos 5.2 与 5.5 相同：`/v1/chat/completions`、`/v1/responses`
 | 步骤 | 请求 | 通过条件 |
 |---|---|---|
 | 第 1 步 `adapted_turn` | 开启 thinking（Claude 4.6 及以后为 adaptive、effort `high`，更早的模型为 enabled、`budget_tokens` 1024），提供一个无参数工具并要求调用 | 响应完整结束，并返回带签名的 thinking |
-| 第 2 步 `signed_continuation` | 带上第 1 步完整的 assistant 内容（含 thinking 签名）与工具结果继续；模型没有调用工具时，改为带完整 assistant 内容的普通追问 | 响应完整结束 |
+| 第 2 步 `signed_continuation` | 带上第 1 步完整的 assistant 内容（含 thinking 签名）与工具结果继续；模型没有调用工具时，改为带完整 assistant 内容的普通追问 | 响应完整结束，且第 1 步调用了工具（只有进行中的工具轮才要求原样带回签名）、上游没有报告改写输入（`input_transformations`）。通过只说明上游接受了带签名的历史，不证明它用到了签名块 |
 
 失败时测试停在该步，并显示错误原文：
 
@@ -193,6 +195,8 @@ Fable 5.2、Mythos 5.2 与 5.5 相同：`/v1/chat/completions`、`/v1/responses`
 | 第 1 步 `the model did not return thinking in this turn` | 模型这次没有思考，或上游不返回 thinking | 重试；反复出现时不要开放该模型 |
 | 第 1 步 `model returned thinking without signed history` | thinking 没有签名，后续轮次无法续接 | 不要开放该模型 |
 | 第 2 步 `API returned <状态码>: …` | 上游不接受它自己刚返回的签名历史，多轮 thinking 对话会失败 | 不要开放该模型 |
+| 第 2 步 `the model made no tool call, …` | 模型这次没调用工具，续接没有经过进行中的工具轮，无法说明签名历史可用 | 重试 |
+| 第 2 步 `the upstream reported input transformations, …` | 上游报告改写了带回的历史，签名块没有按原样使用 | 不要开放该模型，或与上游确认 |
 | 任一步 `upstream diagnostic error: …` | 上游在流中返回了错误事件 | 按错误原文处理 |
 | 任一步 `request failed: …`，或流不完整（如 `compatibility diagnostic ended without a complete Anthropic terminal event`） | 连不上上游、上游断流或 SSE 不完整 | 重试；持续出现时检查上游与代理 |
 

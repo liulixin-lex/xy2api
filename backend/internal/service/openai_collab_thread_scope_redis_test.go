@@ -53,14 +53,37 @@ func RunCollabScopeRegressions(t *testing.T, cache GatewayCache, store Resilienc
 						require.NoError(t, cache.SetSessionAccountID(ctx, 7, alias, 2, time.Minute))
 						before = operations()
 						require.NoError(t, f.svc.refreshStickySessionTTL(ctx, ptrInt64Selection(7), session, time.Hour, 1))
-						counts = append(counts, operations()-before)
-						f.loads.acquireResults = map[int64]bool{1: true, 2: false}
+						if migration == 0 {
+							// With no alias identity, both paths recreate owner 1.
+							// The independent alias must retain its owner and TTL.
+							key := primary
+							if b != nil {
+								key = b.key
+							}
+							reader, ok := cache.(gatewaySessionBindingReader)
+							require.True(t, ok)
+							owner, ttl, err := reader.GetSessionAccountIDWithTTL(ctx, 7, key)
+							require.NoError(t, err)
+							require.EqualValues(t, 1, owner)
+							require.Equal(t, time.Hour, ttl)
+							aliasOwner, aliasTTL, err := reader.GetSessionAccountIDWithTTL(ctx, 7, alias)
+							require.NoError(t, err)
+							require.EqualValues(t, 2, aliasOwner)
+							require.Equal(t, time.Minute, aliasTTL)
+						} else {
+							counts = append(counts, operations()-before)
+						}
+						f.loads.acquireResults = map[int64]bool{1: true, 2: true}
 						retry, _ := collabAtomicRequest(t, f, resilience.NewCollabTreeAffinity(32, time.Hour), "scope-child", on, false, legacy)
 						retry, cancel := context.WithTimeout(retry, 500*time.Millisecond)
 						result, _, err := f.svc.SelectAccountWithSchedulerForCapability(retry, ptrInt64Selection(7), "", session, "m", nil, OpenAIUpstreamTransportHTTPSSE, OpenAIEndpointCapabilityResponses, false, false, true)
 						cancel()
 						require.NoError(t, err)
-						require.EqualValues(t, 1, result.Account.ID)
+						expectedOwner := int64(1)
+						if migration&1 != 0 {
+							expectedOwner = 2 // the late refresh preserved the new legacy owner
+						}
+						require.Equal(t, expectedOwner, result.Account.ID)
 						require.True(t, result.Acquired)
 						result.ReleaseFunc()
 						outcome = fmt.Sprintf("account=%d wait=%v", result.Account.ID, result.WaitPlan)
@@ -116,8 +139,10 @@ func RunCollabScopeRegressions(t *testing.T, cache GatewayCache, store Resilienc
 					outcomes = append(outcomes, outcome)
 				}
 				require.Equal(t, outcomes[0], outcomes[1])
-				require.Equal(t, counts[0], counts[1], "ordinary and enabled operation counts")
-				t.Logf("operations=%d outcome=%s", counts[0], outcomes[0])
+				if len(counts) > 0 {
+					require.Equal(t, counts[0], counts[1], "ordinary and enabled operation counts")
+					t.Logf("operations=%d outcome=%s", counts[0], outcomes[0])
+				}
 			})
 		}
 	}

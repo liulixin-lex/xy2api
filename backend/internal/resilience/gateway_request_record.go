@@ -48,6 +48,29 @@ type GatewayRequestMetadata struct {
 	DurationMs                                        int
 	ErrorClass                                        string
 	InputTokens, CacheReadTokens, CacheCreationTokens *int
+
+	// opaque is the single export of the turn this record belongs to (nil
+	// when the turn records nothing). Copies of the metadata share it, so
+	// whichever owner runs it first exports and every caller gets the same
+	// bytes (ExportOpaqueState).
+	opaque *opaqueExport
+}
+
+// ExportOpaqueState returns the turn's opaque-state record in its storage
+// form, for the row about to be written (nil when the turn recorded
+// nothing). The first call, made by the row's owner once its row content is
+// final (billing after its undelivered decision, or the unbilled tail),
+// exports the turn and seals its recorder; every later call returns the same
+// bytes. The result is the caller's own copy.
+func (m *GatewayRequestMetadata) ExportOpaqueState() json.RawMessage {
+	if m == nil {
+		return nil
+	}
+	raw := m.opaque.run()
+	if raw == nil {
+		return nil
+	}
+	return append(json.RawMessage(nil), raw...)
 }
 
 type gatewayRequestTrace struct {
@@ -75,6 +98,12 @@ type gatewayRequestTrace struct {
 	input, read, creation      *int
 	final                      *GatewayRequestMetadata
 	billing, claimed           bool
+
+	// opaque is the logical turn this record belongs to; the claim that
+	// freezes the record hands it to the frozen metadata as its export.
+	opaque *OpaqueTurn
+	// opaqueAdmitted: the record's admission was counted (once).
+	opaqueAdmitted bool
 }
 
 // EnableGatewayRequest is called only after ingress validation, before account
@@ -154,7 +183,13 @@ func (s *RequestState) BeginGatewayTurn(at time.Time) {
 	s.ownerCutoff = OwnerFirstOutputCutoff{}
 	s.ownerAvoidConfirmed = false
 	s.schedSelection.HTTPStreamText = false
-	s.gatewayRecord = &gatewayRequestTrace{started: at, RequestScope: s.gatewayAdmissionScope}
+	var opaque *OpaqueTurn
+	if prev := s.gatewayRecord; prev != nil && prev.final == nil {
+		// Nothing claimed the replaced record (the connection's admission
+		// record before its first turn): its turn is this turn's.
+		opaque = prev.opaque
+	}
+	s.gatewayRecord = &gatewayRequestTrace{started: at, RequestScope: s.gatewayAdmissionScope, opaque: opaque}
 	s.timing = timingTrace{}
 	s.firstOutput = time.Time{}
 	s.firstOutputNoted.Store(false)
@@ -316,6 +351,22 @@ func (s *RequestState) ClaimGatewayRequest(billing bool) (*GatewayRequestMetadat
 		waived = s.d.disconnected && !s.d.delivered && !s.d.abuse && len(s.d.usageJSON) > 0 && !s.d.billed
 		s.d.mu.Unlock()
 	}
+	// Facts the turn's export freezes with the record (read before taking
+	// the state lock: they take their own locks).
+	semantic := !s.SemanticOutputAt().IsZero()
+	_, session := s.SessionIdentity()
+	meta, writeUnbilled := s.claimGatewayRequest(billing, canceled, waived, compensationKey, first, semantic, session)
+	if !billing && meta != nil {
+		// The end-of-request claim runs after the handler's end callbacks:
+		// a turn no billing row exported is exported now (and sealed), so
+		// every claimed turn is exported exactly once. When this claim
+		// writes the unbilled row, the row takes this same export.
+		meta.opaque.run()
+	}
+	return meta, writeUnbilled
+}
+
+func (s *RequestState) claimGatewayRequest(billing, canceled, waived bool, compensationKey string, first *int64, semantic bool, session string) (*GatewayRequestMetadata, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	r := s.gatewayRecord
@@ -323,22 +374,13 @@ func (s *RequestState) ClaimGatewayRequest(billing bool) (*GatewayRequestMetadat
 		return nil, false
 	}
 	if r.final == nil {
-		result := RequestFailed
-		switch {
-		case s.collab != nil && s.collab.LocalOutcome != 0:
-			result = s.collab.LocalOutcome
-		case r.canceled || !r.complete && canceled:
-			result = RequestCanceled
-		case r.complete && r.sends >= 2 && r.failedBeforeSend:
-			result = RequestRescued
-		case r.complete:
-			result = RequestSuccess
-			if r.failed {
-				logger.L().Warn("sched_quality.delivery_capture_mismatch", zap.String("component", "sched_quality"),
-					zap.String("request_id", s.requestID), zap.Int("sends", r.sends), zap.String("sample_error_class", r.errorClass))
-			}
+		result := s.gatewayResultLocked(r, canceled, true)
+		var opaque *opaqueExport
+		if r.opaque != nil {
+			opaque = &opaqueExport{turn: r.opaque, facts: opaqueClaimFacts{requestID: s.requestID, result: result,
+				semantic: semantic, committed: !s.timing.keepaliveCommit.IsZero(), session: session}}
 		}
-		r.final = cloneGatewayRequest(&GatewayRequestMetadata{CollabObservation: freezeCollabObservationForBilling(s.collab), RequestID: s.requestID, Result: result, Switches: r.switches, Fallback: r.fallback, Takeover: r.takeover,
+		r.final = cloneGatewayRequest(&GatewayRequestMetadata{CollabObservation: freezeCollabObservationForBilling(s.collab), opaque: opaque, RequestID: s.requestID, Result: result, Switches: r.switches, Fallback: r.fallback, Takeover: r.takeover,
 			CompensationProfitPolicy: s.compensationProfitPolicy, HadFailedAttempt: r.failed, CompensationKey: compensationKey, StartedAt: r.started, AccountID: r.lastAccount, AccountChangedAt: optionalTime(r.accountChangedAt), AccountChangedFrom: optionalInt64(r.accountChangedFrom), FirstOutputMs: first, DurationMs: int(time.Since(r.started).Milliseconds()),
 			ErrorClass: r.errorClass, InputTokens: r.input, CacheReadTokens: r.read, CacheCreationTokens: r.creation,
 			RequestScope: r.RequestScope, ConversionNotices: s.conversionNotices,
@@ -352,11 +394,36 @@ func (s *RequestState) ClaimGatewayRequest(billing bool) (*GatewayRequestMetadat
 		// Cancellation may arrive after the billing claim froze a failed write.
 		// Normalize only the waived tail's result; retain all other frozen facts.
 		r.final.Result = RequestCanceled
+		// The stored record says the same: billing declined its row before
+		// exporting, so the export, which this tail now owns, has not run
+		// and freezes the canceled terminal.
+		r.final.opaque.waive(RequestCanceled)
 		r.billing, r.claimed = false, false
 	}
 	writeUnbilled := !r.billing && !r.claimed && (!r.excluded || r.RequestScope != "")
 	r.claimed = true
 	return cloneGatewayRequest(r.final), writeUnbilled
+}
+
+// gatewayResultLocked is the request result the claim freezes. warn logs a
+// delivery capture mismatch (only the claim that freezes the record does).
+func (s *RequestState) gatewayResultLocked(r *gatewayRequestTrace, canceled, warn bool) int16 {
+	result := RequestFailed
+	switch {
+	case s.collab != nil && s.collab.LocalOutcome != 0:
+		result = s.collab.LocalOutcome
+	case r.canceled || !r.complete && canceled:
+		result = RequestCanceled
+	case r.complete && r.sends >= 2 && r.failedBeforeSend:
+		result = RequestRescued
+	case r.complete:
+		result = RequestSuccess
+		if r.failed && warn {
+			logger.L().Warn("sched_quality.delivery_capture_mismatch", zap.String("component", "sched_quality"),
+				zap.String("request_id", s.requestID), zap.Int("sends", r.sends), zap.String("sample_error_class", r.errorClass))
+		}
+	}
+	return result
 }
 
 // Text and search transfer ownership only after an explicit undelivered waiver.

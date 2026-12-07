@@ -9,6 +9,7 @@ type CollabIngressObservation struct {
 	Untracked                bool
 	Declared                 bool
 	Carrier                  string
+	TaskOrEncryptedCall      bool
 	EncryptedAgent           bool
 	EncryptedTool            bool
 	SuspectedCustomNamespace bool
@@ -27,9 +28,9 @@ const (
 
 // InspectCollabIngress consumes the existing validation result, never validates
 // again. Callers must pass Unknown after changing or replacing the body.
-func InspectCollabIngress(body []byte, validation CollabIngressValidation) CollabIngressObservation {
+func InspectCollabIngress(body []byte, validation CollabIngressValidation, observeTasks ...bool) CollabIngressObservation {
 	// Fixed protocol comparisons plus a bounded number of passes per byte.
-	budget := collabIngressBudget{remaining: 512*int64(len(body)) + 512}
+	budget := collabIngressBudget{remaining: 512*int64(len(body)) + 512, observeTasks: len(observeTasks) > 0 && observeTasks[0]}
 	return inspectCollabIngress(body, validation, &budget)
 }
 
@@ -91,10 +92,23 @@ func inspectCollabIngress(body []byte, validation CollabIngressValidation, budge
 		case collabStringEqual(fields.typ, "agent_message"):
 			budget.each(fields.content, func(_, part []byte) {
 				f := budget.fields(part)
+				if budget.observeTasks && collabStringEqual(f.typ, "input_text") && collabStringPrefix(f.text, "Message Type: NEW_TASK\nTask name: ") {
+					out.TaskOrEncryptedCall = true
+				}
 				if collabStringEqual(f.typ, "encrypted_content") || len(f.encrypted) > 0 {
 					out.EncryptedAgent = true
 				}
 			})
+		case budget.observeTasks && collabStringEqual(fields.typ, "function_call") && collabStringEqual(fields.namespace, "collaboration"):
+			if collabStringEqual(fields.name, "spawn_agent") || collabStringEqual(fields.name, "followup_task") {
+				out.TaskOrEncryptedCall = true
+			} else if len(fields.encryptedArgs) > 0 && fields.encryptedArgs[0] == '[' {
+				budget.each(fields.encryptedArgs, func(_, name []byte) {
+					if collabStringEqual(name, "message") {
+						out.TaskOrEncryptedCall = true
+					}
+				})
+			}
 		case collabStringEqual(fields.typ, "function_call_output") || collabStringEqual(fields.typ, "tool_output"):
 			if len(fields.encrypted) > 0 {
 				out.EncryptedTool = true

@@ -15,6 +15,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/liulixin-lex/xy2api/internal/config"
 	"github.com/liulixin-lex/xy2api/internal/domain"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/domain/schedquality"
 	"github.com/liulixin-lex/xy2api/internal/pkg/openai"
 	"github.com/liulixin-lex/xy2api/internal/pkg/xai"
@@ -88,32 +89,57 @@ func openAIRequestPayloadView(body []byte) gjson.Result {
 	return root
 }
 
-// explicitOpenAIRequestSessionID extends the common OpenAI session signals
-// with Grok's native conversation header only for requests authenticated to a
-// Grok group. This keeps an unrelated x-grok-conv-id header from changing
-// scheduling or upstream session behavior for non-Grok groups.
-//
-// For Grok groups only, previous_response_id is a last-resort sticky seed so
-// multi-turn Responses chains stay on the same OAuth account when no explicit
-// session/conversation/prompt_cache_key is present. Non-Grok groups omit this
-// so HTTP OpenAI paths that delete previous_response_id before upstream are
-// unchanged.
-func explicitOpenAIRequestSessionID(c *gin.Context, body []byte) string {
-	if c == nil {
-		return ""
-	}
+type openAISessionSource byte
 
-	sessionID := explicitOpenAIHeaderSessionID(c)
-	if sessionID == "" && isGrokRequestContext(c) {
-		sessionID = strings.TrimSpace(c.GetHeader(grokConversationIDHeader))
+const (
+	openAISessionNone       openAISessionSource = 'n'
+	openAISessionHeader     openAISessionSource = 'h'
+	openAISessionGrokHeader openAISessionSource = 'g'
+	openAISessionBody       openAISessionSource = 'b'
+)
+
+// explicitOpenAIRequestSession selects client-provided session evidence in
+// ingress priority order. Keep the body value as sent on the wire.
+func explicitOpenAIRequestSession(c *gin.Context, body []byte) (string, openAISessionSource) {
+	if c == nil {
+		return "", openAISessionNone
 	}
-	if sessionID == "" && len(body) > 0 {
-		sessionID = strings.TrimSpace(openAIRequestPayloadView(body).Get("prompt_cache_key").String())
+	if session := explicitOpenAIHeaderSessionID(c); session != "" {
+		return session, openAISessionHeader
 	}
-	if sessionID == "" && isGrokRequestContext(c) && len(body) > 0 {
-		sessionID = grokPreviousResponseSessionSeed(body)
+	if isGrokRequestContext(c) {
+		if session := strings.TrimSpace(c.GetHeader(grokConversationIDHeader)); session != "" {
+			return session, openAISessionGrokHeader
+		}
 	}
-	return sessionID
+	if session := openAIRequestPayloadView(body).Get("prompt_cache_key").String(); strings.TrimSpace(session) != "" {
+		return session, openAISessionBody
+	}
+	return "", openAISessionNone
+}
+
+// explicitOpenAIRequestSessionID uses the normalized sticky routing seed.
+// Grok also accepts previous_response_id as a last-resort routing hint.
+func explicitOpenAIRequestSessionID(c *gin.Context, body []byte) string {
+	session, _ := explicitOpenAIRequestSessionIDWithSource(c, body)
+	return session
+}
+
+// explicitOpenAIRequestSessionIDWithSource reports which routing input supplied the seed.
+func explicitOpenAIRequestSessionIDWithSource(c *gin.Context, body []byte) (string, opaquestate.SessionSource) {
+	session, source := explicitOpenAIRequestSession(c, body)
+	switch source {
+	case openAISessionHeader, openAISessionGrokHeader:
+		return strings.TrimSpace(session), opaquestate.SessionHeader
+	case openAISessionBody:
+		return strings.TrimSpace(session), opaquestate.SessionBodyKey
+	}
+	if c != nil && isGrokRequestContext(c) && len(body) > 0 {
+		if seed := grokPreviousResponseSessionSeed(body); seed != "" {
+			return seed, opaquestate.SessionParentResponse
+		}
+	}
+	return "", opaquestate.SessionNone
 }
 
 // grokPreviousResponseSessionSeed returns a stable sticky seed from a Responses
@@ -189,13 +215,16 @@ func (s *OpenAIGatewayService) GenerateSessionHash(c *gin.Context, body []byte) 
 		return ""
 	}
 
-	sessionID := explicitOpenAIRequestSessionID(c, body)
+	sessionID, source := explicitOpenAIRequestSessionIDWithSource(c, body)
 	if sessionID == "" && len(body) > 0 {
 		sessionID = deriveOpenAIContentSessionSeed(body)
+		source = opaquestate.SessionContentSeed
 	}
 	if sessionID == "" {
+		noteOpaqueSessionSource(c, opaquestate.SessionNone)
 		return ""
 	}
+	noteOpaqueSessionSource(c, source)
 
 	if isGrokRequestContext(c) {
 		sessionID = grokStickyAffinitySeed(sessionID, body)
@@ -251,6 +280,7 @@ func (s *OpenAIGatewayService) GenerateSessionHashWithFallback(c *gin.Context, b
 	if seed == "" {
 		return ""
 	}
+	noteOpaqueSessionSource(c, opaquestate.SessionFallback)
 
 	seed = s.scopedOpenAISessionSeed(c, body, seed)
 	currentHash, legacyHash := deriveOpenAISessionHashes(seed)
@@ -984,6 +1014,7 @@ func (s *OpenAIGatewayService) selectAccountForModelWithExclusions(ctx context.C
 // selectAccountForModelWithExclusionsStickyHit 与 selectAccountForModelWithExclusions 相同，
 // 另返回账号是否来自粘性会话命中。
 func (s *OpenAIGatewayService) selectAccountForModelWithExclusionsStickyHit(ctx context.Context, groupID *int64, platform string, sessionHash string, requestedModel string, excludedIDs map[int64]struct{}, requireCompact bool, stickyAccountID int64, requiredCapability OpenAIEndpointCapability, preferLowUpstreamRate bool) (*Account, bool, error) {
+	ctx = WithStickyBindingReads(ctx)
 	platform = NormalizeOpenAICompatiblePlatform(platform)
 	if s.checkChannelPricingRestriction(ctx, groupID, requestedModel) {
 		slog.Warn("channel pricing restriction blocked request",
@@ -1209,7 +1240,7 @@ func (s *OpenAIGatewayService) selectBestAccount(ctx context.Context, groupID *i
 
 // SelectAccountWithLoadAwareness selects an account with load-awareness and wait plan.
 func (s *OpenAIGatewayService) SelectAccountWithLoadAwareness(ctx context.Context, groupID *int64, sessionHash string, requestedModel string, excludedIDs map[int64]struct{}) (selection *AccountSelectionResult, err error) {
-	ctx, handoff := beginSelectionHandoff(ctx)
+	ctx, handoff := beginSelectionHandoff(WithStickyBindingReads(ctx))
 	defer handoff.finish(&selection)
 	// A result's admission context belongs to the old selection. Only an
 	// explicit caller constraint applies to a new public request.

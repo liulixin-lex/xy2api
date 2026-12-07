@@ -91,13 +91,13 @@ func TestSummarizeOpenAIWSDialError(t *testing.T) {
 		Err: errors.New("WebSocket protocol error: Handshake not finished"),
 	}
 
-	status, class, closeStatus, closeReason, server, via, cfRay, reqID := summarizeOpenAIWSDialError(err)
+	status, class, closeStatus, closeReason, server, via, cfRay, reqID := summarizeOpenAIWSDialError(context.TODO(), err)
 	require.Equal(t, http.StatusBadGateway, status)
 	require.Equal(t, "handshake_not_finished", class)
 	require.Equal(t, "-", closeStatus)
 	require.Equal(t, "-", closeReason)
 	require.Equal(t, "cloudflare", server)
-	require.Equal(t, "1.1 example", via)
+	require.Equal(t, `1.1 {"reason":"unknown_template","len":7}`, via)
 	require.Equal(t, "abcd1234", cfRay)
 	require.Equal(t, "req_123", reqID)
 }

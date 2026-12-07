@@ -227,7 +227,7 @@ func (s *GeminiMessagesCompatService) handleGeminiRelay429(ctx context.Context, 
 		until = hint.NotBefore
 	}
 	if s.accountRepo != nil {
-		if err := s.accountRepo.SetModelRateLimit(stateCtx, account.ID, scope, until, source); err != nil {
+		if err := s.accountRepo.SetModelRateLimit(stateCtx, account.ID, scope, until, accountReasonForStorage(stateCtx, source, gatewayAccountReason)); err != nil {
 			slog.Warn("gemini_cooldown_write_failed", "account_id", account.ID, "error", err)
 		}
 	}

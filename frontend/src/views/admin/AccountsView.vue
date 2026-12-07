@@ -449,6 +449,7 @@
       </label>
     </ConfirmDialog>
     <ErrorPassthroughRulesModal v-if="errorPassthroughModalMounted" :show="showErrorPassthrough" :readonly="!canManage" @close="showErrorPassthrough = false" />
+    <UpstreamFingerprintDialog v-if="showUpstreamFingerprints" :can-refresh="canRefreshUpstreamFingerprints" @close="showUpstreamFingerprints = false" />
     <TLSFingerprintProfilesModal v-if="tlsProfilesModalMounted" :show="showTLSFingerprintProfiles" :readonly="!canManage" @close="showTLSFingerprintProfiles = false" />
     <TotpStepUpDialog :controller="accountExportStepUp" />
     <!-- A phone's column settings: this width's own shown columns, the order shared with wider screens. -->
@@ -579,13 +580,15 @@ const AccountTestModal = defineLazyComponent(() => import('@/components/admin/ac
 const AccountStatsModal = defineLazyComponent(() => import('@/components/admin/account/AccountStatsModal.vue'))
 const ScheduledTestsPanel = defineLazyComponent(() => import('@/components/admin/account/ScheduledTestsPanel.vue'))
 const ErrorPassthroughRulesModal = defineLazyComponent(() => import('@/components/admin/ErrorPassthroughRulesModal.vue'))
+const UpstreamFingerprintDialog = defineLazyComponent(() => import('@/components/admin/account/UpstreamFingerprintDialog.vue'))
 const TLSFingerprintProfilesModal = defineLazyComponent(() => import('@/components/admin/TLSFingerprintProfilesModal.vue'))
 
 const { t, te } = useI18n()
 const appStore = useAppStore()
 const authStore = useAuthStore()
 const groupCategories = useGroupCategoriesStore()
-const { canManage, isSuperAdmin } = useAdminPermission('accounts')
+const { canManage, has, isSuperAdmin } = useAdminPermission('accounts')
+const canRefreshUpstreamFingerprints = computed(() => canManage.value && has('accounts.upstream_address'))
 // Account management includes placing accounts into groups and removing them.
 const canPlaceGroups = canManage
 const now = useLiveClock()
@@ -1883,6 +1886,7 @@ const showReAuth = ref(false)
 const showTest = ref(false)
 const showStats = ref(false)
 const showErrorPassthrough = ref(false)
+const showUpstreamFingerprints = ref(false)
 const showTLSFingerprintProfiles = ref(false)
 const showSchedulePanel = ref(false)
 const edAcc = ref<Account | null>(null)
@@ -2175,7 +2179,8 @@ const handleToolAction = (action: AccountToolAction) => {
     case 'openai-login': if (authStore.isAdmin) showOpenAILogin.value = true; return
     case 'export': includeProxyOnExport.value = true; showExportDataDialog.value = true; return
     case 'error-passthrough': showErrorPassthrough.value = true; return
-    case 'tls-profiles': showTLSFingerprintProfiles.value = true
+    case 'tls-profiles': showTLSFingerprintProfiles.value = true; return
+    case 'upstream-fingerprints': showUpstreamFingerprints.value = true
   }
 }
 

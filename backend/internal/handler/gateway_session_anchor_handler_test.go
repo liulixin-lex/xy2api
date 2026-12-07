@@ -19,6 +19,7 @@ import (
 	middleware "github.com/liulixin-lex/xy2api/internal/server/middleware"
 	"github.com/liulixin-lex/xy2api/internal/service"
 	"github.com/stretchr/testify/require"
+	"strconv"
 )
 
 type sessionAnchorHandlerCacheKey struct {
@@ -27,6 +28,8 @@ type sessionAnchorHandlerCacheKey struct {
 }
 
 type sessionAnchorHandlerCache struct {
+	nextGeneration uint64
+	generations    map[sessionAnchorHandlerCacheKey]string
 	service.GatewayCache
 	bindings map[sessionAnchorHandlerCacheKey]int64
 	reads    []sessionAnchorHandlerCacheKey
@@ -48,6 +51,11 @@ func (c *sessionAnchorHandlerCache) SetSessionAccountID(_ context.Context, group
 	if c.bindings == nil {
 		c.bindings = make(map[sessionAnchorHandlerCacheKey]int64)
 	}
+	if c.generations == nil {
+		c.generations = make(map[sessionAnchorHandlerCacheKey]string)
+	}
+	c.nextGeneration++
+	c.generations[key] = strconv.FormatUint(c.nextGeneration, 10)
 	c.bindings[key] = accountID
 	return nil
 }
@@ -57,8 +65,72 @@ func (*sessionAnchorHandlerCache) RefreshSessionTTL(context.Context, int64, stri
 }
 
 func (c *sessionAnchorHandlerCache) DeleteSessionAccountID(_ context.Context, groupID int64, hash string) error {
-	delete(c.bindings, sessionAnchorHandlerCacheKey{groupID: groupID, hash: hash})
+	key := sessionAnchorHandlerCacheKey{groupID: groupID, hash: hash}
+	delete(c.bindings, key)
+	delete(c.generations, key)
 	return nil
+}
+
+func (c *sessionAnchorHandlerCache) GetSessionBinding(ctx context.Context, g int64, k string) (service.StickySessionBinding, error) {
+	id, err := c.GetSessionAccountID(ctx, g, k)
+	return service.StickySessionBinding{AccountID: id, Generation: c.generations[sessionAnchorHandlerCacheKey{g, k}]}, err
+}
+func (c *sessionAnchorHandlerCache) ResolveSessionBinding(ctx context.Context, g int64, k, alias string, adopt bool) (service.StickySessionBinding, error) {
+	if c.bindings[sessionAnchorHandlerCacheKey{g, k}] == 0 && adopt && c.bindings[sessionAnchorHandlerCacheKey{g, alias}] > 0 {
+		c.bindings[sessionAnchorHandlerCacheKey{g, k}] = c.bindings[sessionAnchorHandlerCacheKey{g, alias}]
+	}
+	b, err := c.GetSessionBinding(ctx, g, k)
+	b.LegacyKey = alias
+	b.BothKeysMissing = err == service.ErrStickySessionNotFound && c.bindings[sessionAnchorHandlerCacheKey{g, alias}] == 0
+	if err == nil && c.bindings[sessionAnchorHandlerCacheKey{g, alias}] > 0 {
+		c.bindings[sessionAnchorHandlerCacheKey{g, alias}], c.generations[sessionAnchorHandlerCacheKey{g, alias}] = b.AccountID, b.Generation
+	}
+	return b, err
+}
+func (c *sessionAnchorHandlerCache) SessionBindingKeysMissing(_ context.Context, g int64, k, alias string) (bool, error) {
+	return c.bindings[sessionAnchorHandlerCacheKey{g, k}] == 0 && c.bindings[sessionAnchorHandlerCacheKey{g, alias}] == 0, nil
+}
+func (c *sessionAnchorHandlerCache) matches(ctx context.Context, g int64, k string, e service.StickySessionBinding) bool {
+	current, err := c.GetSessionBinding(ctx, g, k)
+	if err == service.ErrStickySessionNotFound {
+		return e.AccountID == 0 && (e.LegacyKey == "" || e.BothKeysMissing && c.bindings[sessionAnchorHandlerCacheKey{g, e.LegacyKey}] == 0)
+	}
+	if err != nil || current.AccountID != e.AccountID || current.Generation != e.Generation {
+		return false
+	}
+	return c.bindings[sessionAnchorHandlerCacheKey{g, e.LegacyKey}] == 0 || c.bindings[sessionAnchorHandlerCacheKey{g, e.LegacyKey}] == e.AccountID && c.generations[sessionAnchorHandlerCacheKey{g, e.LegacyKey}] == e.Generation
+}
+func (c *sessionAnchorHandlerCache) CommitSessionBinding(ctx context.Context, g int64, k string, e service.StickySessionBinding, id int64, ttl time.Duration, o service.BindingCommitOptions) (service.BindingCommitResult, error) {
+	if !c.matches(ctx, g, k, e) {
+		return service.BindingCommitResult{Status: service.BindingChanged}, nil
+	}
+	if err := c.SetSessionAccountID(ctx, g, k, id, ttl); err != nil {
+		return service.BindingCommitResult{}, err
+	}
+	next, err := c.GetSessionBinding(ctx, g, k)
+	if e.LegacyKey != "" && (o.CreateAlias || c.bindings[sessionAnchorHandlerCacheKey{g, e.LegacyKey}] != 0) {
+		c.bindings[sessionAnchorHandlerCacheKey{g, e.LegacyKey}], c.generations[sessionAnchorHandlerCacheKey{g, e.LegacyKey}] = id, next.Generation
+	}
+	return service.BindingCommitResult{Status: service.BindingCommitted, NewGen: next.Generation}, err
+}
+func (c *sessionAnchorHandlerCache) RefreshSessionBinding(ctx context.Context, g int64, k string, e service.StickySessionBinding, ttl time.Duration, create bool) (bool, error) {
+	if e.AccountID == 0 || !c.matches(ctx, g, k, e) {
+		return false, nil
+	}
+	if create && e.LegacyKey != "" {
+		c.bindings[sessionAnchorHandlerCacheKey{g, e.LegacyKey}], c.generations[sessionAnchorHandlerCacheKey{g, e.LegacyKey}] = e.AccountID, e.Generation
+	}
+	return true, c.RefreshSessionTTL(ctx, g, k, ttl)
+}
+func (c *sessionAnchorHandlerCache) DeleteSessionBinding(ctx context.Context, g int64, k string, e service.StickySessionBinding) (bool, error) {
+	if e.AccountID == 0 || !c.matches(ctx, g, k, e) {
+		return false, nil
+	}
+	if e.LegacyKey != "" {
+		delete(c.bindings, sessionAnchorHandlerCacheKey{g, e.LegacyKey})
+		delete(c.generations, sessionAnchorHandlerCacheKey{g, e.LegacyKey})
+	}
+	return true, c.DeleteSessionAccountID(ctx, g, k)
 }
 
 type sessionAnchorHandlerUpstream struct{}

@@ -32,16 +32,20 @@ func geminiCompatResponseOptions(c *gin.Context) apicompat.ConversionOptions {
 }
 
 func buildGeminiAPIKeyCompatRequest(claudeBody []byte, mappedModel string, opts apicompat.ConversionOptions) ([]byte, error) {
+	return buildGeminiAPIKeyCompatRequestWithPolicy(claudeBody, mappedModel, opts, geminiBridgePolicy{}, nil)
+}
+
+func buildGeminiAPIKeyCompatRequestWithPolicy(claudeBody []byte, mappedModel string, opts apicompat.ConversionOptions, policy geminiBridgePolicy, changes *geminiBridgeChanges) ([]byte, error) {
 	history, err := prepareGeminiMessagesToolHistory(dropGeminiHistoryThinkingBlocks(claudeBody))
 	if err != nil {
 		return nil, err
 	}
 	capabilities := geminiCompatCapabilities(mappedModel)
-	body, err := convertClaudeMessagesToGeminiGenerateContentWithOptions(history, geminiContentOptions{URLImages: true, ToolResponseMedia: capabilities.ToolResponseMedia})
+	body, err := policy.convert(history, geminiContentOptions{URLImages: true, ToolResponseMedia: capabilities.ToolResponseMedia}, changes)
 	if err != nil {
 		return nil, err
 	}
-	body = ensureGeminiFunctionCallThoughtSignatures(body)
+	body = policy.finishCalls(body, nil, mappedModel, changes)
 	for toolIndex, tool := range gjson.GetBytes(body, "tools").Array() {
 		for declarationIndex, declaration := range tool.Get("functionDeclarations").Array() {
 			parameters := declaration.Get("parameters")
@@ -87,6 +91,8 @@ func buildGeminiAPIKeyCompatRequest(claudeBody []byte, mappedModel string, opts 
 type geminiContentOptions struct {
 	URLImages         bool
 	ToolResponseMedia bool
+	noSentinel        bool
+	changes           *geminiBridgeChanges
 }
 
 var geminiImageMIMETypes = map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".heic": "image/heic", ".heif": "image/heif"}

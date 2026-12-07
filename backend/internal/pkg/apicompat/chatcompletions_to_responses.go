@@ -24,7 +24,7 @@ func ChatCompletionsToResponses(req *ChatCompletionsRequest) (*ResponsesRequest,
 // ChatCompletionsToResponsesWithOptions reports deliberate parameter mappings.
 func ChatCompletionsToResponsesWithOptions(req *ChatCompletionsRequest, opts ConversionOptions) (*ResponsesRequest, error) {
 	if req == nil {
-		return nil, unsupportedConversion("request", "request is nil")
+		return nil, gatewayUnsupportedConversion("request", "request is nil")
 	}
 	if _, err := parseStopSequences(req.Stop); err != nil {
 		return nil, err
@@ -58,6 +58,16 @@ func ChatCompletionsToResponsesWithOptions(req *ChatCompletionsRequest, opts Con
 	out.anthropicChatSource = &source
 	out.anthropicN = req.anthropicN
 	out.chatCacheControls = chatInputCacheControls(input)
+	if req.geminiToolSignaturesRead {
+		for i, item := range input {
+			if item.geminiToolSignature != "" {
+				if out.geminiToolSignatures == nil {
+					out.geminiToolSignatures = make(map[int]string)
+				}
+				out.geminiToolSignatures[i] = item.geminiToolSignature
+			}
+		}
+	}
 
 	storeFalse := false
 	out.Store = &storeFalse
@@ -316,7 +326,7 @@ func chatMessageToResponsesItems(m ChatMessage, opts ConversionOptions, messageI
 	case "function":
 		return chatFunctionToResponses(m)
 	default:
-		return nil, unsupportedConversion("messages.role", "unsupported message role")
+		return nil, gatewayUnsupportedConversion("messages.role", "unsupported message role")
 	}
 }
 
@@ -448,10 +458,11 @@ func chatAssistantToResponses(m ChatMessage, opts ConversionOptions, messageInde
 			args = "{}"
 		}
 		items = append(items, ResponsesInputItem{
-			Type:      "function_call",
-			CallID:    tc.ID,
-			Name:      tc.Function.Name,
-			Arguments: args,
+			Type:                "function_call",
+			CallID:              tc.ID,
+			Name:                tc.Function.Name,
+			Arguments:           args,
+			geminiToolSignature: tc.geminiToolSignature,
 		})
 	}
 
@@ -478,7 +489,7 @@ func parseAssistantContent(raw json.RawMessage) (string, error) {
 
 	var parts []map[string]any
 	if err := json.Unmarshal(raw, &parts); err != nil {
-		return "", unsupportedConversion("content", "expected a string or content part array")
+		return "", gatewayUnsupportedConversion("content", "expected a string or content part array")
 	}
 
 	var b strings.Builder
@@ -521,7 +532,7 @@ func parseAssistantContent(raw json.RawMessage) (string, error) {
 				}
 			}
 		default:
-			return "", unsupportedConversion("content.type", "unsupported assistant content part")
+			return "", gatewayUnsupportedConversion("content.type", "unsupported assistant content part")
 		}
 	}
 
@@ -601,7 +612,7 @@ func parseChatMessageContent(raw json.RawMessage) (chatMessageContent, error) {
 		return chatMessageContent{Parts: parts}, nil
 	}
 
-	return chatMessageContent{}, unsupportedConversion("content", "expected a string or content part array")
+	return chatMessageContent{}, gatewayUnsupportedConversion("content", "expected a string or content part array")
 }
 
 func marshalChatInputContent(content chatMessageContent) (json.RawMessage, error) {
@@ -636,10 +647,10 @@ func convertChatContentPartsToResponses(parts []ChatContentPart) ([]ResponsesCon
 			}
 		case "image_url":
 			if p.ImageURL == nil || p.ImageURL.URL == "" || isEmptyBase64DataURI(p.ImageURL.URL) {
-				return nil, unsupportedConversion("content.image_url", "missing or empty image source")
+				return nil, gatewayUnsupportedConversion("content.image_url", "missing or empty image source")
 			}
 			if p.ImageURL.Detail != "" && p.ImageURL.Detail != "auto" && p.ImageURL.Detail != "low" && p.ImageURL.Detail != "high" {
-				return nil, unsupportedConversion("content.image_url.detail", "expected auto, low or high")
+				return nil, gatewayUnsupportedConversion("content.image_url.detail", "expected auto, low or high")
 			}
 			responseParts = append(responseParts, ResponsesContentPart{
 				PromptCacheBreakpoint: p.PromptCacheBreakpoint,
@@ -650,7 +661,7 @@ func convertChatContentPartsToResponses(parts []ChatContentPart) ([]ResponsesCon
 			})
 		case "file":
 			if p.File == nil || (p.File.FileData == "" && p.File.FileID == "") || (p.File.FileData != "" && p.File.FileID != "") {
-				return nil, unsupportedConversion("content.file", "expected exactly one file_data or file_id source")
+				return nil, gatewayUnsupportedConversion("content.file", "expected exactly one file_data or file_id source")
 			}
 			responseParts = append(responseParts, ResponsesContentPart{
 				PromptCacheBreakpoint: p.PromptCacheBreakpoint,
@@ -661,7 +672,7 @@ func convertChatContentPartsToResponses(parts []ChatContentPart) ([]ResponsesCon
 				FileID:                p.File.FileID,
 			})
 		default:
-			return nil, unsupportedConversion("content.type", "unsupported Chat content part")
+			return nil, gatewayUnsupportedConversion("content.type", "unsupported Chat content part")
 		}
 	}
 	return responseParts, nil

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/model"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/stretchr/testify/require"
@@ -102,6 +103,13 @@ func TestCollaborationEligibilityEachGate(t *testing.T) {
 			resilience.Publish(settings)
 			eligible := openAICollaborationEligible(c, a, model, transport, gate == "passthrough", gate == "compact", gate == "bridge")
 			require.Equal(t, gate == "all", eligible)
+			reasons := map[string]opaquestate.PlaintextSkip{
+				"master": opaquestate.PlaintextSkipOther, "feature": opaquestate.PlaintextSkipOther, "model": opaquestate.PlaintextSkipModelNotListed,
+				"account": opaquestate.PlaintextSkipAccountNotEnabled, "client": opaquestate.PlaintextSkipOther, "ws_ingress": opaquestate.PlaintextSkipNotHTTP,
+				"ws_upstream": opaquestate.PlaintextSkipNotHTTP, "flatten": opaquestate.PlaintextSkipNamespaceFlattening,
+				"passthrough": opaquestate.PlaintextSkipPassthrough, "compact": opaquestate.PlaintextSkipCompact, "bridge": opaquestate.PlaintextSkipBridge,
+			}
+			require.Equal(t, reasons[gate], openAICollaborationSkip(c, a, model, transport, gate == "passthrough", gate == "compact", gate == "bridge"))
 			if !eligible {
 				out, attempt := armOpenAICollaboration(c, []byte(collabWiringBody), model, false)
 				require.Equal(t, collabWiringBody, string(out))
@@ -345,7 +353,7 @@ func TestCollaborationForwardHTTPErrorRestoration(t *testing.T) {
 			_, err := newOpenAIRejectedFieldTestService(upstream).Forward(context.Background(), c, a, []byte(collabWiringBody))
 			require.Error(t, err)
 			require.Len(t, upstream.bodies, 1)
-			require.Contains(t, err.Error(), "collaboration-xy.send_message", "classification retains original upstream error")
+			require.Contains(t, rawUpstreamErrorMessage(err), "collaboration-xy.send_message", "classification retains original upstream error")
 			if mode == "disabled" {
 				require.Contains(t, rec.Body.String(), "collaboration-xy.send_message")
 				return

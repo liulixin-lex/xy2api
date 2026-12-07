@@ -12,8 +12,11 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/antigravity"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
+	"github.com/liulixin-lex/xy2api/internal/resilience"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 )
 
 // ForwardGemini 转发 Gemini 协议请求
@@ -42,6 +45,7 @@ func WithForwardGeminiSession(groupID int64, sessionHash string) ForwardGeminiOp
 }
 
 func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Context, account *Account, originalModel string, action string, stream bool, body []byte, isStickySession bool, options ...ForwardGeminiOption) (*ForwardResult, error) {
+	shadow := resilience.OpaqueClassifierTurnFrom(ctx)
 	beginUpstreamResponseModelObservation(c)
 	startTime := time.Now()
 	forwardOpts := forwardGeminiOptions{}
@@ -129,23 +133,15 @@ func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Co
 		proxyURL = account.Proxy.URL()
 	}
 
-	// Antigravity 上游要求必须包含身份提示词，注入到请求中
-	injectedBody, err := injectIdentityPatchToGeminiRequest(body)
+	injectedBody, err := prepareAntigravityGeminiBody(body, func(schemaErr error) {
+		if schemaErr == nil {
+			logger.LegacyPrintf("service.antigravity_gateway", "[Antigravity] Cleaned request schema in forwarded request for account %s", account.Name)
+		} else {
+			logger.LegacyPrintf("service.antigravity_gateway", "[Antigravity] Failed to clean schema: %v", schemaErr)
+		}
+	})
 	if err != nil {
 		return nil, s.writeGoogleError(c, http.StatusBadRequest, "Invalid request body")
-	}
-
-	// 清理 Schema
-	if cleanedBody, err := cleanGeminiRequest(injectedBody); err == nil {
-		injectedBody = cleanedBody
-		logger.LegacyPrintf("service.antigravity_gateway", "[Antigravity] Cleaned request schema in forwarded request for account %s", account.Name)
-	} else {
-		logger.LegacyPrintf("service.antigravity_gateway", "[Antigravity] Failed to clean schema: %v", err)
-	}
-
-	// Antigravity v1internal rejects built-in + functionDeclarations mixes (#6464).
-	if reconciled, err := enableMixedGeminiToolInvocations(injectedBody); err == nil {
-		injectedBody = reconciled
 	}
 
 	// 包装请求
@@ -159,6 +155,10 @@ func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Co
 	upstreamAction := "streamGenerateContent"
 
 	// 执行带重试的请求
+	if forwardOpts.sessionHash != "" && s.cache != nil {
+		ctx = WithStickyBindingReads(ctx)
+		gatewayStickyRead(ctx, s.cache, forwardOpts.groupID, forwardOpts.sessionHash)
+	}
 	result, err := s.antigravityRetryLoop(antigravityRetryLoopParams{
 		ctx:             ctx,
 		prefix:          prefix,
@@ -200,6 +200,10 @@ func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Co
 
 	// 处理错误响应
 	if resp.StatusCode >= 400 {
+		var rejectedResp *http.Response
+		if shadow != nil {
+			rejectedResp = resp
+		}
 		respBody := s.readUpstreamErrorBody(resp)
 		// 尽早关闭原始响应体，释放连接；后续逻辑仍可能需要读取 body，因此用内存副本重新包装。
 		_ = resp.Body.Close()
@@ -222,6 +226,12 @@ func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Co
 							resp = fallbackResp
 							forwardedModel = fallbackModel
 						} else if fallbackResp != nil {
+							if shadow != nil && fallbackResp.StatusCode >= 400 {
+								// This response is discarded by the legacy path. Sample its
+								// status without waiting to read the body.
+								observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootGeminiRequest, fallbackResp, fallbackReq, nil,
+									PreOutputProtocolGemini, antigravitySignatureLegacyVersion, false)
+							}
 							_ = fallbackResp.Body.Close()
 						}
 					}
@@ -229,20 +239,33 @@ func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Co
 			}
 		}
 
-		// Gemini 原生请求中的 thoughtSignature 可能来自旧上下文/旧账号，触发上游严格校验后返回
-		// "Corrupted thought signature."。检测到此类 400 时，将 thoughtSignature 清理为 dummy 值后重试一次。
+		// 签名类拒绝沿用原有修复时机，只替换畸形的 thoughtSignature。
 		signatureCheckBody := respBody
 		if unwrapped, unwrapErr := s.unwrapV1InternalResponse(respBody); unwrapErr == nil && len(unwrapped) > 0 {
 			signatureCheckBody = unwrapped
 		}
 		var cleanedInjectedBody []byte
-		if resp.StatusCode == http.StatusBadRequest &&
+		var needsSignatureRepair bool
+		signatureRelated := resp.StatusCode == http.StatusBadRequest &&
 			s.settingService != nil &&
 			s.settingService.IsSignatureRectifierEnabled(ctx) &&
-			isSignatureRelatedError(signatureCheckBody) {
-			cleanedInjectedBody = CleanGeminiNativeThoughtSignatures(injectedBody)
+			isSignatureRelatedError(signatureCheckBody)
+		if signatureRelated {
+			baselineBody := injectedBody
+			if switched := geminiSignatureSwitchBaseline(ctx); switched != nil {
+				// Both inputs have the same structure. Preprocessing the baseline
+				// again accounts for any duplicate members collapsed during encoding.
+				if prepared, err := prepareAntigravityGeminiBody(switched, nil); err == nil {
+					baselineBody = prepared
+				}
+			}
+			cleanedInjectedBody, _, needsSignatureRepair = repairGeminiPartSignaturesAfterRejection(injectedBody, baselineBody)
 		}
-		if cleanedInjectedBody != nil && !bytes.Equal(cleanedInjectedBody, injectedBody) {
+		if shadow != nil {
+			observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootGeminiRequest, rejectedResp, nil, respBody,
+				PreOutputProtocolGemini, antigravitySignatureLegacyVersion, needsSignatureRepair)
+		}
+		if needsSignatureRepair {
 			upstreamMsg := sanitizeUpstreamErrorMessage(strings.TrimSpace(extractAntigravityErrorMessage(signatureCheckBody)))
 			upstreamDetail := s.getUpstreamErrorDetail(signatureCheckBody)
 			appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
@@ -255,6 +278,7 @@ func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Co
 				UpstreamRequestID:  resp.Header.Get("x-request-id"),
 				Kind:               "signature_error",
 				Message:            upstreamMsg,
+				ruleBodyLimit:      s.opsRuleBodyLimit(),
 				Detail:             upstreamDetail,
 			})
 
@@ -287,6 +311,7 @@ func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Co
 					} else {
 						retryRespBody := s.readUpstreamErrorBody(retryResp)
 						_ = retryResp.Body.Close()
+						observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootGeminiRequest, retryResp, nil, retryRespBody, PreOutputProtocolGemini, antigravitySignatureLegacyVersion, false)
 						retryOpsBody := retryRespBody
 						if retryUnwrapped, unwrapErr := s.unwrapV1InternalResponse(retryRespBody); unwrapErr == nil && len(retryUnwrapped) > 0 {
 							retryOpsBody = retryUnwrapped
@@ -301,6 +326,7 @@ func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Co
 							UpstreamRequestID:  retryResp.Header.Get("x-request-id"),
 							Kind:               "signature_retry",
 							Message:            sanitizeUpstreamErrorMessage(strings.TrimSpace(extractAntigravityErrorMessage(retryOpsBody))),
+							ruleBodyLimit:      s.opsRuleBodyLimit(),
 							Detail:             s.getUpstreamErrorDetail(retryOpsBody),
 						})
 						respBody = retryRespBody
@@ -359,6 +385,9 @@ func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Co
 		if unwrapErr != nil || len(unwrappedForOps) == 0 {
 			unwrappedForOps = respBody
 		}
+		recordGeminiMissingSignature(ctx,
+			resilience.GeminiSignatureViewFrom(ctx).GeminiNativePreserveForGroup,
+			opaquestate.ActionGeminiMissingSignatureNative, resp.StatusCode, unwrappedForOps)
 		s.handleUpstreamError(ctx, prefix, account, resp.StatusCode, resp.Header, respBody, originalModel, forwardOpts.groupID, forwardOpts.sessionHash, isStickySession)
 		upstreamMsg := strings.TrimSpace(extractAntigravityErrorMessage(unwrappedForOps))
 		upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
@@ -369,7 +398,7 @@ func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Co
 
 		// 精确匹配服务端配置类 400 错误，触发同账号重试 + failover
 		if resp.StatusCode == http.StatusBadRequest && isGoogleProjectConfigError(strings.ToLower(upstreamMsg)) {
-			log.Printf("%s status=400 google_config_error failover=true upstream_message=%q account=%d", prefix, upstreamMsg, account.ID)
+			log.Printf("%s status=400 google_config_error failover=true upstream_message=%q account=%d", prefix, logredact.OpaqueText(upstreamMsg, opaquestate.DigesterFromContext(ctx)), account.ID)
 			appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 				ProxyID:            opsUpstreamProxyID(account),
 				ProxyName:          opsUpstreamProxyName(account),
@@ -380,6 +409,7 @@ func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Co
 				UpstreamRequestID:  requestID,
 				Kind:               "failover",
 				Message:            upstreamMsg,
+				ruleBodyLimit:      s.opsRuleBodyLimit(),
 				Detail:             upstreamDetail,
 			})
 			return nil, &UpstreamFailoverError{StatusCode: resp.StatusCode, ResponseBody: unwrappedForOps, RetryableOnSameAccount: true}
@@ -396,6 +426,7 @@ func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Co
 				UpstreamRequestID:  requestID,
 				Kind:               "failover",
 				Message:            upstreamMsg,
+				ruleBodyLimit:      s.opsRuleBodyLimit(),
 				Detail:             upstreamDetail,
 			})
 			return nil, &UpstreamFailoverError{StatusCode: resp.StatusCode, ResponseBody: unwrappedForOps}
@@ -410,9 +441,10 @@ func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Co
 			UpstreamRequestID:  requestID,
 			Kind:               "http_error",
 			Message:            upstreamMsg,
+			ruleBodyLimit:      s.opsRuleBodyLimit(),
 			Detail:             upstreamDetail,
 		})
-		logger.LegacyPrintf("service.antigravity_gateway", "[antigravity-Forward] upstream error status=%d body=%s", resp.StatusCode, truncateForLog(unwrappedForOps, 500))
+		logger.LegacyPrintf("service.antigravity_gateway", "[antigravity-Forward] upstream error status=%d body=%s", resp.StatusCode, logredact.OpaqueErrorBody(unwrappedForOps, opaquestate.DigesterFromContext(ctx)))
 		MarkResponseCommitted(c)
 		// 原始上游错误体仅保留在 ops 日志中；返回客户端的错误体需脱敏，避免泄露账号池身份（项目号/服务账号等）
 		c.Data(resp.StatusCode, "application/json", buildAntigravityClientErrorBody(resp.StatusCode, unwrappedForOps))
@@ -478,6 +510,27 @@ handleSuccess:
 		ImageSize:                     imageSize,
 		ImageInputSize:                imageInputSize,
 	}, nil
+}
+
+func prepareAntigravityGeminiBody(body []byte, observeSchemaCleanup func(error)) ([]byte, error) {
+	// Antigravity 上游要求必须包含身份提示词，注入到请求中
+	injectedBody, err := injectIdentityPatchToGeminiRequest(body)
+	if err != nil {
+		return nil, err
+	}
+	cleanedBody, err := cleanGeminiRequest(injectedBody)
+	if observeSchemaCleanup != nil {
+		observeSchemaCleanup(err)
+	}
+	if err == nil {
+		injectedBody = cleanedBody
+	}
+
+	// Antigravity v1internal rejects built-in + functionDeclarations mixes (#6464).
+	if reconciled, err := enableMixedGeminiToolInvocations(injectedBody); err == nil {
+		injectedBody = reconciled
+	}
+	return injectedBody, nil
 }
 
 // cleanGeminiRequest 清理 Gemini 请求体中的 Schema

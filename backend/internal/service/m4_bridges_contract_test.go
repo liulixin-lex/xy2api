@@ -60,9 +60,9 @@ func TestM4ChatFallbackCompletionGate(t *testing.T) {
 					svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig()}
 					var err error
 					if stream {
-						_, err = svc.streamChatCompletionsAsResponses(c, resp, account, "fixture", nil, nil, false, nil, "fixture", "fixture", nil, nil, time.Now(), opts)
+						_, err = svc.streamChatCompletionsAsResponses(c, resp, account, "fixture", nil, nil, false, nil, "fixture", "fixture", nil, nil, time.Now(), nil, opts)
 					} else {
-						_, err = svc.bufferChatCompletionsAsResponses(c, resp, account, "fixture", nil, nil, false, nil, "fixture", "fixture", nil, nil, time.Now(), opts)
+						_, err = svc.bufferChatCompletionsAsResponses(c, resp, account, "fixture", nil, nil, false, nil, "fixture", "fixture", nil, nil, time.Now(), nil, opts)
 					}
 					if reason == "tool_calls" && (arguments == `{"x":` || arguments == "") {
 						require.Error(t, err)
@@ -105,7 +105,7 @@ func TestM7ChatArrayStreamReachesBridge(t *testing.T) {
 			svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig()}
 			var err error
 			if target == "responses" {
-				_, err = svc.streamChatCompletionsAsResponses(c, resp, account, "fixture", nil, nil, false, nil, "fixture", "fixture", nil, nil, time.Now(), opts)
+				_, err = svc.streamChatCompletionsAsResponses(c, resp, account, "fixture", nil, nil, false, nil, "fixture", "fixture", nil, nil, time.Now(), nil, opts)
 			} else {
 				_, err = svc.streamChatCompletionsAsAnthropic(c, resp, account, "fixture", "fixture", "fixture", nil, nil, time.Now(), opts)
 			}

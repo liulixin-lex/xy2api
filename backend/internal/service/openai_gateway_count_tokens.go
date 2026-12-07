@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
+
 	"io"
 	"net/http"
 	"net/url"
@@ -86,7 +88,7 @@ func (s *OpenAIGatewayService) ForwardResponsesInputTokens(
 	resp, err := s.doOpenAIUpstream(upstreamReq, proxyURL, account)
 	if err != nil {
 		safeErr := sanitizeUpstreamErrorMessage(err.Error())
-		setOpsUpstreamError(c, 0, safeErr, "")
+		SetOpsGatewayUpstreamError(c, 0, safeErr)
 		writeOpenAIResponsesInputTokensError(c, http.StatusBadGateway, "upstream_error", "Upstream request failed")
 		return fmt.Errorf("responses input_tokens: upstream request failed: %s", safeErr)
 	}
@@ -112,7 +114,7 @@ func (s *OpenAIGatewayService) ForwardResponsesInputTokens(
 		if upstreamMsg == "" {
 			return fmt.Errorf("responses input_tokens: upstream error: %d", resp.StatusCode)
 		}
-		return fmt.Errorf("responses input_tokens: upstream error: %d message=%s", resp.StatusCode, upstreamMsg)
+		return newUpstreamError(fmt.Sprintf("responses input_tokens: upstream error: %d message=", resp.StatusCode), upstreamMsg, opaquestate.DigesterFromContext(ctx))
 	}
 
 	inputTokens := gjson.GetBytes(respBody, "input_tokens")
@@ -326,7 +328,7 @@ func (s *OpenAIGatewayService) ForwardCountTokensAsAnthropic(
 	resp, err := s.doOpenAIUpstream(upstreamReq, proxyURL, account)
 	if err != nil {
 		safeErr := sanitizeUpstreamErrorMessage(err.Error())
-		setOpsUpstreamError(c, 0, safeErr, "")
+		SetOpsGatewayUpstreamError(c, 0, safeErr)
 		writeAnthropicCountTokensError(c, http.StatusBadGateway, "upstream_error", "Upstream request failed")
 		return fmt.Errorf("openai input_tokens upstream request failed: %s", safeErr)
 	}
@@ -356,11 +358,7 @@ func (s *OpenAIGatewayService) ForwardCountTokensAsAnthropic(
 
 		upstreamDetail := ""
 		if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-			maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-			if maxBytes <= 0 {
-				maxBytes = 2048
-			}
-			upstreamDetail = truncateString(string(respBody), maxBytes)
+			upstreamDetail = string(respBody)
 		}
 		setOpsUpstreamError(c, resp.StatusCode, upstreamMsg, upstreamDetail)
 
@@ -375,7 +373,7 @@ func (s *OpenAIGatewayService) ForwardCountTokensAsAnthropic(
 		if upstreamMsg == "" {
 			return fmt.Errorf("input_tokens upstream error: %d", resp.StatusCode)
 		}
-		return fmt.Errorf("input_tokens upstream error: %d message=%s", resp.StatusCode, upstreamMsg)
+		return newUpstreamError(fmt.Sprintf("input_tokens upstream error: %d message=", resp.StatusCode), upstreamMsg, opaquestate.DigesterFromContext(ctx))
 	}
 
 	inputTokens := gjson.GetBytes(respBody, "input_tokens")

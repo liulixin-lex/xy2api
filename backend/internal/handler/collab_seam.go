@@ -45,26 +45,28 @@ type collabRescuable func(seam *collabSeam) *atomic.Bool
 // cleanup, so that the user slot, the balance reservation and the request
 // record are still held.
 type collabSeam struct {
-	writer           *collabSeamWriter
-	original         gin.ResponseWriter
-	body             []byte
-	rescue           collabRescue
-	heartbeats       service.DeliveryHeartbeatMark
-	observer         *service.CollabSendObserver
-	settle           func(*service.Account, *service.OpenAIForwardResult, error)
-	localEnding      func(*gin.Context, *collabSeam, *collabWithheld, resilience.CollabEvidence)
-	terminalRejected func(*gin.Context, resilience.CollabEvidence)
-	started          time.Time
-	idleDeadline     time.Time
-	losslessDuration time.Duration
-	lossless         bool
-	progress         service.CollabLadderProgress
-	optionalSpent    time.Duration
-	rejected         map[service.CollabRejectedBody]bool
-	deliveredAccount int64
-	retained         *collabRetainedSlot
-	terminalRecorded bool
-	localFinal       bool
+	writer            *collabSeamWriter
+	original          gin.ResponseWriter
+	body              []byte
+	rescue            collabRescue
+	heartbeats        service.DeliveryHeartbeatMark
+	observer          *service.CollabSendObserver
+	settle            func(*service.Account, *service.OpenAIForwardResult, error)
+	localEnding       func(*gin.Context, *collabSeam, *collabWithheld, resilience.CollabEvidence)
+	terminalRejected  func(*gin.Context, resilience.CollabEvidence)
+	started           time.Time
+	idleDeadline      time.Time
+	losslessDuration  time.Duration
+	singleOriginal    bool
+	originalSelection collabOriginalSelection
+	lossless          bool
+	progress          service.CollabLadderProgress
+	optionalSpent     time.Duration
+	rejected          map[service.CollabRejectedBody]bool
+	deliveredAccount  int64
+	retained          *collabRetainedSlot
+	terminalRecorded  bool
+	localFinal        bool
 }
 
 // armCollabSeam installs the seam for requests the ladder covers: native
@@ -72,7 +74,7 @@ type collabSeam struct {
 // no continuation pointer, when a rescue is wired at all. For every other
 // request it returns nil, and every method of a nil seam does nothing. It also
 // returns nil when arming panics: the ladder is optional, the request is not.
-func (h *OpenAIGatewayHandler) armCollabSeam(c *gin.Context, body []byte, previousResponseID, platform string, legacyCompact bool) (armed *collabSeam) {
+func (h *OpenAIGatewayHandler) armCollabSeam(c *gin.Context, body []byte, previousResponseID, platform string, legacyCompact bool, session ...string) (armed *collabSeam) {
 	if c == nil || c.Request == nil || c.Writer == nil || platform != service.PlatformOpenAI || previousResponseID != "" || legacyCompact {
 		return nil
 	}
@@ -85,7 +87,9 @@ func (h *OpenAIGatewayHandler) armCollabSeam(c *gin.Context, body []byte, previo
 			armed = nil
 		}
 	}()
-	if !resilience.StateFrom(c.Request.Context()).CollabSettingsSnapshot().CollabLadderOn() {
+	settings := resilience.StateFrom(c.Request.Context()).CollabSettingsSnapshot()
+	single := !settings.CollabLadderOn()
+	if single && !service.CollabSingleSendEnabled(c, body, settings, session...) {
 		return nil
 	}
 	if !openai.IsCodexOfficialClientByHeaders(c.GetHeader("User-Agent"), c.GetHeader("originator")) {
@@ -95,7 +99,11 @@ func (h *OpenAIGatewayHandler) armCollabSeam(c *gin.Context, body []byte, previo
 		return nil
 	}
 	seam := &collabSeam{original: c.Writer, body: body, rescue: h.collabRescue}
-	seam.lossless = resilience.StateFrom(c.Request.Context()).CollabSettingsSnapshot().CollabLosslessFirstOn()
+	seam.singleOriginal = single
+	if single {
+		seam.rescue = h.rescueCollabOriginal
+	}
+	seam.lossless = settings.CollabLosslessFirstOn()
 	seam.observer = service.NewLazyCollabSendObserver(body, service.CollabBodyFactsForRequest(c.Request.Context()))
 	eligible := h.collabRescuable(seam)
 	if eligible == nil {

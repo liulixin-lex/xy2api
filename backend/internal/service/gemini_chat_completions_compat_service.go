@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/apicompat"
 	"github.com/liulixin-lex/xy2api/internal/pkg/geminicli"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
@@ -28,15 +29,20 @@ func (s *GeminiMessagesCompatService) ForwardAsChatCompletions(
 	c *gin.Context,
 	account *Account,
 	body []byte,
-) (*ForwardResult, error) {
+) (opaqueResult *ForwardResult, opaqueErr error) {
+	// This account attempt's dispatch state (observation only).
+	ctx = withOpaqueAttempt(ctx, account)
+	opaqueStream := &opaqueStreamFacts{}
+	ctx = context.WithValue(ctx, opaqueStreamFactsKey{}, opaqueStream)
+	defer func() { finishOpaqueAttemptDispatch(ctx, c, opaqueResult, opaqueErr, *opaqueStream) }()
 	startTime := time.Now()
 
 	var ccReq apicompat.ChatCompletionsRequest
 	if err := json.Unmarshal(body, &ccReq); err != nil {
-		return nil, s.writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
+		return nil, s.writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", MarkOpsGatewayTerminalError(c, "Failed to parse request body"))
 	}
 	if strings.TrimSpace(ccReq.Model) == "" {
-		return nil, s.writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", "model is required")
+		return nil, s.writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", MarkOpsGatewayTerminalError(c, "model is required"))
 	}
 
 	originalModel := ccReq.Model
@@ -50,6 +56,9 @@ func (s *GeminiMessagesCompatService) ForwardAsChatCompletions(
 		convertChat = func(req *apicompat.ChatCompletionsRequest) (*apicompat.ResponsesRequest, error) {
 			return apicompat.ChatCompletionsToResponsesWithOptions(req, opts)
 		}
+	}
+	if geminiBridgePolicyFrom(ctx).provenance {
+		ccReq.ReadGeminiToolSignatures(body)
 	}
 	responsesReq, err := convertChat(&ccReq)
 	if err != nil {
@@ -110,10 +119,10 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 		Stream bool   `json:"stream"`
 	}
 	if err := json.Unmarshal(claudeBody, &req); err != nil {
-		return nil, s.writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
+		return nil, s.writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", MarkOpsGatewayTerminalError(c, "Failed to parse request body"))
 	}
 	if strings.TrimSpace(req.Model) == "" {
-		return nil, s.writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", "model is required")
+		return nil, s.writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", MarkOpsGatewayTerminalError(c, "model is required"))
 	}
 
 	var lastSentGeminiBody []byte
@@ -137,11 +146,19 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 		mappedModel = account.GetMappedModel(req.Model)
 	}
 
-	convertRequest := convertClaudeMessagesToGeminiGenerateContent
+	policy := geminiBridgePolicyFrom(ctx)
+	var bridgeChanges geminiBridgeChanges
+	var changes *geminiBridgeChanges
+	if opaquestate.FromContext(ctx) != nil {
+		changes = &bridgeChanges
+	}
+	convertRequest := func(body []byte) ([]byte, error) {
+		return policy.convert(body, geminiContentOptions{}, changes)
+	}
 	if account.Type == AccountTypeAPIKey {
 		opts := geminiCompatConversionOptions(ctx)
 		convertRequest = func(body []byte) ([]byte, error) {
-			return buildGeminiAPIKeyCompatRequest(body, mappedModel, opts)
+			return buildGeminiAPIKeyCompatRequestWithPolicy(body, mappedModel, opts, policy, changes)
 		}
 	}
 	geminiReq, err := convertRequest(claudeBody)
@@ -153,7 +170,7 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 		_ = s.writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return nil, err
 	}
-	geminiReq = ensureGeminiFunctionCallThoughtSignatures(geminiReq)
+	geminiReq = policy.finishCalls(geminiReq, account, mappedModel, changes)
 
 	proxyURL := ""
 	if account.ProxyID != nil && account.Proxy != nil {
@@ -184,6 +201,7 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 	var resp *http.Response
 	inPlaceRetries := 0
 	for attempt := 1; attempt <= geminiMaxRetries; attempt++ {
+		recordGeminiBridgeChanges(ctx, bridgeChanges)
 		upstreamReq, idHeader, err := buildReq(attemptGuard.ctx)
 		if err != nil {
 			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
@@ -270,6 +288,7 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 
 	if resp.StatusCode >= 400 {
 		respBody := s.readUpstreamErrorBody(resp)
+		recordGeminiMissingSignature(ctx, policy.provenance, opaquestate.ActionGeminiMissingSignatureBridge, resp.StatusCode, respBody)
 		policy := ErrorPolicyNone
 		if s.rateLimitService != nil {
 			policy = s.rateLimitService.CheckErrorPolicy(ctx, account, resp.StatusCode, respBody, mappedModel)
@@ -318,6 +337,9 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 		if err != nil && streamRes == nil {
 			return nil, err
 		}
+		if facts, ok := ctx.Value(opaqueStreamFactsKey{}).(*opaqueStreamFacts); ok {
+			*facts = opaqueStreamFacts{stream: true, terminal: geminiCompatStreamTerminal(resp, streamRes.terminal)}
+		}
 		responseErr = err
 		usage = streamRes.usage
 		firstTokenMs = streamRes.firstTokenMs
@@ -330,7 +352,7 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 			if errors.As(classified, &failover) || ctx.Err() != nil {
 				return nil, classified
 			}
-			return nil, s.writeChatCompletionsError(c, http.StatusBadGateway, "upstream_error", "Failed to read upstream stream")
+			return nil, s.writeChatCompletionsError(c, http.StatusBadGateway, "upstream_error", MarkOpsGatewayTerminalError(c, "Failed to read upstream stream"))
 		}
 		collectedBytes, _ := json.Marshal(collected)
 		geminiAttemptOf(resp).observeFacts(collectedBytes, "sse")
@@ -353,6 +375,13 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 		}
 		responseErr = err
 		usage = usageResp
+	}
+	// A merged upstream stream keeps only a selected candidate. Its original
+	// identity across frames is unknown to this reader.
+	if !clientStream && !useUpstreamStream {
+		if facts, ok := ctx.Value(opaqueStreamFactsKey{}).(*opaqueStreamFacts); ok {
+			facts.terminal, _ = geminiAttemptOf(resp).opaqueDelivery()
+		}
 	}
 
 	if usage == nil {
@@ -463,7 +492,7 @@ func (s *GeminiMessagesCompatService) buildGeminiChatCompletionsUpstreamRequestF
 					"request": inner,
 				})
 
-				upstreamReq, err := newGroupPromptUpstreamRequest(ctx, http.MethodPost, fullURL, wrappedBytes, GroupPromptGemini)
+				upstreamReq, err := newGroupPromptEnvelopeRequest(ctx, http.MethodPost, fullURL, wrappedBytes)
 				if err != nil {
 					return nil, "", err
 				}
@@ -553,7 +582,7 @@ func (s *GeminiMessagesCompatService) handleChatCompletionsNonStreamingResponseF
 
 	var geminiResp map[string]any
 	if err := json.Unmarshal(respBody, &geminiResp); err != nil {
-		return nil, s.writeChatCompletionsError(c, http.StatusBadGateway, "upstream_error", "Failed to parse upstream response")
+		return nil, s.writeChatCompletionsError(c, http.StatusBadGateway, "upstream_error", MarkOpsGatewayTerminalError(c, "Failed to parse upstream response"))
 	}
 
 	chatResp, usage, err := geminiResponseToChatCompletions(geminiResp, originalModel, respBody, nil, geminiCompatResponseOptions(c))
@@ -622,7 +651,7 @@ func (s *GeminiMessagesCompatService) handleChatCompletionsStreamingResponseFrom
 	if err != nil {
 		var syntaxError *json.SyntaxError
 		if errors.As(err, &syntaxError) {
-			return nil, s.writeChatCompletionsError(c, http.StatusBadGateway, "upstream_error", "Failed to parse upstream response")
+			return nil, s.writeChatCompletionsError(c, http.StatusBadGateway, "upstream_error", MarkOpsGatewayTerminalError(c, "Failed to parse upstream response"))
 		}
 		return nil, err
 	}
@@ -660,6 +689,11 @@ func (s *GeminiMessagesCompatService) handleChatCompletionsStreamingResponseFrom
 	}()
 	firstChunk := true
 	finishReason := ""
+	defer func() {
+		if result != nil && retErr == nil {
+			result.terminal = geminiFinishedReason(finishReason)
+		}
+	}()
 	var terminalResponse map[string]any
 	sawToolUse := false
 
@@ -1014,12 +1048,12 @@ func (s *GeminiMessagesCompatService) writeGeminiChatCompletionsMappedError(
 		"upstream_error",
 		"Upstream request failed",
 	); matched {
-		return s.writeChatCompletionsError(c, status, errType, SanitizeUpstreamErrorMessage(errMsg))
+		return s.writeUpstreamChatCompletionsError(c, status, errType, SanitizeUpstreamErrorMessage(errMsg))
 	}
 
 	statusCode := http.StatusBadGateway
 	errType := "upstream_error"
-	errMsg := "Upstream request failed"
+	errMsg := MarkOpsGatewayTerminalError(c, "Upstream request failed")
 	if mapped := mapGeminiErrorBodyToClaudeError(body); mapped != nil {
 		if mapped.Type != "" {
 			errType = mapped.Type
@@ -1045,7 +1079,7 @@ func (s *GeminiMessagesCompatService) writeGeminiChatCompletionsMappedError(
 			if upstreamMsg != "" {
 				errMsg = upstreamMsg
 			} else {
-				errMsg = "Invalid request"
+				errMsg = MarkOpsGatewayTerminalError(c, "Invalid request")
 			}
 		}
 	case http.StatusNotFound:
@@ -1054,7 +1088,7 @@ func (s *GeminiMessagesCompatService) writeGeminiChatCompletionsMappedError(
 			errType = "not_found_error"
 		}
 		if errMsg == "Upstream request failed" {
-			errMsg = "Resource not found"
+			errMsg = MarkOpsGatewayTerminalError(c, "Resource not found")
 		}
 	case http.StatusTooManyRequests:
 		statusCode = http.StatusTooManyRequests
@@ -1062,7 +1096,7 @@ func (s *GeminiMessagesCompatService) writeGeminiChatCompletionsMappedError(
 			errType = "rate_limit_error"
 		}
 		if errMsg == "Upstream request failed" {
-			errMsg = "Upstream rate limit exceeded, please retry later"
+			errMsg = MarkOpsGatewayTerminalError(c, "Upstream rate limit exceeded, please retry later")
 		}
 	case 529:
 		statusCode = http.StatusServiceUnavailable
@@ -1070,22 +1104,34 @@ func (s *GeminiMessagesCompatService) writeGeminiChatCompletionsMappedError(
 			errType = "overloaded_error"
 		}
 		if errMsg == "Upstream request failed" {
-			errMsg = "Upstream service overloaded, please retry later"
+			errMsg = MarkOpsGatewayTerminalError(c, "Upstream service overloaded, please retry later")
 		}
 	}
 
 	if upstreamMsg != "" && errMsg == "Upstream request failed" {
 		errMsg = upstreamMsg
 	}
-	return s.writeChatCompletionsError(c, statusCode, errType, SanitizeUpstreamErrorMessage(errMsg))
+	return s.writeUpstreamChatCompletionsError(c, statusCode, errType, SanitizeUpstreamErrorMessage(errMsg))
+}
+
+func (s *GeminiMessagesCompatService) writeUpstreamChatCompletionsError(c *gin.Context, status int, errType, raw string) error {
+	s.writeChatCompletionsErrorResponse(c, status, errType, raw)
+	if IsOpsGatewayTerminalError(c, raw) {
+		return errors.New(raw)
+	}
+	return newUpstreamError("", raw, opaqueDiagnosticTenant(c))
 }
 
 func (s *GeminiMessagesCompatService) writeChatCompletionsError(c *gin.Context, status int, errType, message string) error {
+	s.writeChatCompletionsErrorResponse(c, status, errType, message)
+	return fmt.Errorf("%s", message)
+}
+
+func (s *GeminiMessagesCompatService) writeChatCompletionsErrorResponse(c *gin.Context, status int, errType, message string) {
 	c.JSON(status, gin.H{
 		"error": gin.H{
 			"type":    errType,
 			"message": message,
 		},
 	})
-	return fmt.Errorf("%s", message)
 }

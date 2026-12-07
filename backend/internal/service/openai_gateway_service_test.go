@@ -745,6 +745,7 @@ func (c stubConcurrencyCache) GetAccountWaitingCount(ctx context.Context, accoun
 }
 
 type stubGatewayCache struct {
+	generations     map[string]string
 	sessionBindings map[string]int64
 	deletedSessions map[string]int
 }
@@ -777,6 +778,7 @@ func (c *stubGatewayCache) SetSessionAccountID(ctx context.Context, groupID int6
 	if c.sessionBindings == nil {
 		c.sessionBindings = make(map[string]int64)
 	}
+	delete(c.generations, sessionHash)
 	c.sessionBindings[sessionHash] = accountID
 	return nil
 }
@@ -809,13 +811,6 @@ func (c *stubGatewayCache) ClaimGrokVideoBilled(_ context.Context, _ string, _ t
 
 func (c *stubGatewayCache) ReleaseGrokVideoBilled(_ context.Context, _ string) error {
 	return nil
-}
-
-func (c *stubGatewayCache) SetReasoningContent(_ context.Context, _ string, _ string, _ time.Duration) error {
-	return nil
-}
-func (c *stubGatewayCache) GetReasoningContent(_ context.Context, _ string) (string, error) {
-	return "", ErrReasoningContentNotFound
 }
 
 func TestOpenAISelectAccountWithLoadAwareness_FiltersUnschedulable(t *testing.T) {

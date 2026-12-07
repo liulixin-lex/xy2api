@@ -247,9 +247,21 @@ security:
     allow_direct_on_error: false
 
 # =============================================================================
+# Upstream fingerprint inventory
+# 上游软件指纹
+# =============================================================================
+upstream_fingerprint:
+  # 每个已授权上游主机至多每 24 小时探测一次，蓝绿实例共用 Redis 限频。
+  enabled: true
+  # 填写允许匿名读取公开设置的账号 ID。默认空清单，配置了代理的账号跳过探测。
+  account_ids: []
+
+# =============================================================================
 # Gateway Configuration
 # 网关配置
 # =============================================================================
+# Grok 压缩终态通过管理端的 gateway_resilience_settings.encrypted_state 设置。
+# grok_compact_failed_status 默认为 legacy_completed。可按组启用 as_upstream。
 gateway:
   # Timeout for waiting upstream response headers (seconds)
   # 等待上游响应头超时时间（秒）
@@ -573,11 +585,11 @@ gateway:
   # SSE max line size in bytes (default: 40MB)
   # SSE 单行最大字节数（默认 40MB）
   max_line_size: 41943040
-  # Log upstream error response body summary (safe/truncated; does not log request content)
-  # 记录上游错误响应体摘要（安全/截断；不记录请求内容）
+  # Include a projected summary of upstream error bodies in diagnostics
+  # 记录上游错误体的白名单诊断摘要，如错误码、长度和摘要
   log_upstream_error_body: true
-  # Max bytes to log from upstream error body
-  # 记录上游错误响应体的最大字节数
+  # Capture budget in bytes for error response readers that use this setting
+  # 部分上游错误读取路径使用的采集字节数，投影后单次尝试最多保留 2 KiB 的原文样本
   log_upstream_error_body_max_bytes: 2048
   # Auto inject anthropic-beta header for API-key accounts when needed (default: off)
   # 需要时自动为 API-key 账户注入 anthropic-beta 头（默认：关闭）

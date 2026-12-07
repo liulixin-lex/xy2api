@@ -32,10 +32,17 @@ func (s *OpenAIGatewayService) orderCollabSelection(ctx context.Context, account
 		}
 	}()
 	r := openAICollabRequestFrom(ctx)
-	if r == nil || !r.failed || !r.settings.CollabRecordRoutingOn() || len(accounts) < 2 {
+	if r == nil || !r.failed || len(accounts) < 2 {
+		return
+	}
+	single := collabSingleAttemptFrom(ctx)
+	if !r.settings.CollabRecordRoutingOn() && single == nil {
 		return
 	}
 	r.lookupRecords(ctx, true)
+	if single != nil && (!r.settings.CollabRecordsOn() || !r.lookup.RecordsComplete) {
+		return
+	}
 	items := make([]resilience.CollabRoutingItem, 0, len(r.state.Items))
 	for _, item := range r.state.Items {
 		items = append(items, resilience.CollabRoutingItem{Key: item.Key, Protected: item.Class == resilience.CollabItemClassProtected, UnfinishedTask: item.Kind == resilience.CollabMessageKindTask, Records: item.Records, Rejected: r.rejectedAccounts})
@@ -60,7 +67,13 @@ func (s *OpenAIGatewayService) orderCollabSelection(ctx context.Context, account
 		for index, account := range accounts[start:end] {
 			ids[index] = account.ID
 		}
-		ordered := resilience.OrderCollabFailoverCandidates(r.settings, ids, digests, items, time.Now())
+		ordered := ids
+		if r.settings.CollabRecordsOn() {
+			ordered = resilience.OrderCollabOriginalCandidates(ids, digests, items, time.Now())
+		}
+		if single != nil && ordered[0] != ids[0] {
+			single.ranked = ordered[0]
+		}
 		for index, id := range ordered {
 			accounts[start+index] = byID[id]
 		}

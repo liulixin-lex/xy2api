@@ -79,7 +79,8 @@ export interface GatewayResilienceSettings {
    * and only on accounts with extra.openai_collaboration_plaintext. `models` are the verified
    * outbound models after mapping (at most 16, 1 to 128 characters each, no duplicates).
    */
-  collaboration_plaintext: { enabled: boolean; models: string[] }
+  collaboration_plaintext: { enabled: boolean; models: string[]; observe_coverage?: boolean }
+  encrypted_state?: EncryptedStateSettings
   /** Older backends omit this section. Only records defaults to true. */
   collab?: CollaborationSettings
   /**
@@ -88,6 +89,71 @@ export interface GatewayResilienceSettings {
    * built-in names). Accounts override the mode with extra.openai_fco_compat_mode.
    */
   fco_compat: { mode: FCOCompatMode; admin_names: string[] }
+}
+
+export interface EncryptedStateSettings {
+  group_overrides: Record<string, EncryptedStateGroupOverride>
+  rollout_percent: number
+  compaction_holdout_percent: number
+  current_task_holdout_percent: number
+  marker_detection: boolean
+  classifier: 'legacy' | 'shadow'
+  negative_ttl_seconds: number
+  negative_tenant_max_items: number
+  negative_global_max_items: number
+  compaction_on_reject: 'legacy_omit' | 'inform_then_omit'
+  compaction_notice_ttl_seconds: number
+  current_task_on_reject: 'legacy_marker' | 'fail'
+  gemini_bridge_provenance: boolean
+  gemini_bridge_sentinel: 'off' | 'legacy_bridge'
+  gemini_native_missing_signature: 'preserve' | 'sentinel'
+  grok_compact_failed_status: 'as_upstream' | 'legacy_completed'
+  claude_signature_clock: 'request_budget' | 'fixed_10s'
+  origin_retry: 'off' | 'shadow'
+  issuer_wait_seconds: number
+  collab_lossless_send: 'off' | 'on'
+  error_budget: {
+    mode: 'observe' | 'enforce'
+    window_seconds: number
+    max_new_visible_per_group: number
+    max_group_share_of_baseline: number
+    max_child_terminal_per_group: number
+  }
+  lossy_grants: Array<{
+    group_id: number
+    category: 'compaction_omit' | 'm3_marker_current_task'
+    max_count: number
+    expires_at: string
+    reviewer: string
+    end_condition: string
+    version: number
+  }>
+}
+
+export interface EncryptedStateGroupOverride {
+  gemini_bridge_provenance?: boolean
+  rollout_percent?: number
+  compaction_holdout_percent?: number
+  current_task_holdout_percent?: number
+  marker_detection?: boolean
+  classifier?: 'legacy' | 'shadow'
+  negative_ttl_seconds?: number
+  negative_tenant_max_items?: number
+  compaction_on_reject?: 'legacy_omit' | 'inform_then_omit' | 'fail' | 'omit'
+  compaction_notice_ttl_seconds?: number
+  current_task_on_reject?: 'legacy_marker' | 'fail' | 'marker'
+  gemini_bridge_sentinel?: 'off' | 'legacy_bridge'
+  gemini_native_missing_signature?: 'preserve' | 'sentinel'
+  grok_compact_failed_status?: 'as_upstream' | 'legacy_completed'
+  claude_signature_clock?: 'request_budget' | 'fixed_10s'
+  origin_retry?: 'off' | 'shadow' | 'on'
+  issuer_wait_seconds?: number
+  collab_lossless_send?: 'off' | 'on'
+  error_budget?: {
+    max_new_visible_per_group?: number
+    max_group_share_of_baseline?: number
+    max_child_terminal_per_group?: number
+  }
 }
 
 export type FCOCompatMode = 'off' | 'reactive' | 'proactive'
@@ -107,6 +173,7 @@ export interface CollaborationSettings {
 export type GatewayResilienceSettingsDocument = Omit<GatewayResilienceSettings, 'collab'> & { collab?: unknown }
 
 export interface GatewayResilienceSettingsResponse {
+  lossy_grant_consumption_enabled?: boolean
   settings: GatewayResilienceSettingsDocument
   defaults: GatewayResilienceSettingsDocument
 }

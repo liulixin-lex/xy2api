@@ -780,6 +780,11 @@ func TestAntigravityGatewayService_ForwardGemini_StickySessionForceCacheBilling(
 }
 
 func TestAntigravityGatewayService_ForwardGemini_ClearsStickySessionOnGeminiRateLimit(t *testing.T) {
+	t.Run("observed owner", func(t *testing.T) { testGeminiRateLimitCleanup(t, false) })
+	t.Run("same account rebound during forward", func(t *testing.T) { testGeminiRateLimitCleanup(t, true) })
+}
+
+func testGeminiRateLimitCleanup(t *testing.T, rebound bool) {
 	gin.SetMode(gin.TestMode)
 	writer := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(writer)
@@ -803,13 +808,17 @@ func TestAntigravityGatewayService_ForwardGemini_ClearsStickySessionOnGeminiRate
 			]
 		}
 	}`)
-	upstream := &httpUpstreamStub{resp: &http.Response{
+	cache := &stubSmartRetryCache{owner: 44}
+	upstream := &queuedHTTPUpstreamStub{responses: []*http.Response{{
 		StatusCode: http.StatusTooManyRequests,
 		Header:     http.Header{},
 		Body:       io.NopCloser(bytes.NewReader(respBody)),
+	}}, onCall: func(*http.Request, *queuedHTTPUpstreamStub) {
+		if rebound {
+			cache.regenerated = true
+		}
 	}}
 	repo := &stubAntigravityAccountRepo{}
-	cache := &stubSmartRetryCache{}
 	svc := &AntigravityGatewayService{
 		tokenProvider: &AntigravityTokenProvider{},
 		httpUpstream:  upstream,
@@ -854,6 +863,11 @@ func TestAntigravityGatewayService_ForwardGemini_ClearsStickySessionOnGeminiRate
 	require.Len(t, repo.modelRateLimitCalls, 2)
 	require.Equal(t, "gemini-3-flash", repo.modelRateLimitCalls[0].modelKey)
 	require.Equal(t, antigravityGeminiModelRateLimitKey, repo.modelRateLimitCalls[1].modelKey)
+	if rebound {
+		require.Empty(t, cache.deleteCalls)
+		require.EqualValues(t, 44, cache.owner)
+		return
+	}
 	require.Len(t, cache.deleteCalls, 1)
 	require.Equal(t, int64(77), cache.deleteCalls[0].groupID)
 	require.Equal(t, "gemini:sticky-runtime", cache.deleteCalls[0].sessionHash)
@@ -1037,7 +1051,7 @@ func TestAntigravityGatewayService_ForwardGemini_FallbackReportsActualUpstreamMo
 	require.Contains(t, string(upstream.requestBodies[1]), `"model":"`+fallbackModel+`"`)
 }
 
-func TestAntigravityGatewayService_ForwardGemini_RetriesCorruptedThoughtSignature(t *testing.T) {
+func TestAntigravityGatewayService_ForwardGemini_RepairsMalformedThoughtSignature(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	writer := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(writer)
@@ -1045,8 +1059,8 @@ func TestAntigravityGatewayService_ForwardGemini_RetriesCorruptedThoughtSignatur
 	body, err := json.Marshal(map[string]any{
 		"contents": []map[string]any{
 			{"role": "user", "parts": []map[string]any{{"text": "hello"}}},
-			{"role": "model", "parts": []map[string]any{{"text": "thinking", "thought": true, "thoughtSignature": "sig_bad_1"}}},
-			{"role": "model", "parts": []map[string]any{{"functionCall": map[string]any{"name": "toolA", "args": map[string]any{"x": 1}}, "thoughtSignature": "sig_bad_2"}}},
+			{"role": "model", "parts": []map[string]any{{"text": "thinking", "thought": true, "thoughtSignature": "original"}}},
+			{"role": "model", "parts": []map[string]any{{"functionCall": map[string]any{"name": "toolA", "args": map[string]any{"x": 1}}, "thoughtSignature": 42}}},
 		},
 	})
 	require.NoError(t, err)
@@ -1111,11 +1125,11 @@ func TestAntigravityGatewayService_ForwardGemini_RetriesCorruptedThoughtSignatur
 
 	firstReq := string(upstream.requestBodies[0])
 	secondReq := string(upstream.requestBodies[1])
-	require.Contains(t, firstReq, `"thoughtSignature":"sig_bad_1"`)
-	require.Contains(t, firstReq, `"thoughtSignature":"sig_bad_2"`)
+	require.Contains(t, firstReq, `"thoughtSignature":"original"`)
+	require.Contains(t, firstReq, `"thoughtSignature":42`)
 	require.Contains(t, secondReq, `"thoughtSignature":"skip_thought_signature_validator"`)
-	require.NotContains(t, secondReq, `"thoughtSignature":"sig_bad_1"`)
-	require.NotContains(t, secondReq, `"thoughtSignature":"sig_bad_2"`)
+	require.Contains(t, secondReq, `"thoughtSignature":"original"`)
+	require.NotContains(t, secondReq, `"thoughtSignature":42`)
 
 	raw, ok := c.Get(OpsUpstreamErrorsKey)
 	require.True(t, ok)
@@ -1133,7 +1147,7 @@ func TestAntigravityGatewayService_ForwardGemini_SignatureRetryPropagatesFailove
 	body, err := json.Marshal(map[string]any{
 		"contents": []map[string]any{
 			{"role": "user", "parts": []map[string]any{{"text": "hello"}}},
-			{"role": "model", "parts": []map[string]any{{"text": "thinking", "thought": true, "thoughtSignature": "sig_bad_1"}}},
+			{"role": "model", "parts": []map[string]any{{"text": "thinking", "thought": true, "thoughtSignature": nil}}},
 		},
 	})
 	require.NoError(t, err)

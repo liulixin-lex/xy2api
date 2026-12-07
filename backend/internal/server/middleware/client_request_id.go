@@ -56,6 +56,7 @@ func ClientRequestID() gin.HandlerFunc {
 // state and request budget (xy2api). Every gateway route runs this
 // middleware first.
 func withResilienceRequestState(ctx context.Context, r *http.Request) context.Context {
+	ctx = service.WithStickyBindingReads(ctx)
 	if resilience.StateFrom(ctx) != nil {
 		return ctx
 	}

@@ -176,6 +176,7 @@ var _ SettingRepository = (*fakeSettingRepo)(nil)
 // CyberSessionBlockStore (delegates to fakeCyberBlockStore) so it can be
 // injected as s.cache and successfully type-asserted to CyberSessionBlockStore.
 type comboCacheAndStore struct {
+	stubGatewayCache
 	store fakeCyberBlockStore
 }
 
@@ -207,13 +208,6 @@ func (c *comboCacheAndStore) ClaimGrokVideoBilled(_ context.Context, _ string, _
 
 func (c *comboCacheAndStore) ReleaseGrokVideoBilled(_ context.Context, _ string) error {
 	return nil
-}
-
-func (c *comboCacheAndStore) SetReasoningContent(_ context.Context, _ string, _ string, _ time.Duration) error {
-	return nil
-}
-func (c *comboCacheAndStore) GetReasoningContent(_ context.Context, _ string) (string, error) {
-	return "", ErrReasoningContentNotFound
 }
 
 func (c *comboCacheAndStore) SetCyberSessionBlocked(ctx context.Context, scopeKey string, keys []string, ttl time.Duration) error {

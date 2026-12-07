@@ -61,7 +61,7 @@ func TestShouldCoolOpenAIImagesToolForError(t *testing.T) {
 			name: "synthesized_from_model_text",
 			err: &OpenAIImagesUpstreamError{
 				StatusCode:               http.StatusBadGateway,
-				Code:                     "image_generation_unavailable",
+				rawCode:                  "image_generation_unavailable",
 				SynthesizedFromModelText: true,
 			},
 			want: false,
@@ -71,7 +71,7 @@ func TestShouldCoolOpenAIImagesToolForError(t *testing.T) {
 			name: "structured_upstream_error_frame",
 			err: &OpenAIImagesUpstreamError{
 				StatusCode: http.StatusBadGateway,
-				Code:       "image_generation_unavailable",
+				rawCode:    "image_generation_unavailable",
 			},
 			want: true,
 		},
@@ -93,7 +93,7 @@ func TestHandleOpenAIImagesOAuthResponseError_TextFallbackDoesNotCoolAccount(t *
 
 	upstreamErr := openAIImagesTextFallbackErrorForText("Here's a polished image prompt for your request.")
 	require.NotNil(t, upstreamErr)
-	require.Equal(t, "image_generation_unavailable", upstreamErr.Code)
+	require.Equal(t, "image_generation_unavailable", upstreamErr.rawCode)
 
 	err := svc.handleOpenAIImagesOAuthResponseError(
 		context.Background(), c, account, "gpt-image-2", "https://upstream.example/v1/responses",
@@ -117,9 +117,9 @@ func TestHandleOpenAIImagesOAuthResponseError_StructuredUnavailableStillCoolsAcc
 
 	upstreamErr := &OpenAIImagesUpstreamError{
 		StatusCode: http.StatusBadGateway,
-		ErrorType:  "upstream_error",
-		Code:       "image_generation_unavailable",
-		Message:    "image generation tool is not available for this account",
+		rawType:    "upstream_error",
+		rawCode:    "image_generation_unavailable",
+		rawMessage: "image generation tool is not available for this account",
 	}
 
 	_ = svc.handleOpenAIImagesOAuthResponseError(
@@ -138,7 +138,7 @@ func TestOpenAIImagesTextFallback_MarksSynthesizedVerdicts(t *testing.T) {
 		err := openAIImagesTextFallbackErrorForText("Here's a polished image prompt for your request.")
 		require.NotNil(t, err)
 		require.True(t, err.SynthesizedFromModelText)
-		require.Equal(t, "image_generation_unavailable", err.Code)
+		require.Equal(t, "image_generation_unavailable", err.rawCode)
 		require.Equal(t, http.StatusBadGateway, err.StatusCode)
 	})
 
@@ -155,7 +155,7 @@ func TestOpenAIImagesTextFallback_MarksSynthesizedVerdicts(t *testing.T) {
 	t.Run("content_policy_branch_unchanged", func(t *testing.T) {
 		err := openAIImagesTextFallbackErrorForText("Blocked by our content policy.")
 		require.NotNil(t, err)
-		require.Equal(t, "content_policy_violation", err.Code)
+		require.Equal(t, "content_policy_violation", err.rawCode)
 		require.Equal(t, http.StatusBadRequest, err.StatusCode)
 		// 该分支本来就不走冷却（Code 不匹配），标记与否都不改变行为；
 		// 断言它没有被顺手打标，避免语义漂移。

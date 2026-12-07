@@ -8,6 +8,7 @@ import (
 	"github.com/liulixin-lex/xy2api/internal/config"
 	"github.com/liulixin-lex/xy2api/internal/server/middleware"
 	"github.com/liulixin-lex/xy2api/internal/service"
+	"github.com/liulixin-lex/xy2api/internal/testutil"
 	"github.com/stretchr/testify/require"
 	"net/http/httptest"
 	"strings"
@@ -15,7 +16,7 @@ import (
 )
 
 type reviewCancelLookup struct {
-	service.GatewayCache
+	testutil.StubGatewayCache
 	service.BackgroundStore
 	reads int
 }

@@ -161,6 +161,11 @@ func (m *memResilienceStore) MarkGroupStable(_ context.Context, g int64, now tim
 	m.stable[g] = now
 	return now, nil
 }
+func (m *memResilienceStore) GroupStableSince(_ context.Context, g int64) (time.Time, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.stable[g], nil
+}
 func (m *memResilienceStore) ClearGroupStable(_ context.Context, g int64) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -203,7 +208,18 @@ func memFallbackKey(g, k int64) string {
 func (m *memResilienceStore) MarkFallbackKey(_ context.Context, g, k int64, ttl time.Duration) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	delete(m.stable, g)
 	m.fbKeys[memFallbackKey(g, k)] = time.Now().Add(ttl)
+	return nil
+}
+
+func (m *memResilienceStore) RefreshFallbackKey(_ context.Context, g, k int64, ttl time.Duration) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	key := memFallbackKey(g, k)
+	if m.fbKeys[key].After(time.Now()) {
+		m.fbKeys[key] = time.Now().Add(ttl)
+	}
 	return nil
 }
 
@@ -219,6 +235,15 @@ func (m *memResilienceStore) ClearFallbackKey(_ context.Context, g, k int64) err
 	defer m.mu.Unlock()
 	delete(m.fbKeys, memFallbackKey(g, k))
 	return nil
+}
+func (m *memResilienceStore) ClearFallbackKeyIfStable(_ context.Context, g, k int64, since time.Time) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.stable[g].Equal(since) || !time.Now().Before(m.fbKeys[memFallbackKey(g, k)]) {
+		return false, nil
+	}
+	delete(m.fbKeys, memFallbackKey(g, k))
+	return true, nil
 }
 
 func TestResilienceStatsReportsCounters(t *testing.T) {

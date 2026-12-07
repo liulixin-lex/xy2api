@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/config"
 	"github.com/liulixin-lex/xy2api/internal/pkg/ctxkey"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/tidwall/gjson"
@@ -21,14 +23,18 @@ import (
 // Gin context keys used by Ops error logger for capturing upstream error details.
 // These keys are set by gateway services and consumed by handler/ops_error_logger.go.
 const (
-	OpsUpstreamStatusOriginKey  = "ops_upstream_status_origin"
-	OpsUpstreamStatusCodeKey    = "ops_upstream_status_code"
-	OpsUpstreamErrorMessageKey  = "ops_upstream_error_message"
-	OpsUpstreamErrorDetailKey   = "ops_upstream_error_detail"
-	OpsUpstreamErrorsKey        = "ops_upstream_errors"
-	OpsUpstreamModelKey         = "ops_upstream_model"
-	OpsUpstreamContentPolicyKey = "ops_upstream_content_policy"
-	OpsGatewayTerminalStatusKey = "ops_gateway_terminal_status"
+	OpsUpstreamStatusOriginKey     = "ops_upstream_status_origin"
+	OpsUpstreamStatusCodeKey       = "ops_upstream_status_code"
+	OpsUpstreamErrorMessageKey     = "ops_upstream_error_message"
+	OpsUpstreamErrorDetailKey      = "ops_upstream_error_detail"
+	OpsUpstreamErrorsKey           = "ops_upstream_errors"
+	OpsProjectedFailureKey         = "ops_projected_failure"
+	OpsUpstreamModelKey            = "ops_upstream_model"
+	OpsUpstreamContentPolicyKey    = "ops_upstream_content_policy"
+	OpsGatewayTerminalStatusKey    = "ops_gateway_terminal_status"
+	OpsGatewayUpstreamMessageKey   = "ops_gateway_upstream_message"
+	opsUpstreamDetailDiagnosticKey = "ops_upstream_detail_diagnostic"
+	opsGatewayTerminalErrorKey     = "ops_gateway_terminal_error"
 
 	// Optional stage latencies (milliseconds) for troubleshooting and alerting.
 	OpsAuthLatencyMsKey      = "ops_auth_latency_ms"
@@ -44,7 +50,8 @@ const (
 
 	// OpsSkipPassthroughKey 由 applyErrorPassthroughRule 在命中 skip_monitoring=true 的规则时设置。
 	// ops_error_logger 中间件检查此 key，为 true 时跳过错误记录。
-	OpsSkipPassthroughKey = "ops_skip_passthrough"
+	OpsSkipPassthroughKey            = "ops_skip_passthrough"
+	OpsPassthroughUpstreamMessageKey = "ops_passthrough_upstream_message"
 
 	// OpsStreamErrorKey 保存 handleStreamingAwareError 在「响应已固化为 HTTP 200 的 SSE 流」
 	// 上就地(in-band)补发错误帧时记录的 OpsStreamError。因为 wire 状态码停留在 200，
@@ -156,6 +163,10 @@ type OpsStreamError struct {
 	Code string
 	// Message 是写入 SSE 帧的对客错误消息。
 	Message string
+	// DiagnosticMessage supplies a pre-projected mixed message after raw classification.
+	DiagnosticMessage      string
+	GatewayMessage         bool
+	GatewayUpstreamMessage bool
 	// IntendedStatus 是流若未固化本应返回的 HTTP 状态码（如并发限流的 429）。
 	// 默认仅用于错误分级；CountTowardsSLA 或 RequestScoped 为 true 时也作为 Ops 的逻辑状态码。
 	IntendedStatus int
@@ -178,7 +189,8 @@ type OpsStreamError struct {
 	// skip_monitoring，按业务限制计，落库状态取 IntendedStatus 以便进入错误列表。
 	RequestScoped bool
 	// NonStream 表示带内信号来自非流式 2xx 响应体，落库 stream=false。
-	NonStream bool
+	NonStream                bool
+	upstreamDetailDiagnostic opsBodyDiagnostic
 }
 
 const maxOpsStreamErrorsPerRequest = 64
@@ -196,10 +208,26 @@ func BeginOpsStreamTurn(c *gin.Context, turn int) {
 	c.Set(OpsUpstreamStatusOriginKey, int16(0))
 	c.Set(OpsUpstreamErrorMessageKey, "")
 	c.Set(OpsUpstreamErrorDetailKey, "")
+	c.Set(opsUpstreamDetailDiagnosticKey, opsBodyDiagnostic{})
+	c.Set(OpsGatewayUpstreamMessageKey, false)
+	c.Set(opsGatewayTerminalErrorKey, false)
+	c.Set(OpsPassthroughUpstreamMessageKey, false)
 	c.Set(OpsGatewayTerminalStatusKey, 0)
 	if c.Request != nil {
 		resilience.StateFrom(c.Request.Context()).ResetPostOutputOpsTracking()
 	}
+}
+
+// MarkOpsGatewayTerminalError identifies a gateway-generated response at its writer.
+func MarkOpsGatewayTerminalError(c *gin.Context, message string) string {
+	if c != nil {
+		c.Set(opsGatewayTerminalErrorKey, message)
+	}
+	return message
+}
+
+func IsOpsGatewayTerminalError(c *gin.Context, message string) bool {
+	return c != nil && message != "" && c.GetString(opsGatewayTerminalErrorKey) == message
 }
 
 func MarkOpsGatewayTerminalStatus(c *gin.Context, statusCode int) {
@@ -299,6 +327,7 @@ func markOpsStreamError(c *gin.Context, streamErr OpsStreamError) {
 	if c.Request != nil {
 		streamErr.GatewayRequestID = resilience.StateFrom(c.Request.Context()).GatewayRequestID()
 	}
+	streamErr.GatewayMessage = streamErr.GatewayMessage || IsOpsGatewayTerminalError(c, streamErr.Message)
 	streamErr.ErrType = strings.TrimSpace(streamErr.ErrType)
 	streamErr.Code = strings.TrimSpace(streamErr.Code)
 	streamErr.Message = strings.TrimSpace(streamErr.Message)
@@ -360,11 +389,13 @@ func snapshotOpsStreamErrorContext(c *gin.Context, streamErr *OpsStreamError) {
 	}
 	if value, ok := c.Get(OpsUpstreamErrorMessageKey); ok {
 		streamErr.UpstreamMessage, _ = value.(string)
+		streamErr.GatewayUpstreamMessage = c.GetBool(OpsGatewayUpstreamMessageKey)
 		streamErr.UpstreamMessage = strings.TrimSpace(streamErr.UpstreamMessage)
 	}
 	if value, ok := c.Get(OpsUpstreamErrorDetailKey); ok {
 		streamErr.UpstreamDetail, _ = value.(string)
 		streamErr.UpstreamDetail = strings.TrimSpace(streamErr.UpstreamDetail)
+		streamErr.upstreamDetailDiagnostic = opsContextBodyDiagnostic(c)
 	}
 	if value, ok := c.Get(OpsUpstreamErrorsKey); ok {
 		if events, ok := value.([]*OpsUpstreamErrorEvent); ok {
@@ -444,7 +475,36 @@ func MarkOpsUpstreamContentPolicy(c *gin.Context) {
 	}
 }
 
-func setOpsUpstreamError(c *gin.Context, upstreamStatusCode int, upstreamMessage, upstreamDetail string) {
+// MarkOpsProjectedFailure identifies an error whose client-facing details are
+// safe to return but must be projected before Ops persistence.
+func MarkOpsProjectedFailure(c *gin.Context, message string) {
+	if c != nil {
+		if message = strings.TrimSpace(message); message != "" {
+			c.Set(OpsProjectedFailureKey, message)
+		}
+	}
+}
+
+// SetOpsGatewayUpstreamError records local transport errors and gateway messages.
+func SetOpsGatewayUpstreamError(c *gin.Context, status int, message string) {
+	setOpsError(c, status, message, "", true, opsBodyDiagnostic{})
+}
+
+func setOpsUpstreamError(c *gin.Context, status int, message, detail string) {
+	setOpsUpstreamErrorWithDiagnostic(c, status, message, detail, opsBodyDiagnostic{})
+}
+
+func setOpsUpstreamErrorWithDiagnostic(c *gin.Context, status int, message, detail string, diagnostic opsBodyDiagnostic) {
+	setOpsError(c, status, message, detail, false, diagnostic)
+}
+
+func opsContextBodyDiagnostic(c *gin.Context) opsBodyDiagnostic {
+	raw, _ := c.Get(opsUpstreamDetailDiagnosticKey)
+	diagnostic, _ := raw.(opsBodyDiagnostic)
+	return diagnostic
+}
+
+func setOpsError(c *gin.Context, upstreamStatusCode int, upstreamMessage, upstreamDetail string, gateway bool, diagnostic opsBodyDiagnostic) {
 	if c == nil {
 		return
 	}
@@ -464,9 +524,14 @@ func setOpsUpstreamError(c *gin.Context, upstreamStatusCode int, upstreamMessage
 	}
 	if msg := strings.TrimSpace(upstreamMessage); msg != "" {
 		c.Set(OpsUpstreamErrorMessageKey, msg)
+		c.Set(OpsGatewayUpstreamMessageKey, gateway)
 	}
 	if detail := strings.TrimSpace(upstreamDetail); detail != "" {
-		c.Set(OpsUpstreamErrorDetailKey, detail)
+		if diagnostic.projected == "" {
+			diagnostic = projectOpsBodyAtSource(detail, opaqueDiagnosticTenant(c))
+		}
+		c.Set(opsUpstreamDetailDiagnosticKey, diagnostic)
+		c.Set(OpsUpstreamErrorDetailKey, diagnostic.sample)
 	}
 }
 
@@ -526,8 +591,13 @@ type OpsUpstreamErrorEvent struct {
 	Reason   string           `json:"reason,omitempty"`
 	FCOShape *FCOShapeSummary `json:"fco_shape,omitempty"`
 
-	Message string `json:"message,omitempty"`
-	Detail  string `json:"detail,omitempty"`
+	Message                string `json:"message,omitempty"`
+	GatewayMessage         bool   `json:"-"`
+	Detail                 string `json:"detail,omitempty"`
+	bodyDiagnostic         opsBodyDiagnostic
+	ruleBodyLimit          int    // configured pre-projection keyword window; -1 uses message only
+	classificationBody     []byte // consumed before storing the attempt
+	responseBodyDiagnostic opsBodyDiagnostic
 
 	// ResilienceCategory is the failure category of the attempt (gateway
 	// resilience design §2), e.g. BALANCE or TRANSIENT; empty when the
@@ -550,6 +620,11 @@ const (
 	opsProxyNameUnnamed = "proxy"
 )
 
+func appendOpsGatewayError(c *gin.Context, ev OpsUpstreamErrorEvent) *OpsUpstreamErrorEvent {
+	ev.GatewayMessage = true
+	return appendOpsUpstreamError(c, ev)
+}
+
 func appendOpsUpstreamError(c *gin.Context, ev OpsUpstreamErrorEvent) *OpsUpstreamErrorEvent {
 	if c == nil {
 		return nil
@@ -567,6 +642,7 @@ func appendOpsUpstreamError(c *gin.Context, ev OpsUpstreamErrorEvent) *OpsUpstre
 	ev.Reason = strings.TrimSpace(ev.Reason)
 	ev.UpstreamURL = strings.TrimSpace(ev.UpstreamURL)
 	ev.Message = strings.TrimSpace(ev.Message)
+	rawDetail := ev.Detail
 	ev.Detail = strings.TrimSpace(ev.Detail)
 	ev.RejectedField = strings.TrimSpace(ev.RejectedField)
 	ev.Resent = false
@@ -596,9 +672,22 @@ func appendOpsUpstreamError(c *gin.Context, ev OpsUpstreamErrorEvent) *OpsUpstre
 	if ev.StateFamily == "" && ev.UpstreamResponseBody != "" {
 		ev.StateFamily = string(openAIStateRejection([]byte(ev.UpstreamResponseBody), ev.Message).Family)
 	}
+	checkSkipMonitoringForUpstreamEvent(c, &ev, rawDetail)
+	ev.classificationBody = nil
 	if c.Request != nil {
 		resilience.StateFrom(c.Request.Context()).MarkAccountFailed(ev.AccountID)
 	}
+
+	if ev.Detail != "" && ev.bodyDiagnostic.projected == "" {
+		ev.bodyDiagnostic = projectOpsBodyAtSource(ev.Detail, opaqueDiagnosticTenant(c))
+	}
+	if ev.UpstreamResponseBody != "" {
+		ev.responseBodyDiagnostic = projectOpsBodyAtSource(ev.UpstreamResponseBody, opaqueDiagnosticTenant(c))
+	}
+	if ev.Detail != "" {
+		ev.Detail = ev.bodyDiagnostic.sample
+	}
+	ev.UpstreamResponseBody = ev.responseBodyDiagnostic.sample
 
 	var existing []*OpsUpstreamErrorEvent
 	if v, ok := c.Get(OpsUpstreamErrorsKey); ok {
@@ -614,7 +703,6 @@ func appendOpsUpstreamError(c *gin.Context, ev OpsUpstreamErrorEvent) *OpsUpstre
 		resilience.StateFrom(c.Request.Context()).RecordOpsUpstreamEvent()
 	}
 
-	checkSkipMonitoringForUpstreamEvent(c, &evCopy)
 	return &evCopy
 }
 
@@ -639,6 +727,7 @@ func markUpstreamTransportEntry(ctx context.Context, accountID int64) uint64 {
 // while binding timeout evidence to observable request writes. Redirects and
 // transport retries inherit the same trace across the entire Client.Do.
 func TraceUpstreamSends(ctx context.Context, accountID int64) context.Context {
+	ctx = resilience.WithDispatchAccount(ctx, accountID)
 	first := markUpstreamTransportEntry(ctx, accountID)
 	if first == 0 {
 		return ctx
@@ -855,11 +944,21 @@ func normalizeOpsUpstreamProxyAttribution(ev *OpsUpstreamErrorEvent) {
 	}
 }
 
+func opsRuleBodyLimit(cfg *config.Config) int {
+	if cfg == nil || !cfg.Gateway.LogUpstreamErrorBody {
+		return -1
+	}
+	if n := cfg.Gateway.LogUpstreamErrorBodyMaxBytes; n > 0 {
+		return n
+	}
+	return opsRawDetailLimit
+}
+
 // checkSkipMonitoringForUpstreamEvent snapshots whether this attempt matches a
 // skip_monitoring passthrough rule. The final failure decides whether the
 // request error is hidden; an intermediate recovered attempt cannot suppress a
 // later client-visible failure.
-func checkSkipMonitoringForUpstreamEvent(c *gin.Context, ev *OpsUpstreamErrorEvent) {
+func checkSkipMonitoringForUpstreamEvent(c *gin.Context, ev *OpsUpstreamErrorEvent, rawDetail string) {
 	if ev.UpstreamStatusCode == 0 {
 		return
 	}
@@ -872,12 +971,22 @@ func checkSkipMonitoringForUpstreamEvent(c *gin.Context, ev *OpsUpstreamErrorEve
 	// Use the best available body representation for keyword matching.
 	// Even when body is empty, MatchRule can still match rules that only
 	// specify ErrorCodes (no Keywords), so we always call it.
-	body := ev.Detail
-	if body == "" {
-		body = ev.Message
+	body := ev.classificationBody
+	if body == nil {
+		body = []byte(rawDetail)
+	}
+	switch {
+	case ev.ruleBodyLimit < 0:
+		body = nil
+	case ev.ruleBodyLimit > 0:
+		body = []byte(truncateString(string(body), ev.ruleBodyLimit))
+	}
+	body = bytes.TrimSpace(body)
+	if len(body) == 0 {
+		body = []byte(ev.Message)
 	}
 
-	rule := svc.MatchRule(ev.Platform, ev.UpstreamStatusCode, []byte(body))
+	rule := svc.MatchRule(ev.Platform, ev.UpstreamStatusCode, body)
 	if rule != nil && rule.SkipMonitoring {
 		ev.SkipMonitoring = true
 	}

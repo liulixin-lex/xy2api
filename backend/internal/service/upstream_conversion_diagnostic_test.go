@@ -161,7 +161,7 @@ func TestConversionDiagnosticGeminiTerminals(t *testing.T) {
 				} else if target == "chat" {
 					_, err = svc.handleChatCompletionsNonStreamingResponseFromGemini(c, resp, "fixture", false)
 				} else if stream {
-					_, err = svc.handleStreamingResponse(c, resp, time.Now(), "fixture")
+					_, err = svc.handleStreamingResponse(c, resp, time.Now(), "fixture", nil)
 				} else {
 					_, err = svc.handleNonStreamingResponse(c, resp, "fixture")
 				}

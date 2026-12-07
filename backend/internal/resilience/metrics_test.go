@@ -48,3 +48,20 @@ func TestCDNCutBucket(t *testing.T) {
 	require.Equal(t, "300s", CDNCutBucket(301*time.Second))
 	require.Equal(t, "other", CDNCutBucket(40*time.Second))
 }
+
+func TestEncryptedCompatibilityCountersUseDedicatedCapacity(t *testing.T) {
+	m := &metricStore{}
+	now := time.Now()
+	for i := range maxMetricKeysPerBucket {
+		m.add(MetricKey{Name: MetricStall, AccountID: int64(i + 1)}, now)
+	}
+	for event := range encryptedCompatibilityKeys {
+		m.countEncrypted(EncryptedCompatibilityEvent(event), now)
+	}
+	require.Len(t, m.buckets[0].counts, maxMetricKeysPerBucket)
+	require.Len(t, m.snapshot(time.Minute, now), maxMetricKeysPerBucket+len(encryptedCompatibilityKeys))
+	for event, key := range encryptedCompatibilityKeys {
+		require.Equal(t, int64(1), m.buckets[0].encrypted[event])
+		require.NotContains(t, m.buckets[0].counts, key)
+	}
+}

@@ -991,8 +991,8 @@ func TestOpenAIGatewayServiceForwardImages_OAuthUpstreamHTTPErrorSurfacesRealErr
 	var upstreamErr *OpenAIImagesUpstreamError
 	require.ErrorAs(t, err, &upstreamErr)
 	require.Equal(t, http.StatusBadRequest, upstreamErr.StatusCode)
-	require.Equal(t, "invalid_request_error", upstreamErr.ErrorType)
-	require.Equal(t, "unknown_parameter", upstreamErr.Code)
+	require.Equal(t, "invalid_request_error", upstreamErr.rawType)
+	require.Equal(t, "unknown_parameter", upstreamErr.rawCode)
 
 	// The client must receive the actual upstream status code and message instead
 	// of a generic 502 "Upstream request failed".
@@ -1048,7 +1048,7 @@ func TestOpenAIGatewayServiceForwardImages_OAuthNonStreamModerationBlockedReturn
 	var upstreamErr *OpenAIImagesUpstreamError
 	require.ErrorAs(t, err, &upstreamErr)
 	require.Equal(t, http.StatusBadRequest, upstreamErr.StatusCode)
-	require.Equal(t, "moderation_blocked", upstreamErr.Code)
+	require.Equal(t, "moderation_blocked", upstreamErr.rawCode)
 
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 	require.Equal(t, "image_generation_user_error", gjson.Get(rec.Body.String(), "error.type").String())
@@ -1187,7 +1187,7 @@ func TestOpenAIImagesOAuthBodyReadErrorsNotMisclassified(t *testing.T) {
 	}{
 		{name: "context canceled", err: context.Canceled},
 		{name: "response too large", err: fmt.Errorf("%w: limit=1", ErrUpstreamResponseBodyTooLarge)},
-		{name: "semantic error", err: &OpenAIImagesUpstreamError{StatusCode: http.StatusBadRequest, ErrorType: "invalid_request_error", Code: "invalid_value", Message: "bad image request"}},
+		{name: "semantic error", err: &OpenAIImagesUpstreamError{StatusCode: http.StatusBadRequest, rawType: "invalid_request_error", rawCode: "invalid_value", rawMessage: "bad image request"}},
 	}
 
 	for _, tt := range tests {
@@ -1433,7 +1433,7 @@ func TestOpenAIGatewayServiceForwardImages_APIKeyAccessStateUsesTypedFailover(t 
 	require.Equal(t, OpenAIUpstreamAccessStateReason, failoverErr.Reason)
 	require.Equal(t, NextAccountRetry, failoverErr.NextAccountAction)
 	require.Equal(t, http.StatusBadGateway, failoverErr.ClientStatusCode)
-	require.Equal(t, openAIUpstreamAccessUnavailableClientMessage, failoverErr.ClientMessage)
+	require.Equal(t, OpenAIUpstreamAccessUnavailableClientMessage, failoverErr.ClientMessage)
 	require.False(t, failoverErr.RetryableOnSameAccount)
 	require.Equal(t, "req_images_access_state", failoverErr.ResponseHeaders.Get("x-request-id"))
 	require.False(t, c.Writer.Written())

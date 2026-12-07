@@ -142,7 +142,7 @@ func (s *OpenAIGatewayService) BeginOpenAIWSIngressSessionPreemptionWithClient(
 			preemptGroupID,
 			preemptAPIKeyID,
 			truncateOpenAIWSLogValue(preemptScope, 12),
-			truncateOpenAIWSLogValue(preemptThreadID, openAIWSIDValueMaxLen),
+			openAIWSIdentifierForLog(preemptThreadID, ctx),
 			truncateOpenAIWSLogValue(lane, openAIWSIDValueMaxLen),
 		)
 	}

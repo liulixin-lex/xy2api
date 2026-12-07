@@ -435,6 +435,24 @@ func (*capturePinnedCache) RefreshSessionTTL(context.Context, int64, string, tim
 	return nil
 }
 func (*capturePinnedCache) DeleteSessionAccountID(context.Context, int64, string) error { return nil }
+func (c *capturePinnedCache) GetSessionBinding(context.Context, int64, string) (service.StickySessionBinding, error) {
+	if c.owner == 0 {
+		return service.StickySessionBinding{}, service.ErrStickySessionNotFound
+	}
+	return service.StickySessionBinding{AccountID: c.owner, Generation: "g1"}, nil
+}
+func (c *capturePinnedCache) CommitSessionBinding(context.Context, int64, string, service.StickySessionBinding, int64, time.Duration, service.BindingCommitOptions) (service.BindingCommitResult, error) {
+	c.writes++
+	return service.BindingCommitResult{Status: service.BindingChanged}, nil
+}
+func (c *capturePinnedCache) RefreshSessionBinding(_ context.Context, _ int64, _ string, e service.StickySessionBinding, _ time.Duration, _ bool) (bool, error) {
+	return c.owner == e.AccountID && e.Generation == "g1", nil
+}
+func (c *capturePinnedCache) DeleteSessionBinding(context.Context, int64, string, service.StickySessionBinding) (bool, error) {
+	c.writes++
+	return false, nil
+}
+
 func TestSchedCaptureA15BorrowedRepairStaysCold(t *testing.T) {
 	withHandlerResilience(t, nil)
 	accounts := []service.Account{}

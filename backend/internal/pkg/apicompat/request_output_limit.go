@@ -19,11 +19,11 @@ func EffectiveRequestMaxOutputTokens(protocol string, raw []byte) (value *int, f
 	case "gemini":
 		paths = []string{"generationConfig.maxOutputTokens", "generation_config.max_output_tokens"}
 	default:
-		return nil, "", unsupportedConversion("protocol", "unsupported input protocol")
+		return nil, "", gatewayUnsupportedConversion("protocol", "unsupported input protocol")
 	}
 	var root map[string]json.RawMessage
 	if !utf8.Valid(raw) || json.Unmarshal(raw, &root) != nil || root == nil {
-		return nil, "", unsupportedConversion("body", "expected a complete JSON object")
+		return nil, "", gatewayUnsupportedConversion("body", "expected a complete JSON object")
 	}
 	return selectRequestOutputLimit(paths, func(path string) json.RawMessage {
 		fields := strings.Split(path, ".")

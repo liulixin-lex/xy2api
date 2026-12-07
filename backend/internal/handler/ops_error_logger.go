@@ -181,7 +181,7 @@ func flushOpsErrorLogBatch(batch []opsErrorLogJob) {
 	}
 	defer func() {
 		if r := recover(); r != nil {
-			log.Printf("[OpsErrorLogger] worker panic: %v\n%s", r, debug.Stack())
+			log.Printf("[OpsErrorLogger] worker panic: %T\n%s", r, debug.Stack())
 		}
 	}()
 
@@ -232,18 +232,14 @@ func enqueueOpsErrorLog(ops *service.OpsService, entry *service.OpsInsertErrorLo
 	}
 	applyBudgetCutErrorOwner(entry)
 	entry.UserAgent = normalizeOpsPersistentUserAgent(entry.UserAgent)
-	if entry.ErrorBody != "" {
-		originalBody := entry.ErrorBody
-		body, truncated := service.SanitizeOpsErrorBodyForQueue(originalBody)
-		entry.ErrorBody = body
-		if truncated || body != originalBody {
-			opsErrorLogSanitized.Add(1)
-		}
-	}
+	originalBody := entry.ErrorBody
 	if err := service.SanitizeOpsUpstreamErrorsForQueue(entry); err != nil {
 		opsErrorLogDropped.Add(1)
 		maybeLogOpsErrorLogDrop()
 		return
+	}
+	if entry.ErrorBody != originalBody {
+		opsErrorLogSanitized.Add(1)
 	}
 	select {
 	case <-opsErrorLogShutdownCh:
@@ -1142,11 +1138,21 @@ func recordOpsErrorAfterRequest(c *gin.Context, ops *service.OpsService, w *opsC
 	}
 
 	status := opsRecordedStatus(c)
-	body := w.capturedBytes()
-	parsed := parseOpsErrorResponse(body)
-	if !parsed.StreamFailure {
-		if terminal, ok := w.capturedTerminalError(); ok {
-			parsed = terminal
+	var body []byte
+	var parsed parsedOpsError
+	projectedFailure := strings.TrimSpace(c.GetString(service.OpsProjectedFailureKey))
+	if projectedFailure != "" {
+		body = []byte(projectedFailure)
+		// The projected failure is gateway-written text, so persistence keeps it
+		// as is instead of projecting it a second time.
+		parsed = parsedOpsError{Message: projectedFailure, ErrorType: "upstream_error", StreamFailure: status < 400, GatewayMessage: true}
+	} else {
+		body = w.capturedBytes()
+		parsed = parseOpsErrorResponse(body)
+		if !parsed.StreamFailure {
+			if terminal, ok := w.capturedTerminalError(); ok {
+				parsed = terminal
+			}
 		}
 	}
 	if parsed.StreamFailure {
@@ -1274,19 +1280,24 @@ func recordOpsErrorAfterRequest(c *gin.Context, ops *service.OpsService, w *opsC
 		IsBusinessLimited: isBusinessLimited,
 		IsCountTokens:     isCountTokensRequest(c),
 
+		GatewayErrorMessage: parsed.GatewayMessage || service.IsOpsGatewayTerminalError(c, parsed.Message),
+
 		ErrorMessage: parsed.Message,
-		// Sanitize each SSE data payload before the body enters the async queue.
-		ErrorBody:   sanitizeOpsSSEDataForPersistence(body),
-		ErrorSource: errorSource,
-		ErrorOwner:  errorOwner,
+		ErrorBody:    opsTerminalErrorPayload(body),
+		ErrorSource:  errorSource,
+		ErrorOwner:   errorOwner,
 
 		CreatedAt: time.Now(),
 	}
 	applyOpsLatencyFieldsFromContext(c, entry)
 	applyOpsUpstreamFieldsFromContext(c, entry)
-	if parsed.StreamFailure {
+	if projectedFailure != "" {
+		entry.UpstreamErrorMessage = &projectedFailure
+		entry.GatewayUpstreamMessage = true
+	} else if parsed.StreamFailure && (entry.UpstreamErrorMessage == nil || !entry.GatewayErrorMessage) {
 		if message := strings.TrimSpace(parsed.Message); message != "" {
 			entry.UpstreamErrorMessage = &message
+			entry.GatewayUpstreamMessage = entry.GatewayErrorMessage
 		}
 	}
 	suppressOpsUpstreamAttributionForLocalModelConfiguration(c, entry)
@@ -1377,10 +1388,8 @@ func logOpsRecoveredUpstream(c *gin.Context, ops *service.OpsService, finalStatu
 	} else if lastStatus > 0 {
 		entry.ErrorMessage += " " + strconv.Itoa(lastStatus)
 	}
-	if entry.UpstreamErrorMessage != nil && strings.TrimSpace(*entry.UpstreamErrorMessage) != "" {
-		entry.ErrorMessage += ": " + strings.TrimSpace(*entry.UpstreamErrorMessage)
-	}
-	entry.ErrorMessage = truncateString(entry.ErrorMessage, 2048)
+	entry.GatewayErrorMessage = true
+	entry.RecoveredUpstreamError = true
 
 	if c.Request != nil {
 		entry.UserAgent = c.GetHeader("User-Agent")
@@ -1510,10 +1519,16 @@ func logOpsStreamErrorValue(c *gin.Context, ops *service.OpsService, wireStatus 
 	if streamErr.IntendedStatus >= 400 && (streamErr.CountTowardsSLA || streamErr.RequestScoped) {
 		recordedStatus = streamErr.IntendedStatus
 	}
+	message := streamErr.Message
+	gatewayText := streamErr.GatewayMessage
+	if streamErr.DiagnosticMessage != "" {
+		message = streamErr.DiagnosticMessage
+		gatewayText = true
+	}
 	errorBody := ""
 	if streamErr.Code != "" {
 		if payload, err := json.Marshal(gin.H{"error": gin.H{
-			"type": normalizedType, "code": streamErr.Code, "message": streamErr.Message,
+			"type": normalizedType, "code": streamErr.Code, "message": message,
 		}}); err == nil {
 			errorBody = string(payload)
 		}
@@ -1594,7 +1609,9 @@ func logOpsStreamErrorValue(c *gin.Context, ops *service.OpsService, wireStatus 
 		IsBusinessLimited: isBusinessLimited,
 		IsCountTokens:     isCountTokensRequest(c),
 
-		ErrorMessage: streamErr.Message,
+		GatewayErrorMessage: gatewayText,
+
+		ErrorMessage: message,
 		ErrorBody:    errorBody,
 		ErrorSource:  errorSource,
 		ErrorOwner:   errorOwner,
@@ -1658,12 +1675,14 @@ func applyOpsStreamErrorSnapshot(entry *service.OpsInsertErrorLogInput, streamEr
 		entry.UpstreamStatusCode = &status
 	}
 	entry.UpstreamErrorMessage = nil
+	entry.GatewayUpstreamMessage = streamErr.GatewayUpstreamMessage
 	if message := strings.TrimSpace(streamErr.UpstreamMessage); message != "" {
 		entry.UpstreamErrorMessage = &message
 	}
 	entry.UpstreamErrorDetail = nil
 	if detail := strings.TrimSpace(streamErr.UpstreamDetail); detail != "" {
 		entry.UpstreamErrorDetail = &detail
+		entry.CaptureOpsStreamDetail(streamErr)
 	}
 	entry.UpstreamErrors = streamErr.UpstreamErrors
 	for i := len(streamErr.UpstreamErrors) - 1; i >= 0; i-- {
@@ -1772,6 +1791,7 @@ func applyOpsUpstreamFieldsFromContext(c *gin.Context, entry *service.OpsInsertE
 		if value, ok := v.(string); ok {
 			if message := strings.TrimSpace(value); message != "" {
 				entry.UpstreamErrorMessage = &message
+				entry.GatewayUpstreamMessage = c.GetBool(service.OpsGatewayUpstreamMessageKey)
 			}
 		}
 	}
@@ -1779,6 +1799,7 @@ func applyOpsUpstreamFieldsFromContext(c *gin.Context, entry *service.OpsInsertE
 		if value, ok := v.(string); ok {
 			if detail := strings.TrimSpace(value); detail != "" {
 				entry.UpstreamErrorDetail = &detail
+				entry.CaptureOpsContextDetail(c)
 			}
 		}
 	}
@@ -1826,11 +1847,13 @@ func applyOpsUpstreamErrorEvents(entry *service.OpsInsertErrorLogInput, events [
 		entry.UpstreamStatusCode = &code
 		entry.StatusOrigin = last.StatusOrigin
 	}
+	entry.GatewayUpstreamMessage = last.GatewayMessage
 	if message := strings.TrimSpace(last.Message); message != "" {
 		entry.UpstreamErrorMessage = &message
 	}
 	if detail := strings.TrimSpace(last.Detail); detail != "" {
 		entry.UpstreamErrorDetail = &detail
+		entry.CaptureOpsAttemptDetail(last)
 	}
 }
 
@@ -1876,11 +1899,12 @@ func getContextLatencyMs(c *gin.Context, key string) *int64 {
 }
 
 type parsedOpsError struct {
-	ErrorType     string
-	Message       string
-	Code          string
-	StatusCode    int
-	StreamFailure bool
+	ErrorType      string
+	Message        string
+	Code           string
+	StatusCode     int
+	StreamFailure  bool
+	GatewayMessage bool
 }
 
 func parseOpsErrorResponse(body []byte) parsedOpsError {
@@ -2036,6 +2060,7 @@ func parseOpsSSEFailure(body []byte) (parsedOpsError, bool) {
 			trimmedPayload := strings.TrimSpace(payload)
 			if strings.HasPrefix(trimmedPayload, "{") || strings.HasPrefix(trimmedPayload, "[") {
 				parsed.Message = "upstream stream failed"
+				parsed.GatewayMessage = true
 			} else {
 				parsed.Message = truncateString(trimmedPayload, 1024)
 			}
@@ -2072,52 +2097,18 @@ func opsSSEErrorObject(event map[string]any) map[string]any {
 	return nil
 }
 
-func sanitizeOpsSSEDataForPersistence(body []byte) string {
-	if len(body) == 0 || !bytes.Contains(body, []byte("data")) {
+// opsTerminalErrorPayload unwraps the SSE frame captured by the middleware.
+// The caller projects the returned payload before queueing it.
+func opsTerminalErrorPayload(body []byte) string {
+	if len(body) > 64<<10 {
 		return string(body)
 	}
-	normalized := bytes.ReplaceAll(body, []byte("\r\n"), []byte{'\n'})
-	normalized = bytes.ReplaceAll(normalized, []byte{'\r'}, []byte{'\n'})
-	frames := bytes.Split(normalized, []byte("\n\n"))
-	var out bytes.Buffer
-	out.Grow(len(body))
-	for frameIndex, frame := range frames {
-		if frameIndex > 0 {
-			_, _ = out.WriteString("\n\n")
-		}
-		_, payload := parseOpsSSEFrameEnvelope(frame)
-		trimmedPayload := bytes.TrimSpace(payload)
-		replacement := ""
-		if json.Valid(trimmedPayload) {
-			replacement, _ = service.SanitizeOpsErrorBodyForQueue(string(trimmedPayload))
-		} else if len(trimmedPayload) > 0 && (trimmedPayload[0] == '{' || trimmedPayload[0] == '[') {
-			// Captured terminal frames can be truncated at the queue bound. Never
-			// persist a JSON-looking fragment that could contain an unredacted key.
-			replacement = `{"payload_truncated":true}`
-		}
-		if replacement == "" {
-			_, _ = out.Write(frame)
-			continue
-		}
-		wroteData := false
-		emittedLine := false
-		for _, line := range bytes.Split(frame, []byte{'\n'}) {
-			field, _, found := bytes.Cut(line, []byte{':'})
-			if found && bytes.Equal(bytes.TrimSpace(field), []byte("data")) {
-				if wroteData {
-					continue
-				}
-				line = append([]byte("data: "), replacement...)
-				wroteData = true
-			}
-			if emittedLine {
-				_ = out.WriteByte('\n')
-			}
-			_, _ = out.Write(line)
-			emittedLine = true
+	if trimmed := bytes.TrimSpace(body); len(trimmed) > 0 && trimmed[0] != '{' && isOpsTerminalSSEFrame(trimmed) {
+		if _, payload := parseOpsSSEFrameEnvelope(trimmed); len(payload) != 0 {
+			return string(payload)
 		}
 	}
-	return out.String()
+	return string(body)
 }
 
 func inferResponsesFailedOpsErrorType(code string) string {

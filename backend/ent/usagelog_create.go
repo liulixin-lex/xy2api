@@ -244,6 +244,12 @@ func (_c *UsageLogCreate) SetCollabObservation(v jsontext.Value) *UsageLogCreate
 	return _c
 }
 
+// SetOpaqueState sets the "opaque_state" field.
+func (_c *UsageLogCreate) SetOpaqueState(v jsontext.Value) *UsageLogCreate {
+	_c.mutation.SetOpaqueState(v)
+	return _c
+}
+
 // SetServiceTierDetails sets the "service_tier_details" field.
 func (_c *UsageLogCreate) SetServiceTierDetails(v jsontext.Value) *UsageLogCreate {
 	_c.mutation.SetServiceTierDetails(v)
@@ -1559,6 +1565,10 @@ func (_c *UsageLogCreate) createSpec() (*UsageLog, *sqlgraph.CreateSpec) {
 		_spec.SetField(usagelog.FieldCollabObservation, field.TypeJSON, value)
 		_node.CollabObservation = value
 	}
+	if value, ok := _c.mutation.OpaqueState(); ok {
+		_spec.SetField(usagelog.FieldOpaqueState, field.TypeJSON, value)
+		_node.OpaqueState = value
+	}
 	if value, ok := _c.mutation.ServiceTierDetails(); ok {
 		_spec.SetField(usagelog.FieldServiceTierDetails, field.TypeJSON, value)
 		_node.ServiceTierDetails = value
@@ -2311,6 +2321,24 @@ func (u *UsageLogUpsert) UpdateCollabObservation() *UsageLogUpsert {
 // ClearCollabObservation clears the value of the "collab_observation" field.
 func (u *UsageLogUpsert) ClearCollabObservation() *UsageLogUpsert {
 	u.SetNull(usagelog.FieldCollabObservation)
+	return u
+}
+
+// SetOpaqueState sets the "opaque_state" field.
+func (u *UsageLogUpsert) SetOpaqueState(v jsontext.Value) *UsageLogUpsert {
+	u.Set(usagelog.FieldOpaqueState, v)
+	return u
+}
+
+// UpdateOpaqueState sets the "opaque_state" field to the value that was provided on create.
+func (u *UsageLogUpsert) UpdateOpaqueState() *UsageLogUpsert {
+	u.SetExcluded(usagelog.FieldOpaqueState)
+	return u
+}
+
+// ClearOpaqueState clears the value of the "opaque_state" field.
+func (u *UsageLogUpsert) ClearOpaqueState() *UsageLogUpsert {
+	u.SetNull(usagelog.FieldOpaqueState)
 	return u
 }
 
@@ -4065,6 +4093,27 @@ func (u *UsageLogUpsertOne) UpdateCollabObservation() *UsageLogUpsertOne {
 func (u *UsageLogUpsertOne) ClearCollabObservation() *UsageLogUpsertOne {
 	return u.Update(func(s *UsageLogUpsert) {
 		s.ClearCollabObservation()
+	})
+}
+
+// SetOpaqueState sets the "opaque_state" field.
+func (u *UsageLogUpsertOne) SetOpaqueState(v jsontext.Value) *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetOpaqueState(v)
+	})
+}
+
+// UpdateOpaqueState sets the "opaque_state" field to the value that was provided on create.
+func (u *UsageLogUpsertOne) UpdateOpaqueState() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateOpaqueState()
+	})
+}
+
+// ClearOpaqueState clears the value of the "opaque_state" field.
+func (u *UsageLogUpsertOne) ClearOpaqueState() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearOpaqueState()
 	})
 }
 
@@ -6201,6 +6250,27 @@ func (u *UsageLogUpsertBulk) UpdateCollabObservation() *UsageLogUpsertBulk {
 func (u *UsageLogUpsertBulk) ClearCollabObservation() *UsageLogUpsertBulk {
 	return u.Update(func(s *UsageLogUpsert) {
 		s.ClearCollabObservation()
+	})
+}
+
+// SetOpaqueState sets the "opaque_state" field.
+func (u *UsageLogUpsertBulk) SetOpaqueState(v jsontext.Value) *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetOpaqueState(v)
+	})
+}
+
+// UpdateOpaqueState sets the "opaque_state" field to the value that was provided on create.
+func (u *UsageLogUpsertBulk) UpdateOpaqueState() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateOpaqueState()
+	})
+}
+
+// ClearOpaqueState clears the value of the "opaque_state" field.
+func (u *UsageLogUpsertBulk) ClearOpaqueState() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearOpaqueState()
 	})
 }
 

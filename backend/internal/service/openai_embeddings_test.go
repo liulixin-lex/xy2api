@@ -143,7 +143,7 @@ func TestForwardEmbeddings_AccessStateUsesTypedFailover(t *testing.T) {
 	require.Equal(t, OpenAIUpstreamAccessStateReason, failoverErr.Reason)
 	require.Equal(t, NextAccountRetry, failoverErr.NextAccountAction)
 	require.Equal(t, http.StatusBadGateway, failoverErr.ClientStatusCode)
-	require.Equal(t, openAIUpstreamAccessUnavailableClientMessage, failoverErr.ClientMessage)
+	require.Equal(t, OpenAIUpstreamAccessUnavailableClientMessage, failoverErr.ClientMessage)
 	require.False(t, failoverErr.RetryableOnSameAccount)
 	require.Equal(t, "req_embeddings_access_state", failoverErr.ResponseHeaders.Get("x-request-id"))
 	require.False(t, c.Writer.Written())

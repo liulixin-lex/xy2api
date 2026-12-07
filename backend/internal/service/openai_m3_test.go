@@ -43,7 +43,7 @@ func TestOpenAIM3S4LearnsOnlyNamedItem(t *testing.T) {
 	var signal *openAIRequestRepairSignal
 	require.ErrorAs(t, err, &signal)
 	require.Len(t, a.state.replaced, 1)
-	require.Len(t, svc.getOpenAIWSStateStore().GetSessionBadEncryptedSlots(a.request.groupID, openAIEncryptedLineageVersionedSession(a.request.session, a.credentialVersion), account.ID), 1)
+	require.Len(t, svc.getOpenAIWSStateStore().GetSessionBadEncryptedSlots(a.request.encryptedLineageGroup, openAIEncryptedLineageVersionedSession(a.request.session, a.credentialVersion), account.ID), 1)
 	derived, err := a.derive(ctx, []byte(m3TwoItemRequest))
 	require.NoError(t, err)
 	require.Equal(t, "input_text", gjson.GetBytes(derived, "input.0.content.0.type").String())
@@ -60,9 +60,9 @@ func TestOpenAIM3BatchBadWaitsForSuccessfulReplay(t *testing.T) {
 	err := a.learn(req.ctx, []byte(m3TwoItemRequest), []byte(`{"error":{"message":"Encrypted content is invalid for this conversation"}}`), "Encrypted content is invalid for this conversation", http.StatusBadRequest, 0)
 	var signal *openAIRequestRepairSignal
 	require.ErrorAs(t, err, &signal)
-	require.Empty(t, svc.getOpenAIWSStateStore().GetSessionBadEncryptedSlots(a.request.groupID, openAIEncryptedLineageVersionedSession(a.request.session, a.credentialVersion), account.ID))
+	require.Empty(t, svc.getOpenAIWSStateStore().GetSessionBadEncryptedSlots(a.request.encryptedLineageGroup, openAIEncryptedLineageVersionedSession(a.request.session, a.credentialVersion), account.ID))
 	a.succeeded(req.ctx)
-	require.Len(t, svc.getOpenAIWSStateStore().GetSessionBadEncryptedSlots(a.request.groupID, openAIEncryptedLineageVersionedSession(a.request.session, a.credentialVersion), account.ID), 2)
+	require.Len(t, svc.getOpenAIWSStateStore().GetSessionBadEncryptedSlots(a.request.encryptedLineageGroup, openAIEncryptedLineageVersionedSession(a.request.session, a.credentialVersion), account.ID), 2)
 }
 
 func TestOpenAIM3LearnsFunctionOutputSlots(t *testing.T) {
@@ -76,9 +76,9 @@ func TestOpenAIM3LearnsFunctionOutputSlots(t *testing.T) {
 	var signal *openAIRequestRepairSignal
 	require.ErrorAs(t, err, &signal)
 	require.Equal(t, "input_text", gjson.GetBytes(signal.next, "input.0.output.0.type").String())
-	require.Empty(t, store.GetSessionBadEncryptedSlots(attempt.request.groupID, openAIEncryptedLineageVersionedSession(attempt.request.session, attempt.credentialVersion), account.ID))
+	require.Empty(t, store.GetSessionBadEncryptedSlots(attempt.request.encryptedLineageGroup, openAIEncryptedLineageVersionedSession(attempt.request.session, attempt.credentialVersion), account.ID))
 	attempt.succeeded(req.ctx)
-	require.Len(t, store.GetSessionBadEncryptedSlots(attempt.request.groupID, openAIEncryptedLineageVersionedSession(attempt.request.session, attempt.credentialVersion), account.ID), 1)
+	require.Len(t, store.GetSessionBadEncryptedSlots(attempt.request.encryptedLineageGroup, openAIEncryptedLineageVersionedSession(attempt.request.session, attempt.credentialVersion), account.ID), 1)
 }
 
 func TestForwardOpenAIM3IncompleteDoesNotCommitBatchBad(t *testing.T) {
@@ -115,7 +115,7 @@ func TestForwardOpenAIM3IncompleteDoesNotCommitBatchBad(t *testing.T) {
 				}
 				attempt := openAIRequestRepairFrom(req.c).m3
 				require.Len(t, attempt.state.pending, 2)
-				require.Empty(t, svc.getOpenAIWSStateStore().GetSessionBadEncryptedSlots(attempt.request.groupID, openAIEncryptedLineageVersionedSession(attempt.request.session, attempt.credentialVersion), account.ID))
+				require.Empty(t, svc.getOpenAIWSStateStore().GetSessionBadEncryptedSlots(attempt.request.encryptedLineageGroup, openAIEncryptedLineageVersionedSession(attempt.request.session, attempt.credentialVersion), account.ID))
 			})
 		}
 	}
@@ -172,7 +172,7 @@ func TestForwardOpenAIM3AcceptanceAfterOutput(t *testing.T) {
 						require.Len(t, upstream.bodies, 2)
 						require.Equal(t, "[encrypted content omitted]", gjson.GetBytes(upstream.bodies[1], "input.0.content.0.text").String())
 						attempt := openAIRequestRepairFrom(req.c).m3
-						bad := svc.getOpenAIWSStateStore().GetSessionBadEncryptedSlots(attempt.request.groupID, openAIEncryptedLineageVersionedSession(attempt.request.session, attempt.credentialVersion), account.ID)
+						bad := svc.getOpenAIWSStateStore().GetSessionBadEncryptedSlots(attempt.request.encryptedLineageGroup, openAIEncryptedLineageVersionedSession(attempt.request.session, attempt.credentialVersion), account.ID)
 						// Partial failures do not run the M6 success hook, even
 						// after output. Only a valid completion commits batch evidence.
 						if terminal == "response.completed" {
@@ -306,7 +306,7 @@ func TestOpenAIM3AnonymousSlotsAreNeverPersisted(t *testing.T) {
 	var signal *openAIRequestRepairSignal
 	require.ErrorAs(t, err, &signal)
 	a.succeeded(req.ctx)
-	require.Empty(t, store.GetSessionBadEncryptedSlots(a.request.groupID, openAIEncryptedLineageVersionedSession(a.request.session, a.credentialVersion), account.ID))
+	require.Empty(t, store.GetSessionBadEncryptedSlots(a.request.encryptedLineageGroup, openAIEncryptedLineageVersionedSession(a.request.session, a.credentialVersion), account.ID))
 }
 
 func TestResetOpenAIRepairAttemptRefreshesAttemptProfile(t *testing.T) {
@@ -362,7 +362,7 @@ func TestOpenAIM3SharedBadDoesNotSuppressRequestGrowth(t *testing.T) {
 	slots, _, err := openAIM3Slots([]byte(m3TwoItemRequest))
 	require.NoError(t, err)
 	// Another request learned the same evidence after this request was sent.
-	store.MarkSessionBadEncryptedSlots(attempt.request.groupID, openAIEncryptedLineageVersionedSession(attempt.request.session, attempt.credentialVersion), account.ID, []openAIBadEncryptedSlot{slots[0].id.openAIBadEncryptedSlot}, time.Hour)
+	store.MarkSessionBadEncryptedSlots(attempt.request.encryptedLineageGroup, openAIEncryptedLineageVersionedSession(attempt.request.session, attempt.credentialVersion), account.ID, []openAIBadEncryptedSlot{slots[0].id.openAIBadEncryptedSlot}, time.Hour)
 	err = attempt.learn(req.ctx, []byte(m3TwoItemRequest), nil, "Encrypted content could not be verified for item amsg_one", 400, 0)
 	var signal *openAIRequestRepairSignal
 	require.ErrorAs(t, err, &signal)
@@ -403,7 +403,7 @@ func TestOpenAIM3AmbiguousShapesFailClosed(t *testing.T) {
 			require.ErrorAs(t, err, &failure)
 			require.Equal(t, "shape", failure.M3Cause)
 			require.Empty(t, attempt.state.replaced)
-			require.Empty(t, svc.getOpenAIWSStateStore().GetSessionBadEncryptedSlots(attempt.request.groupID, openAIEncryptedLineageVersionedSession(attempt.request.session, attempt.credentialVersion), attempt.account.ID))
+			require.Empty(t, svc.getOpenAIWSStateStore().GetSessionBadEncryptedSlots(attempt.request.encryptedLineageGroup, openAIEncryptedLineageVersionedSession(attempt.request.session, attempt.credentialVersion), attempt.account.ID))
 		})
 	}
 }
@@ -411,20 +411,20 @@ func TestOpenAIM3AmbiguousShapesFailClosed(t *testing.T) {
 func TestOpenAIM3BadScopeAndExpiry(t *testing.T) {
 	store := NewOpenAIWSStateStore(nil).(*defaultOpenAIWSStateStore)
 	slot := openAIBadEncryptedSlot{kind: "agent_message", ref: "amsg_one", digest: "digest"}
-	require.Equal(t, 1, store.MarkSessionBadEncryptedSlots(7, "session", 11, []openAIBadEncryptedSlot{slot}, time.Hour))
-	require.Empty(t, store.GetSessionBadEncryptedSlots(8, "session", 11))
-	require.Empty(t, store.GetSessionBadEncryptedSlots(7, "other", 11))
-	require.Empty(t, store.GetSessionBadEncryptedSlots(7, "session", 12))
-	snapshot := store.GetSessionBadEncryptedSlots(7, "session", 11)
+	require.Equal(t, 1, store.MarkSessionBadEncryptedSlots(encryptedLineageGroup{groupID: 7}, "session", 11, []openAIBadEncryptedSlot{slot}, time.Hour))
+	require.Empty(t, store.GetSessionBadEncryptedSlots(encryptedLineageGroup{groupID: 8}, "session", 11))
+	require.Empty(t, store.GetSessionBadEncryptedSlots(encryptedLineageGroup{groupID: 7}, "other", 11))
+	require.Empty(t, store.GetSessionBadEncryptedSlots(encryptedLineageGroup{groupID: 7}, "session", 12))
+	snapshot := store.GetSessionBadEncryptedSlots(encryptedLineageGroup{groupID: 7}, "session", 11)
 	delete(snapshot, slot)
-	require.Len(t, store.GetSessionBadEncryptedSlots(7, "session", 11), 1, "callers cannot mutate the shared Bad set")
+	require.Len(t, store.GetSessionBadEncryptedSlots(encryptedLineageGroup{groupID: 7}, "session", 11), 1, "callers cannot mutate the shared Bad set")
 	store.sessionBadEncryptedMu.Lock()
-	key := openAIBadEncryptedScope{7, "session", 11}
-	binding := store.sessionBadEncrypted[key]
+	key := openAIBadEncryptedScope{encryptedLineageGroup{groupID: 7}, "session", 11}
+	binding := store.sessionBadEncrypted[0][key]
 	binding.expiresAt = time.Now().Add(-time.Second)
-	store.sessionBadEncrypted[key] = binding
+	store.sessionBadEncrypted[0][key] = binding
 	store.sessionBadEncryptedMu.Unlock()
-	require.Empty(t, store.GetSessionBadEncryptedSlots(7, "session", 11))
+	require.Empty(t, store.GetSessionBadEncryptedSlots(encryptedLineageGroup{groupID: 7}, "session", 11))
 }
 
 func TestOpenAIM3BadReferencesAreBoundedAndDetached(t *testing.T) {
@@ -442,7 +442,7 @@ func TestOpenAIM3BadReferencesAreBoundedAndDetached(t *testing.T) {
 			var signal *openAIRequestRepairSignal
 			require.ErrorAs(t, attempt.learn(req.ctx, []byte(body), nil, message, 400, 0), &signal)
 			require.Equal(t, "input_text", gjson.GetBytes(signal.next, "input.0.content.0.type").String())
-			bad := store.GetSessionBadEncryptedSlots(attempt.request.groupID, openAIEncryptedLineageVersionedSession(attempt.request.session, attempt.credentialVersion), attempt.account.ID)
+			bad := store.GetSessionBadEncryptedSlots(attempt.request.encryptedLineageGroup, openAIEncryptedLineageVersionedSession(attempt.request.session, attempt.credentialVersion), attempt.account.ID)
 			if size > openAIM3MaxRefBytes {
 				require.Empty(t, slots[0].id.ref)
 				require.Empty(t, bad)
@@ -461,14 +461,14 @@ func TestOpenAIM3BadReferencesAreBoundedAndDetached(t *testing.T) {
 	body := strings.Repeat("x", 4096) + "amsg_ref"
 	ref := body[4096:]
 	slot := openAIBadEncryptedSlot{kind: openAIM3AgentMessage, ref: ref, digest: "digest"}
-	require.Equal(t, 1, store.MarkSessionBadEncryptedSlots(1, "session", 1, []openAIBadEncryptedSlot{slot}, time.Hour))
-	for saved := range store.GetSessionBadEncryptedSlots(1, "session", 1) {
+	require.Equal(t, 1, store.MarkSessionBadEncryptedSlots(encryptedLineageGroup{groupID: 1}, "session", 1, []openAIBadEncryptedSlot{slot}, time.Hour))
+	for saved := range store.GetSessionBadEncryptedSlots(encryptedLineageGroup{groupID: 1}, "session", 1) {
 		require.Len(t, saved.ref, len(ref))
 		require.Equal(t, ref, saved.ref)
 		require.False(t, unsafe.StringData(ref) == unsafe.StringData(saved.ref))
 	}
 	slot.ref = strings.Repeat("x", openAIM3MaxRefBytes+1)
-	require.Zero(t, store.MarkSessionBadEncryptedSlots(1, "session", 1, []openAIBadEncryptedSlot{slot}, time.Hour))
+	require.Zero(t, store.MarkSessionBadEncryptedSlots(encryptedLineageGroup{groupID: 1}, "session", 1, []openAIBadEncryptedSlot{slot}, time.Hour))
 }
 
 func TestOpenAIM3WrappedStatusRoutesOnly400(t *testing.T) {
@@ -688,7 +688,7 @@ func TestOpenAIM3Wrapped400LocalRepairsRetainEvidence(t *testing.T) {
 		}
 		require.True(t, retry)
 		require.Equal(t, "input_text", gjson.GetBytes(next, "input.0.content.0.type").String())
-		require.Empty(t, svc.getOpenAIWSStateStore().GetSessionBadEncryptedSlots(repair.m3.request.groupID, openAIEncryptedLineageVersionedSession(repair.m3.request.session, repair.m3.credentialVersion), account.ID), "batch evidence waits for complete replay success")
+		require.Empty(t, svc.getOpenAIWSStateStore().GetSessionBadEncryptedSlots(repair.m3.request.encryptedLineageGroup, openAIEncryptedLineageVersionedSession(repair.m3.request.session, repair.m3.credentialVersion), account.ID), "batch evidence waits for complete replay success")
 	}
 }
 

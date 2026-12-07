@@ -81,15 +81,15 @@ func (e *openAIRequestRepairSignal) Error() string {
 	return "upstream request repair required: " + e.kind
 }
 
-func openAIEncryptedContentRepairBody(body, payload []byte) (httpRejectedEncryptedItem, error) {
-	return selectHTTPRejectedEncryptedItem(body, payload)
-}
-
 // Normalization can remove an input id while the provider still names that id
 // from the ciphertext. Preserve the original identity only when its ciphertext
 // and type map to exactly one id-less wire item. Indices always refer to wire.
 func openAIRequestEncryptedContentRepairBody(c *gin.Context, body, payload []byte) (httpRejectedEncryptedItem, error) {
-	selected, err := openAIEncryptedContentRepairBody(body, payload)
+	return openAIRequestEncryptedContentRepairBodyWithProtection(c, body, payload, false)
+}
+
+func openAIRequestEncryptedContentRepairBodyWithProtection(c *gin.Context, body, payload []byte, protect bool) (httpRejectedEncryptedItem, error) {
+	selected, err := selectHTTPRejectedEncryptedItemWithProtection(body, payload, protect)
 	if err != nil || selected.Changed || selected.ItemIndex >= 0 || c == nil {
 		return selected, err
 	}
@@ -100,7 +100,7 @@ func openAIRequestEncryptedContentRepairBody(c *gin.Context, body, payload []byt
 	}
 	original, _ := c.Get(openAIStateRejectionBodyKey)
 	originalBody, _ := original.([]byte)
-	located, err := selectHTTPRejectedEncryptedItem(originalBody, payload)
+	located, err := selectHTTPRejectedEncryptedItemWithProtection(originalBody, payload, protect)
 	if err != nil || !located.Changed || located.ItemID == "" || located.Digest == "" {
 		return selected, err
 	}
@@ -140,7 +140,7 @@ func openAIRequestEncryptedContentRepairBody(c *gin.Context, body, payload []byt
 	if index < 0 {
 		return selected, nil
 	}
-	return repairHTTPEncryptedItem(body, input, items[index], index)
+	return repairHTTPEncryptedItemWithProtection(body, input, items[index], index, protect)
 }
 
 func openAIRequestRepairErrorObject(payload []byte) []byte {
@@ -170,7 +170,7 @@ func openAIRequestRepairErrorObject(payload []byte) []byte {
 
 // newOpenAIRequestRepairSignal prepares a same-account replay for an in-band
 // rejection. It performs all local validation before changing attempt state.
-func newOpenAIRequestRepairSignal(ctx context.Context, c *gin.Context, account *Account, payload []byte, message string, wrappedStatus int) error {
+func (s *OpenAIGatewayService) newOpenAIRequestRepairSignal(ctx context.Context, c *gin.Context, account *Account, payload []byte, message string, wrappedStatus int) error {
 	if openAIStreamClientOutputStarted(c, false) {
 		return nil
 	}
@@ -193,7 +193,7 @@ func newOpenAIRequestRepairSignal(ctx context.Context, c *gin.Context, account *
 		}
 	}
 
-	if repairErr := newHTTPEncryptedContentRepairSignal(ctx, c, account, r.body, payload, message, wrappedStatus, true); repairErr != nil {
+	if repairErr := s.newHTTPEncryptedContentRepairSignal(ctx, c, account, r.body, payload, message, wrappedStatus, true); repairErr != nil {
 		return repairErr
 	}
 
@@ -259,7 +259,7 @@ func (s *OpenAIGatewayService) openAIRequestRepairAfterSignal(ctx context.Contex
 		r.noteHTTPEncryptedRepair(ctx, signal.encrypted)
 		r.rejectedFieldRetryState.remember(signal.next)
 		if lineage := s.beginOpenAIM3(c, r.body); lineage != nil {
-			s.markHTTPInvalidEncryptedContent(lineage.groupID, lineage.session, account.ID, r.credentialVersion, signal.encrypted.Digests)
+			s.markHTTPInvalidEncryptedContent(lineage.encryptedLineageGroup, lineage.session, account.ID, r.credentialVersion, signal.encrypted.Digests)
 		}
 	}
 	logger.FromContext(ctx).Info("resilience.request_repair_replay",

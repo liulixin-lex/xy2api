@@ -153,10 +153,7 @@ func (c schedulerTestConcurrencyCache) GetAccountWaitingCount(ctx context.Contex
 	return 0, nil
 }
 
-type schedulerTestGatewayCache struct {
-	sessionBindings map[string]int64
-	deletedSessions map[string]int
-}
+type schedulerTestGatewayCache stubGatewayCache
 
 func (c *schedulerTestGatewayCache) GetSessionAccountID(ctx context.Context, groupID int64, sessionHash string) (int64, error) {
 	if binding, ok := StickyThreadBindingFrom(ctx); ok {
@@ -236,13 +233,6 @@ func (c *schedulerTestGatewayCache) ClaimGrokVideoBilled(_ context.Context, _ st
 
 func (c *schedulerTestGatewayCache) ReleaseGrokVideoBilled(_ context.Context, _ string) error {
 	return nil
-}
-
-func (c *schedulerTestGatewayCache) SetReasoningContent(_ context.Context, _ string, _ string, _ time.Duration) error {
-	return nil
-}
-func (c *schedulerTestGatewayCache) GetReasoningContent(_ context.Context, _ string) (string, error) {
-	return "", ErrReasoningContentNotFound
 }
 
 func newSchedulerTestOpenAIWSV2Config() *config.Config {

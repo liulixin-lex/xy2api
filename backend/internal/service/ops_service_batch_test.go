@@ -54,14 +54,14 @@ func TestOpsServiceRecordErrorBatch_SanitizesAndBatches(t *testing.T) {
 	require.Nil(t, first.UpstreamStatusCode)
 	require.NotNil(t, first.UpstreamErrorMessage)
 	require.NotContains(t, *first.UpstreamErrorMessage, "secret-value")
-	require.Contains(t, *first.UpstreamErrorMessage, "access_token=***")
+	require.Contains(t, *first.UpstreamErrorMessage, `"reason":"unknown_template"`)
 	require.NotNil(t, first.UpstreamErrorDetail)
 	require.NotContains(t, *first.UpstreamErrorDetail, "secret-token")
 	require.NotContains(t, first.ErrorBody, "secret")
 	require.Nil(t, first.UpstreamErrors)
 	require.NotNil(t, first.UpstreamErrorsJSON)
 	require.NotContains(t, *first.UpstreamErrorsJSON, "secret")
-	require.Contains(t, *first.UpstreamErrorsJSON, "[REDACTED]")
+	require.Contains(t, *first.UpstreamErrorsJSON, "structured")
 
 	second := captured[1]
 	require.Equal(t, "upstream", second.ErrorPhase)
@@ -124,7 +124,7 @@ func TestOpsServiceRecordErrorPersistsExplicitAccountAuthStatusZero(t *testing.T
 			{Stage: string(GatewayFailureStageInference), UpstreamStatusCode: 403, Message: staleMessage, Detail: staleDetail},
 			{
 				Stage: string(GatewayFailureStageAccountAuth), Scope: string(GatewayFailureScopeAccount),
-				Reason: string(GrokCredentialReasonRevoked), Message: "Grok OAuth credentials require account action",
+				Reason: string(GrokCredentialReasonRevoked), Message: "Grok OAuth credentials require account action", GatewayMessage: true,
 			},
 		},
 	})

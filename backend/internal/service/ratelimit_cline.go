@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -256,11 +258,11 @@ func (s *RateLimitService) handleClineError(
 	}
 	until := now.Add(cooldown)
 	if msg := strings.TrimSpace(upstreamMsg); msg != "" {
-		reason += ": " + msg
+		reason += ": " + logredact.OpaqueText(msg, opaquestate.DigesterFromContext(ctx))
 	}
 
 	setAccountModelRateLimitSnapshot(account, scope, until, reason, now)
-	if err := s.accountRepo.SetModelRateLimit(ctx, account.ID, scope, until, reason); err != nil {
+	if err := s.accountRepo.SetModelRateLimit(ctx, account.ID, scope, until, accountReasonForStorage(ctx, reason, gatewayAccountReason)); err != nil {
 		slog.Warn("cline_limit_set_failed", "account_id", account.ID, "scope", scope, "error", err)
 		return false
 	}

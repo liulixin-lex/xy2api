@@ -59,8 +59,13 @@ func openAICompactClientWantsStream(c *gin.Context) bool {
 // 必须接管一切写回：非 2xx 或不可合成的响应降级为 response.failed 终止事件，
 // 不能再返回 false（否则调用方的 JSON 写回会与已提交的 SSE 流交错）。
 func writeOpenAICompactSSEBridge(c *gin.Context, statusCode int, finalResponse []byte) bool {
-	if c == nil || !openAICompactClientWantsStream(c) {
-		return false
+	handled, _ := writeOpenAICompactSSEBridgeResult(c, statusCode, finalResponse)
+	return handled
+}
+
+func writeOpenAICompactSSEBridgeResult(c *gin.Context, statusCode int, finalResponse []byte) (handled, completed bool) {
+	if !openAICompactClientWantsStream(c) {
+		return false, false
 	}
 	// 先停心跳再写回，避免注释行与最终事件交错；停止后经互斥锁与心跳
 	// goroutine 建立 happens-before，可安全接管 ResponseWriter。
@@ -68,20 +73,39 @@ func writeOpenAICompactSSEBridge(c *gin.Context, statusCode int, finalResponse [
 	if statusCode < 200 || statusCode >= 300 {
 		if committed {
 			writeOpenAICompactSSEFailure(c, statusCode, finalResponse)
-			return true
+			return true, false
 		}
-		return false
+		return false, false
 	}
 	payload, ok := buildOpenAICompactSSEPayload(finalResponse)
 	if !ok {
 		if committed {
 			writeOpenAICompactSSEFailure(c, http.StatusBadGateway, finalResponse)
-			return true
+			return true, false
 		}
+		return false, false
+	}
+	return true, writeOpenAICompactSSEPayload(c, statusCode, committed, payload)
+}
+
+// The honest compact bridge begins with a created frame for clients that
+// validate the complete Responses lifecycle.
+func writeGrokCompactSSEBridge(c *gin.Context, statusCode int, body []byte, eventType string) bool {
+	if !openAICompactClientWantsStream(c) {
 		return false
 	}
+	payload, ok := buildOpenAICompactSSEEvents(body, eventType)
+	if !ok {
+		return false
+	}
+	committed := StopOpenAICompactSSEKeepaliveCommitted(c)
+	writeOpenAICompactSSEPayload(c, statusCode, committed, payload)
+	return true
+}
+
+func writeOpenAICompactSSEPayload(c *gin.Context, statusCode int, committed bool, payload []byte) bool {
 	if !ClaimProtocolTerminal(c) {
-		return true
+		return false
 	}
 	if !committed {
 		header := c.Writer.Header()
@@ -91,9 +115,9 @@ func writeOpenAICompactSSEBridge(c *gin.Context, statusCode int, finalResponse [
 		header.Set("X-Accel-Buffering", "no")
 		c.Writer.WriteHeader(statusCode)
 	}
-	_, _ = c.Writer.Write(payload)
+	n, err := c.Writer.Write(payload)
 	c.Writer.Flush()
-	return true
+	return err == nil && n == len(payload) && !GatewayDeliveryFailed(c)
 }
 
 // writeOpenAICompactSSEFailure 从上游错误 body 提取错误消息后，以
@@ -105,7 +129,7 @@ func writeOpenAICompactSSEFailure(c *gin.Context, statusCode int, errorBody []by
 		message = sanitizeUpstreamErrorMessage(strings.TrimSpace(extractUpstreamErrorMessage(errorBody)))
 	}
 	if message == "" {
-		message = "Upstream compact request failed with HTTP " + strconv.Itoa(statusCode)
+		message = MarkOpsGatewayTerminalError(c, "Upstream compact request failed with HTTP "+strconv.Itoa(statusCode))
 	}
 	writeOpenAICompactSSEFailureMessage(c, statusCode, "upstream_error", message)
 }
@@ -176,6 +200,10 @@ func writeOpenAICompactSSEFailureMessage(c *gin.Context, statusCode int, errType
 // 解析失败，故此处做兜底修补。每帧还要带单调的 sequence_number：grok-build
 // 把它当必填，缺了整轮反序列化失败。
 func buildOpenAICompactSSEPayload(finalResponse []byte) ([]byte, bool) {
+	return buildOpenAICompactSSEEvents(finalResponse, "")
+}
+
+func buildOpenAICompactSSEEvents(finalResponse []byte, eventType string) ([]byte, bool) {
 	if len(finalResponse) == 0 || !gjson.ValidBytes(finalResponse) {
 		return nil, false
 	}
@@ -190,14 +218,17 @@ func buildOpenAICompactSSEPayload(finalResponse []byte) ([]byte, bool) {
 	}
 	response := compacted.Bytes()
 	root := gjson.ParseBytes(response)
-	if strings.TrimSpace(root.Get("id").String()) == "" {
-		next, err := sjson.SetBytes(response, "id", "resp_"+strings.ReplaceAll(uuid.NewString(), "-", ""))
+	responseIDValue := root.Get("id")
+	responseID := responseIDValue.String()
+	if strings.TrimSpace(responseID) == "" || eventType != "" && responseIDValue.Type != gjson.String {
+		responseID = "resp_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+		next, err := sjson.SetBytes(response, "id", responseID)
 		if err != nil {
 			return nil, false
 		}
 		response = next
 	}
-	if usage := gjson.GetBytes(response, "usage"); usage.Exists() && !openAICompactUsageParsableByCodex(usage) {
+	if usage := gjson.GetBytes(response, "usage"); (eventType == "" || eventType == "response.completed") && usage.Exists() && !openAICompactUsageParsableByCodex(usage) {
 		next, err := sjson.DeleteBytes(response, "usage")
 		if err != nil {
 			return nil, false
@@ -221,29 +252,37 @@ func buildOpenAICompactSSEPayload(finalResponse []byte) ([]byte, bool) {
 		_, _ = buf.WriteString("\n\n")
 		return true
 	}
-	for _, item := range gjson.GetBytes(response, "output").Array() {
-		if !item.IsObject() {
-			continue
+	if eventType != "" {
+		createdAt := root.Get("created_at").Int()
+		_, _ = buf.Write(ResponsesCreatedFrame(responseID, root.Get("model").Str, createdAt))
+		sequenceNumber++
+	}
+	if eventType == "" || eventType == "response.completed" {
+		for _, item := range gjson.GetBytes(response, "output").Array() {
+			if !item.IsObject() {
+				continue
+			}
+			event, err := sjson.SetBytes([]byte(`{"type":"response.output_item.done"}`), "output_index", outputIndex)
+			if err != nil {
+				return nil, false
+			}
+			event, err = sjson.SetRawBytes(event, "item", []byte(item.Raw))
+			if err != nil {
+				return nil, false
+			}
+			if !appendEvent("response.output_item.done", event) {
+				return nil, false
+			}
+			outputIndex++
 		}
-		event, err := sjson.SetBytes([]byte(`{"type":"response.output_item.done"}`), "output_index", outputIndex)
-		if err != nil {
-			return nil, false
-		}
-		event, err = sjson.SetRawBytes(event, "item", []byte(item.Raw))
-		if err != nil {
-			return nil, false
-		}
-		if !appendEvent("response.output_item.done", event) {
-			return nil, false
-		}
-		outputIndex++
+		eventType = "response.completed"
 	}
 
-	completed, err := sjson.SetRawBytes([]byte(`{"type":"response.completed"}`), "response", response)
+	completed, err := sjson.SetRawBytes([]byte(`{"type":"`+eventType+`"}`), "response", response)
 	if err != nil {
 		return nil, false
 	}
-	if !appendEvent("response.completed", completed) {
+	if !appendEvent(eventType, completed) {
 		return nil, false
 	}
 	return buf.Bytes(), true

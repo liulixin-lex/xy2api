@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
 	"io"
 	"log/slog"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/liulixin-lex/xy2api/internal/config"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/apicompat"
 	"github.com/liulixin-lex/xy2api/internal/pkg/xai"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
@@ -42,6 +44,7 @@ func (s *OpenAIGatewayService) forwardGrokResponses(
 	reqStream bool,
 	startTime time.Time,
 ) (*OpenAIForwardResult, error) {
+	shadow := resilience.OpaqueClassifierTurnFrom(ctx)
 	if account.Type != AccountTypeOAuth && account.Type != AccountTypeAPIKey {
 		return nil, fmt.Errorf("grok account type %s is not supported by Responses forwarding", account.Type)
 	}
@@ -124,7 +127,7 @@ func (s *OpenAIGatewayService) forwardGrokResponses(
 	}
 
 	upstreamStart := time.Now()
-	var resp *http.Response
+	var resp, comparedDecodeResponse *http.Response
 	var reasoningEffort *string
 	for attempt := 0; ; attempt++ {
 		upstreamReq, buildErr := buildGrokResponsesRequest(upstreamCtx, c, account, patchedBody, token, cacheIdentity, s.cfg, s.settingService)
@@ -161,7 +164,12 @@ func (s *OpenAIGatewayService) forwardGrokResponses(
 			_ = resp.Body.Close()
 		}
 		invalidEncryptedContent := isGrokInvalidEncryptedContentResponse(resp.StatusCode, respBody)
-		if !invalidEncryptedContent && !isGrokCompactionReplayDecodeError(resp.StatusCode, respBody) {
+		repair := invalidEncryptedContent || isGrokCompactionReplayDecodeError(resp.StatusCode, respBody)
+		if shadow != nil {
+			observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, resp, upstreamReq, respBody, PreOutputProtocolResponses, grokRejectionLegacyVersion, repair)
+			comparedDecodeResponse = resp
+		}
+		if !repair {
 			resp.Body = io.NopCloser(bytes.NewReader(respBody))
 			break
 		}
@@ -189,6 +197,9 @@ func (s *OpenAIGatewayService) forwardGrokResponses(
 
 	if resp.StatusCode >= 400 {
 		respBody := s.readUpstreamErrorBody(resp)
+		if shadow != nil && comparedDecodeResponse != resp {
+			observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, resp, nil, respBody, PreOutputProtocolResponses, grokRejectionLegacyVersion, false)
+		}
 		resp.Body = io.NopCloser(bytes.NewReader(respBody))
 		if !isOpenAIResponsesCompactPath(c) {
 			if failure := s.LearnStreamOnlyFailure(ctx, account, resilience.CapabilityProtocolResponses, gjson.GetBytes(patchedBody, "stream").Bool(), resp.StatusCode, respBody, patchedBody); failure != nil {
@@ -1469,7 +1480,7 @@ func (s *OpenAIGatewayService) describeGrokComposerImage(
 	upstreamCtx, releaseUpstreamCtx := detachUpstreamContext(ctx)
 	// Image-description probes are auxiliary requests, not conversation turns.
 	// Do not bind them to the caller's Grok prompt-cache identity.
-	upstreamReq, err := buildGrokResponsesRequest(upstreamCtx, c, account, body, token, "", s.cfg, s.settingService)
+	upstreamReq, err := buildGrokUnregisteredResponsesRequest(upstreamCtx, c, account, body, token, "", s.cfg, s.settingService)
 	releaseUpstreamCtx()
 	if err != nil {
 		return "", OpenAIUsage{}, fmt.Errorf("build grok composer image bridge request: %w", err)
@@ -1524,7 +1535,7 @@ func (s *OpenAIGatewayService) describeGrokComposerImage(
 				SameAccountRetryMax:      retryMax,
 			}
 		}
-		return "", OpenAIUsage{}, fmt.Errorf("grok composer image bridge upstream error: %s", upstreamMsg)
+		return "", OpenAIUsage{}, newUpstreamError("grok composer image bridge upstream error: ", upstreamMsg, opaquestate.DigesterFromContext(ctx))
 	}
 
 	s.updateGrokUsageFromResponse(withGrokTeamRateLimitModel(ctx, grokComposerImageBridgeVisionModel), account, resp.Header, resp.StatusCode)
@@ -1649,6 +1660,12 @@ func addOpenAIUsage(dst *OpenAIUsage, usage OpenAIUsage) {
 	dst.ImageOutputTokens += usage.ImageOutputTokens
 }
 
+// buildGrokResponsesRequest builds a Grok Responses request whose sender
+// sends it exactly as built (the Responses forwarder): its body is the
+// dispatch's registered slice. Senders that may still rewrite the request
+// after building it, and auxiliary probes, use
+// buildGrokUnregisteredResponsesRequest: the same request, nothing
+// registered.
 func buildGrokResponsesRequest(ctx context.Context, c *gin.Context, account *Account, body []byte, token, cacheIdentity string, cfg *config.Config, settings ...*SettingService) (*http.Request, error) {
 	targetURL, err := buildGrokResponsesURL(account, cfg, settings...)
 	if err != nil {
@@ -1658,6 +1675,29 @@ func buildGrokResponsesRequest(ctx context.Context, c *gin.Context, account *Acc
 	if err != nil {
 		return nil, err
 	}
+	return finishGrokResponsesRequest(req, c, account, token, cacheIdentity), nil
+}
+
+// buildGrokUnregisteredResponsesRequest is buildGrokResponsesRequest for a
+// sender that may rewrite the request after building it (the Messages and
+// Chat Completions bridges, the WebSocket-to-HTTP bridge) or an auxiliary
+// probe: the same bytes and headers; the dispatch keeps only its send count
+// and transport facts.
+func buildGrokUnregisteredResponsesRequest(ctx context.Context, c *gin.Context, account *Account, body []byte, token, cacheIdentity string, cfg *config.Config, settings ...*SettingService) (*http.Request, error) {
+	targetURL, err := buildGrokResponsesURL(account, cfg, settings...)
+	if err != nil {
+		return nil, err
+	}
+	req, err := newGroupPromptUnregisteredRequest(ctx, http.MethodPost, targetURL, body, GroupPromptResponses)
+	if err != nil {
+		return nil, err
+	}
+	return finishGrokResponsesRequest(req, c, account, token, cacheIdentity), nil
+}
+
+// finishGrokResponsesRequest sets the Grok profile and headers of a built
+// Responses request.
+func finishGrokResponsesRequest(req *http.Request, c *gin.Context, account *Account, token, cacheIdentity string) *http.Request {
 	req = req.WithContext(WithHTTPUpstreamProfile(req.Context(), HTTPUpstreamProfileGrok))
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")
@@ -1674,7 +1714,7 @@ func buildGrokResponsesRequest(ctx context.Context, c *gin.Context, account *Acc
 	// 账号级请求头覆写最后应用，使配置值优先于上面的内置默认头；
 	// 打到官方 CLI 网关时身份头仍由共享传输层最终强制。
 	account.ApplyHeaderOverrides(req.Header)
-	return req, nil
+	return req
 }
 
 // applyGrokCLIHeaders identifies subscription traffic as a supported Grok CLI
@@ -2206,6 +2246,6 @@ func (s *OpenAIGatewayService) tempUnscheduleGrok(ctx context.Context, account *
 	if s.accountRepo != nil {
 		stateCtx, cancel := openAIAccountStateContext(ctx)
 		defer cancel()
-		_ = s.accountRepo.SetTempUnschedulable(stateCtx, account.ID, until, reason)
+		_ = s.accountRepo.SetTempUnschedulable(stateCtx, account.ID, until, accountReasonForStorage(stateCtx, reason, gatewayAccountReason))
 	}
 }

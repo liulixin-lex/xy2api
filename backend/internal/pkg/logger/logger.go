@@ -298,6 +298,9 @@ func buildLogger(options InitOptions) (*zap.Logger, zap.AtomicLevel, error) {
 		cores = append(cores, zapcore.NewCore(enc, zapcore.Lock(os.Stdout), atomic))
 	}
 
+	for i, core := range cores {
+		cores[i] = diagnosticCore{core}
+	}
 	core := zapcore.NewTee(cores...)
 	if options.Sampling.Enabled {
 		core = zapcore.NewSamplerWithOptions(core, samplingTick(), options.Sampling.Initial, options.Sampling.Thereafter)
@@ -388,10 +391,10 @@ func (s *sinkCore) Write(entry zapcore.Entry, fields []zapcore.Field) error {
 	}
 
 	enc := zapcore.NewMapObjectEncoder()
-	for _, f := range s.fields {
+	for _, f := range diagnosticFields(s.fields) {
 		f.AddTo(enc)
 	}
-	for _, f := range fields {
+	for _, f := range diagnosticFields(fields) {
 		f.AddTo(enc)
 	}
 
@@ -399,7 +402,7 @@ func (s *sinkCore) Write(entry zapcore.Entry, fields []zapcore.Field) error {
 		Time:       entry.Time,
 		Level:      strings.ToLower(entry.Level.String()),
 		Component:  entry.LoggerName,
-		Message:    entry.Message,
+		Message:    maskOpaqueLogTokens(entry.Message),
 		LoggerName: entry.LoggerName,
 		Fields:     enc.Fields,
 	}
@@ -487,7 +490,7 @@ func LegacyPrintf(component, format string, args ...any) {
 	initialized := global.Load() != nil
 	if !initialized {
 		// 在日志系统未初始化前，回退到标准库 log，避免测试/工具链丢日志。
-		log.Print(msg)
+		log.Print(maskOpaqueLogTokens(msg))
 		return
 	}
 

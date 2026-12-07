@@ -221,46 +221,50 @@ func TestCapabilityLearningRequiresExplicitNonStreamingScope(t *testing.T) {
 }
 
 func TestCapabilityForwardFailureSelectsAnotherAccountAndSucceeds(t *testing.T) {
-	withResilienceSettings(t, nil)
-	a, b := capabilityTestAccount(1), capabilityTestAccount(2)
-	a.Platform, b.Platform = PlatformGrok, PlatformGrok
-	b.Priority = 1
-	repo := &capabilityRepo{accounts: map[int64]*Account{1: a, 2: b}}
-	upstream := &httpUpstreamRecorder{responses: []*http.Response{
-		{StatusCode: 400, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"error":{"message":"This group only accepts streaming requests"}}`))},
-		{StatusCode: 200, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"id":"resp_b","object":"response","model":"grok-4.6","status":"completed","output":[],"usage":{"input_tokens":5,"output_tokens":1}}`))},
-	}}
-	svc := &OpenAIGatewayService{accountRepo: repo, httpUpstream: upstream}
-	body := []byte(`{"model":"grok-4.6","input":"hello","stream":false}`)
-	recorder := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(recorder)
-	ctx := resilience.WithCapabilityRequest(resilience.WithRequestState(context.Background(), resilience.NewRequestState()), "responses", false)
-	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader(body)).WithContext(ctx)
-	c.Set("api_key", &APIKey{ID: 7})
-	selected, _, _ := svc.selectBestAccount(ctx, nil, PlatformGrok, []Account{*a, *b}, "grok-4.6", nil, false, "", false)
-	require.Equal(t, a.ID, selected.ID)
-	_, err := svc.forwardGrokResponses(ctx, c, selected, body, "grok-4.6", false, time.Now())
-	var failure *UpstreamFailoverError
-	require.ErrorAs(t, err, &failure)
-	require.True(t, failure.IsCapabilityStreamOnly())
-	require.False(t, c.Writer.Written(), "the retryable 400 must not commit output")
-	require.False(t, resilience.StateFrom(ctx).AccountFailed(a.ID))
-	require.Nil(t, a.TempUnschedulableUntil)
-	require.Nil(t, a.RateLimitResetAt)
-	require.Len(t, a.CapabilityLearned(time.Now()), 1)
-	selected, _, _ = svc.selectBestAccount(ctx, nil, PlatformGrok, []Account{*a, *b}, "grok-4.6", map[int64]struct{}{a.ID: {}}, false, "", false)
-	require.Equal(t, b.ID, selected.ID)
-	result, err := svc.forwardGrokResponses(ctx, c, selected, body, "grok-4.6", false, time.Now())
-	require.NoError(t, err)
-	require.Equal(t, "resp_b", result.ResponseID)
-	require.Equal(t, 200, recorder.Code)
-	require.Len(t, upstream.requests, 2)
-	next := resilience.WithCapabilityRequest(context.Background(), "responses", false)
-	selected, _, _ = svc.selectBestAccount(next, nil, PlatformGrok, []Account{*a, *b}, "grok-4.6", nil, false, "", false)
-	require.Equal(t, b.ID, selected.ID)
-	stream := resilience.WithCapabilityRequest(context.Background(), "responses", true)
-	selected, _, _ = svc.selectBestAccount(stream, nil, PlatformGrok, []Account{*a, *b}, "grok-4.6", nil, false, "", false)
-	require.Equal(t, a.ID, selected.ID)
+	for _, tc := range []struct{ name, body string }{{"stream", `{"error":{"message":"This group only accepts streaming requests"}}`}, {"encrypted_and_stream", `{"error":{"code":"invalid_encrypted_content","message":"This group only accepts streaming requests"}}`}} {
+		t.Run(tc.name, func(t *testing.T) {
+			withResilienceSettings(t, nil)
+			a, b := capabilityTestAccount(1), capabilityTestAccount(2)
+			a.Platform, b.Platform = PlatformGrok, PlatformGrok
+			b.Priority = 1
+			repo := &capabilityRepo{accounts: map[int64]*Account{1: a, 2: b}}
+			upstream := &httpUpstreamRecorder{responses: []*http.Response{
+				{StatusCode: 400, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(tc.body))},
+				{StatusCode: 200, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"id":"resp_b","object":"response","model":"grok-4.6","status":"completed","output":[],"usage":{"input_tokens":5,"output_tokens":1}}`))},
+			}}
+			svc := &OpenAIGatewayService{accountRepo: repo, httpUpstream: upstream}
+			body := []byte(`{"model":"grok-4.6","input":"hello","stream":false}`)
+			recorder := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(recorder)
+			ctx := resilience.WithCapabilityRequest(resilience.WithRequestState(context.Background(), resilience.NewRequestState()), "responses", false)
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader(body)).WithContext(ctx)
+			c.Set("api_key", &APIKey{ID: 7})
+			selected, _, _ := svc.selectBestAccount(ctx, nil, PlatformGrok, []Account{*a, *b}, "grok-4.6", nil, false, "", false)
+			require.Equal(t, a.ID, selected.ID)
+			_, err := svc.forwardGrokResponses(ctx, c, selected, body, "grok-4.6", false, time.Now())
+			var failure *UpstreamFailoverError
+			require.ErrorAs(t, err, &failure)
+			require.True(t, failure.IsCapabilityStreamOnly())
+			require.False(t, c.Writer.Written(), "the retryable 400 must not commit output")
+			require.False(t, resilience.StateFrom(ctx).AccountFailed(a.ID))
+			require.Nil(t, a.TempUnschedulableUntil)
+			require.Nil(t, a.RateLimitResetAt)
+			require.Len(t, a.CapabilityLearned(time.Now()), 1)
+			selected, _, _ = svc.selectBestAccount(ctx, nil, PlatformGrok, []Account{*a, *b}, "grok-4.6", map[int64]struct{}{a.ID: {}}, false, "", false)
+			require.Equal(t, b.ID, selected.ID)
+			result, err := svc.forwardGrokResponses(ctx, c, selected, body, "grok-4.6", false, time.Now())
+			require.NoError(t, err)
+			require.Equal(t, "resp_b", result.ResponseID)
+			require.Equal(t, 200, recorder.Code)
+			require.Len(t, upstream.requests, 2)
+			next := resilience.WithCapabilityRequest(context.Background(), "responses", false)
+			selected, _, _ = svc.selectBestAccount(next, nil, PlatformGrok, []Account{*a, *b}, "grok-4.6", nil, false, "", false)
+			require.Equal(t, b.ID, selected.ID)
+			stream := resilience.WithCapabilityRequest(context.Background(), "responses", true)
+			selected, _, _ = svc.selectBestAccount(stream, nil, PlatformGrok, []Account{*a, *b}, "grok-4.6", nil, false, "", false)
+			require.Equal(t, a.ID, selected.ID)
+		})
+	}
 }
 
 func TestCapabilityLearningRejectsEchoedOutboundPhrase(t *testing.T) {

@@ -28,6 +28,9 @@ func TestBuildOpsErrorLogsWhere_QueryUsesQualifiedColumns(t *testing.T) {
 	if !strings.Contains(where, "e.error_message ILIKE $") {
 		t.Fatalf("where should include qualified error_message condition: %s", where)
 	}
+	if !strings.Contains(where, "e.upstream_error_message ILIKE $1") {
+		t.Fatalf("where should search upstream diagnostic messages using the same parameter: %s", where)
+	}
 }
 
 func TestBuildOpsErrorLogsWhere_UserQueryUsesExistsSubquery(t *testing.T) {

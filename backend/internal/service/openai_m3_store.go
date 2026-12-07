@@ -18,7 +18,7 @@ type openAIBadEncryptedSlot struct {
 }
 
 type openAIBadEncryptedScope struct {
-	groupID   int64
+	encryptedLineageGroup
 	session   string
 	accountID int64
 }
@@ -28,20 +28,22 @@ type openAIBadEncryptedBinding struct {
 	expiresAt time.Time
 }
 
-func (s *defaultOpenAIWSStateStore) MarkSessionBadEncryptedSlots(groupID int64, sessionHash string, accountID int64, slots []openAIBadEncryptedSlot, ttl time.Duration) int {
+func (s *defaultOpenAIWSStateStore) MarkSessionBadEncryptedSlots(group encryptedLineageGroup, sessionHash string, accountID int64, slots []openAIBadEncryptedSlot, ttl time.Duration) int {
 	if sessionHash == "" || accountID <= 0 || len(slots) == 0 {
 		return 0
 	}
 	s.maybeCleanup()
-	key := openAIBadEncryptedScope{groupID, sessionHash, accountID}
+	key := openAIBadEncryptedScope{group, sessionHash, accountID}
 	now := time.Now()
 	s.sessionBadEncryptedMu.Lock()
 	defer s.sessionBadEncryptedMu.Unlock()
-	if s.sessionBadEncrypted == nil {
-		s.sessionBadEncrypted = make(map[openAIBadEncryptedScope]openAIBadEncryptedBinding)
+	pool := s.sessionBadEncrypted[group.pool()]
+	if pool == nil {
+		pool = make(map[openAIBadEncryptedScope]openAIBadEncryptedBinding)
+		s.sessionBadEncrypted[group.pool()] = pool
 	}
-	ensureBindingCapacity(s.sessionBadEncrypted, key, openAIWSStateStoreMaxEntriesPerMap)
-	binding := s.sessionBadEncrypted[key]
+	ensureBindingCapacity(pool, key, openAIWSStateStoreMaxEntriesPerMap)
+	binding := pool[key]
 	if !now.Before(binding.expiresAt) || binding.slots == nil {
 		binding.slots = make(map[openAIBadEncryptedSlot]struct{})
 	}
@@ -66,18 +68,18 @@ func (s *defaultOpenAIWSStateStore) MarkSessionBadEncryptedSlots(groupID int64, 
 		added++
 	}
 	binding.expiresAt = now.Add(normalizeOpenAIWSTTL(ttl))
-	s.sessionBadEncrypted[key] = binding
+	pool[key] = binding
 	return added
 }
 
-func (s *defaultOpenAIWSStateStore) GetSessionBadEncryptedSlots(groupID int64, sessionHash string, accountID int64) map[openAIBadEncryptedSlot]struct{} {
+func (s *defaultOpenAIWSStateStore) GetSessionBadEncryptedSlots(group encryptedLineageGroup, sessionHash string, accountID int64) map[openAIBadEncryptedSlot]struct{} {
 	if sessionHash == "" || accountID <= 0 {
 		return nil
 	}
 	s.maybeCleanup()
 	s.sessionBadEncryptedMu.RLock()
 	defer s.sessionBadEncryptedMu.RUnlock()
-	binding := s.sessionBadEncrypted[openAIBadEncryptedScope{groupID, sessionHash, accountID}]
+	binding := s.sessionBadEncrypted[group.pool()][openAIBadEncryptedScope{group, sessionHash, accountID}]
 	if !time.Now().Before(binding.expiresAt) {
 		return nil
 	}
@@ -91,14 +93,16 @@ func (s *defaultOpenAIWSStateStore) GetSessionBadEncryptedSlots(groupID int64, s
 func (s *defaultOpenAIWSStateStore) cleanupBadEncrypted(now time.Time) {
 	s.sessionBadEncryptedMu.Lock()
 	defer s.sessionBadEncryptedMu.Unlock()
-	scanned := 0
-	for key, binding := range s.sessionBadEncrypted {
-		if !now.Before(binding.expiresAt) {
-			delete(s.sessionBadEncrypted, key)
-		}
-		scanned++
-		if scanned >= openAIWSStateStoreCleanupMaxPerMap {
-			break
+	for _, pool := range s.sessionBadEncrypted {
+		scanned := 0
+		for key, binding := range pool {
+			if !now.Before(binding.expiresAt) {
+				delete(pool, key)
+			}
+			scanned++
+			if scanned >= openAIWSStateStoreCleanupMaxPerMap {
+				break
+			}
 		}
 	}
 }

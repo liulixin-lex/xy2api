@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"io"
 	"net/http"
 	"strings"
@@ -62,6 +64,9 @@ func (s *OpenAIGatewayService) ForwardAsChatCompletions(
 	promptCacheKey string,
 	defaultMappedModel string,
 ) (result *OpenAIForwardResult, forwardErr error) {
+	// This account attempt's dispatch state (observation only).
+	ctx = withOpaqueAttempt(ctx, account)
+	defer startOpaqueMarkerHTTP(ctx, c, body, s.opaqueMarkerAlert(ctx, account))(&forwardErr)
 	ctx, tierAttempt := withOpenAITierAttempt(ctx, body)
 	defer func() {
 		tierAttempt.finish(result)
@@ -97,6 +102,7 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 	compatPromptCacheTenantIsolated bool,
 	rejectedFieldRetryState *openAIResponsesRejectedFieldRetryState,
 ) (schedResult *OpenAIForwardResult, schedErr error) {
+	shadow := resilience.OpaqueClassifierTurnFrom(ctx)
 	if c != nil {
 		c.Set(openAIFCOAttemptKey, (*openAIFCOCompatAttempt)(nil))
 	}
@@ -137,7 +143,7 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 	logCodexCLIOnlyDetection(ctx, c, account, getAPIKeyIDFromContext(c), restrictionResult, body)
 	if restrictionResult.Enabled && !restrictionResult.Matched {
 		MarkOpsClientBusinessLimited(c, OpsClientBusinessLimitedReasonLocalPolicyDenied)
-		WriteTargetProtocolError(c, PreOutputProtocolChat, http.StatusForbidden, "forbidden_error", "", "", "This account only allows Codex official clients")
+		WriteTargetProtocolError(c, PreOutputProtocolChat, http.StatusForbidden, "forbidden_error", "", "", MarkOpsGatewayTerminalError(c, "This account only allows Codex official clients"))
 		return nil, errors.New("codex_cli_only restriction: only codex official clients are allowed")
 	}
 
@@ -149,7 +155,7 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 			}
 		}
 		if isResponsesShape && account.Type == AccountTypeAPIKey {
-			converted, err := s.convertResponsesShapedChatBody(body, m7ConversionOptions(ctx))
+			converted, err := s.convertResponsesShapedChatBody(ctx, c, body, m7ConversionOptions(ctx))
 			if err != nil {
 				writeM7RequestConversionError(c, PreOutputProtocolChat, err)
 				return nil, err
@@ -213,7 +219,7 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 		return s.forwardChatCompletionsViaNativeAnthropic(ctx, c, account, body, defaultMappedModel)
 	case APIProtocolChatCompletions:
 		if convertResponsesShape {
-			chatBody, err := s.convertResponsesShapedChatBody(body, m7ConversionOptions(ctx))
+			chatBody, err := s.convertResponsesShapedChatBody(ctx, c, body, m7ConversionOptions(ctx))
 			if err != nil {
 				writeM7RequestConversionError(c, PreOutputProtocolChat, err)
 				return nil, err
@@ -601,6 +607,7 @@ retryChatResponsesWire:
 	if resp.StatusCode >= 400 {
 		_ = firstEvent.disarm()
 		respBody, upstreamMsg := s.readOpenAIUpstreamError(resp)
+
 		observeOpenAIFCOHTTPError(ctx, c, send.wire, respBody, resp.StatusCode, fcoCompat.rules(ctx))
 		schedCapture.finishHTTP(resp, respBody)
 		if next, unsupported := fcoCompat.afterHTTP(ctx, c, account, send.wire, respBody, resp); unsupported {
@@ -612,7 +619,9 @@ retryChatResponsesWire:
 			ResumeCommittedPreOutputKeepalive(c, time.Duration(resilience.Current().Keepalive.IntervalSeconds)*time.Second)
 			goto retryChatResponsesWire
 		}
-		if rejection := s.handleM7EncryptedFailure(ctx, c, account, respBody, resp.StatusCode, false, false); rejection != nil {
+		rejection := s.handleM7EncryptedFailure(ctx, c, account, respBody, resp.StatusCode, false, false)
+		observeOpenAIHTTPRejection(shadow, account, resp, nil, respBody, rejection != nil)
+		if rejection != nil {
 			if next, _, ok := s.openAIRequestRepairAfterSignal(ctx, c, account, resp, rejection); ok {
 				responsesBody = next
 				closeAttempt()
@@ -659,10 +668,10 @@ retryChatResponsesWire:
 			logger.L().Info("openai chat_completions: /responses unsupported, falling back to raw chat completions",
 				zap.Int64("account_id", account.ID),
 				zap.Int("upstream_status", resp.StatusCode),
-				zap.String("upstream_message", upstreamMsg),
+				zap.String("upstream_message", logredact.OpaqueText(upstreamMsg, opaquestate.DigesterFromContext(ctx))),
 			)
 			if isResponsesShape {
-				converted, err := s.convertResponsesShapedChatBody(chatBodyForRawFallback, m7ConversionOptions(ctx))
+				converted, err := s.convertResponsesShapedChatBody(ctx, c, chatBodyForRawFallback, m7ConversionOptions(ctx))
 				if err != nil {
 					writeM7RequestConversionError(c, PreOutputProtocolChat, err)
 					return nil, err
@@ -815,6 +824,7 @@ func (s *OpenAIGatewayService) handleChatBufferedStreamingResponse(
 	upstreamModel string,
 	startTime time.Time,
 ) (result *OpenAIForwardResult, retErr error) {
+	shadow := opaqueClassifierTurnForRequest(c)
 	beginResponsesSourceObservation(c)
 	requestID := resp.Header.Get("x-request-id")
 	outcome := openAICompatBufferedOutcome{}
@@ -833,20 +843,20 @@ func (s *OpenAIGatewayService) handleChatBufferedStreamingResponse(
 	if err != nil {
 		var conversion *apicompat.UpstreamConversionError
 		if errors.As(err, &conversion) {
-			if retry := openAIConversionRetryError(c, resp, account, upstreamModel, facts.UsagePresent, conversion.Field, "Invalid upstream response event", err); retry != nil {
+			if retry := openAIConversionRetryError(c, resp, account, upstreamModel, facts.UsagePresent, conversion.Field, gatewayConversionText("Invalid upstream response event"), err); retry != nil {
 				return nil, retry
 			}
 			if openAIConversionRetryFrom(c.Request.Context()) != nil && c.Request.Context().Err() != nil {
 				return nil, c.Request.Context().Err()
 			}
-			writeUpstreamConversionError(c, resp, "responses", PreOutputProtocolChat, "server_error", conversion.Field, "Invalid upstream response event", err)
+			writeUpstreamConversionError(c, resp, "responses", PreOutputProtocolChat, "server_error", conversion.Field, gatewayConversionText("Invalid upstream response event"), err)
 		}
 		return nil, s.newOpenAICompatBufferedReadFailoverError(c, account, resp, requestID, err)
 	}
 
 	if finalResponse == nil {
 		err := fmt.Errorf("upstream stream ended without terminal event")
-		writeChatCompletionsError(c, http.StatusBadGateway, "api_error", "Upstream stream ended without a terminal response event")
+		writeChatCompletionsError(c, http.StatusBadGateway, "api_error", MarkOpsGatewayTerminalError(c, "Upstream stream ended without a terminal response event"))
 		return nil, err
 	}
 	observer := upstreamResponseModelObserverFromContext(c)
@@ -857,6 +867,7 @@ func (s *OpenAIGatewayService) handleChatBufferedStreamingResponse(
 	observer.observeOpenAITier(finalResponse.ServiceTier, true)
 	if strings.TrimSpace(finalResponse.Status) == "failed" {
 		payload := outcome.payload
+
 		code := openAIStreamErrorField(payload, "code").String()
 		param := openAIStreamErrorField(payload, "param").String()
 		// cyber_policy 致命不可重试：不 failover，以 Chat Completions 错误格式回写（F4），
@@ -875,10 +886,11 @@ func (s *OpenAIGatewayService) handleChatBufferedStreamingResponse(
 				clientMsg = "Request blocked by upstream cyber-security policy"
 			}
 			writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", clientMsg)
-			return nil, fmt.Errorf("openai cyber_policy: %s", msg)
+			return nil, newUpstreamError("openai cyber_policy: ", msg, opaqueDiagnosticTenant(c))
 		}
 		message := openAICompatFailedResponseMessage(finalResponse)
-		captureOpenAIStateRejection(c, account, payload, message, "chat", false, nil)
+		legacyOpaque := captureOpenAIStateRejection(c, account, payload, message, "chat", false, nil)
+		observeOpenAISSETerminalRejection(shadow, account, resp, "response.failed", 0, payload, false, legacyOpaque)
 		if openAIStreamFailedEventShouldFailover(payload, message) {
 			return nil, s.newOpenAIStreamFailoverErrorWithModel(c, account, false, requestID, payload, message, upstreamModel, resp.Header)
 		}
@@ -893,10 +905,10 @@ func (s *OpenAIGatewayService) handleChatBufferedStreamingResponse(
 			}
 			MarkResponseCommitted(c)
 			WriteTargetProtocolError(c, PreOutputProtocolChat, status, errType, code, param, errMsg)
-			return nil, fmt.Errorf("upstream response failed (passthrough): %s", errMsg)
+			return nil, newUpstreamError("upstream response failed (passthrough): ", errMsg, opaqueDiagnosticTenant(c))
 		}
 		WriteTargetProtocolError(c, PreOutputProtocolChat, http.StatusBadGateway, "upstream_error", code, param, message)
-		return nil, fmt.Errorf("upstream response failed: %s", message)
+		return nil, newUpstreamError("upstream response failed: ", message, opaqueDiagnosticTenant(c))
 	}
 	if strings.TrimSpace(finalResponse.Status) == "completed" {
 		logOpenAISuccessMissingUsage(c.Request.Context(), c, account, resp, &usage, "response.completed", false, facts.UsagePresent)
@@ -907,14 +919,14 @@ func (s *OpenAIGatewayService) handleChatBufferedStreamingResponse(
 	acc.SupplementResponseOutput(finalResponse)
 
 	if err := acc.Err(); err != nil {
-		if retry := openAIConversionRetryError(c, resp, account, upstreamModel, facts.UsagePresent, "", err.Error(), err); retry != nil {
+		if retry := openAIConversionRetryError(c, resp, account, upstreamModel, facts.UsagePresent, "", conversionErrorText(err), err); retry != nil {
 			return nil, retry
 		}
-		writeUpstreamConversionError(c, resp, "responses", PreOutputProtocolChat, "server_error", "", err.Error(), err)
+		writeUpstreamConversionError(c, resp, "responses", PreOutputProtocolChat, "server_error", "", conversionErrorText(err), err)
 		return nil, err
 	}
 	if err := apicompat.ValidateResponsesForChat(finalResponse); err != nil {
-		writeUpstreamConversionError(c, resp, "responses", PreOutputProtocolChat, "server_error", "", err.Error(), err)
+		writeUpstreamConversionError(c, resp, "responses", PreOutputProtocolChat, "server_error", "", conversionErrorText(err), err)
 		return nil, err
 	}
 	chatResp := apicompat.ResponsesToChatCompletions(finalResponse, originalModel)
@@ -1017,6 +1029,7 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 	startTime time.Time,
 	requestBodyLen int,
 ) (result *OpenAIForwardResult, retErr error) {
+	shadow := opaqueClassifierTurnForRequest(c)
 	beginResponsesSourceObservation(c)
 	facts := OpenAIForwardResult{ResponseFactsKnown: true, UsageSource: "missing", ResponseBodyKind: "sse"}
 	var conversionErr error
@@ -1138,7 +1151,7 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 	relayLive := relayLivenessFor(c, account)
 	scanner := s.newUpstreamSSEScanner(resp.Body, relayLive)
 	firstEvent := openAICompatFirstEventOf(resp)
-	latchConversionError := func(err error, message string) bool {
+	latchConversionError := func(err error, message conversionTerminalText) bool {
 		conversionBeforeOutput = !c.Writer.Written()
 		conversionErr, streamNonFailoverErr = err, err
 		pendingPrelude.take()
@@ -1218,7 +1231,7 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 			event.Type = terminal.EventType
 		} else if err := json.Unmarshal([]byte(payload), &event); err != nil {
 			if conversionErr := m7ResponseDecodeError(payload, terminal, err); conversionErr != nil {
-				return latchConversionError(conversionErr, "Invalid upstream response event") || (terminal.Seen && terminal.Valid)
+				return latchConversionError(conversionErr, gatewayConversionText("Invalid upstream response event")) || (terminal.Seen && terminal.Valid)
 			}
 			return false // Unknown extension DTO fields retain the existing ignore behavior.
 		}
@@ -1254,8 +1267,10 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 		}
 		if terminal.Failure {
 			payloadBytes := []byte(payload)
+
 			message := extractOpenAISSEErrorMessage(payloadBytes)
 			if rejection := s.handleM7EncryptedFailure(c.Request.Context(), c, account, payloadBytes, terminal.WrappedStatus, openAIStreamClientOutputStarted(c, clientOutputStarted), true); rejection != nil {
+				observeOpenAISSETerminalRejection(shadow, account, resp, event.Type, terminal.WrappedStatus, payloadBytes, clientOutputStarted, true)
 				streamNonFailoverErr = rejection
 				return true
 			}
@@ -1302,7 +1317,8 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 					}
 				}
 			}
-			captureOpenAIStateRejection(c, account, payloadBytes, message, "chat", clientOutputStarted, nil)
+			legacyOpaque := captureOpenAIStateRejection(c, account, payloadBytes, message, "chat", clientOutputStarted, nil)
+			observeOpenAISSETerminalRejection(shadow, account, resp, event.Type, terminal.WrappedStatus, payloadBytes, clientOutputStarted, legacyOpaque)
 			wrappedStatus, malformed := terminal.WrappedStatus, !terminal.Valid
 			if !malformed && !clientDisconnected && !openAIStreamClientOutputStarted(c, clientOutputStarted) && c.Request.Context().Err() == nil {
 				if failure := s.failoverOpenAIStreamModelAvailability(c.Request.Context(), c, account, payloadBytes, message, resp.Header, upstreamModel, false, wrappedStatus); failure != nil {
@@ -1345,10 +1361,11 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 				WriteTargetProtocolError(c, PreOutputProtocolChat, defaultStatus, defaultErrType, code, param, defaultMsg)
 			}
 
-			streamNonFailoverErr = fmt.Errorf("upstream response failed: %s", message)
+			streamNonFailoverErr = newUpstreamError("upstream response failed: ", message, opaqueDiagnosticTenant(c))
 			return true
 		}
 
+		noteConvertedOpaqueMarkerTool(c, event.Type, payload)
 		if holdPrelude {
 			if err := pendingPrelude.add(event, len(payload)); err != nil {
 				failoverErr := s.newOpenAIStreamFailoverError(c, account, false, requestID, nil, "OpenAI compatibility prelude staging limit exceeded")
@@ -1361,7 +1378,7 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 			}
 			deferredOpenAIChatChunks(&event, state, true)
 			if err := state.Err(); err != nil {
-				return latchConversionError(err, err.Error()) || (terminal.Seen && terminal.Valid)
+				return latchConversionError(err, conversionErrorText(err)) || (terminal.Seen && terminal.Valid)
 			}
 			return false
 		}
@@ -1378,7 +1395,7 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 			chunks = apicompat.ResponsesEventToChatChunks(&event, state)
 		}
 		if err := state.Err(); err != nil {
-			return latchConversionError(err, err.Error()) || (terminal.Seen && terminal.Valid)
+			return latchConversionError(err, conversionErrorText(err)) || (terminal.Seen && terminal.Valid)
 		}
 		if !clientDisconnected {
 			for _, chunk := range chunks {
@@ -1526,7 +1543,7 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 		if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
 			logger.FromContext(c.Request.Context()).Warn("openai chat_completions stream: read error",
 				zap.Error(err),
-				zap.String("upstream_request_id", requestID),
+				zap.String("upstream_request_id", logredact.UpstreamRequestID(requestID, opaqueDiagnosticTenant(c))),
 			)
 			resilienceStreamBrokenAfterOutput(c.Request.Context(), s.rateLimitService, account, resp, err, clientOutputStarted && !clientDisconnected)
 		}
@@ -1559,7 +1576,7 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 			return terminal.Seen && terminal.Valid
 		}
 		if terminal.Failure && !terminal.Valid {
-			return latchConversionError(&apicompat.UpstreamConversionError{Field: "response", Reason: terminal.Reason, SourceProtocol: "responses"}, "Invalid upstream response event")
+			return latchConversionError(&apicompat.UpstreamConversionError{Field: "response", Reason: terminal.Reason, SourceProtocol: "responses"}, gatewayConversionText("Invalid upstream response event"))
 		}
 		payload := frame.Data
 		if !terminal.Failure {

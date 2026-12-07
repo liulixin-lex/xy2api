@@ -58,6 +58,7 @@ func TestCollaborationReplaySeamTransparent(t *testing.T) {
 	replayGroupLookup = lookup
 	t.Cleanup(func() { replayGroupLookup = false })
 	snapshot := resilience.Defaults()
+	snapshot.EncryptedState = resilience.LegacyEncryptedStateSettings()
 	if rescuable != "off" {
 		snapshot.Collab.Ladder = true
 		setReplayHandler(t, func(h *OpenAIGatewayHandler, _ *openAIWSUsageHandlerUsageLogRepoStub) {

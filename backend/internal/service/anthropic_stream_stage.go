@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"io"
 	"log/slog"
 	"net/http"
@@ -34,10 +36,10 @@ type anthropicStreamStage struct {
 
 func newAnthropicStreamStage(ctx context.Context, c *gin.Context, headers func()) *anthropicStreamStage {
 	s := &anthropicStreamStage{ctx: ctx, c: c, headers: headers}
-	if resilience.Current().PreludeStagingOn() {
+	if staging, clientDone := anthropicPreludeStaging(ctx); staging {
 		s.stage = newDefaultOpenAIFirstOutputStage()
 		s.scanGuard.Store(true)
-		s.cancel = ctx.Done()
+		s.cancel = clientDone
 		if resilienceTextBudget(ctx) != nil {
 			s.plan = resilience.StateFrom(ctx).ResponseStagePlan(time.Now())
 			s.timer = time.NewTimer(s.plan.Effective())
@@ -47,6 +49,15 @@ func newAnthropicStreamStage(ctx context.Context, c *gin.Context, headers func()
 		headers()
 	}
 	return s
+}
+
+// anthropicPreludeStaging also supplies the client cancellation signal shared
+// by the ordinary stream and the late resend's opening scan.
+func anthropicPreludeStaging(ctx context.Context) (bool, <-chan struct{}) {
+	if resilience.Current().PreludeStagingOn() {
+		return true, ctx.Done()
+	}
+	return false, nil
 }
 
 // noteTimeout intentionally emits no attempt event: this path had none in 0.5.11.
@@ -105,7 +116,7 @@ func anthropicEventClass(event, data string) resilience.EventClass {
 
 // submit only accepts complete events. A failed release with any bytes written
 // is irreversible, even if the short write stopped inside an opening event.
-func (s *anthropicStreamStage) submit(block string) (resilience.EventClass, error) {
+func (s *anthropicStreamStage) submit(block string, failureProjection ...func(string) string) (resilience.EventClass, error) {
 	event, data := anthropicSSEEvent(block)
 	class := anthropicEventClass(event, data)
 	if s.holding() && s.ctx.Err() != nil {
@@ -128,7 +139,11 @@ func (s *anthropicStreamStage) submit(block string) (resilience.EventClass, erro
 		}
 	}
 	if class.Kind == resilience.TerminalFailure {
-		block = "event: error\ndata: " + string(projectAnthropicStreamError([]byte(data))) + "\n\n"
+		clientData := data
+		if len(failureProjection) > 0 && failureProjection[0] != nil {
+			clientData = failureProjection[0](data)
+		}
+		block = "event: error\ndata: " + string(projectAnthropicStreamError([]byte(clientData))) + "\n\n"
 	}
 	n, err := io.WriteString(s.c.Writer, block)
 	if err == nil && n != len(block) {
@@ -220,20 +235,18 @@ func (s *GatewayService) anthropicStreamEventError(ctx context.Context, c *gin.C
 	if headers != nil && s.rateLimitService != nil {
 		s.rateLimitService.HandleUpstreamError(ctx, account, status, headers, body, model)
 	}
+	diagnostic := projectOpsBodyAtSource(eventErr.RawData, opaquestate.DigesterFromContext(ctx))
 	detail := ""
 	if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-		maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-		if maxBytes <= 0 {
-			maxBytes = 2048
-		}
-		detail = truncateString(eventErr.RawData, maxBytes)
+		detail = eventErr.RawData
 	}
 	appendOpsUpstreamError(c, OpsUpstreamErrorEvent{ProxyID: opsUpstreamProxyID(account), ProxyName: opsUpstreamProxyName(account),
 		Platform: account.Platform, AccountID: account.ID, AccountName: account.Name, UpstreamStatusCode: status,
 		UpstreamRequestID: resp.Header.Get("x-request-id"), Kind: "stream_error",
-		Message: sanitizeUpstreamErrorMessage(strings.TrimSpace(extractUpstreamErrorMessage(body))), Detail: detail})
+		Message: sanitizeUpstreamErrorMessage(strings.TrimSpace(extractUpstreamErrorMessage(body))), ruleBodyLimit: opsRuleBodyLimit(s.cfg),
+		Detail: detail, bodyDiagnostic: diagnostic})
 	logger.LegacyPrintf("service.gateway", "[Forward] SSE error event in stream: Account=%d(%s) RequestID=%s Body=%s",
-		account.ID, account.Name, resp.Header.Get("x-request-id"), truncateString(eventErr.RawData, 1000))
+		account.ID, account.Name, logredact.UpstreamRequestID(resp.Header.Get("x-request-id"), opaquestate.DigesterFromContext(ctx)), diagnostic.projected)
 	if !output && ctx.Err() == nil && anthropicEventClass("error", eventErr.RawData).Retryable {
 		return &UpstreamFailoverError{StatusCode: status, ResponseBody: body, ResponseHeaders: resp.Header.Clone(), SafeToFailoverAfterWrite: true}
 	}

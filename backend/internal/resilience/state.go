@@ -19,6 +19,7 @@ type RequestState struct {
 	geminiBare429Account  int64
 	collabParent          *RequestState
 	collabSettings        atomic.Pointer[Settings]
+	claudeSignatureBucket atomic.Uint32
 	collab                *CollabRequestState
 	clientOutputBytes     atomic.Int64
 	upstreamHTTPStatus    int
@@ -30,6 +31,15 @@ type RequestState struct {
 	mu                    sync.Mutex
 	diagnostic            *diagnosticRequest
 	conversionNotices     []apicompat.ConversionNotice
+	// opaqueTurn is the current logical turn (opaque_turn.go); contexts read
+	// the turn pinned to them, not this field.
+	opaqueTurn      atomic.Pointer[OpaqueTurn]
+	opaqueOwner     atomic.Pointer[opaqueOwner]
+	opaqueTurnBegun bool
+	// opaqueMu orders turn changes (begin, end) with the group and session
+	// handed to the current turn, so each lands in exactly one turn. It is
+	// taken before mu, never after it.
+	opaqueMu sync.Mutex
 
 	timing            timingTrace
 	bodyFirstRead     time.Time
@@ -71,7 +81,8 @@ type RequestState struct {
 	currentAttempt       any
 
 	// groupID is the API key's group (0 when ungrouped or unknown).
-	groupID int64
+	groupID             int64
+	encryptedStateGroup atomic.Int64
 
 	// d tracks client delivery and disconnects (design §8).
 	d delivery
@@ -210,9 +221,16 @@ func (s *RequestState) SetSession(groupID int64, sessionHash string, rec Session
 	if sessionHash == "" {
 		rec = nil
 	}
+	// The selection settles the current turn's view. The state and the turn
+	// are written in one step with respect to BeginOpaqueTurn, so the turn
+	// that receives the selection is the one current when it was stored.
+	unlock := s.lockOpaqueTurns()
+	defer unlock()
 	s.mu.Lock()
 	s.sessionGroupID, s.sessionHash, s.sessionRec = groupID, sessionHash, rec
+	s.updateClaudeSignatureBucketLocked(s.collabSettings.Load())
 	s.mu.Unlock()
+	s.noteTurnSession(sessionHash)
 }
 
 // SetAvoided records the session's avoid set so schedulers can tell an
@@ -642,7 +660,9 @@ func SelectionEligibility[T any](s *RequestState) (gate T) {
 // NewRequestState creates an empty state.
 func NewRequestState() *RequestState {
 	s := &RequestState{requestID: uuid.NewString()}
-	s.collabSettings.Store(Current())
+	snapshot := Current()
+	s.collabSettings.Store(snapshot)
+	s.updateClaudeSignatureBucketLocked(snapshot)
 	return s
 }
 
@@ -703,13 +723,20 @@ func (s *RequestState) MSSinceFirstOutput(now time.Time) int64 {
 	return max(0, now.Sub(at).Milliseconds())
 }
 
-// WithRequestState attaches st to ctx.
+// WithRequestState attaches st to ctx. An opaque turn pinned to ctx stays
+// pinned when it belongs to st's request (a collaboration child, a context
+// rebuilt with the same state) and is masked otherwise (opaque_turn.go).
 func WithRequestState(ctx context.Context, st *RequestState) context.Context {
 	if st == nil {
 		return ctx
 	}
-	st.freezeCollabSettings()
-	return context.WithValue(ctx, stateKey{}, st)
+	if st.collabSettings.Load() == nil {
+		st.freezeCollabSettings()
+		st.mu.Lock()
+		st.updateClaudeSignatureBucketLocked(st.collabSettings.Load())
+		st.mu.Unlock()
+	}
+	return maskForeignTurn(context.WithValue(ctx, stateKey{}, st), st)
 }
 
 // StateFrom returns the state of ctx, or nil.
@@ -726,9 +753,16 @@ func (s *RequestState) SetGroup(groupID int64) {
 	if s == nil {
 		return
 	}
+	unlock := s.lockOpaqueTurns()
+	defer unlock()
 	s.mu.Lock()
 	s.groupID = groupID
+	if s.originGroupID <= 0 {
+		s.encryptedStateGroup.Store(groupID)
+	}
+	s.updateClaudeSignatureBucketLocked(s.collabSettings.Load())
 	s.mu.Unlock()
+	s.noteTurnGroup()
 }
 
 // GroupID returns the API key's group (0 when unknown).
@@ -961,13 +995,21 @@ func (s *RequestState) MarkFallback(originGroupID int64) bool {
 	if s == nil {
 		return false
 	}
+	unlock := s.lockOpaqueTurns()
+	defer unlock()
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.fallbackUsed {
+		s.mu.Unlock()
 		return false
 	}
 	s.fallbackUsed = true
 	s.originGroupID = originGroupID
+	if originGroupID > 0 {
+		s.encryptedStateGroup.Store(originGroupID)
+	}
+	s.updateClaudeSignatureBucketLocked(s.collabSettings.Load())
+	s.mu.Unlock()
+	s.noteTurnGroup()
 	return true
 }
 

@@ -105,6 +105,13 @@ func RedactText(input string, extraKeys ...string) string {
 	return out
 }
 
+// redactProjectedText applies the credential token scrubber to a typed
+// projection. Free-text and key-value credentials were excluded by projection.
+func redactProjectedText(text string) string {
+	text = reGOCSPX.ReplaceAllString(text, "GOCSPX-***")
+	return reAIza.ReplaceAllString(text, "AIza***")
+}
+
 func compileTextRedactPatterns(extraKeys []string) *textRedactPatterns {
 	keyAlt := buildKeyAlternation(extraKeys)
 	return &textRedactPatterns{

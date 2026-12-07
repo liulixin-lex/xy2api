@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"io"
 	"net/http"
 	"strings"
@@ -258,7 +259,7 @@ func (s *GatewayService) executeBedrockUpstream(
 					Message:            extractUpstreamErrorMessage(respBody),
 					Detail: func() string {
 						if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-							return truncateString(string(respBody), s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes)
+							return string(respBody)
 						}
 						return ""
 					}(),
@@ -297,10 +298,14 @@ func (s *GatewayService) handleBedrockUpstreamErrors(
 	if !hardClassifiedFailure && s.shouldRetryUpstreamError(account, resp.StatusCode) {
 		if s.shouldFailoverUpstreamError(resp.StatusCode) {
 
+			diagnostic := projectOpsBytesAtSource(respBody, opaquestate.DigesterFromContext(ctx))
 			logger.LegacyPrintf("service.gateway", "[Bedrock] Upstream error (retry exhausted, failover): Account=%d(%s) Status=%d Body=%s",
-				account.ID, account.Name, resp.StatusCode, truncateString(string(respBody), 1000))
+				account.ID, account.Name, resp.StatusCode, diagnostic.projected)
 
 			s.handleRetryExhaustedSideEffects(ctx, resp, account)
+			if s.cfg == nil || !s.cfg.Gateway.LogUpstreamErrorBody {
+				diagnostic.sample = ""
+			}
 			appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 				ProxyID:            opsUpstreamProxyID(account),
 				ProxyName:          opsUpstreamProxyName(account),
@@ -310,6 +315,9 @@ func (s *GatewayService) handleBedrockUpstreamErrors(
 				UpstreamStatusCode: resp.StatusCode,
 				Kind:               "retry_exhausted_failover",
 				Message:            extractUpstreamErrorMessage(respBody),
+				Detail:             diagnostic.sample,
+				bodyDiagnostic:     diagnostic,
+				ruleBodyLimit:      -1, // This retry event historically matched only its message.
 			})
 			return nil, &UpstreamFailoverError{
 				StatusCode:             resp.StatusCode,

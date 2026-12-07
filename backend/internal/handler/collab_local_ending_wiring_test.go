@@ -27,6 +27,7 @@ const collabLocalRejection = `{"error":{"code":"invalid_encrypted_content","mess
 
 func collabLocalSettings() resilience.Settings {
 	s := resilience.Defaults()
+	s.EncryptedState = resilience.LegacyEncryptedStateSettings()
 	s.Collab.Ladder = true
 	s.Collab.LocalEnding.Mode = resilience.CollabLocalEndingAll
 	return s

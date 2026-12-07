@@ -13,9 +13,17 @@ import (
 func NewRedisGatewayCache(t *testing.T) service.GatewayCache {
 	t.Helper()
 
-	redisServer := miniredis.RunT(t)
-	redisClient := redis.NewClient(&redis.Options{Addr: redisServer.Addr()})
-	t.Cleanup(func() { _ = redisClient.Close() })
+	return NewRedisGatewayCacheAt(t, miniredis.RunT(t).Addr())
+}
 
-	return repository.NewGatewayCache(redisClient)
+// NewRedisGatewayCacheAt connects the repository implementation to a test
+// server. Optional hooks can count its command round trips.
+func NewRedisGatewayCacheAt(t *testing.T, addr string, hooks ...redis.Hook) service.GatewayCache {
+	t.Helper()
+	client := redis.NewClient(&redis.Options{Addr: addr})
+	t.Cleanup(func() { _ = client.Close() })
+	for _, hook := range hooks {
+		client.AddHook(hook)
+	}
+	return repository.NewGatewayCache(client)
 }

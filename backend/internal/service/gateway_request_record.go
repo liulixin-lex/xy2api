@@ -17,6 +17,7 @@ import (
 type GatewayUnbilledRequest struct {
 	// CollabObservation is internal accounting metadata; only the admin DTO exposes it.
 	CollabObservation  json.RawMessage `json:"collab_observation,omitempty"`
+	OpaqueState        json.RawMessage `json:"opaque_state,omitempty"`
 	ProfitBasis        json.RawMessage
 	DispatchPhases     json.RawMessage
 	RequestScope       resilience.GatewayRequestScope
@@ -83,6 +84,19 @@ func applyGatewayRequestMetadata(ctx context.Context, row *UsageLog) {
 	row.ProfitBasis = marshalProfitBasis(meta.ProfitBasis)
 	row.CollabObservation = resilience.NormalizeCollabObservationJSON(meta.CollabObservation)
 	row.ConversionNotices = copyConversionNotices(meta.ConversionNotices)
+}
+
+// applyGatewayOpaqueState puts the turn's opaque-state record on the usage
+// row billing is about to write. Billing owns the turn's export: it calls
+// this once its row is decided (after the undelivered waiver, which may
+// still hand the row to the unbilled tail), so the record is exported, and
+// its recorder sealed, with the row's own terminal facts.
+func applyGatewayOpaqueState(ctx context.Context, row *UsageLog) {
+	meta := resilience.GatewayRequestMetadataFromContext(ctx)
+	if meta == nil || row == nil {
+		return
+	}
+	row.OpaqueState = meta.ExportOpaqueState()
 }
 
 func createUnbilledGatewayRequest(ctx context.Context, repo UsageLogRepository, row *GatewayUnbilledRequest) error {

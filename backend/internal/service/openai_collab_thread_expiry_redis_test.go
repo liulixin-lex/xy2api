@@ -31,9 +31,8 @@ func TestCollabThreadTemporalRedis(t *testing.T) {
 		srv := miniredis.RunT(t)
 		rdb := redis.NewClient(&redis.Options{Addr: srv.Addr(), MaxRetries: -1})
 		t.Cleanup(func() { _ = rdb.Close() })
-		operations := &collabRedisOperations{}
-		rdb.AddHook(operations)
-		stores[i] = service.CollabTemporalStore{Cache: repository.NewGatewayCache(rdb), Store: repository.NewResilienceStore(rdb), Leases: repository.NewSchedTrialLeaseCache(rdb), Reset: func() { require.NoError(t, rdb.FlushDB(context.Background()).Err()) }, Advance: srv.FastForward, Operations: operations.count.Load}
+
+		stores[i] = service.CollabTemporalStore{Cache: repository.NewGatewayCache(rdb), Store: repository.NewResilienceStore(rdb), Leases: repository.NewSchedTrialLeaseCache(rdb), Reset: func() { require.NoError(t, rdb.FlushDB(context.Background()).Err()) }, Advance: srv.FastForward}
 	}
 	service.RunCollabTemporalOracle(t, stores)
 }

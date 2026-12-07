@@ -119,7 +119,7 @@ func TestRelayKeepaliveFramesInTheChatFallbacks(t *testing.T) {
 	paths := []ttftPath{
 		{"responses", 7211, ttftChatChunk, func(t *testing.T, svc *OpenAIGatewayService, resp *http.Response, account *Account, start time.Time) (*int, string) {
 			c, rec := keepaliveStallContext("/v1/responses")
-			r, err := svc.streamChatCompletionsAsResponses(c, resp, account, "gpt-5.1", nil, nil, false, nil, "gpt-5.1", "gpt-5.1", nil, nil, start)
+			r, err := svc.streamChatCompletionsAsResponses(c, resp, account, "gpt-5.1", nil, nil, false, nil, "gpt-5.1", "gpt-5.1", nil, nil, start, nil)
 			require.NoError(t, err)
 			return r.FirstTokenMs, rec.Body.String()
 		}},

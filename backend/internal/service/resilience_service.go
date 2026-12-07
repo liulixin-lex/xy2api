@@ -48,6 +48,7 @@ type ResilienceStore interface {
 	// MarkGroupStable records, if absent, the moment a group became healthy
 	// and returns the stored moment.
 	MarkGroupStable(ctx context.Context, groupID int64, now time.Time) (time.Time, error)
+	GroupStableSince(ctx context.Context, groupID int64) (time.Time, error)
 	ClearGroupStable(ctx context.Context, groupID int64) error
 
 	// IncrUndelivered counts undelivered requests of an API key in one hour.
@@ -57,8 +58,11 @@ type ResilienceStore interface {
 	// availability fallback group of groupID; FallbackKey reads and
 	// ClearFallbackKey forgets it (design §5).
 	MarkFallbackKey(ctx context.Context, groupID, apiKeyID int64, ttl time.Duration) error
+	// Refresh only an existing memory while serving a recovering primary.
+	RefreshFallbackKey(ctx context.Context, groupID, apiKeyID int64, ttl time.Duration) error
 	FallbackKey(ctx context.Context, groupID, apiKeyID int64) (bool, error)
 	ClearFallbackKey(ctx context.Context, groupID, apiKeyID int64) error
+	ClearFallbackKeyIfStable(ctx context.Context, groupID, apiKeyID int64, since time.Time) (bool, error)
 
 	// SetSessionCacheRatio stores the latest cache-read share of a session.
 	SetSessionCacheRatio(ctx context.Context, key string, ratio float64, ttl time.Duration) error
@@ -77,6 +81,8 @@ type ResilienceService struct {
 
 	negCache *resilience.NegativeCache
 	fastFail *resilience.FastFail
+
+	budgetWorker *budgetWorker
 
 	settingsWriteMu sync.Mutex
 	settingsEpoch   atomic.Uint64
@@ -120,6 +126,8 @@ type ResilienceService struct {
 	// fallbackMoves records when this instance last moved a key of a group
 	// to its fallback group (group id -> time).
 	fallbackMoves sync.Map
+	// Local routing evidence, keyed by (primary group, API key), expires with the binding.
+	fallbackMovedKeys sync.Map
 
 	// pricingRestricted reports a model the group's channel pricing rejects
 	// before any account is chosen (Explain only).
@@ -266,6 +274,10 @@ func (s *ResilienceService) GetSettings() resilience.Settings {
 
 // UpdateSettings validates, stores and publishes a new document.
 func (s *ResilienceService) UpdateSettings(ctx context.Context, next resilience.Settings) (resilience.Settings, error) {
+	return s.UpdateSettingsWithBudgetApproval(ctx, next, BudgetApproval{})
+}
+
+func (s *ResilienceService) UpdateSettingsWithBudgetApproval(ctx context.Context, next resilience.Settings, approval BudgetApproval) (resilience.Settings, error) {
 	next = next.Normalized()
 	if err := next.Validate(); err != nil {
 		return resilience.Settings{}, infraerrors.BadRequest("GATEWAY_RESILIENCE_SETTINGS_INVALID", err.Error())
@@ -276,10 +288,8 @@ func (s *ResilienceService) UpdateSettings(ctx context.Context, next resilience.
 	}
 	s.settingsWriteMu.Lock()
 	defer s.settingsWriteMu.Unlock()
-	if s.settingRepo != nil {
-		if err := s.settingRepo.Set(ctx, resilience.SettingKey, string(raw)); err != nil {
-			return resilience.Settings{}, err
-		}
+	if err = s.saveBudgetSettings(ctx, next, string(raw), approval); err != nil {
+		return resilience.Settings{}, err
 	}
 	s.settingsEpoch.Add(1)
 	resilience.Publish(next)

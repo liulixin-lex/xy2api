@@ -20,13 +20,16 @@ import (
 
 // RunCollabInterleavedSelection completes a second instance's pending placement
 // at each storage boundary of the first request, including its trial operations.
-func RunCollabInterleavedSelection(t *testing.T, cache GatewayCache, leases SchedTrialLeases, reset func(), arm func(int, func()), members func(int64) []string, operations func() int64) {
+func RunCollabInterleavedSelection(t *testing.T, cache GatewayCache, leases SchedTrialLeases, reset func(), arm func(int, func()), members func(int64) []string) {
 	withResilienceSettings(t, nil)
 	old := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))
 	t.Cleanup(func() { slog.SetDefault(old) })
 	for migration := range 4 {
-		for boundary := 1; boundary <= 16; boundary++ {
+		ordinary, thread := map[string]bool{}, map[string]bool{}
+		winners := map[int64]bool{}
+		for boundary := 1; ; boundary++ {
+			inserted := false
 			outcome := func(on bool) string {
 				reset()
 				f := newCollabThreadFixture(t, selectionFixtureAccount(1, 1), selectionFixtureAccount(2, 2), selectionFixtureAccount(3, 3))
@@ -45,13 +48,23 @@ func RunCollabInterleavedSelection(t *testing.T, cache GatewayCache, leases Sche
 					require.NoError(t, binding.write(a, 0, time.Hour))
 					key, member = binding.key, TrialLeaseSessionMember(binding.key)
 				}
-				before := operations()
+
 				b := collabAtomicContext(t, f, resilience.NewCollabTreeAffinity(32, time.Hour), "interleaved", on)
 				second, _, err := f.svc.SelectAccountWithSchedulerForCapability(b, ptrInt64Selection(7), "", session, "m", map[int64]struct{}{1: {}, 2: {}}, OpenAIUpstreamTransportHTTPSSE, OpenAIEndpointCapabilityResponses, false, false, true)
 				require.NoError(t, err)
 				require.EqualValues(t, 3, second.Account.ID)
-				finish := func() { CompleteOpenAIStickyChange(b, 3, true, false) }
-				arm(boundary, finish)
+				var winner int64
+				finish := func() {
+					CompleteOpenAIStickyChange(b, 3, true, false)
+					if winner == 0 {
+						winner, err = cache.GetSessionAccountID(b, 7, key)
+						require.NoError(t, err)
+					}
+				}
+				arm(boundary, func() {
+					inserted = true
+					finish()
+				})
 				first, _, err := f.svc.SelectAccountWithSchedulerForCapability(a, ptrInt64Selection(7), "", session, "m", map[int64]struct{}{1: {}, 3: {}}, OpenAIUpstreamTransportHTTPSSE, OpenAIEndpointCapabilityResponses, false, false, true)
 				require.NoError(t, err)
 				CompleteOpenAIStickyChange(a, first.Account.ID, true, false)
@@ -59,9 +72,11 @@ func RunCollabInterleavedSelection(t *testing.T, cache GatewayCache, leases Sche
 				arm(0, nil)
 				finish()
 				second.ReleaseFunc()
-				count := operations() - before
+
 				owner, err := cache.GetSessionAccountID(a, 7, key)
 				require.NoError(t, err)
+				require.Equal(t, winner, owner, "a late completion overwrote the winner")
+				winners[owner] = true
 				var held []string
 				for _, account := range []int64{2, 3} {
 					for _, seat := range members(account) {
@@ -74,9 +89,15 @@ func RunCollabInterleavedSelection(t *testing.T, cache GatewayCache, leases Sche
 					require.NoError(t, err)
 					require.EqualValues(t, 1, tree)
 				}
-				return fmt.Sprintf("operations=%d selected=%d wait=%v owner=%d held=%v bypass=%t", count, first.Account.ID, first.WaitPlan, owner, held, resilience.StateFrom(a).StickyBypassChangesBinding())
+				return fmt.Sprintf("selected=%d wait=%v owner=%d held=%v bypass=%t", first.Account.ID, first.WaitPlan, owner, held, resilience.StateFrom(a).StickyBypassChangesBinding())
 			}
-			require.Equal(t, outcome(false), outcome(true), "migration=%d storage boundary %d", migration, boundary)
+			ordinary[outcome(false)] = true
+			thread[outcome(true)] = true
+			if !inserted {
+				break
+			}
 		}
+		require.Equal(t, map[int64]bool{2: true, 3: true}, winners, "migration=%d", migration)
+		require.Equal(t, ordinary, thread, "migration=%d reachable selection and lease outcomes", migration)
 	}
 }

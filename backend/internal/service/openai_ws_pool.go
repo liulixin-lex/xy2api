@@ -178,6 +178,15 @@ func (l *openAIWSConnLease) HandshakeHeader(name string) string {
 	return l.conn.handshakeHeader(name)
 }
 
+// OpaqueDialHeaders are the headers the leased connection was dialed with
+// (nil when unknown); see openAIWSConn.opaqueDialHeaders.
+func (l *openAIWSConnLease) OpaqueDialHeaders() http.Header {
+	if l == nil || l.conn == nil {
+		return nil
+	}
+	return l.conn.opaqueDialHeaders
+}
+
 func (l *openAIWSConnLease) HandshakeHeaders() http.Header {
 	if l == nil || l.conn == nil {
 		return nil
@@ -290,6 +299,10 @@ type openAIWSConn struct {
 	handshakeHeaders       http.Header
 	handshakeCompatibility openAIWSHandshakeCompatibilityKey
 	routingAffinity        string
+	// opaqueDialHeaders are the headers the connection was dialed with
+	// (observation only: the opaque-state record binds each request frame it
+	// records to the digest of the credential in them, taken only then).
+	opaqueDialHeaders http.Header
 
 	leaseCh   chan struct{}
 	closedCh  chan struct{}
@@ -364,7 +377,7 @@ func (c *openAIWSConn) runReaderLoop() {
 					c.idleDuration(now).Milliseconds(),
 					c.age(now).Milliseconds(),
 					c.upstreamPingCount(),
-					truncateOpenAIWSLogValue(err.Error(), openAIWSLogValueMaxLen),
+					truncateOpenAIWSLogValue(WSReadErrorForDiagnostics(context.Background(), err).Error(), openAIWSLogValueMaxLen),
 				)
 			}
 			c.close()
@@ -1007,7 +1020,7 @@ func (p *openAIWSConnPool) runBackgroundPingSweep() {
 						item.conn.id,
 						idleMs,
 						item.conn.upstreamPingCount(),
-						truncateOpenAIWSLogValue(err.Error(), openAIWSLogValueMaxLen),
+						truncateOpenAIWSLogValue(WSReadErrorForDiagnostics(context.Background(), err).Error(), openAIWSLogValueMaxLen),
 					)
 					return nil
 				}
@@ -1016,7 +1029,7 @@ func (p *openAIWSConnPool) runBackgroundPingSweep() {
 					item.conn.id,
 					idleMs,
 					item.conn.upstreamPingCount(),
-					truncateOpenAIWSLogValue(err.Error(), openAIWSLogValueMaxLen),
+					truncateOpenAIWSLogValue(WSReadErrorForDiagnostics(context.Background(), err).Error(), openAIWSLogValueMaxLen),
 				)
 				p.evictConn(item.accountID, item.conn.id)
 				return nil
@@ -2169,6 +2182,7 @@ func (p *openAIWSConnPool) dialConn(ctx context.Context, req openAIWSAcquireRequ
 	pooledConn.onPeerClosed.Store(&evict)
 	pooledConn.handshakeCompatibility = req.handshakeCompatibility()
 	pooledConn.routingAffinity = normalizeOpenAIWSRoutingAffinity(req.Headers)
+	pooledConn.opaqueDialHeaders = headers
 	return pooledConn, nil
 }
 

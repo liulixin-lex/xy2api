@@ -66,9 +66,9 @@ type ttlRecordingCache struct {
 	refreshed []time.Duration
 }
 
-func (c *ttlRecordingCache) RefreshSessionTTL(_ context.Context, _ int64, _ string, ttl time.Duration) error {
+func (c *ttlRecordingCache) RefreshSessionBinding(ctx context.Context, group int64, key string, expected StickySessionBinding, ttl time.Duration, createAlias bool) (bool, error) {
 	c.refreshed = append(c.refreshed, ttl)
-	return nil
+	return c.schedulerTestGatewayCache.RefreshSessionBinding(ctx, group, key, expected, ttl, createAlias)
 }
 
 type failingAccountRepo struct {

@@ -80,7 +80,8 @@ func (h *OpenAIGatewayHandler) tryOneQueueReselection(
 		localExcluded[id] = struct{}{}
 	}
 	localExcluded[(*selection).Account.ID] = struct{}{}
-	next, nextDecision, err := selectNext(service.WithOpenAISelectionNoWait(originalCtx), localExcluded)
+	retryCtx := service.WithFreshStickyBindingReads(originalCtx)
+	next, nextDecision, err := selectNext(service.WithOpenAISelectionNoWait(retryCtx), localExcluded)
 	if err != nil || next == nil || next.Account == nil || !next.Acquired || next.WaitPlan != nil {
 		if next != nil && next.ReleaseFunc != nil {
 			next.ReleaseFunc()
@@ -93,6 +94,7 @@ func (h *OpenAIGatewayHandler) tryOneQueueReselection(
 	if result != openAISlotAcquireOK {
 		return writeOriginal()
 	}
+	c.Request = c.Request.WithContext(retryCtx)
 	*selection, *decision = next, nextDecision
 	log.Debug("openai.queue_reselected", zap.Int64("account_id", next.Account.ID), zap.Int("original_status", http.StatusTooManyRequests))
 	return release, result

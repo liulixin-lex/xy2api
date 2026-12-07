@@ -135,6 +135,7 @@ func provideCleanup(
 	ollamaCloudUsage *service.OllamaCloudUsageService,
 	opencodeGoUsage *service.OpenCodeGoUsageService,
 	upstreamBalance *service.UpstreamBalanceService,
+	upstreamFingerprint *service.UpstreamFingerprintService,
 	auditLog *service.AuditLogService,
 	openAIAutoReset *service.OpenAIQuotaAutoResetService,
 	promptAudit *securityaudit.PromptService,
@@ -465,6 +466,10 @@ func provideCleanup(
 				if opencodeGoUsage != nil {
 					opencodeGoUsage.Stop()
 				}
+				return nil
+			}},
+			{"UpstreamFingerprintService", func() error {
+				upstreamFingerprint.Stop()
 				return nil
 			}},
 			{"UpstreamBalanceService", func() error {

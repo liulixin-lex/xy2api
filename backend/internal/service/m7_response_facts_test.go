@@ -48,7 +48,7 @@ func TestM7UnknownTerminalMapping(t *testing.T) {
 		if source == "chat" {
 			wire := "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hello\"},\"finish_reason\":\"eos_token\"}]}\n\n"
 			resp := &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(wire))}
-			_, err = (&OpenAIGatewayService{}).streamChatCompletionsAsResponses(c, resp, &Account{ID: 1}, "fixture", nil, nil, false, nil, "fixture", "fixture", nil, nil, time.Now())
+			_, err = (&OpenAIGatewayService{}).streamChatCompletionsAsResponses(c, resp, &Account{ID: 1}, "fixture", nil, nil, false, nil, "fixture", "fixture", nil, nil, time.Now(), nil)
 		} else {
 			wire := "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_fixture\",\"role\":\"assistant\",\"content\":[]}}\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"some_future_reason\"}}\n\n"
 			resp := &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(wire))}

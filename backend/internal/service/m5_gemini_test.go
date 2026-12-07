@@ -205,7 +205,7 @@ func TestM5ThinkingConfig(t *testing.T) {
 				svc := &GeminiMessagesCompatService{cfg: &config.Config{}}
 				resp := &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"text/event-stream"}}, Body: io.NopCloser(strings.NewReader("data: " + string(raw) + "\n\n"))}
 				if protocol == "messages" {
-					_, err = svc.handleStreamingResponse(c, resp, time.Now(), "gemini-2.5-flash")
+					_, err = svc.handleStreamingResponse(c, resp, time.Now(), "gemini-2.5-flash", nil)
 				} else {
 					_, err = svc.handleChatCompletionsStreamingResponseFromGemini(c, resp, time.Now(), "gemini-2.5-flash", false, true)
 				}
@@ -543,7 +543,7 @@ func TestM5CacheOnlyUsage(t *testing.T) {
 				resp := &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(sse))}
 				var result *geminiStreamResult
 				if protocol == "messages" {
-					result, err = svc.handleStreamingResponse(c, resp, time.Now(), "gemini-2.5-flash")
+					result, err = svc.handleStreamingResponse(c, resp, time.Now(), "gemini-2.5-flash", nil)
 				} else {
 					result, err = svc.handleChatCompletionsStreamingResponseFromGemini(c, resp, time.Now(), "gemini-2.5-flash", false, true)
 				}
@@ -904,7 +904,7 @@ func TestM5FinishReasonMapping(t *testing.T) {
 				resp := &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"text/event-stream"}}, Body: io.NopCloser(strings.NewReader("data: " + string(raw) + "\n\n"))}
 				var got *geminiStreamResult
 				if protocol == "messages" {
-					got, err = svc.handleStreamingResponse(c, resp, time.Now(), "gemini-2.5-flash")
+					got, err = svc.handleStreamingResponse(c, resp, time.Now(), "gemini-2.5-flash", nil)
 				} else {
 					got, err = svc.handleChatCompletionsStreamingResponseFromGemini(c, resp, time.Now(), "gemini-2.5-flash", false, true)
 				}
@@ -1004,7 +1004,7 @@ func TestM5FinishReasonMapping(t *testing.T) {
 			svc := &GeminiMessagesCompatService{cfg: &config.Config{}}
 			var err error
 			if protocol == "messages" {
-				_, err = svc.handleStreamingResponse(c, resp, time.Now(), "gemini-2.5-flash")
+				_, err = svc.handleStreamingResponse(c, resp, time.Now(), "gemini-2.5-flash", nil)
 				require.Contains(t, recorder.Body.String(), `"stop_reason":"end_turn"`)
 			} else {
 				_, err = svc.handleChatCompletionsStreamingResponseFromGemini(c, resp, time.Now(), "gemini-2.5-flash", false, true)

@@ -37,7 +37,17 @@ func (c *gatewayCache) GetSessionBinding(ctx context.Context, groupID int64, ses
 	return service.StickySessionBinding{AccountID: owner, Generation: values[1]}, err
 }
 
-var commitSessionBindingScript = newStickyBindingScript(`
+// The primary is authoritative. If an alias exists, both halves must still
+// describe the generation observed together by ResolveSessionBinding.
+const bindingAliasMatchesLua = `
+local function aliasMatches()
+  if #KEYS < 4 then return true end
+  local alias = redis.call('GET', KEYS[3])
+  return not alias or (alias == ARGV[1] and redis.call('GET', KEYS[4]) == ARGV[2])
+end
+`
+
+var commitSessionBindingScript = newStickyBindingScript(bindingAliasMatchesLua + `
 local bindingKeys = tonumber(ARGV[7])
 local owner = redis.call('GET', KEYS[1])
 local observed = redis.call('GET', KEYS[2]) or ''
@@ -46,7 +56,7 @@ if ARGV[1] == '0' then
   if bindingKeys == 4 and redis.call('EXISTS', KEYS[3]) == 1 then
     return {'binding_changed', redis.call('GET', KEYS[4]) or '', ''}
   end
-elseif owner ~= ARGV[1] or observed ~= ARGV[2] then
+elseif owner ~= ARGV[1] or observed ~= ARGV[2] or (bindingKeys == 4 and not aliasMatches()) then
   return {'binding_changed', observed, ''}
 end
 if ARGV[9] == '1' then
@@ -67,7 +77,7 @@ if ARGV[8] == '1' then
 end
 redis.call('SET', KEYS[1], ARGV[3], 'PX', ARGV[5])
 redis.call('SET', KEYS[2], ARGV[4], 'PX', ARGV[5])
-if bindingKeys == 4 and redis.call('EXISTS', KEYS[3]) == 1 then
+if bindingKeys == 4 and (ARGV[12] == '1' or redis.call('EXISTS', KEYS[3]) == 1) then
   redis.call('SET', KEYS[3], ARGV[3], 'PX', ARGV[6])
   redis.call('SET', KEYS[4], ARGV[4], 'PX', ARGV[6])
 end
@@ -82,10 +92,10 @@ func (c *gatewayCache) CommitSessionBinding(ctx context.Context, groupID int64, 
 	if expected.AccountID < 0 || (expected.AccountID == 0) != (expected.Generation == "") || target <= 0 || sessionHash == "" || ttl.Milliseconds() <= 0 {
 		return service.BindingCommitResult{Status: service.BindingCommitError}, errors.New("invalid versioned sticky binding replacement")
 	}
-	keys := sessionBindingKeys(groupID, sessionHash)
-	if expected.LegacyKey != "" && expected.LegacyKey != sessionHash {
-		keys = append(keys, sessionBindingKeys(groupID, expected.LegacyKey)...)
+	if expected.AccountID == 0 && expected.LegacyKey != "" && !expected.BothKeysMissing {
+		return service.BindingCommitResult{Status: service.BindingChanged}, nil
 	}
+	keys := bindingKeysWithAlias(groupID, sessionHash, expected)
 	bindingKeys := len(keys)
 	for _, scope := range []string{options.FailureScope, options.RejectScope} {
 		if scope != "" {
@@ -93,13 +103,59 @@ func (c *gatewayCache) CommitSessionBinding(ctx context.Context, groupID int64, 
 		}
 	}
 	values, err := c.runStickyBinding(ctx, commitSessionBindingScript, keys, expected.AccountID, expected.Generation, target, uuid.NewString(),
-		ttl.Milliseconds(), min(ttl, 10*time.Minute).Milliseconds(), bindingKeys, options.FailureScope != "", options.RejectScope != "", avoidResetMillis([]time.Time{options.TargetResetAt}), time.Now().UnixMilli()).StringSlice()
+		ttl.Milliseconds(), min(ttl, 10*time.Minute).Milliseconds(), bindingKeys, options.FailureScope != "", options.RejectScope != "", avoidResetMillis([]time.Time{options.TargetResetAt}), time.Now().UnixMilli(), options.CreateAlias).StringSlice()
 	if err != nil {
 		return service.BindingCommitResult{Status: service.BindingCommitError}, err
 	}
 	return service.BindingCommitResult{Status: service.BindingCommitStatus(values[0]), ObservedGen: values[1], NewGen: values[2]}, nil
 }
 
+const requireBindingLua = bindingAliasMatchesLua + `
+if redis.call('GET', KEYS[1]) ~= ARGV[1] or redis.call('GET', KEYS[2]) ~= ARGV[2] or
+   (#KEYS == 4 and not aliasMatches()) then return 0 end
+`
+
+var renewObservedBinding = newStickyBindingScript(requireBindingLua + `
+redis.call('PEXPIRE', KEYS[1], ARGV[3])
+redis.call('PEXPIRE', KEYS[2], ARGV[3])
+if #KEYS == 4 and (ARGV[5] == '1' or redis.call('EXISTS', KEYS[3]) == 1) then
+  redis.call('SET', KEYS[3], ARGV[1], 'PX', ARGV[4])
+  redis.call('SET', KEYS[4], ARGV[2], 'PX', ARGV[4])
+end
+return 1
+`)
+
+var deleteObservedBinding = newStickyBindingScript(requireBindingLua + `
+redis.call('DEL', KEYS[1], KEYS[2])
+if #KEYS == 4 then redis.call('DEL', KEYS[3], KEYS[4]) end
+return 1
+`)
+
+func bindingKeysWithAlias(group int64, key string, expected service.StickySessionBinding) []string {
+	keys := sessionBindingKeys(group, key)
+	if expected.LegacyKey != "" && expected.LegacyKey != key {
+		keys = append(keys, sessionBindingKeys(group, expected.LegacyKey)...)
+	}
+	return keys
+}
+
+func (c *gatewayCache) RefreshSessionBinding(ctx context.Context, group int64, key string, expected service.StickySessionBinding, ttl time.Duration, createAlias bool) (bool, error) {
+	if key == "" || expected.AccountID <= 0 || expected.Generation == "" || ttl.Milliseconds() <= 0 {
+		return false, errors.New("invalid sticky binding renewal")
+	}
+	n, err := c.runStickyBinding(ctx, renewObservedBinding, bindingKeysWithAlias(group, key, expected), expected.AccountID, expected.Generation, ttl.Milliseconds(), min(ttl, 10*time.Minute).Milliseconds(), createAlias).Int()
+	return n == 1, err
+}
+
+func (c *gatewayCache) DeleteSessionBinding(ctx context.Context, group int64, key string, expected service.StickySessionBinding) (bool, error) {
+	if key == "" || expected.AccountID <= 0 || expected.Generation == "" {
+		return false, errors.New("invalid sticky binding deletion")
+	}
+	n, err := c.runStickyBinding(ctx, deleteObservedBinding, bindingKeysWithAlias(group, key, expected), expected.AccountID, expected.Generation).Int()
+	return n == 1, err
+}
+
+var _ service.StickyBindingCache = (*gatewayCache)(nil)
 var _ service.OpenAIStickyVersionedCache = (*gatewayCache)(nil)
 
 // The failure and the binding check share one Redis operation, so a late

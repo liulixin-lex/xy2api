@@ -4,7 +4,7 @@ package apicompat
 // shape. Target-specific policy runs against the final mapped Gemini model.
 func ResponsesToGeminiIntermediateRequest(req *ResponsesRequest, mappedModel string, opts ConversionOptions) (*AnthropicRequest, error) {
 	if req == nil {
-		return nil, unsupportedConversion("request", "request is nil")
+		return nil, gatewayUnsupportedConversion("request", "request is nil")
 	}
 	copy := *req
 	copy.Model = mappedModel

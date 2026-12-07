@@ -12,7 +12,7 @@ import (
 )
 
 func TestBillingErrorDetails_MapsGroupRPMExceededToTooManyRequests(t *testing.T) {
-	status, code, msg, retryAfter := billingErrorDetails(service.ErrGroupRPMExceeded)
+	status, code, msg, retryAfter := billingErrorDetails(nil, service.ErrGroupRPMExceeded)
 	require.Equal(t, http.StatusTooManyRequests, status)
 	require.Equal(t, "rate_limit_exceeded", code)
 	require.NotEmpty(t, msg)
@@ -21,7 +21,7 @@ func TestBillingErrorDetails_MapsGroupRPMExceededToTooManyRequests(t *testing.T)
 }
 
 func TestBillingErrorDetails_MapsUserRPMExceededToTooManyRequests(t *testing.T) {
-	status, code, msg, retryAfter := billingErrorDetails(service.ErrUserRPMExceeded)
+	status, code, msg, retryAfter := billingErrorDetails(nil, service.ErrUserRPMExceeded)
 	require.Equal(t, http.StatusTooManyRequests, status)
 	require.Equal(t, "rate_limit_exceeded", code)
 	require.NotEmpty(t, msg)
@@ -36,14 +36,14 @@ func TestBillingErrorDetails_APIKeyRateLimitStillMaps(t *testing.T) {
 		service.ErrAPIKeyRateLimit1dExceeded,
 		service.ErrAPIKeyRateLimit7dExceeded,
 	} {
-		status, code, _, _ := billingErrorDetails(err)
+		status, code, _, _ := billingErrorDetails(nil, err)
 		require.Equal(t, http.StatusTooManyRequests, status, "status for %v", err)
 		require.Equal(t, "rate_limit_exceeded", code)
 	}
 }
 
 func TestBillingErrorDetails_BillingServiceUnavailableMapsTo503(t *testing.T) {
-	status, code, _, retryAfter := billingErrorDetails(service.ErrBillingServiceUnavailable)
+	status, code, _, retryAfter := billingErrorDetails(nil, service.ErrBillingServiceUnavailable)
 	require.Equal(t, http.StatusServiceUnavailable, status)
 	require.Equal(t, "billing_service_error", code)
 	require.Equal(t, 0, retryAfter, "non-RPM errors should not set Retry-After")
@@ -52,7 +52,7 @@ func TestBillingErrorDetails_BillingServiceUnavailableMapsTo503(t *testing.T) {
 func TestBillingErrorDetails_UnknownErrorFallsBackTo403(t *testing.T) {
 	// xy2api resilience off: the 0.3.0 mapping.
 	withHandlerResilience(t, func(s *resilience.Settings) { s.Errors.Enabled = false })
-	status, code, msg, _ := billingErrorDetails(service.ErrInsufficientBalance)
+	status, code, msg, _ := billingErrorDetails(nil, service.ErrInsufficientBalance)
 	require.Equal(t, http.StatusForbidden, status)
 	require.Equal(t, "billing_error", code)
 	require.NotEmpty(t, msg)
@@ -62,13 +62,13 @@ func TestBillingErrorDetails_UnknownErrorFallsBackTo403(t *testing.T) {
 // own balance; a positive balance held by in-flight requests is a 429.
 func TestBillingErrorDetails_ResilienceBalanceSemantics(t *testing.T) {
 	withHandlerResilience(t, nil)
-	status, code, msg, retryAfter := billingErrorDetails(service.ErrInsufficientBalance)
+	status, code, msg, retryAfter := billingErrorDetails(nil, service.ErrInsufficientBalance)
 	require.Equal(t, http.StatusForbidden, status)
 	require.Equal(t, errTypeInsufficientBalance, code)
 	require.Equal(t, userInsufficientBalanceMessage, msg)
 	require.Zero(t, retryAfter)
 
-	status, code, msg, retryAfter = billingErrorDetails(service.NewInflightBalanceReservedError(0.8, 0.74))
+	status, code, msg, retryAfter = billingErrorDetails(nil, service.NewInflightBalanceReservedError(0.8, 0.74))
 	require.Equal(t, http.StatusTooManyRequests, status)
 	require.Equal(t, errTypeBalanceReserved, code)
 	require.Contains(t, msg, "available $0.8000, reserved $0.7400")
@@ -133,7 +133,7 @@ func TestBillingErrorDetails_T10_QuotaExhaustedReturns429WithRetryAfter(t *testi
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			status, code, _, retryAfter := billingErrorDetails(tc.err)
+			status, code, _, retryAfter := billingErrorDetails(nil, tc.err)
 			if status != http.StatusTooManyRequests {
 				t.Errorf("status = %d, want 429", status)
 			}

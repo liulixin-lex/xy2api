@@ -79,6 +79,7 @@ type noAccountErrorClassification struct {
 	ErrType        string
 	Message        string
 	ModelNotFound  bool // true when this is a 404 model_not_found classification
+	gatewayMessage bool // the classifier produced the complete message
 	CapabilityOnly bool // every candidate was excluded for non-streaming capability
 }
 
@@ -90,7 +91,7 @@ func classifySelectionFailureError(err error, fallback noAccountErrorClassificat
 	}
 	e, known := service.SelectionExhaustionFromError(err)
 	if known && e.LastCause != nil {
-		result := noAccountErrorClassification{Status: 503, ErrType: "api_error", Message: "Service temporarily unavailable", LastCause: e.LastCause}
+		result := noAccountErrorClassification{gatewayMessage: true, Status: 503, ErrType: "api_error", Message: "Service temporarily unavailable", LastCause: e.LastCause}
 		var failure *service.UpstreamFailoverError
 		if errors.As(e.LastCause, &failure) {
 			result.Status, result.ErrType, result.Message = (&OpenAIGatewayHandler{}).mapUpstreamError(failure.StatusCode)
@@ -98,21 +99,22 @@ func classifySelectionFailureError(err error, fallback noAccountErrorClassificat
 				result.Status = failure.ClientStatusCode
 			}
 			if failure.ClientMessage != "" {
+				result.gatewayMessage = false
 				result.Message = failure.ClientMessage
 			}
 		}
 		return result
 	}
 	if service.IsCapabilityOnlySelectionError(err) {
-		return noAccountErrorClassification{Status: 503, ErrType: "api_error", Message: service.CapabilityOnlyMessage, CapabilityOnly: true}
+		return noAccountErrorClassification{gatewayMessage: true, Status: 503, ErrType: "api_error", Message: service.CapabilityOnlyMessage, CapabilityOnly: true}
 	}
 	if !known {
 		return fallback
 	}
-	result := noAccountErrorClassification{Status: 503, ErrType: "api_error", Message: "Service temporarily unavailable"}
+	result := noAccountErrorClassification{gatewayMessage: true, Status: 503, ErrType: "api_error", Message: "Service temporarily unavailable"}
 	for _, code := range []string{"OPENAI_TIER_ROUTE_CONFLICT", "OPENAI_TIER_CAPABILITY_UNAVAILABLE"} {
 		if e.Reasons[service.SelectionReason(code)] > 0 {
-			return noAccountErrorClassification{Status: 503, ErrType: code, Code: code, Message: "No eligible account can satisfy the requested group service tier"}
+			return noAccountErrorClassification{gatewayMessage: true, Status: 503, ErrType: code, Code: code, Message: "No eligible account can satisfy the requested group service tier"}
 		}
 	}
 	if !e.Known {
@@ -209,9 +211,10 @@ func classifyNoAccountError(
 	platform string,
 ) noAccountErrorClassification {
 	fallback := noAccountErrorClassification{
-		Status:  http.StatusServiceUnavailable,
-		ErrType: "api_error",
-		Message: "Service temporarily unavailable",
+		gatewayMessage: true,
+		Status:         http.StatusServiceUnavailable,
+		ErrType:        "api_error",
+		Message:        "Service temporarily unavailable",
 	}
 
 	routingModel = strings.TrimSpace(routingModel)
@@ -258,7 +261,7 @@ func classifyNoAccountErrorFromGin(
 	if c != nil && c.Request != nil {
 		ctx = c.Request.Context()
 	}
-	classification := noAccountErrorClassification{Status: 503, ErrType: "api_error", Message: "Service temporarily unavailable"}
+	classification := noAccountErrorClassification{gatewayMessage: true, Status: 503, ErrType: "api_error", Message: "Service temporarily unavailable"}
 	if len(selectionErrors) > 0 {
 		if _, typed := service.SelectionExhaustionFromError(selectionErrors[0]); typed || service.IsCapabilityOnlySelectionError(selectionErrors[0]) {
 			classification = classifySelectionFailureError(selectionErrors[0], classification)
@@ -273,6 +276,7 @@ func classifyNoAccountErrorFromGin(
 		if model == "" {
 			model = strings.TrimSpace(routingModel)
 		}
+		classification.gatewayMessage = false
 		classification.Message = fmt.Sprintf("Model %q is not supported by any configured account in this group", model)
 	}
 	if classification.Code == "responses_required" {
@@ -286,6 +290,9 @@ func classifyNoAccountErrorFromGin(
 		service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalModelConfiguration)
 	}
 	// xy2api resilience: Retry-After / x-should-retry (design §9.1).
+	if classification.gatewayMessage {
+		service.MarkOpsGatewayTerminalError(c, classification.Message)
+	}
 	applyNoAccountRetryHints(c, diag, apiKey, routingModel, classification)
 	return classification
 }
@@ -294,7 +301,7 @@ func classifyNoAccountErrorFromGin(
 // failure of the key's own group (PM decision P2-3): 503 with the no-account
 // retry hints, never naming the availability fallback group.
 func fallbackGateNoAccount(c *gin.Context, diag any, apiKey *service.APIKey, model string) noAccountErrorClassification {
-	cls := noAccountErrorClassification{Status: http.StatusServiceUnavailable, ErrType: "api_error", Message: "Service temporarily unavailable"}
+	cls := noAccountErrorClassification{Status: http.StatusServiceUnavailable, ErrType: "api_error", Message: service.MarkOpsGatewayTerminalError(c, "Service temporarily unavailable")}
 	if c != nil && c.Request != nil {
 		apiKey = service.BillingAPIKey(c.Request.Context(), apiKey)
 	}

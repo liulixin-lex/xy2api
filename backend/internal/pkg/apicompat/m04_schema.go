@@ -132,7 +132,7 @@ type ToolDeliverySchema struct {
 }
 
 func schemaUnsupported() error {
-	return unsupportedConversion("tools.parameters", "unsupported source schema or validation budget")
+	return gatewayUnsupportedConversion("tools.parameters", "unsupported source schema or validation budget")
 }
 func CompileToolDeliverySchema(raw json.RawMessage) (*ToolDeliverySchema, error) {
 	if len(raw) > 64<<10 {

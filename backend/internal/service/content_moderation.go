@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"io"
 	"log/slog"
 	"net/http"
@@ -21,10 +20,13 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	infraerrors "github.com/liulixin-lex/xy2api/internal/pkg/errors"
 	"github.com/liulixin-lex/xy2api/internal/pkg/httpclient"
 	"github.com/liulixin-lex/xy2api/internal/pkg/pagination"
 	"github.com/liulixin-lex/xy2api/internal/pkg/servertiming"
+	"github.com/liulixin-lex/xy2api/internal/resilience"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 )
 
 const (
@@ -3031,21 +3033,22 @@ func maskSecretTail(secret string) string {
 
 // CyberPolicyRecordInput 是一次 cyber_policy 硬阻断的风控记录入参。
 type CyberPolicyRecordInput struct {
-	LogOnly         bool // Trusted platform user: retain evidence without penalties or notifications.
-	RequestID       string
-	UserID          int64
-	UserEmail       string
-	APIKeyID        int64
-	APIKeyName      string
-	GroupID         *int64
-	GroupName       string
-	Endpoint        string
-	Model           string
-	UpstreamMessage string
-	UpstreamBody    string
-	UpstreamStatus  int
-	UpstreamInTok   int
-	UpstreamOutTok  int
+	LogOnly                bool // Trusted platform user: retain evidence without penalties or notifications.
+	RequestID              string
+	UserID                 int64
+	UserEmail              string
+	APIKeyID               int64
+	APIKeyName             string
+	GroupID                *int64
+	GroupName              string
+	Endpoint               string
+	Model                  string
+	UpstreamMessage        string
+	UpstreamBody           string
+	UpstreamBodyDiagnostic string
+	UpstreamStatus         int
+	UpstreamInTok          int
+	UpstreamOutTok         int
 }
 
 // RecordCyberPolicyEvent 把一次 cyber_policy 硬阻断写入风控中心日志、计入违规计数、
@@ -3076,11 +3079,12 @@ func (s *ContentModerationService) RecordCyberPolicyEvent(ctx context.Context, i
 	if in.APIKeyID > 0 {
 		apiKeyID = &in.APIKeyID
 	}
-	errBody := strings.TrimSpace(in.UpstreamMessage)
-	if b := strings.TrimSpace(in.UpstreamBody); b != "" {
-		// 原始 body 不在此预脱敏；写入 log.Error 前由 redactContentModerationSecrets 统一脱敏。
-		errBody = strings.TrimSpace(errBody + "\n" + b)
+	errBody := logredact.OpaqueText(in.UpstreamMessage, opaquestate.DigesterFromContext(ctx))
+	bodyDiagnostic := in.UpstreamBodyDiagnostic
+	if bodyDiagnostic == "" {
+		bodyDiagnostic = logredact.OpaqueErrorText(strings.TrimSpace(in.UpstreamBody), opaquestate.DigesterFromContext(ctx))
 	}
+	errBody = strings.TrimSpace(errBody + "\n" + bodyDiagnostic)
 	if in.UpstreamInTok > 0 || in.UpstreamOutTok > 0 {
 		errBody = fmt.Sprintf("%s\nupstream_usage=in:%d,out:%d", errBody, in.UpstreamInTok, in.UpstreamOutTok)
 	}
@@ -3120,7 +3124,9 @@ func (s *ContentModerationService) RecordCyberPolicyEvent(ctx context.Context, i
 	}
 	emailSent := false
 	if !in.LogOnly && s.emailService != nil && strings.TrimSpace(log.UserEmail) != "" {
-		if err := s.sendCyberPolicyEmail(ctx, log); err != nil {
+		emailLog := *log
+		emailLog.Error = cyberPolicyEmailDetail(in)
+		if err := s.sendCyberPolicyEmail(ctx, &emailLog); err != nil {
 			slog.Warn("content_moderation.cyber_email_failed", "user_id", in.UserID, "error", err)
 		} else {
 			emailSent = true
@@ -3138,6 +3144,17 @@ func (s *ContentModerationService) RecordCyberPolicyEvent(ctx context.Context, i
 			slog.Warn("content_moderation.cyber_update_email_sent_failed", "log_id", log.ID, "error", err)
 		}
 	}
+}
+
+func cyberPolicyEmailDetail(in CyberPolicyRecordInput) string {
+	detail := strings.TrimSpace(in.UpstreamMessage)
+	if body := strings.TrimSpace(in.UpstreamBody); body != "" {
+		detail = strings.TrimSpace(detail + "\n" + body)
+	}
+	if in.UpstreamInTok > 0 || in.UpstreamOutTok > 0 {
+		detail = fmt.Sprintf("%s\nupstream_usage=in:%d,out:%d", detail, in.UpstreamInTok, in.UpstreamOutTok)
+	}
+	return trimRunes(redactContentModerationSecrets(detail), maxModerationExcerptRunes*4)
 }
 
 func (s *ContentModerationService) sendCyberPolicyEmail(ctx context.Context, log *ContentModerationLog) error {

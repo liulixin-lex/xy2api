@@ -37,6 +37,7 @@ import (
 type replayMemory struct {
 	ownerFactsStore
 	service.GatewayCache
+	sticky              sessionAnchorHandlerCache
 	mu                  sync.Mutex
 	bindings            map[string]int64
 	responseGenerations map[string]string
@@ -66,21 +67,50 @@ func (m *replayMemory) GetSessionAccountID(_ context.Context, _ int64, key strin
 	}
 	return 0, service.ErrStickySessionNotFound
 }
-func (m *replayMemory) SetSessionAccountID(_ context.Context, _ int64, key string, id int64, _ time.Duration) error {
+func (m *replayMemory) SetSessionAccountID(ctx context.Context, group int64, key string, id int64, ttl time.Duration) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.bindings[key] = id
-	return nil
+	return m.sticky.SetSessionAccountID(ctx, group, key, id, ttl)
 }
 func (m *replayMemory) RefreshSessionTTL(context.Context, int64, string, time.Duration) error {
 	return nil
 }
-func (m *replayMemory) DeleteSessionAccountID(_ context.Context, _ int64, key string) error {
+func (m *replayMemory) DeleteSessionAccountID(ctx context.Context, group int64, key string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.bindings, key)
 	m.effects = append(m.effects, "unbind:"+replayDigest([]byte(key)))
-	return nil
+	return m.sticky.DeleteSessionAccountID(ctx, group, key)
+}
+func (m *replayMemory) GetSessionBinding(ctx context.Context, g int64, k string) (service.StickySessionBinding, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.sticky.GetSessionBinding(ctx, g, k)
+}
+func (m *replayMemory) CommitSessionBinding(ctx context.Context, g int64, k string, e service.StickySessionBinding, next int64, ttl time.Duration, o service.BindingCommitOptions) (service.BindingCommitResult, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	result, err := m.sticky.CommitSessionBinding(ctx, g, k, e, next, ttl, o)
+	if result.Status == service.BindingCommitted {
+		m.bindings[k] = next
+	}
+	return result, err
+}
+func (m *replayMemory) RefreshSessionBinding(ctx context.Context, g int64, k string, e service.StickySessionBinding, ttl time.Duration, alias bool) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.sticky.RefreshSessionBinding(ctx, g, k, e, ttl, alias)
+}
+func (m *replayMemory) DeleteSessionBinding(ctx context.Context, g int64, k string, e service.StickySessionBinding) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	ok, err := m.sticky.DeleteSessionBinding(ctx, g, k, e)
+	if ok {
+		delete(m.bindings, k)
+		m.effects = append(m.effects, "unbind:"+replayDigest([]byte(k)))
+	}
+	return ok, err
 }
 func (m *replayMemory) IncrSessionFailure(_ context.Context, _ int64, key string, id int64, _ time.Duration) (int64, error) {
 	m.mu.Lock()
@@ -173,6 +203,8 @@ func (m *replayMemory) snapshot() ([]replayBinding, []replayBinding) {
 
 func replaySettings(c replayCase, snapshot resilience.Settings) resilience.Settings {
 	s := snapshot.Clone()
+	// Synctest replay fixtures must not start the process-wide shadow worker.
+	s.EncryptedState.Classifier = resilience.EncryptedClassifierLegacy
 	s.Budget.Enabled = c.Attempts != 0
 	if c.Attempts != 0 {
 		s.Budget.MaxAttempts = c.Attempts
@@ -186,6 +218,12 @@ func replaySettings(c replayCase, snapshot resilience.Settings) resilience.Setti
 	if strings.HasPrefix(c.Name, "regression_long_") {
 		s.Budget.FirstOutputTimeoutSeconds.Default = 90
 		s.Budget.PreOutputBudgetSeconds = 90
+	}
+	if c.PreOutputSeconds > 0 {
+		s.Budget.PreOutputBudgetSeconds = c.PreOutputSeconds
+	}
+	if c.FirstOutputSeconds > 0 {
+		s.Budget.FirstOutputTimeoutSeconds.Default = c.FirstOutputSeconds
 	}
 	s.FCOCompat.Mode = resilience.FCOCompatModeReactive
 	if c.MixedMarkers {
@@ -254,7 +292,11 @@ func runCollaborationReplay(t *testing.T, c replayCase, snapshot resilience.Sett
 		if c.Route == "chat_bridge" {
 			extra["openai_responses_supported"] = false
 		}
-		accounts = append(accounts, service.Account{ID: id + accountBase, Platform: service.PlatformOpenAI, Type: service.AccountTypeAPIKey, Status: service.StatusActive, Schedulable: true, Priority: int(id), Concurrency: 2, Credentials: map[string]any{"api_key": "synthetic-key", "base_url": "https://fixture.invalid"}, Extra: extra})
+		concurrency := 2
+		if id == 2 && c.SecondConcurrency > 0 {
+			concurrency = c.SecondConcurrency
+		}
+		accounts = append(accounts, service.Account{ID: id + accountBase, Platform: service.PlatformOpenAI, Type: service.AccountTypeAPIKey, Status: service.StatusActive, Schedulable: true, Priority: int(id), Concurrency: concurrency, Credentials: map[string]any{"api_key": "synthetic-key", "base_url": "https://fixture.invalid"}, Extra: extra})
 	}
 	repo := &openAIWSFailoverHandlerAccountRepoStub{accounts: accounts, groupLookup: replayGroupLookup}
 	memory := &replayMemory{accountBase: accountBase, bindings: map[string]int64{}, avoids: map[string]map[int64]time.Time{}, avoidUntil: map[string]map[int64]time.Time{}, failures: map[string]map[int64]int64{}}
@@ -374,6 +416,10 @@ func runCollaborationReplay(t *testing.T, c replayCase, snapshot resilience.Sett
 			router.POST(path, func(current *gin.Context) {
 				current.Set(string(middleware.ContextKeyAPIKey), key)
 				current.Set(string(middleware.ContextKeyUser), subject)
+				if len(snapshot.EncryptedState.GroupOverrides) > 0 {
+					// In production the authenticated fast-fail middleware binds the group before admission.
+					resilience.StateFrom(current.Request.Context()).SetGroup(group)
+				}
 				h.Responses(current)
 				gc = current
 			})
@@ -513,6 +559,8 @@ func TestCollaborationReplayBaseline(t *testing.T) {
 		decoder.DisallowUnknownFields()
 		require.NoError(t, decoder.Decode(&snapshot), "unknown switches must fail until their implementation exists")
 		require.NotEqual(t, "1", os.Getenv("UPDATE_COLLAB_REPLAY"), "candidate settings cannot replace baseline goldens")
+	} else {
+		snapshot.EncryptedState = resilience.LegacyEncryptedStateSettings()
 	}
 	var got []replayGolden
 	for _, c := range collaborationReplayCorpus() {

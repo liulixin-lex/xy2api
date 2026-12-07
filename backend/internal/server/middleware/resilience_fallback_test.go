@@ -51,12 +51,21 @@ func (s *fbStore) MarkFallbackKey(_ context.Context, _ int64, k int64, _ time.Du
 	s.keys[k] = true
 	return nil
 }
+func (*fbStore) RefreshFallbackKey(context.Context, int64, int64, time.Duration) error { return nil }
 func (s *fbStore) ClearFallbackKey(_ context.Context, _ int64, k int64) error {
 	delete(s.keys, k)
 	return nil
 }
+func (s *fbStore) ClearFallbackKeyIfStable(_ context.Context, _ int64, k int64, _ time.Time) (bool, error) {
+	present := s.keys[k]
+	delete(s.keys, k)
+	return present, nil
+}
 func (s *fbStore) MarkGroupStable(_ context.Context, _ int64, now time.Time) (time.Time, error) {
 	return now, nil
+}
+func (s *fbStore) GroupStableSince(context.Context, int64) (time.Time, error) {
+	return time.Time{}, nil
 }
 func (s *fbStore) ClearGroupStable(context.Context, int64) error { return nil }
 

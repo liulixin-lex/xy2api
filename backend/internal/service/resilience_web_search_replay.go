@@ -322,12 +322,10 @@ func (s *OpenAIGatewayService) openAIWebSearchHistoryRejected(ctx context.Contex
 		ClientMessage:     clientMessage,
 	}
 	detail := ""
+	ruleLimit := -1
 	if s != nil && s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-		maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-		if maxBytes <= 0 {
-			maxBytes = 2048
-		}
-		detail = truncateString(string(payload), maxBytes)
+		ruleLimit = opsRuleBodyLimit(s.cfg)
+		detail = string(payload)
 	}
 	appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 		ProxyID:              opsUpstreamProxyID(account),
@@ -341,6 +339,7 @@ func (s *OpenAIGatewayService) openAIWebSearchHistoryRejected(ctx context.Contex
 		Kind:                 "http_error",
 		Reason:               string(OpenAIWebSearchHistoryRejectedReason),
 		Message:              message,
+		ruleBodyLimit:        ruleLimit,
 		Detail:               detail,
 		UpstreamResponseBody: detail,
 	})

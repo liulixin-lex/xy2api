@@ -42,7 +42,10 @@ func (s *OpenAIGatewayService) handleM7EncryptedFailure(ctx context.Context, c *
 		// Selection retains the locator; do not consume a replay budget after output.
 		selected, _ = openAIRequestEncryptedContentRepairBody(c, wire, payload)
 	} else {
-		plan, replay := planHTTPEncryptedContentRepair(ctx, c, account, repair, wire, payload)
+		plan, replay, err := s.planCheckpointAwareHTTPRepair(ctx, c, account, repair, wire, payload, openAIRouteOther)
+		if err != nil {
+			return err
+		}
 		if replay {
 			// AfterSignal records the same plan once, including bulk state and digests.
 			return &openAIRequestRepairSignal{kind: resilience.ReasonEncryptedContent, next: plan.Next, encrypted: plan}
@@ -50,10 +53,8 @@ func (s *OpenAIGatewayService) handleM7EncryptedFailure(ctx context.Context, c *
 		selected = plan.Selected
 	}
 	// M10 forwards this exact selection to its final rejection constructor.
-	failure := terminateHTTPEncryptedContentWith(ctx, c, account, wire, payload, message, status, outputStarted, sse, selected)
-	if failure != nil {
-		s.recordOpenAIStreamUpstreamError(c, account, false, "", "terminal_rejection", payload, message, status)
-	}
+	failure := s.terminateHTTPEncryptedContentWith(ctx, c, account, wire, payload, message, status, outputStarted, sse, selected)
+	s.recordOpenAIStreamUpstreamError(c, account, false, "", "terminal_rejection", payload, message, status)
 	return failure
 }
 

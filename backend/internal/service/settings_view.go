@@ -533,7 +533,15 @@ type RectifierSettings struct {
 	APIKeySignaturePatterns  []string `json:"apikey_signature_patterns"`  // API Key 自定义匹配关键词
 }
 
-// DefaultRectifierSettings 返回默认的整流器配置（全部启用）
+// APIKeySignatureEffective reports whether signature rectification actually
+// runs for API-key accounts: it needs both the master switch and its own
+// switch (see shouldRectifySignatureError).
+func (s *RectifierSettings) APIKeySignatureEffective() bool {
+	return s != nil && s.Enabled && s.APIKeySignatureEnabled
+}
+
+// DefaultRectifierSettings 返回默认的整流器配置：总开关、Thinking 签名整流与
+// Thinking Budget 整流默认启用；API Key 签名整流默认关闭（需单独开启）。
 func DefaultRectifierSettings() *RectifierSettings {
 	return &RectifierSettings{
 		Enabled:                  true,

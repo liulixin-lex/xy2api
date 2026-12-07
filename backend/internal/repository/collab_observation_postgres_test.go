@@ -21,7 +21,8 @@ import (
 
 // This test only creates its own database over a private Unix socket. It never
 // reads a connection URL or accesses an existing database.
-func TestCollabObservationPostgresRoundTrip(t *testing.T) {
+func newObservationPostgres(t *testing.T) *sql.DB {
+	t.Helper()
 	initdb, err := exec.LookPath("initdb")
 	if err != nil {
 		t.Skip("local PostgreSQL initdb unavailable")
@@ -53,28 +54,35 @@ func TestCollabObservationPostgresRoundTrip(t *testing.T) {
 	db, err := sql.Open("postgres", fmt.Sprintf("host='%s' dbname=postgres user=observation_test sslmode=disable", socket))
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	return db
+}
+
+func TestCollabObservationPostgresRoundTrip(t *testing.T) {
+	db := newObservationPostgres(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	columns := strings.Split(usageLogSelectColumns, ",")
 	schema := []string{"id BIGSERIAL PRIMARY KEY"}
 	for i, typ := range usageLogInsertArgTypes {
 		name := strings.TrimSpace(columns[i+1])
-		if name != "collab_observation" {
+		if name != "collab_observation" && name != "opaque_state" {
 			schema = append(schema, name+" "+typ)
 		}
 	}
 	schema = append(schema, "UNIQUE(request_id,api_key_id)")
-	_, err = db.ExecContext(ctx, "CREATE TABLE usage_logs ("+strings.Join(schema, ",")+")")
+	_, err := db.ExecContext(ctx, "CREATE TABLE usage_logs ("+strings.Join(schema, ",")+")")
 	require.NoError(t, err)
 	_, err = db.ExecContext(ctx, "CREATE TABLE gateway_unbilled_requests (id BIGSERIAL PRIMARY KEY, request_id TEXT UNIQUE,created_at TIMESTAMPTZ,user_id BIGINT,api_key_id BIGINT,group_id BIGINT,account_id BIGINT,platform TEXT,model TEXT,stream BOOLEAN,result SMALLINT,error_class TEXT,http_status INTEGER,switches SMALLINT,fallback BOOLEAN,takeover BOOLEAN,first_output_ms INTEGER,duration_ms INTEGER,input_tokens INTEGER,cache_read_tokens INTEGER,cache_creation_tokens INTEGER,request_type SMALLINT,request_scope TEXT,usage_observed BOOLEAN,usage_source TEXT,terminal_event_seen BOOLEAN,terminal_event_valid BOOLEAN,response_body_type TEXT,degradations JSONB,profit_basis JSONB,dispatch_phases JSONB)")
 	require.NoError(t, err)
-	migration, err := migrations.FS.ReadFile("324_collab_observation.sql")
-	require.NoError(t, err)
-	tx, err := db.BeginTx(ctx, nil)
-	require.NoError(t, err)
-	_, err = tx.ExecContext(ctx, string(migration))
-	require.NoError(t, err)
-	require.NoError(t, tx.Commit())
+	for _, name := range []string{"324_collab_observation.sql", "329_usage_opaque_state.sql"} {
+		migration, err := migrations.FS.ReadFile(name)
+		require.NoError(t, err)
+		tx, err := db.BeginTx(ctx, nil)
+		require.NoError(t, err)
+		_, err = tx.ExecContext(ctx, string(migration))
+		require.NoError(t, err)
+		require.NoError(t, tx.Commit())
+	}
 
 	t.Run("local_outcomes", func(t *testing.T) {
 		_, err := db.ExecContext(ctx, "ALTER TABLE gateway_unbilled_requests ADD CONSTRAINT gateway_unbilled_requests_result_check CHECK (result BETWEEN 1 AND 4)")

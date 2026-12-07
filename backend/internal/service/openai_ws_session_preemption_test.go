@@ -136,7 +136,7 @@ func TestOpenAIWSSessionPreemptRegistryCancelsSameScopedSessionOnly(t *testing.T
 }
 
 type openAIWSSessionPreemptCacheStub struct {
-	GatewayCache
+	stubGatewayCache
 	mu     sync.Mutex
 	owners map[string][]byte
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"github.com/tidwall/gjson"
 )
 
@@ -30,7 +31,8 @@ const (
 
 // geminiResponseSignal 是一次带内信号的归一化描述。
 type geminiResponseSignal struct {
-	Kind geminiResponseSignalKind
+	gatewayMessage bool
+	Kind           geminiResponseSignalKind
 	// Reason 是 finishReason / blockReason 枚举值，或 Google 错误信封的 status；作为 ops 错误 code。
 	Reason  string
 	Message string
@@ -91,7 +93,7 @@ func detectGeminiResponseSignal(payload []byte) (geminiResponseSignal, bool) {
 			Reason:  reason,
 			Message: message,
 			Status:  status,
-			Detail:  truncateString(string(payload), 2048),
+			Detail:  string(payload),
 		}, true
 	}
 
@@ -100,10 +102,11 @@ func detectGeminiResponseSignal(payload []byte) (geminiResponseSignal, bool) {
 	case "", "BLOCKED_REASON_UNSPECIFIED":
 	default:
 		return geminiResponseSignal{
-			Kind:    geminiSignalPromptBlocked,
-			Reason:  blockReason,
-			Message: fmt.Sprintf("Gemini content policy block (blockReason=%s): prompt was blocked before generation", blockReason),
-			Status:  http.StatusBadRequest,
+			gatewayMessage: isGeminiContentFilterFinishReason(blockReason),
+			Kind:           geminiSignalPromptBlocked,
+			Reason:         blockReason,
+			Message:        fmt.Sprintf("Gemini content policy block (blockReason=%s): prompt was blocked before generation", blockReason),
+			Status:         http.StatusBadRequest,
 		}, true
 	}
 
@@ -113,15 +116,17 @@ func detectGeminiResponseSignal(payload []byte) (geminiResponseSignal, bool) {
 		return geminiResponseSignal{}, false
 	}
 	detail := strings.TrimSpace(candidate.Get("finishMessage").String())
-	if detail == "" {
+	gatewayText := detail == ""
+	if gatewayText {
 		detail = geminiFinishReasonText(finishReason)
 	}
 	detail = truncateString(detail, 512)
 	return geminiResponseSignal{
-		Kind:    geminiSignalContentFilter,
-		Reason:  finishReason,
-		Message: fmt.Sprintf("Gemini content policy stop (finishReason=%s): %s", finishReason, detail),
-		Status:  http.StatusBadRequest,
+		gatewayMessage: gatewayText,
+		Kind:           geminiSignalContentFilter,
+		Reason:         finishReason,
+		Message:        fmt.Sprintf("Gemini content policy stop (finishReason=%s): %s", finishReason, detail),
+		Status:         http.StatusBadRequest,
 	}, true
 }
 
@@ -327,31 +332,41 @@ func (s *GeminiMessagesCompatService) markGeminiResponseSignal(c *gin.Context, a
 	message := sanitizeUpstreamErrorMessage(strings.TrimSpace(sig.Message))
 	switch sig.Kind {
 	case geminiSignalPromptBlocked, geminiSignalContentFilter:
+		var diagnostic string
+		if sig.Kind == geminiSignalContentFilter && !sig.gatewayMessage && isGeminiContentFilterFinishReason(sig.Reason) {
+			prefix := "Gemini content policy stop (finishReason=" + sig.Reason + "): "
+			diagnostic = prefix + logredact.OpaqueText(strings.TrimPrefix(message, prefix), opaqueDiagnosticTenant(c))
+		}
 		MarkOpsStreamErrorValue(c, OpsStreamError{
-			ErrType:        "invalid_request_error",
-			Code:           sig.Reason,
-			Message:        message,
-			IntendedStatus: sig.Status,
-			RequestScoped:  true,
-			NonStream:      !stream,
+			DiagnosticMessage: diagnostic,
+			GatewayMessage:    sig.gatewayMessage,
+			ErrType:           "invalid_request_error",
+			Code:              sig.Reason,
+			Message:           message,
+			IntendedStatus:    sig.Status,
+			RequestScoped:     true,
+			NonStream:         !stream,
 		})
 		return
 	}
 
 	detail := ""
+	ruleLimit := -1
 	if sig.Detail != "" && s != nil && s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-		maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-		if maxBytes <= 0 {
-			maxBytes = 2048
-		}
-		detail = truncateString(sig.Detail, maxBytes)
+		detail = sig.Detail
+		ruleLimit = min(opsRawDetailLimit, opsRuleBodyLimit(s.cfg))
 	}
-	setOpsUpstreamError(c, sig.Status, message, detail)
+	if sig.gatewayMessage {
+		SetOpsGatewayUpstreamError(c, sig.Status, message)
+	} else {
+		setOpsUpstreamError(c, sig.Status, message, detail)
+	}
 	kind := "http_error"
 	if stream {
 		kind = "stream_failed"
 	}
 	event := OpsUpstreamErrorEvent{
+		GatewayMessage:     sig.gatewayMessage,
 		ProxyID:            opsUpstreamProxyID(account),
 		ProxyName:          opsUpstreamProxyName(account),
 		Platform:           PlatformGemini,
@@ -359,6 +374,7 @@ func (s *GeminiMessagesCompatService) markGeminiResponseSignal(c *gin.Context, a
 		UpstreamRequestID:  strings.TrimSpace(upstreamRequestID),
 		Kind:               kind,
 		Message:            message,
+		ruleBodyLimit:      ruleLimit,
 		Detail:             detail,
 	}
 	if account != nil {
@@ -368,6 +384,7 @@ func (s *GeminiMessagesCompatService) markGeminiResponseSignal(c *gin.Context, a
 	}
 	appendOpsUpstreamError(c, event)
 	MarkOpsStreamErrorValue(c, OpsStreamError{
+		GatewayMessage:  sig.gatewayMessage,
 		ErrType:         geminiSignalOpsErrorType(sig.Status),
 		Code:            sig.Reason,
 		Message:         message,
@@ -387,10 +404,11 @@ func (s *GeminiMessagesCompatService) markGeminiEmptyResponse(c *gin.Context, ac
 		message = "Gemini upstream returned an empty stream body"
 	}
 	s.markGeminiResponseSignal(c, account, geminiResponseSignal{
-		Kind:    geminiSignalAbnormalStop,
-		Reason:  reason,
-		Message: message,
-		Status:  http.StatusBadGateway,
+		gatewayMessage: true,
+		Kind:           geminiSignalAbnormalStop,
+		Reason:         reason,
+		Message:        message,
+		Status:         http.StatusBadGateway,
 	}, stream, upstreamRequestID)
 }
 

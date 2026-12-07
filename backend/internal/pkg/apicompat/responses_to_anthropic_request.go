@@ -14,7 +14,7 @@ import (
 // by converting them to the native /v1/messages format before forwarding upstream.
 func ResponsesToAnthropicRequest(req *ResponsesRequest) (*AnthropicRequest, error) {
 	if req == nil {
-		return nil, unsupportedConversion("request", "request is nil")
+		return nil, gatewayUnsupportedConversion("request", "request is nil")
 	}
 	_, is55 := claude.Claude55(req.Model)
 	return responsesToAnthropicRequest(req, is55, nil)
@@ -24,7 +24,7 @@ func ResponsesToAnthropicRequest(req *ResponsesRequest) (*AnthropicRequest, erro
 // intermediate entry. Bridge-only policies remain gated by opts.Bridge.
 func ResponsesToAnthropicRequestWithOptions(req *ResponsesRequest, opts ConversionOptions) (*AnthropicRequest, error) {
 	if req == nil {
-		return nil, unsupportedConversion("request", "request is nil")
+		return nil, gatewayUnsupportedConversion("request", "request is nil")
 	}
 	if bridgeEnabled(opts.Bridge) {
 		var err error
@@ -56,7 +56,7 @@ func responsesToAnthropicRequest(req *ResponsesRequest, preserveThinking bool, o
 			return nil, err
 		}
 	}
-	system, messages, err := convertResponsesInputToAnthropicWithOptions(req.Instructions, input, preserveThinking, opts, req.chatCacheControls...)
+	system, messages, err := convertResponsesInputToAnthropicWithOptions(req.Instructions, input, preserveThinking, opts, req.geminiToolSignatures, req.chatCacheControls...)
 	if err != nil {
 		return nil, err
 	}
@@ -74,10 +74,10 @@ func responsesToAnthropicRequest(req *ResponsesRequest, preserveThinking bool, o
 // (for Anthropic's polymorphic system field) and a list of Anthropic messages.
 // chatCacheControls are ResponsesRequest.chatCacheControls, aligned with input.
 func convertResponsesInputToAnthropic(instructions string, inputRaw json.RawMessage, preserveThinking bool, chatCacheControls ...*AnthropicCacheControl) (json.RawMessage, []AnthropicMessage, error) {
-	return convertResponsesInputToAnthropicWithOptions(instructions, inputRaw, preserveThinking, nil, chatCacheControls...)
+	return convertResponsesInputToAnthropicWithOptions(instructions, inputRaw, preserveThinking, nil, nil, chatCacheControls...)
 }
 
-func convertResponsesInputToAnthropicWithOptions(instructions string, inputRaw json.RawMessage, preserveThinking bool, opts *ConversionOptions, chatCacheControls ...*AnthropicCacheControl) (json.RawMessage, []AnthropicMessage, error) {
+func convertResponsesInputToAnthropicWithOptions(instructions string, inputRaw json.RawMessage, preserveThinking bool, opts *ConversionOptions, geminiToolSignatures map[int]string, chatCacheControls ...*AnthropicCacheControl) (json.RawMessage, []AnthropicMessage, error) {
 	var systemParts []string
 	var systemBlocks []AnthropicContentBlock
 	if instructions != "" {
@@ -98,7 +98,7 @@ func convertResponsesInputToAnthropicWithOptions(instructions string, inputRaw j
 
 	var items []ResponsesInputItem
 	if err := json.Unmarshal(inputRaw, &items); err != nil {
-		return nil, nil, unsupportedConversion("input", "expected a string or input item array")
+		return nil, nil, gatewayUnsupportedConversion("input", "expected a string or input item array")
 	}
 	restoreChatCacheControls(items, chatCacheControls)
 
@@ -107,7 +107,7 @@ func convertResponsesInputToAnthropicWithOptions(instructions string, inputRaw j
 	for itemIndex, item := range items {
 		field := fmt.Sprintf("input[%d]", itemIndex)
 		if item.Type != "" && item.Type != "message" && item.Type != "function_call" && item.Type != "function_call_output" && item.Type != "reasoning" {
-			return nil, nil, unsupportedConversion("input.type", "unsupported Responses input item")
+			return nil, nil, gatewayUnsupportedConversion("input.type", "unsupported Responses input item")
 		}
 		switch {
 		case item.Role == "system" || item.Role == "developer":
@@ -117,7 +117,7 @@ func convertResponsesInputToAnthropicWithOptions(instructions string, inputRaw j
 			}
 			for _, block := range parseContentBlocks(validated) {
 				if block.Type != "text" {
-					return nil, nil, unsupportedConversion("input.content", "Anthropic system messages only support text")
+					return nil, nil, gatewayUnsupportedConversion("input.content", "Anthropic system messages only support text")
 				}
 			}
 			text := extractTextFromContent(item.Content)
@@ -142,10 +142,11 @@ func convertResponsesInputToAnthropicWithOptions(instructions string, inputRaw j
 				input = json.RawMessage(item.Arguments)
 			}
 			block := AnthropicContentBlock{
-				Type:  "tool_use",
-				ID:    fromResponsesCallIDToAnthropic(item.CallID),
-				Name:  item.Name,
-				Input: input,
+				Type:      "tool_use",
+				ID:        fromResponsesCallIDToAnthropic(item.CallID),
+				Name:      item.Name,
+				Input:     input,
+				Signature: geminiToolSignatures[itemIndex],
 			}
 			block.CacheControl = responsesItemCacheControl(item)
 			blockJSON, _ := json.Marshal([]AnthropicContentBlock{block})
@@ -221,7 +222,7 @@ func convertResponsesInputToAnthropicWithOptions(instructions string, inputRaw j
 			})
 
 		default:
-			return nil, nil, unsupportedConversion("input.role", "unsupported message role")
+			return nil, nil, gatewayUnsupportedConversion("input.role", "unsupported message role")
 		}
 	}
 
@@ -285,7 +286,7 @@ func responsesFunctionOutputToAnthropicContentWithOptions(item ResponsesInputIte
 				}
 				blocks = append(blocks, block)
 			default:
-				return nil, unsupportedConversion("input.output", "unsupported tool output content part")
+				return nil, gatewayUnsupportedConversion("input.output", "unsupported tool output content part")
 			}
 		}
 		if len(blocks) > 0 {
@@ -484,7 +485,7 @@ func convertResponsesUserToAnthropicContentWithOptions(raw json.RawMessage, opts
 	// Array of content parts → Anthropic content blocks.
 	var parts []ResponsesContentPart
 	if err := json.Unmarshal(raw, &parts); err != nil {
-		return nil, unsupportedConversion("content", "expected a string or content part array")
+		return nil, gatewayUnsupportedConversion("content", "expected a string or content part array")
 	}
 
 	var blocks []AnthropicContentBlock
@@ -505,7 +506,7 @@ func convertResponsesUserToAnthropicContentWithOptions(raw json.RawMessage, opts
 			}
 			blocks = append(blocks, block)
 		default:
-			return nil, unsupportedConversion("content.type", "unsupported user content part")
+			return nil, gatewayUnsupportedConversion("content.type", "unsupported user content part")
 		}
 	}
 
@@ -531,7 +532,7 @@ func convertResponsesAssistantToAnthropicContent(raw json.RawMessage) (json.RawM
 	// Array of content parts → Anthropic content blocks.
 	var parts []ResponsesContentPart
 	if err := json.Unmarshal(raw, &parts); err != nil {
-		return nil, unsupportedConversion("content", "expected a string or content part array")
+		return nil, gatewayUnsupportedConversion("content", "expected a string or content part array")
 	}
 
 	var blocks []AnthropicContentBlock
@@ -548,7 +549,7 @@ func convertResponsesAssistantToAnthropicContent(raw json.RawMessage) (json.RawM
 		case "refusal":
 			blocks = append(blocks, AnthropicContentBlock{Type: "text", Text: p.Refusal, CacheControl: p.CacheControl})
 		default:
-			return nil, unsupportedConversion("content.type", "unsupported assistant content part")
+			return nil, gatewayUnsupportedConversion("content.type", "unsupported assistant content part")
 		}
 	}
 
@@ -676,7 +677,7 @@ func convertResponsesToAnthropicToolChoice(raw json.RawMessage) (json.RawMessage
 		case "required":
 			return json.RawMessage(`{"type":"any"}`), nil
 		default:
-			return nil, unsupportedConversion("tool_choice.mode", "expected auto or required")
+			return nil, gatewayUnsupportedConversion("tool_choice.mode", "expected auto or required")
 		}
 	}
 	if tc.Type == "function" {

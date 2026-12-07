@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/antigravity"
 	"github.com/liulixin-lex/xy2api/internal/pkg/apicompat"
 )
@@ -43,12 +45,14 @@ type antigravityCompatRequest struct {
 }
 
 type antigravityCompatUpstreamCall struct {
-	request      antigravityCompatRequest
-	billingModel string
-	prefix       string
-	proxyURL     string
-	accessToken  string
-	geminiBody   []byte
+	request          antigravityCompatRequest
+	billingModel     string
+	prefix           string
+	proxyURL         string
+	accessToken      string
+	geminiBody       []byte
+	bridgeChanges    geminiBridgeChanges
+	geminiProvenance bool
 }
 
 // ForwardAsChatCompletions 使用 Antigravity 原生 OAuth 账号转发 Chat Completions 请求。
@@ -80,6 +84,23 @@ func (s *AntigravityGatewayService) ForwardAsChatCompletions(
 	if err != nil {
 		_ = s.writeAntigravityCompatError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return nil, err
+	}
+	if geminiBridgePolicyFrom(ctx).provenance && request.ReadGeminiToolSignatures(body) {
+		// The Antigravity account may map Chat onto a non-Gemini model.
+		// Resolve the same destination as the forwarder before replaying.
+		var thinking *antigravity.ThinkingConfig
+		if claudeRequest.Thinking != nil {
+			thinking = &antigravity.ThinkingConfig{Type: claudeRequest.Thinking.Type, BudgetTokens: claudeRequest.Thinking.BudgetTokens}
+		}
+		mapped := s.getMappedModelForThinkingLevel(account, request.Model, geminiThinkingLevelFromClaudeThinking(thinking))
+		if strings.HasPrefix(strings.ToLower(mapped), "gemini-") {
+			signedResponses, convertErr := apicompat.ChatCompletionsToResponses(&request)
+			if convertErr == nil {
+				if signedRequest, intermediateErr := apicompat.ResponsesToAnthropicRequest(signedResponses); intermediateErr == nil {
+					claudeRequest = signedRequest
+				}
+			}
+		}
 	}
 	preserveChatCompletionTokenLimit(&request, claudeRequest)
 	claudeRequest.Stream = request.Stream
@@ -187,6 +208,7 @@ func (s *AntigravityGatewayService) forwardAntigravityCompat(
 		accessToken:     call.accessToken,
 		action:          "streamGenerateContent",
 		body:            call.geminiBody,
+		bridgeChanges:   call.bridgeChanges,
 		c:               c,
 		httpUpstream:    s.httpUpstream,
 		settingService:  s.settingService,
@@ -245,19 +267,27 @@ func (s *AntigravityGatewayService) prepareAntigravityCompatCall(
 		_ = s.writeAntigravityCompatError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return nil, err
 	}
-	geminiBody, err := s.buildAntigravityCompatGeminiBody(ctx, request.claudeBody, &claudeRequest, projectID, mappedModel)
+	policy := geminiBridgePolicyFrom(ctx)
+	var bridgeChanges geminiBridgeChanges
+	var changes *geminiBridgeChanges
+	if opaquestate.FromContext(ctx) != nil {
+		changes = &bridgeChanges
+	}
+	geminiBody, err := s.buildAntigravityCompatGeminiBody(ctx, request.claudeBody, &claudeRequest, projectID, mappedModel, policy, changes)
 	if err != nil {
 		return nil, s.writeAntigravityCompatError(c, http.StatusBadRequest, "invalid_request_error", "Invalid request")
 	}
 
 	request.reasoningEffort = ApplyThinkingEnabledFallback(request.reasoningEffort, request.originalBody, mappedModel)
 	return &antigravityCompatUpstreamCall{
-		request:      request,
-		billingModel: mappedModel,
-		prefix:       logPrefix(getSessionID(c), account.Name),
-		proxyURL:     antigravityCompatProxyURL(account),
-		accessToken:  accessToken,
-		geminiBody:   geminiBody,
+		request:          request,
+		billingModel:     mappedModel,
+		prefix:           logPrefix(getSessionID(c), account.Name),
+		proxyURL:         antigravityCompatProxyURL(account),
+		accessToken:      accessToken,
+		geminiBody:       geminiBody,
+		bridgeChanges:    bridgeChanges,
+		geminiProvenance: policy.provenance && strings.HasPrefix(strings.ToLower(mappedModel), "gemini-"),
 	}, nil
 }
 
@@ -267,9 +297,11 @@ func (s *AntigravityGatewayService) buildAntigravityCompatGeminiBody(
 	claudeRequest *antigravity.ClaudeRequest,
 	projectID string,
 	mappedModel string,
+	policy geminiBridgePolicy,
+	changes *geminiBridgeChanges,
 ) ([]byte, error) {
 	if strings.HasPrefix(strings.ToLower(mappedModel), "gemini-") {
-		body, err := convertClaudeMessagesToGeminiGenerateContent(claudeBody)
+		body, err := policy.convert(claudeBody, geminiContentOptions{}, changes)
 		if err != nil {
 			return nil, err
 		}
@@ -277,7 +309,7 @@ func (s *AntigravityGatewayService) buildAntigravityCompatGeminiBody(
 		if err != nil {
 			return nil, err
 		}
-		body = ensureGeminiFunctionCallThoughtSignatures(body)
+		body = policy.finishCalls(body, nil, mappedModel, changes)
 		body, err = injectIdentityPatchToGeminiRequest(body)
 		if err != nil {
 			return nil, err
@@ -290,7 +322,7 @@ func (s *AntigravityGatewayService) buildAntigravityCompatGeminiBody(
 
 	options := s.getClaudeTransformOptions(ctx)
 	options.EnableIdentityPatch = true
-	return antigravity.TransformClaudeToGeminiWithOptions(claudeRequest, projectID, mappedModel, options)
+	return policy.transformAntigravity(claudeRequest, projectID, mappedModel, options, changes)
 }
 
 // enableMixedGeminiToolInvocations reconciles Antigravity v1internal tool payloads.
@@ -454,6 +486,7 @@ func (s *AntigravityGatewayService) handleAntigravityCompatHTTPError(
 	resp *http.Response,
 ) error {
 	body := s.readUpstreamErrorBody(resp)
+	recordGeminiMissingSignature(ctx, call.geminiProvenance, opaquestate.ActionGeminiMissingSignatureBridge, resp.StatusCode, body)
 	s.handleUpstreamError(
 		ctx,
 		call.prefix,
@@ -478,6 +511,7 @@ func (s *AntigravityGatewayService) handleAntigravityCompatHTTPError(
 			UpstreamRequestID:  resp.Header.Get("x-request-id"),
 			Kind:               "failover",
 			Message:            message,
+			ruleBodyLimit:      s.opsRuleBodyLimit(),
 			Detail:             s.getUpstreamErrorDetail(body),
 		}
 		if resp.StatusCode == http.StatusUnauthorized {
@@ -558,7 +592,7 @@ func (s *AntigravityGatewayService) writeMappedAntigravityCompatError(
 			"code":    nil,
 		},
 	})
-	return fmt.Errorf("upstream error: %d %s", upstreamStatus, message)
+	return newUpstreamError(fmt.Sprintf("upstream error: %d ", upstreamStatus), message, opaqueDiagnosticTenant(c))
 }
 
 func (s *AntigravityGatewayService) handleChatCompletionsNonStreamingFromAntigravity(

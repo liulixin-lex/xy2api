@@ -3,9 +3,11 @@ package service
 import (
 	"encoding/json"
 	"fmt"
+	"net/http/httptest"
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
 )
@@ -171,36 +173,36 @@ func TestOpenAIWSStateStoreInvalidEncryptedContentLineage(t *testing.T) {
 		t.Parallel()
 		store := NewOpenAIWSStateStore(nil)
 		require.False(t, store.HasAnySessionInvalidEncryptedContent())
-		require.Nil(t, store.GetSessionInvalidEncryptedContentDigests(1, "session-a"))
+		require.Nil(t, store.GetSessionInvalidEncryptedContentDigests(encryptedLineageGroup{groupID: 1}, "session-a"))
 
-		store.MarkSessionInvalidEncryptedContent(1, "session-a", []string{"d1", "d2"}, time.Minute)
-		store.MarkSessionInvalidEncryptedContent(1, "session-a", []string{"d2", "d3"}, time.Minute)
+		store.MarkSessionInvalidEncryptedContent(encryptedLineageGroup{groupID: 1}, "session-a", []string{"d1", "d2"}, time.Minute)
+		store.MarkSessionInvalidEncryptedContent(encryptedLineageGroup{groupID: 1}, "session-a", []string{"d2", "d3"}, time.Minute)
 		require.True(t, store.HasAnySessionInvalidEncryptedContent())
 
-		digests := store.GetSessionInvalidEncryptedContentDigests(1, "session-a")
+		digests := store.GetSessionInvalidEncryptedContentDigests(encryptedLineageGroup{groupID: 1}, "session-a")
 		require.Len(t, digests, 3)
 		for _, digest := range []string{"d1", "d2", "d3"} {
 			require.Contains(t, digests, digest)
 		}
 		// 组隔离：另一组同名会话不可见。
-		require.Nil(t, store.GetSessionInvalidEncryptedContentDigests(2, "session-a"))
+		require.Nil(t, store.GetSessionInvalidEncryptedContentDigests(encryptedLineageGroup{groupID: 2}, "session-a"))
 		// 返回值是拷贝，调用方修改不得影响存储。
 		digests["d4"] = struct{}{}
-		require.Len(t, store.GetSessionInvalidEncryptedContentDigests(1, "session-a"), 3)
+		require.Len(t, store.GetSessionInvalidEncryptedContentDigests(encryptedLineageGroup{groupID: 1}, "session-a"), 3)
 	})
 
 	t.Run("expired_binding_not_returned", func(t *testing.T) {
 		t.Parallel()
 		raw := NewOpenAIWSStateStore(nil)
-		raw.MarkSessionInvalidEncryptedContent(1, "session-b", []string{"d1"}, time.Minute)
+		raw.MarkSessionInvalidEncryptedContent(encryptedLineageGroup{groupID: 1}, "session-b", []string{"d1"}, time.Minute)
 		store, ok := raw.(*defaultOpenAIWSStateStore)
 		require.True(t, ok)
 		store.sessionInvalidEncryptedMu.Lock()
-		binding := store.sessionInvalidEncrypted["1:session-b"]
+		binding := store.sessionInvalidEncrypted[0][encryptedLineageSession{groupSession: "1:session-b"}]
 		binding.expiresAt = time.Now().Add(-time.Second)
-		store.sessionInvalidEncrypted["1:session-b"] = binding
+		store.sessionInvalidEncrypted[0][encryptedLineageSession{groupSession: "1:session-b"}] = binding
 		store.sessionInvalidEncryptedMu.Unlock()
-		require.Nil(t, store.GetSessionInvalidEncryptedContentDigests(1, "session-b"))
+		require.Nil(t, store.GetSessionInvalidEncryptedContentDigests(encryptedLineageGroup{groupID: 1}, "session-b"))
 	})
 
 	t.Run("per_session_capacity_degrades_gracefully", func(t *testing.T) {
@@ -210,8 +212,8 @@ func TestOpenAIWSStateStoreInvalidEncryptedContentLineage(t *testing.T) {
 		for i := range openAIWSInvalidEncryptedDigestsPerSession + 10 {
 			oversized = append(oversized, openAIEncryptedContentDigest(fmt.Sprintf("cipher-%d", i)))
 		}
-		store.MarkSessionInvalidEncryptedContent(1, "session-c", oversized, time.Minute)
-		digests := store.GetSessionInvalidEncryptedContentDigests(1, "session-c")
+		store.MarkSessionInvalidEncryptedContent(encryptedLineageGroup{groupID: 1}, "session-c", oversized, time.Minute)
+		digests := store.GetSessionInvalidEncryptedContentDigests(encryptedLineageGroup{groupID: 1}, "session-c")
 		require.Len(t, digests, openAIWSInvalidEncryptedDigestsPerSession)
 	})
 }
@@ -280,7 +282,7 @@ func TestHTTPEncryptedLineageCredentialScope(t *testing.T) {
 	body := []byte(`{"input":[{"type":"reasoning","id":"rs_bad","encrypted_content":"bad","summary":[]},{"type":"reasoning","id":"rs_good","encrypted_content":"good"},{"type":"compaction","id":"cmp_good","encrypted_content":"compact"}]}`)
 	selected, err := selectHTTPRejectedEncryptedItem(body, []byte(`{"error":{"param":"input[0].encrypted_content"}}`))
 	require.NoError(t, err)
-	svc.markHTTPInvalidEncryptedContent(1, "session", 10, "version-a", []string{selected.Digest})
+	svc.markHTTPInvalidEncryptedContent(encryptedLineageGroup{groupID: 1}, "session", 10, "version-a", []string{selected.Digest})
 	for _, tc := range []struct {
 		name, session, version string
 		group, account         int64
@@ -294,7 +296,7 @@ func TestHTTPEncryptedLineageCredentialScope(t *testing.T) {
 		{"other_session", "other-session", "version-a", 1, 10, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			next, count := svc.stripHTTPInvalidEncryptedContent(body, tc.group, tc.session, tc.account, tc.version)
+			next, count := svc.stripHTTPInvalidEncryptedContent(body, encryptedLineageGroup{groupID: tc.group}, tc.session, tc.account, tc.version)
 			require.Equal(t, tc.count, count)
 			if count == 0 {
 				require.Equal(t, body, next)
@@ -306,17 +308,64 @@ func TestHTTPEncryptedLineageCredentialScope(t *testing.T) {
 		})
 	}
 	duplicate := []byte(`{"input":[{"type":"reasoning","id":"rs_1","encrypted_content":"bad"},{"type":"reasoning","id":"rs_2","encrypted_content":"bad"}]}`)
-	next, count := svc.stripHTTPInvalidEncryptedContent(duplicate, 1, "session", 10, "version-a")
+	next, count := svc.stripHTTPInvalidEncryptedContent(duplicate, encryptedLineageGroup{groupID: 1}, "session", 10, "version-a")
 	require.Zero(t, count)
 	require.Equal(t, duplicate, next)
-	svc.markOpenAIWSInvalidEncryptedContentLineage(1, "old", []string{selected.Digest})
-	next, count = svc.stripHTTPInvalidEncryptedContent(body, 1, "old", 10, "version-a")
+	svc.markOpenAIWSInvalidEncryptedContentLineage(encryptedLineageGroup{groupID: 1}, "old", []string{selected.Digest})
+	next, count = svc.stripHTTPInvalidEncryptedContent(body, encryptedLineageGroup{groupID: 1}, "old", 10, "version-a")
 	require.Zero(t, count)
 	require.Equal(t, body, next)
 	other := &OpenAIGatewayService{openaiWSStateStore: NewOpenAIWSStateStore(nil)}
-	next, count = other.stripHTTPInvalidEncryptedContent(body, 1, "session", 10, "version-a")
+	next, count = other.stripHTTPInvalidEncryptedContent(body, encryptedLineageGroup{groupID: 1}, "session", 10, "version-a")
 	require.Zero(t, count)
 	require.Equal(t, body, next)
 	require.Empty(t, httpEncryptedLineageKey("session", 10, ""))
 	require.Empty(t, openAIEncryptedLineageVersionedSession("session", ""))
+}
+
+func TestEncryptedLineageOwnersAndCapacity(t *testing.T) {
+	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+	groupID := int64(7)
+	scope := func(owner, id int64) encryptedLineageGroup {
+		ctx.Set("api_key", &APIKey{ID: id, UserID: owner, GroupID: &groupID})
+		return encryptedLineageGroupFrom(ctx)
+	}
+	first, second := scope(1, 11), scope(2, 22)
+	require.Equal(t, first, scope(1, 12))
+	direct := encryptedLineageGroup{groupID: groupID}
+	store, ok := NewOpenAIWSStateStore(nil).(*defaultOpenAIWSStateStore)
+	require.True(t, ok)
+	slot := openAIBadEncryptedSlot{openAIM3AgentMessage, "shared-ref", "digest"}
+	mark := func(group encryptedLineageGroup, session string) {
+		store.MarkSessionInvalidEncryptedContent(group, session, []string{"digest"}, time.Hour)
+		store.MarkSessionBadEncryptedSlots(group, session, 1, []openAIBadEncryptedSlot{slot}, time.Hour)
+	}
+	check := func(group encryptedLineageGroup, want bool) {
+		t.Helper()
+		_, top := store.GetSessionInvalidEncryptedContentDigests(group, "same")["digest"]
+		_, m3 := store.GetSessionBadEncryptedSlots(group, "same", 1)[slot]
+		require.Equal(t, want, top)
+		require.Equal(t, want, m3)
+	}
+	mark(first, "same")
+	check(first, true)
+	check(second, false)
+	check(direct, false)
+	mark(direct, "direct-only")
+	require.Empty(t, store.GetSessionInvalidEncryptedContentDigests(first, "direct-only"))
+	require.Empty(t, store.GetSessionBadEncryptedSlots(first, "direct-only", 1))
+	for i := 0; i < openAIWSStateStoreMaxEntriesPerMap; i++ {
+		// Fill all unused direct-call capacity without creating a digest map per session.
+		session := fmt.Sprint(i)
+		store.sessionInvalidEncrypted[direct.pool()][encryptedLineageSession{groupSession: session}] = openAIWSInvalidEncryptedBinding{}
+		store.sessionBadEncrypted[direct.pool()][openAIBadEncryptedScope{direct, session, 1}] = openAIBadEncryptedBinding{}
+		if len(store.sessionBadEncrypted[direct.pool()]) == openAIWSStateStoreMaxEntriesPerMap {
+			break
+		}
+	}
+	mark(direct, "capacity-overflow")
+	check(first, true)
+	check(second, false)
+	require.Len(t, store.sessionInvalidEncrypted[direct.pool()], openAIWSStateStoreMaxEntriesPerMap)
+	require.Len(t, store.sessionBadEncrypted[direct.pool()], openAIWSStateStoreMaxEntriesPerMap)
 }

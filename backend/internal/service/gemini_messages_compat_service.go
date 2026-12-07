@@ -21,12 +21,14 @@ import (
 	"time"
 
 	"github.com/liulixin-lex/xy2api/internal/config"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/apicompat"
 	"github.com/liulixin-lex/xy2api/internal/pkg/ctxkey"
 	"github.com/liulixin-lex/xy2api/internal/pkg/geminicli"
 	"github.com/liulixin-lex/xy2api/internal/pkg/googleapi"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"github.com/liulixin-lex/xy2api/internal/util/responseheaders"
 	"github.com/liulixin-lex/xy2api/internal/util/urlvalidator"
 
@@ -120,6 +122,7 @@ func (s *GeminiMessagesCompatService) SelectAccountForModelWithExclusions(ctx co
 		return nil, err
 	}
 
+	ctx = WithStickyBindingReads(ctx)
 	cacheKey := "gemini:" + sessionHash
 
 	// 2. 尝试粘性会话命中
@@ -156,7 +159,9 @@ func (s *GeminiMessagesCompatService) SelectAccountForModelWithExclusions(ctx co
 	// 5. 设置粘性会话绑定
 	// Set sticky session binding
 	if sessionHash != "" {
-		_ = s.cache.SetSessionAccountID(ctx, derefGroupID(groupID), cacheKey, selected.ID, geminiStickySessionTTL)
+		if read := gatewayStickyRead(ctx, s.cache, derefGroupID(groupID), cacheKey); read != nil {
+			_ = read.bind(ctx, selected.ID, geminiStickySessionTTL, stickyWriteOptions{replace: true})
+		}
 	}
 
 	return s.hydrateSelectedAccount(ctx, selected)
@@ -210,7 +215,7 @@ func (s *GeminiMessagesCompatService) tryStickySessionHit(
 		return nil
 	}
 
-	accountID, err := s.cache.GetSessionAccountID(ctx, derefGroupID(groupID), cacheKey)
+	accountID, err := gatewayStickyOwner(ctx, s.cache, derefGroupID(groupID), cacheKey)
 	if err != nil || accountID <= 0 {
 		return nil
 	}
@@ -227,7 +232,7 @@ func (s *GeminiMessagesCompatService) tryStickySessionHit(
 	// 检查账号是否需要清理粘性会话
 	// Check if sticky session should be cleared
 	if shouldClearStickySession(account, requestedModel) {
-		_ = s.cache.DeleteSessionAccountID(ctx, derefGroupID(groupID), cacheKey)
+		_, _ = deleteGatewayStickyOwner(ctx, s.cache, derefGroupID(groupID), cacheKey, accountID)
 		return nil
 	}
 
@@ -239,7 +244,9 @@ func (s *GeminiMessagesCompatService) tryStickySessionHit(
 
 	// 刷新会话 TTL 并返回账号
 	// Refresh session TTL and return account
-	_ = s.cache.RefreshSessionTTL(ctx, derefGroupID(groupID), cacheKey, geminiStickySessionTTL)
+	if read := gatewayStickyRead(ctx, s.cache, derefGroupID(groupID), cacheKey); read != nil {
+		_ = read.refresh(ctx, accountID, geminiStickySessionTTL)
+	}
 	return account
 }
 
@@ -616,6 +623,11 @@ func (s *GeminiMessagesCompatService) SelectAccountForAIStudioEndpoints(ctx cont
 }
 
 func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Context, account *Account, body []byte) (result *ForwardResult, retErr error) {
+	// This account attempt's dispatch state (observation only).
+	ctx = withOpaqueAttempt(ctx, account)
+	var opaqueStream opaqueStreamFacts
+	defer func() { finishOpaqueAttemptDispatch(ctx, c, result, retErr, opaqueStream) }()
+	shadow := resilience.OpaqueClassifierTurnFrom(ctx)
 	beginUpstreamResponseModelObservation(c)
 	beginGeminiImageOutputObservation(c)
 	startTime := time.Now()
@@ -657,14 +669,22 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 		mappedModel = account.GetMappedModel(req.Model)
 	}
 
-	convertRequest := convertClaudeMessagesToGeminiGenerateContent
+	policy := geminiBridgePolicyFrom(ctx)
+	var bridgeChanges geminiBridgeChanges
+	var changes *geminiBridgeChanges
+	if opaquestate.FromContext(ctx) != nil {
+		changes = &bridgeChanges
+	}
+	convertRequest := func(body []byte, policy geminiBridgePolicy) ([]byte, error) {
+		return policy.convert(body, geminiContentOptions{}, changes)
+	}
 	if account.Type == AccountTypeAPIKey {
 		opts := geminiCompatConversionOptions(ctx)
-		convertRequest = func(body []byte) ([]byte, error) {
-			return buildGeminiAPIKeyCompatRequest(body, mappedModel, opts)
+		convertRequest = func(body []byte, policy geminiBridgePolicy) ([]byte, error) {
+			return buildGeminiAPIKeyCompatRequestWithPolicy(body, mappedModel, opts, policy, changes)
 		}
 	}
-	geminiReq, err := convertRequest(body)
+	geminiReq, err := convertRequest(body, policy)
 	if err != nil {
 		var conversion *apicompat.UnsupportedConversionError
 		if errors.As(err, &conversion) {
@@ -672,7 +692,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 		}
 		return nil, s.writeClaudeError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 	}
-	geminiReq = ensureGeminiFunctionCallThoughtSignatures(geminiReq)
+	geminiReq = policy.finishCalls(geminiReq, account, mappedModel, changes)
 	originalClaudeBody := body
 
 	proxyURL := ""
@@ -764,7 +784,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 					return nil, "", fmt.Errorf("failed to wrap gemini request: %w", err)
 				}
 
-				upstreamReq, err := newGroupPromptUpstreamRequest(ctx, http.MethodPost, fullURL, wrappedBytes, GroupPromptGemini)
+				upstreamReq, err := newGroupPromptEnvelopeRequest(ctx, http.MethodPost, fullURL, wrappedBytes)
 				if err != nil {
 					return nil, "", err
 				}
@@ -839,9 +859,14 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 	}()
 
 	var resp *http.Response
+	var observedError bool
 	signatureRetryStage := 0
 	inPlaceRetries := 0
 	for attempt := 1; attempt <= geminiMaxRetries; attempt++ {
+		if shadow != nil {
+			observedError = false
+		}
+		recordGeminiBridgeChanges(ctx, bridgeChanges)
 		upstreamReq, idHeader, err := buildReq(attemptGuard.ctx)
 		if err != nil {
 			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
@@ -874,7 +899,12 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 			respBody := s.readUpstreamErrorBody(resp)
 			_ = resp.Body.Close()
 
-			if isGeminiSignatureRelatedError(respBody) {
+			signatureRelated := isGeminiSignatureRelatedError(respBody)
+			if shadow != nil {
+				observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, resp, upstreamReq, respBody, PreOutputProtocolAnthropic, geminiSignatureLegacyVersion, signatureRelated)
+				observedError = true
+			}
+			if signatureRelated {
 				upstreamReqID := resp.Header.Get(requestIDHeader)
 				if upstreamReqID == "" {
 					upstreamReqID = resp.Header.Get("x-goog-request-id")
@@ -883,11 +913,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 				upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 				upstreamDetail := ""
 				if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-					maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-					if maxBytes <= 0 {
-						maxBytes = 2048
-					}
-					upstreamDetail = truncateString(string(respBody), maxBytes)
+					upstreamDetail = string(respBody)
 				}
 				appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 					ProxyID:            opsUpstreamProxyID(account),
@@ -899,6 +925,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 					UpstreamRequestID:  upstreamReqID,
 					Kind:               "signature_error",
 					Message:            upstreamMsg,
+					ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 					Detail:             upstreamDetail,
 				})
 
@@ -926,7 +953,10 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 					stageName = "thinking+tools"
 					signatureRetryStage = 2
 				}
-				retryGeminiReq, txErr := convertRequest(strippedClaudeBody)
+				previousChanges := bridgeChanges
+				bridgeChanges = geminiBridgeChanges{}
+				// Use the original conversion and first-call rules for recovery.
+				retryGeminiReq, txErr := convertRequest(strippedClaudeBody, geminiBridgePolicy{})
 				if txErr == nil {
 					logger.LegacyPrintf("service.gemini_messages_compat", "Gemini account %d: detected signature-related 400, retrying with downgraded Claude blocks (%s)", account.ID, stageName)
 					geminiReq = retryGeminiReq
@@ -936,6 +966,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 					}
 					continue
 				}
+				bridgeChanges = previousChanges
 			}
 
 			// Restore body for downstream error handling.
@@ -957,6 +988,10 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 
 		if resp.StatusCode >= 400 && s.shouldRetryGeminiUpstreamError(account, resp.StatusCode) {
 			respBody := s.readUpstreamErrorBody(resp)
+			if shadow != nil && !observedError {
+				observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, resp, upstreamReq, respBody, PreOutputProtocolAnthropic, geminiSignatureLegacyVersion, false)
+				observedError = true
+			}
 			_ = resp.Body.Close()
 			// Don't treat insufficient-scope as transient.
 			if resp.StatusCode == 403 && isGeminiInsufficientScope(resp.Header, respBody) {
@@ -976,11 +1011,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 				upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 				upstreamDetail := ""
 				if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-					maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-					if maxBytes <= 0 {
-						maxBytes = 2048
-					}
-					upstreamDetail = truncateString(string(respBody), maxBytes)
+					upstreamDetail = string(respBody)
 				}
 				appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 					ProxyID:            opsUpstreamProxyID(account),
@@ -992,6 +1023,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 					UpstreamRequestID:  upstreamReqID,
 					Kind:               "retry",
 					Message:            upstreamMsg,
+					ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 					Detail:             upstreamDetail,
 				})
 
@@ -1016,6 +1048,10 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 
 	if resp.StatusCode >= 400 {
 		respBody := s.readUpstreamErrorBody(resp)
+		if shadow != nil && !observedError {
+			observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, resp, nil, respBody, PreOutputProtocolAnthropic, geminiSignatureLegacyVersion, false)
+		}
+		recordGeminiMissingSignature(ctx, policy.provenance, opaquestate.ActionGeminiMissingSignatureBridge, resp.StatusCode, respBody)
 		// 统一错误策略：自定义错误码 + 临时不可调度
 		if s.rateLimitService != nil {
 			policy := s.rateLimitService.CheckErrorPolicy(ctx, account, resp.StatusCode, respBody, mappedModel)
@@ -1047,11 +1083,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 				upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 				upstreamDetail := ""
 				if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-					maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-					if maxBytes <= 0 {
-						maxBytes = 2048
-					}
-					upstreamDetail = truncateString(string(respBody), maxBytes)
+					upstreamDetail = string(respBody)
 				}
 				appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 					ProxyID:            opsUpstreamProxyID(account),
@@ -1063,6 +1095,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 					UpstreamRequestID:  upstreamReqID,
 					Kind:               "failover",
 					Message:            upstreamMsg,
+					ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 					Detail:             upstreamDetail,
 				})
 				return nil, &UpstreamFailoverError{StatusCode: resp.StatusCode, ResponseBody: respBody, ResponseHeaders: resp.Header.Clone()}
@@ -1082,13 +1115,9 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 				upstreamMsg := sanitizeUpstreamErrorMessage(strings.TrimSpace(extractUpstreamErrorMessage(respBody)))
 				upstreamDetail := ""
 				if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-					maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-					if maxBytes <= 0 {
-						maxBytes = 2048
-					}
-					upstreamDetail = truncateString(string(respBody), maxBytes)
+					upstreamDetail = string(respBody)
 				}
-				log.Printf("[Gemini] status=400 google_config_error failover=true upstream_message=%q account=%d", upstreamMsg, account.ID)
+				log.Printf("[Gemini] status=400 google_config_error failover=true upstream_message=%q account=%d", logredact.OpaqueText(upstreamMsg, opaquestate.DigesterFromContext(ctx)), account.ID)
 				appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 					ProxyID:            opsUpstreamProxyID(account),
 					ProxyName:          opsUpstreamProxyName(account),
@@ -1099,6 +1128,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 					UpstreamRequestID:  upstreamReqID,
 					Kind:               "failover",
 					Message:            upstreamMsg,
+					ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 					Detail:             upstreamDetail,
 				})
 				return nil, &UpstreamFailoverError{StatusCode: resp.StatusCode, ResponseBody: respBody, ResponseHeaders: resp.Header.Clone(), RetryableOnSameAccount: true}
@@ -1113,11 +1143,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 			upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 			upstreamDetail := ""
 			if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-				maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-				if maxBytes <= 0 {
-					maxBytes = 2048
-				}
-				upstreamDetail = truncateString(string(respBody), maxBytes)
+				upstreamDetail = string(respBody)
 			}
 			appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 				ProxyID:            opsUpstreamProxyID(account),
@@ -1129,6 +1155,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 				UpstreamRequestID:  upstreamReqID,
 				Kind:               "failover",
 				Message:            upstreamMsg,
+				ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 				Detail:             upstreamDetail,
 			})
 			return nil, &UpstreamFailoverError{StatusCode: resp.StatusCode, ResponseBody: respBody, ResponseHeaders: resp.Header.Clone()}
@@ -1152,10 +1179,11 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 	var firstTokenMs *int
 	var responseErr error
 	if req.Stream {
-		streamRes, err := s.handleStreamingResponse(c, resp, startTime, originalModel)
+		streamRes, err := s.handleStreamingResponse(c, resp, startTime, originalModel, account)
 		if err != nil && streamRes == nil {
 			return nil, err
 		}
+		opaqueStream = opaqueStreamFacts{stream: true, terminal: geminiCompatStreamTerminal(resp, streamRes.terminal)}
 		responseErr = err
 		usage = streamRes.usage
 		firstTokenMs = streamRes.firstTokenMs
@@ -1193,6 +1221,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 			}
 			responseErr = err
 		}
+		opaqueStream.terminal, _ = geminiAttemptOf(resp).opaqueDelivery()
 	}
 
 	// 图片生成计费
@@ -1226,6 +1255,11 @@ func isGeminiSignatureRelatedError(respBody []byte) bool {
 }
 
 func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.Context, account *Account, originalModel string, action string, stream bool, body []byte) (result *ForwardResult, retErr error) {
+	// This account attempt's dispatch state (observation only).
+	ctx = withOpaqueAttempt(ctx, account)
+	var opaqueStream opaqueStreamFacts
+	defer func() { finishOpaqueAttemptDispatch(ctx, c, result, retErr, opaqueStream) }()
+	shadow := resilience.OpaqueClassifierTurnFrom(ctx)
 	ResumeCommittedPreOutputKeepalive(c, time.Duration(resilience.Current().Keepalive.IntervalSeconds)*time.Second)
 	beginUpstreamResponseModelObservation(c)
 	beginGeminiImageOutputObservation(c)
@@ -1241,10 +1275,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 		return nil, s.writeGoogleError(c, http.StatusBadRequest, "Request body is empty")
 	}
 
-	// 过滤掉 parts 为空的消息（Gemini API 不接受空 parts）
-	if filteredBody, err := filterEmptyPartsFromGeminiRequest(body); err == nil {
-		body = filteredBody
-	}
+	body = filterGeminiNativeEmptyParts(body)
 
 	switch action {
 	case "generateContent", "streamGenerateContent", "countTokens":
@@ -1253,8 +1284,17 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 		return nil, s.writeGoogleError(c, http.StatusNotFound, "Unsupported action: "+action)
 	}
 
-	// Keep the existing native migration path for the first call of each step.
-	body = ensureGeminiFunctionCallThoughtSignatures(body)
+	// Retry eligibility still uses the legacy first-call body in preserve mode.
+	preserve := resilience.GeminiSignatureViewFrom(ctx).GeminiNativePreserveForGroup
+	baselineBody, _, filled := rewriteGeminiPartSignatures(body, fillGeminiFirstCallSignature)
+	if !preserve {
+		body = baselineBody
+	} else if filled > 0 {
+		body, _, filled = rewriteGeminiPartSignatures(body, fillGeminiMalformedFirstCallSignature)
+	}
+	if switched := geminiSignatureSwitchBaseline(ctx); switched != nil {
+		baselineBody = ensureGeminiFunctionCallThoughtSignatures(filterGeminiNativeEmptyParts(switched))
+	}
 	countBody := body
 	if action == "countTokens" {
 		var err error
@@ -1360,7 +1400,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 					return nil, "", fmt.Errorf("failed to wrap gemini request: %w", err)
 				}
 
-				upstreamReq, err := newGroupPromptUpstreamRequest(ctx, http.MethodPost, fullURL, wrappedBytes, GroupPromptGemini)
+				upstreamReq, err := newGroupPromptEnvelopeRequest(ctx, http.MethodPost, fullURL, wrappedBytes)
 				if err != nil {
 					return nil, "", err
 				}
@@ -1421,7 +1461,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 		return nil, s.writeGoogleError(c, http.StatusBadGateway, "Unsupported account type: "+account.Type)
 	}
 
-	attemptGuard := newGeminiAttempt(ctx, account, mappedModel, action, body, stream, "gemini", startTime)
+	attemptGuard := newGeminiAttempt(ctx, account, mappedModel, action, baselineBody, stream, "gemini", startTime)
 	attemptGuard.keepalive = StartGeminiUniqueCandidateKeepalive(c, account, stream, attemptGuard.unique, attemptGuard.protocol)
 	defer func() {
 		retErr = attemptGuard.finish(c, s.rateLimitService, account, retErr, result)
@@ -1429,9 +1469,14 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 	}()
 
 	var resp *http.Response
+	var observedError bool
 	inPlaceRetries := 0
 	signatureRepaired := false
 	for attempt := 1; attempt <= geminiMaxRetries; attempt++ {
+		if shadow != nil {
+			observedError = false
+		}
+		recordGeminiSentinels(ctx, opaquestate.ActionGeminiSentinelNativeUnknown, opaquestate.PreGeminiSentinelNativeUnknown, filled)
 		upstreamReq, idHeader, err := buildReq(attemptGuard.ctx)
 		if err != nil {
 			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
@@ -1448,7 +1493,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 		attemptGuard.headerWait()
 		attemptStart := time.Now()
 		resilience.StateFrom(ctx).SetAttemptProfile(resilience.AttemptProfile{
-			AccountID: account.ID, Model: originalModel, AttemptStart: attemptStart, Stream: stream, BodyBytes: len(body),
+			AccountID: account.ID, Model: originalModel, AttemptStart: attemptStart, Stream: stream, BodyBytes: len(baselineBody),
 		})
 		attemptGuard.observeDispatch(attemptStart)
 		resp, err = s.httpUpstream.Do(upstreamReq, proxyURL, account.ID, account.Concurrency)
@@ -1487,10 +1532,15 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 		if action != "countTokens" && resp.StatusCode == http.StatusBadRequest && !signatureRepaired {
 			respBody := s.readUpstreamErrorBody(resp)
 			_ = resp.Body.Close()
-			next, changed := rejectedGeminiNativeSignatureRepair(body, respBody)
-			if changed && attempt < geminiMaxRetries && !openAIStreamClientOutputStarted(c, false) &&
+			next, baselineNext, needsRepair := rejectedGeminiNativeSignatureRepair(body, baselineBody, respBody)
+			if shadow != nil {
+				observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, resp, upstreamReq, respBody, PreOutputProtocolGemini, geminiSignatureLegacyVersion, needsRepair)
+				observedError = true
+			}
+			if needsRepair && attempt < geminiMaxRetries && !openAIStreamClientOutputStarted(c, false) &&
 				attemptGuard.ctx.Err() == nil && geminiInPlaceRetryAllowed(attemptGuard.ctx, &inPlaceRetries) {
 				body = next
+				baselineBody = baselineNext
 				signatureRepaired = true
 				resilience.RecordConversionNotices(ctx, apicompat.ConversionNotice{Field: "contents.parts.thoughtSignature", Action: "map"})
 				continue
@@ -1500,6 +1550,10 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 
 		if resp.StatusCode >= 400 && s.shouldRetryGeminiUpstreamError(account, resp.StatusCode) {
 			respBody := s.readUpstreamErrorBody(resp)
+			if shadow != nil && !observedError {
+				observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, resp, upstreamReq, respBody, PreOutputProtocolGemini, geminiSignatureLegacyVersion, false)
+				observedError = true
+			}
 			_ = resp.Body.Close()
 			// Don't treat insufficient-scope as transient.
 			if resp.StatusCode == 403 && isGeminiInsufficientScope(resp.Header, respBody) {
@@ -1519,11 +1573,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 				upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 				upstreamDetail := ""
 				if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-					maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-					if maxBytes <= 0 {
-						maxBytes = 2048
-					}
-					upstreamDetail = truncateString(string(respBody), maxBytes)
+					upstreamDetail = string(respBody)
 				}
 				appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 					ProxyID:            opsUpstreamProxyID(account),
@@ -1535,6 +1585,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 					UpstreamRequestID:  upstreamReqID,
 					Kind:               "retry",
 					Message:            upstreamMsg,
+					ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 					Detail:             upstreamDetail,
 				})
 
@@ -1583,6 +1634,10 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 
 	if resp.StatusCode >= 400 {
 		respBody := s.readUpstreamErrorBody(resp)
+		if shadow != nil && !observedError {
+			observeOpaqueHTTPRejection(shadow, account, opaquestate.DispatchRootRequest, resp, nil, respBody, PreOutputProtocolGemini, geminiSignatureLegacyVersion, false)
+		}
+		recordGeminiMissingSignature(ctx, preserve, opaquestate.ActionGeminiMissingSignatureNative, resp.StatusCode, respBody)
 		category := ""
 		if action == "countTokens" {
 			category = opsHTTPResilienceCategory(resp.StatusCode, resp.Header, respBody, "", account)
@@ -1629,11 +1684,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 				upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 				upstreamDetail := ""
 				if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-					maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-					if maxBytes <= 0 {
-						maxBytes = 2048
-					}
-					upstreamDetail = truncateString(string(evBody), maxBytes)
+					upstreamDetail = string(evBody)
 				}
 				appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 					ProxyID:            opsUpstreamProxyID(account),
@@ -1646,6 +1697,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 					Kind:               "failover",
 					ResilienceCategory: category,
 					Message:            upstreamMsg,
+					ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 					Detail:             upstreamDetail,
 				})
 				return nil, &UpstreamFailoverError{StatusCode: resp.StatusCode, ResponseBody: respBody, ResponseHeaders: resp.Header.Clone(), NonInference: action == "countTokens"}
@@ -1662,13 +1714,9 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 				upstreamMsg := sanitizeUpstreamErrorMessage(strings.TrimSpace(extractUpstreamErrorMessage(evBody)))
 				upstreamDetail := ""
 				if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-					maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-					if maxBytes <= 0 {
-						maxBytes = 2048
-					}
-					upstreamDetail = truncateString(string(evBody), maxBytes)
+					upstreamDetail = string(evBody)
 				}
-				log.Printf("[Gemini] status=400 google_config_error failover=true upstream_message=%q account=%d", upstreamMsg, account.ID)
+				log.Printf("[Gemini] status=400 google_config_error failover=true upstream_message=%q account=%d", logredact.OpaqueText(upstreamMsg, opaquestate.DigesterFromContext(ctx)), account.ID)
 				appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 					ProxyID:            opsUpstreamProxyID(account),
 					ProxyName:          opsUpstreamProxyName(account),
@@ -1680,6 +1728,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 					Kind:               "failover",
 					ResilienceCategory: category,
 					Message:            upstreamMsg,
+					ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 					Detail:             upstreamDetail,
 				})
 				return nil, &UpstreamFailoverError{StatusCode: resp.StatusCode, ResponseBody: evBody, ResponseHeaders: resp.Header.Clone(), RetryableOnSameAccount: true, NonInference: action == "countTokens"}
@@ -1691,11 +1740,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 			upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 			upstreamDetail := ""
 			if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-				maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-				if maxBytes <= 0 {
-					maxBytes = 2048
-				}
-				upstreamDetail = truncateString(string(evBody), maxBytes)
+				upstreamDetail = string(evBody)
 			}
 			appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 				ProxyID:            opsUpstreamProxyID(account),
@@ -1708,6 +1753,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 				Kind:               "failover",
 				ResilienceCategory: category,
 				Message:            upstreamMsg,
+				ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 				Detail:             upstreamDetail,
 			})
 			return nil, &UpstreamFailoverError{StatusCode: resp.StatusCode, ResponseBody: evBody, ResponseHeaders: resp.Header.Clone(), NonInference: action == "countTokens"}
@@ -1724,6 +1770,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 		if err != nil {
 			return nil, err
 		}
+		opaqueStream = opaqueStreamFacts{stream: true, terminal: streamRes.terminal, relayed: streamRes.relayed}
 		usage = streamRes.usage
 		firstTokenMs = streamRes.firstTokenMs
 	} else {
@@ -1757,6 +1804,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 			}
 			usage = usageResp
 		}
+		opaqueStream.terminal, _ = geminiAttemptOf(resp).opaqueDelivery()
 	}
 
 	if usage == nil {
@@ -1855,7 +1903,8 @@ func (s *GeminiMessagesCompatService) skippedErrorPolicyFailoverError(c *gin.Con
 		category = opsHTTPResilienceCategory(statusCode, headers, respBody, "", account)
 	}
 	upstreamMsg := sanitizeUpstreamErrorMessage(strings.TrimSpace(extractUpstreamErrorMessage(respBody)))
-	upstreamDetail := s.upstreamErrorDetail(respBody)
+	diagnostic := s.upstreamErrorDiagnostic(respBody, opaqueDiagnosticTenant(c))
+	upstreamDetail := diagnostic.sample
 	appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 		ProxyID:            opsUpstreamProxyID(account),
 		ProxyName:          opsUpstreamProxyName(account),
@@ -1868,6 +1917,9 @@ func (s *GeminiMessagesCompatService) skippedErrorPolicyFailoverError(c *gin.Con
 		ResilienceCategory: category,
 		Message:            upstreamMsg,
 		Detail:             upstreamDetail,
+		bodyDiagnostic:     diagnostic,
+		classificationBody: respBody,
+		ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 	})
 	return &UpstreamFailoverError{
 		StatusCode:             statusCode,
@@ -1882,17 +1934,11 @@ func (s *GeminiMessagesCompatService) skippedErrorPolicyFailoverError(c *gin.Con
 // 与 OpenAI 网关路径同场景的文案一致。
 const geminiCustomCodeSkippedClientMessage = "Upstream gateway error"
 
-// upstreamErrorDetail 按配置截断上游错误响应体，用于 ops 错误日志的 Detail 字段；
-// 未开启 LogUpstreamErrorBody 时返回空。
-func (s *GeminiMessagesCompatService) upstreamErrorDetail(body []byte) string {
+func (s *GeminiMessagesCompatService) upstreamErrorDiagnostic(body []byte, tenant opaquestate.TenantDigester) opsBodyDiagnostic {
 	if s.cfg == nil || !s.cfg.Gateway.LogUpstreamErrorBody {
-		return ""
+		return opsBodyDiagnostic{}
 	}
-	maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-	if maxBytes <= 0 {
-		maxBytes = 2048
-	}
-	return truncateString(string(body), maxBytes)
+	return projectOpsBytesAtSource(body, tenant)
 }
 
 // writeGeminiCustomCodeSkippedError 处理自定义错误码未命中且不可 failover 的上游错误：
@@ -1900,8 +1946,9 @@ func (s *GeminiMessagesCompatService) upstreamErrorDetail(body []byte) string {
 // 上游真实状态码与错误信息仅记录到 ops 错误日志。
 func (s *GeminiMessagesCompatService) writeGeminiCustomCodeSkippedError(c *gin.Context, account *Account, upstreamStatus int, upstreamRequestID string, body []byte, write func()) error {
 	upstreamMsg := sanitizeUpstreamErrorMessage(strings.TrimSpace(extractUpstreamErrorMessage(body)))
-	upstreamDetail := s.upstreamErrorDetail(body)
-	setOpsUpstreamError(c, upstreamStatus, upstreamMsg, upstreamDetail)
+	diagnostic := s.upstreamErrorDiagnostic(body, opaqueDiagnosticTenant(c))
+	upstreamDetail := diagnostic.sample
+	setOpsUpstreamErrorWithDiagnostic(c, upstreamStatus, upstreamMsg, upstreamDetail, diagnostic)
 	appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 		ProxyID:            opsUpstreamProxyID(account),
 		ProxyName:          opsUpstreamProxyName(account),
@@ -1913,12 +1960,15 @@ func (s *GeminiMessagesCompatService) writeGeminiCustomCodeSkippedError(c *gin.C
 		Kind:               "http_error",
 		Message:            upstreamMsg,
 		Detail:             upstreamDetail,
+		bodyDiagnostic:     diagnostic,
+		classificationBody: body,
+		ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 	})
 	write()
 	if upstreamMsg == "" {
 		return fmt.Errorf("gemini upstream error: %d (not in custom error codes)", upstreamStatus)
 	}
-	return fmt.Errorf("gemini upstream error: %d (not in custom error codes) message=%s", upstreamStatus, upstreamMsg)
+	return newUpstreamError(fmt.Sprintf("gemini upstream error: %d (not in custom error codes) message=", upstreamStatus), upstreamMsg, opaqueDiagnosticTenant(c))
 }
 
 // writeGeminiNativeUpstreamError 将不可 failover 的上游错误按原始状态码与响应体透传给客户端，
@@ -1927,11 +1977,12 @@ func (s *GeminiMessagesCompatService) writeGeminiNativeUpstreamError(c *gin.Cont
 	respBody = unwrapIfNeeded(isOAuth, respBody)
 	upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(respBody))
 	upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
-	upstreamDetail := s.upstreamErrorDetail(respBody)
-	if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-		logger.LegacyPrintf("service.gemini_messages_compat", "[Gemini] native upstream error %d: %s", resp.StatusCode, truncateForLog(respBody, s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes))
+	diagnostic := s.upstreamErrorDiagnostic(respBody, opaqueDiagnosticTenant(c))
+	upstreamDetail := diagnostic.sample
+	if diagnostic.projected != "" {
+		logger.LegacyPrintf("service.gemini_messages_compat", "[Gemini] native upstream error %d: %s", resp.StatusCode, diagnostic.projected)
 	}
-	setOpsUpstreamError(c, resp.StatusCode, upstreamMsg, upstreamDetail)
+	setOpsUpstreamErrorWithDiagnostic(c, resp.StatusCode, upstreamMsg, upstreamDetail, diagnostic)
 	appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 		ProxyID:            opsUpstreamProxyID(account),
 		ProxyName:          opsUpstreamProxyName(account),
@@ -1943,6 +1994,9 @@ func (s *GeminiMessagesCompatService) writeGeminiNativeUpstreamError(c *gin.Cont
 		Kind:               "http_error",
 		Message:            upstreamMsg,
 		Detail:             upstreamDetail,
+		bodyDiagnostic:     diagnostic,
+		classificationBody: respBody,
+		ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 	})
 
 	contentType := resp.Header.Get("Content-Type")
@@ -1955,7 +2009,7 @@ func (s *GeminiMessagesCompatService) writeGeminiNativeUpstreamError(c *gin.Cont
 	if upstreamMsg == "" {
 		return fmt.Errorf("gemini upstream error: %d", resp.StatusCode)
 	}
-	return fmt.Errorf("gemini upstream error: %d message=%s", resp.StatusCode, upstreamMsg)
+	return newUpstreamError(fmt.Sprintf("gemini upstream error: %d message=", resp.StatusCode), upstreamMsg, opaqueDiagnosticTenant(c))
 }
 
 // sleepGeminiBackoffCtx waits the exponential back-off of an in-place retry
@@ -2039,15 +2093,9 @@ func (s *GeminiMessagesCompatService) writeGeminiMappedError(c *gin.Context, acc
 	MarkResponseCommitted(c)
 	upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(body))
 	upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
-	upstreamDetail := ""
-	if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-		maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-		if maxBytes <= 0 {
-			maxBytes = 2048
-		}
-		upstreamDetail = truncateString(string(body), maxBytes)
-	}
-	setOpsUpstreamError(c, upstreamStatus, upstreamMsg, upstreamDetail)
+	diagnostic := s.upstreamErrorDiagnostic(body, opaqueDiagnosticTenant(c))
+	upstreamDetail := diagnostic.sample
+	setOpsUpstreamErrorWithDiagnostic(c, upstreamStatus, upstreamMsg, upstreamDetail, diagnostic)
 	appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 		ProxyID:            opsUpstreamProxyID(account),
 		ProxyName:          opsUpstreamProxyName(account),
@@ -2059,10 +2107,13 @@ func (s *GeminiMessagesCompatService) writeGeminiMappedError(c *gin.Context, acc
 		Kind:               "http_error",
 		Message:            upstreamMsg,
 		Detail:             upstreamDetail,
+		bodyDiagnostic:     diagnostic,
+		classificationBody: body,
+		ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 	})
 
 	if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-		logger.LegacyPrintf("service.gemini_messages_compat", "[Gemini] upstream error %d: %s", upstreamStatus, truncateForLog(body, s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes))
+		logger.LegacyPrintf("service.gemini_messages_compat", "[Gemini] upstream error %d: %s", upstreamStatus, diagnostic.projected)
 	}
 
 	if status, errType, errMsg, matched := applyErrorPassthroughRule(
@@ -2085,7 +2136,7 @@ func (s *GeminiMessagesCompatService) writeGeminiMappedError(c *gin.Context, acc
 		if upstreamMsg == "" {
 			return fmt.Errorf("upstream error: %d (passthrough rule matched)", upstreamStatus)
 		}
-		return fmt.Errorf("upstream error: %d (passthrough rule matched) message=%s", upstreamStatus, upstreamMsg)
+		return newUpstreamError(fmt.Sprintf("upstream error: %d (passthrough rule matched) message=", upstreamStatus), upstreamMsg, opaqueDiagnosticTenant(c))
 	}
 
 	var statusCode int
@@ -2202,7 +2253,7 @@ func (s *GeminiMessagesCompatService) writeGeminiMappedError(c *gin.Context, acc
 	if upstreamMsg == "" {
 		return fmt.Errorf("upstream error: %d", upstreamStatus)
 	}
-	return fmt.Errorf("upstream error: %d message=%s", upstreamStatus, upstreamMsg)
+	return newUpstreamError(fmt.Sprintf("upstream error: %d message=", upstreamStatus), upstreamMsg, opaqueDiagnosticTenant(c))
 }
 
 type claudeErrorMapping struct {
@@ -2279,6 +2330,7 @@ func mapGeminiStatusToClaudeErrorType(status string) string {
 type geminiStreamResult struct {
 	usage        *ClaudeUsage
 	firstTokenMs *int
+	terminal     bool // the converted candidate carried a finish reason (observation only)
 }
 
 func (s *GeminiMessagesCompatService) handleNonStreamingResponse(c *gin.Context, resp *http.Response, originalModel string) (*ClaudeUsage, error) {
@@ -2320,7 +2372,8 @@ func (s *GeminiMessagesCompatService) handleNonStreamingResponse(c *gin.Context,
 	return usage, nil
 }
 
-func (s *GeminiMessagesCompatService) handleStreamingResponse(c *gin.Context, resp *http.Response, startTime time.Time, originalModel string) (result *geminiStreamResult, retErr error) {
+func (s *GeminiMessagesCompatService) handleStreamingResponse(c *gin.Context, resp *http.Response, startTime time.Time, originalModel string, account *Account) (result *geminiStreamResult, retErr error) {
+	shadow := opaqueClassifierTurnForRequest(c)
 	ResumeCommittedPreOutputKeepalive(c, time.Duration(resilience.Current().Keepalive.IntervalSeconds)*time.Second)
 	upstreamBody, err := geminiJSONStreamReader(c, resp, s.cfg)
 	if err != nil {
@@ -2387,6 +2440,11 @@ func (s *GeminiMessagesCompatService) handleStreamingResponse(c *gin.Context, re
 	var terminalResponse map[string]any
 
 	finishReason := ""
+	defer func() {
+		if result != nil && retErr == nil {
+			result.terminal = geminiFinishedReason(finishReason)
+		}
+	}()
 	sawToolUse := false
 
 	nextBlockIndex := 0
@@ -2413,7 +2471,7 @@ func (s *GeminiMessagesCompatService) handleStreamingResponse(c *gin.Context, re
 			continue
 		}
 		payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
-		if guardErr := observeGeminiStream(resp, []byte(payload)); guardErr != nil {
+		if guardErr := observeGeminiStreamWithShadow(shadow, resp, account, []byte(payload), firstTokenMs != nil); guardErr != nil {
 			return nil, guardErr
 		}
 		if geminiStreamMayWrite(resp) {
@@ -2883,6 +2941,8 @@ func mergeCollectedTextParts(response map[string]any, textParts []string) map[st
 type geminiNativeStreamResult struct {
 	usage        *ClaudeUsage
 	firstTokenMs *int
+	terminal     bool // the reader established a finish (observation only)
+	relayed      bool // the reader saw content relayed (observation only)
 }
 
 func isGeminiInsufficientScope(headers http.Header, body []byte) bool {
@@ -2952,6 +3012,7 @@ type UpstreamHTTPResult struct {
 }
 
 func (s *GeminiMessagesCompatService) handleNativeNonStreamingResponse(c *gin.Context, resp *http.Response, isOAuth bool, account *Account, upstreamRequestID string) (*ClaudeUsage, error) {
+	shadow := opaqueClassifierTurnForRequest(c)
 	if s.cfg != nil && s.cfg.Gateway.GeminiDebugResponseHeaders {
 		logger.LegacyPrintf("service.gemini_messages_compat", "[GeminiAPI] ========== Response Headers ==========")
 		for key, values := range resp.Header {
@@ -2982,6 +3043,9 @@ func (s *GeminiMessagesCompatService) handleNativeNonStreamingResponse(c *gin.Co
 	observer.ObserveGemini(respBody)
 	observeGeminiImageOutputs(c, respBody)
 	if sig, ok := detectGeminiResponseSignalInBody(respBody); ok {
+		if shadow != nil && sig.Kind == geminiSignalError {
+			observeOpaqueRejection(shadow, account, opaquestate.DispatchRootRequest, opaquestate.CarrierJSONFailed, opaquestate.StreamError, resp.StatusCode, 0, false, PreOutputProtocolGemini, resp, nil, respBody, geminiSignatureLegacyVersion, false)
+		}
 		s.markGeminiResponseSignal(c, account, sig, false, upstreamRequestID)
 	} else if isGeminiEmptyResponseBody(respBody) {
 		s.markGeminiEmptyResponse(c, account, false, upstreamRequestID)
@@ -3002,6 +3066,7 @@ func (s *GeminiMessagesCompatService) handleNativeNonStreamingResponse(c *gin.Co
 }
 
 func (s *GeminiMessagesCompatService) handleNativeStreamingResponse(c *gin.Context, resp *http.Response, startTime time.Time, isOAuth bool, account *Account, upstreamRequestID string) (*geminiNativeStreamResult, error) {
+	shadow := opaqueClassifierTurnForRequest(c)
 	if s.cfg != nil && s.cfg.Gateway.GeminiDebugResponseHeaders {
 		logger.LegacyPrintf("service.gemini_messages_compat", "[GeminiAPI] ========== Streaming Response Headers ==========")
 		for key, values := range resp.Header {
@@ -3064,7 +3129,7 @@ func (s *GeminiMessagesCompatService) handleNativeStreamingResponse(c *gin.Conte
 			trimmed := strings.TrimRight(line, "\r\n")
 			if strings.HasPrefix(trimmed, "data:") {
 				payload := strings.TrimSpace(strings.TrimPrefix(trimmed, "data:"))
-				if guardErr := observeGeminiStream(resp, []byte(payload)); guardErr != nil {
+				if guardErr := observeGeminiStreamWithShadow(shadow, resp, account, []byte(payload), firstTokenMs != nil); guardErr != nil {
 					return nil, guardErr
 				}
 				// Keepalive / done markers
@@ -3136,7 +3201,10 @@ func (s *GeminiMessagesCompatService) handleNativeStreamingResponse(c *gin.Conte
 	}
 	s.finalizeGeminiSSESignal(c, account, true, upstreamRequestID, best, sawDataEvent, fallback)
 
-	return &geminiNativeStreamResult{usage: usage, firstTokenMs: firstTokenMs}, nil
+	// Observation only: what the reader itself established (a JSON answer
+	// the reader passed through without reading it establishes nothing).
+	finished, content := geminiAttemptOf(resp).opaqueDelivery()
+	return &geminiNativeStreamResult{usage: usage, firstTokenMs: firstTokenMs, terminal: finished, relayed: content}, nil
 }
 
 // ForwardAIStudioGET forwards a GET request to AI Studio (generativelanguage.googleapis.com) for
@@ -3664,7 +3732,7 @@ func writeGeminiCompatConversionError(c *gin.Context, resp *http.Response, proto
 	if protocol == PreOutputProtocolAnthropic {
 		errType = "api_error"
 	}
-	writeUpstreamConversionError(c, resp, "gemini", protocol, errType, "", err.Error(), err)
+	writeUpstreamConversionError(c, resp, "gemini", protocol, errType, "", conversionErrorText(err), err)
 }
 
 func convertClaudeMessagesToGeminiGenerateContent(body []byte) ([]byte, error) {
@@ -3757,7 +3825,8 @@ func convertClaudeMessagesToGeminiContents(messages any, toolUseIDToName map[str
 			// 如果只有一个 block，不过滤空白（让上游 API 报错）
 			singleBlock := len(content) == 1
 
-			firstCall := true
+			var firstCall map[string]any
+			var unknownCount int
 			for blockIndex, block := range content {
 				bm, ok := block.(map[string]any)
 				if !ok {
@@ -3786,10 +3855,10 @@ func convertClaudeMessagesToGeminiContents(messages any, toolUseIDToName map[str
 					toolPart := map[string]any{"functionCall": call}
 					if signature, _ := bm["signature"].(string); strings.TrimSpace(signature) != "" {
 						toolPart["thoughtSignature"] = signature
-					} else if firstCall {
-						toolPart["thoughtSignature"] = geminiDummyThoughtSignature
 					}
-					firstCall = false
+					if firstCall == nil {
+						firstCall = toolPart
+					}
 					parts = append(parts, toolPart)
 				case "document":
 					part, err := geminiDocumentPart(bm, opts, fmt.Sprintf("messages[%d].content[%d]", messageIndex, blockIndex))
@@ -3829,11 +3898,22 @@ func convertClaudeMessagesToGeminiContents(messages any, toolUseIDToName map[str
 						}
 					}
 				default:
-					// best-effort: preserve unknown blocks as text
 					if b, err := json.Marshal(bm); err == nil {
 						parts = append(parts, map[string]any{"text": string(b)})
+						unknownCount++
 					}
 				}
+			}
+			// Preserve the legacy first-call bytes while the group uses the
+			// compatibility path. Provenance groups finalize after conversion.
+			if !opts.noSentinel && firstCall != nil && firstCall["thoughtSignature"] == nil {
+				firstCall["thoughtSignature"] = geminiDummyThoughtSignature
+				if opts.changes != nil {
+					opts.changes.sentinels++
+				}
+			}
+			if opts.changes != nil {
+				opts.changes.legacyBlocks += unknownCount
 			}
 		default:
 			// ignore

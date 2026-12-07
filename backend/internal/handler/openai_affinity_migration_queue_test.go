@@ -18,72 +18,31 @@ import (
 	"go.uber.org/zap"
 )
 
-// Count the same scalar/alias operations used by the gateway cache. The fake
-// lets the original 120-second queue timeout run under synctest's clock.
+// Record generation-checked operations while the queue uses synctest's clock.
 type migrationQueueBindings struct {
-	service.GatewayCache
-	values map[string]int64
-	calls  []string
+	sessionAnchorHandlerCache
+	calls []string
 }
 
-func (c *migrationQueueBindings) GetSessionAccountID(_ context.Context, _ int64, key string) (int64, error) {
-	c.calls = append(c.calls, "get")
-	if owner := c.values[key]; owner > 0 {
-		return owner, nil
-	}
-	return 0, service.ErrStickySessionNotFound
+func (c *migrationQueueBindings) GetSessionBinding(ctx context.Context, g int64, k string) (service.StickySessionBinding, error) {
+	c.calls = append(c.calls, "read")
+	return c.sessionAnchorHandlerCache.GetSessionBinding(ctx, g, k)
 }
-func (c *migrationQueueBindings) SetSessionAccountID(_ context.Context, _ int64, key string, owner int64, _ time.Duration) error {
-	c.calls = append(c.calls, "set")
-	c.values[key] = owner
-	return nil
-}
-func (c *migrationQueueBindings) RefreshSessionTTL(_ context.Context, _ int64, _ string, _ time.Duration) error {
-	c.calls = append(c.calls, "refresh")
-	return nil
-}
-func (c *migrationQueueBindings) DeleteSessionAccountID(_ context.Context, _ int64, key string) error {
-	c.calls = append(c.calls, "delete")
-	delete(c.values, key)
-	return nil
-}
-func (c *migrationQueueBindings) ResolveSessionBinding(_ context.Context, _ int64, primary, legacy string, fallback bool) (service.StickySessionBinding, error) {
+func (c *migrationQueueBindings) ResolveSessionBinding(ctx context.Context, g int64, k, alias string, adopt bool) (service.StickySessionBinding, error) {
 	c.calls = append(c.calls, "resolve")
-	owner := c.values[primary]
-	if owner == 0 && fallback {
-		owner = c.values[legacy]
-		if owner > 0 {
-			c.values[primary] = owner
-		}
-	}
-	if owner == 0 {
-		return service.StickySessionBinding{BothKeysMissing: c.values[legacy] == 0}, service.ErrStickySessionNotFound
-	}
-	if c.values[legacy] > 0 {
-		c.values[legacy] = owner
-	}
-	return service.StickySessionBinding{AccountID: owner, LegacyKey: legacy}, nil
+	return c.sessionAnchorHandlerCache.ResolveSessionBinding(ctx, g, k, alias, adopt)
 }
-func (c *migrationQueueBindings) SyncSessionBindingAlias(_ context.Context, _ int64, primary, legacy string, owner int64, _ time.Duration, create bool) error {
-	c.calls = append(c.calls, "sync")
-	current := c.values[primary]
-	if current > 0 && (owner == 0 || current == owner) && (create || c.values[legacy] > 0) {
-		c.values[legacy] = current
-	}
-	return nil
+func (c *migrationQueueBindings) CommitSessionBinding(ctx context.Context, g int64, k string, e service.StickySessionBinding, id int64, ttl time.Duration, o service.BindingCommitOptions) (service.BindingCommitResult, error) {
+	c.calls = append(c.calls, "commit")
+	return c.sessionAnchorHandlerCache.CommitSessionBinding(ctx, g, k, e, id, ttl, o)
 }
-func (c *migrationQueueBindings) DeleteSessionBindingAliases(_ context.Context, _ int64, primary, legacy string, owner int64) (bool, error) {
-	c.calls = append(c.calls, "delete_aliases")
-	current := c.values[primary]
-	if current == 0 {
-		current = c.values[legacy]
-	}
-	if owner != 0 && current != owner {
-		return false, nil
-	}
-	delete(c.values, primary)
-	delete(c.values, legacy)
-	return current > 0, nil
+func (c *migrationQueueBindings) RefreshSessionBinding(ctx context.Context, g int64, k string, e service.StickySessionBinding, ttl time.Duration, create bool) (bool, error) {
+	c.calls = append(c.calls, "refresh")
+	return c.sessionAnchorHandlerCache.RefreshSessionBinding(ctx, g, k, e, ttl, create)
+}
+func (c *migrationQueueBindings) DeleteSessionBinding(ctx context.Context, g int64, k string, e service.StickySessionBinding) (bool, error) {
+	c.calls = append(c.calls, "delete")
+	return c.sessionAnchorHandlerCache.DeleteSessionBinding(ctx, g, k, e)
 }
 
 func migrationQueueAffinity(ctx context.Context, on bool) context.Context {
@@ -112,7 +71,7 @@ func TestCollabAffinityMigrationQueueOperations(t *testing.T) {
 						cfg.Gateway.OpenAIWS.SessionHashDualWriteOld = migration&2 != 0
 						cfg.Gateway.Scheduling.StickySessionWaitTimeout = 120 * time.Second
 						cfg.Gateway.Scheduling.FallbackWaitTimeout = 120 * time.Second
-						bindings := &migrationQueueBindings{values: map[string]int64{}}
+						bindings := &migrationQueueBindings{}
 						cache := &queueReselectionCache{freeB: false, attempts: map[int64]int{}}
 						concurrency := service.NewConcurrencyService(cache)
 						repo := &queueReselectionRepo{accounts: []service.Account{*profitSlotTestAccount(1, 1), *profitSlotTestAccount(2, 1)}}

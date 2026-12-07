@@ -15,7 +15,7 @@ func (r *openAICollabRequest) lookupRecords(ctx context.Context, evidence bool) 
 			resilience.Count("collab_wiring_panic", 0, 0, "lookup")
 		}
 	}()
-	if r.gateway == nil || !r.settings.CollabLadderOn() || r.scope.Tree == "" || len(r.state.Items) == 0 {
+	if r.gateway == nil || (!r.settings.CollabLadderOn() && (!evidence || collabSingleAttemptFrom(ctx) == nil)) || r.scope.Tree == "" || len(r.state.Items) == 0 {
 		return
 	}
 	if evidence && (!r.failed || r.recordsRead || !r.settings.CollabRecordsOn()) {

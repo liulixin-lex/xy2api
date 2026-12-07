@@ -200,7 +200,7 @@ func functionNames(chain gin.HandlersChain) []string {
 	return names
 }
 func globalAllowlist() []string {
-	names := []string{"gin.CustomRecoveryWithWriter.", "middleware.RequestLogger.", "middleware.SessionBindingContext.", "middleware.MonitorProbe.", "middleware.Logger.", "middleware.CORS.", "middleware.SecurityHeaders.", "middleware.ServerTiming."}
+	names := []string{"middleware.Recovery.", "middleware.RequestLogger.", "middleware.SessionBindingContext.", "middleware.MonitorProbe.", "middleware.Logger.", "middleware.CORS.", "middleware.SecurityHeaders.", "middleware.ServerTiming."}
 	if web.HasEmbeddedFrontend() {
 		names = append(names, "web.(*FrontendServer).Middleware.")
 	}

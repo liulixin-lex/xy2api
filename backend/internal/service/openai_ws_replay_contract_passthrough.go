@@ -75,7 +75,7 @@ func (s *OpenAIGatewayService) proxyWSWithLaneBinding(ctx context.Context, c *gi
 			s.saveWSReplay(local)
 			if local.id != "" {
 				store := s.getOpenAIWSStateStore()
-				logOpenAIWSBindResponseAccountWarn(lane.group, account.ID, local.id, store.BindResponseAccount(ctx, lane.group, local.id, account.ID, s.openAIWSResponseStickyTTL()))
+				logOpenAIWSBindResponseAccountWarn(ctx, lane.group, account.ID, local.id, store.BindResponseAccount(ctx, lane.group, local.id, account.ID, s.openAIWSResponseStickyTTL()))
 			}
 		}
 		mu.Unlock()

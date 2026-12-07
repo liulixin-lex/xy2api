@@ -2,15 +2,16 @@ package repository
 
 import (
 	"context"
+	"os"
+	"sync"
+	"testing"
+	"time"
+
 	"github.com/alicebob/miniredis/v2"
 	"github.com/google/uuid"
 	"github.com/liulixin-lex/xy2api/internal/service"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
-	"os"
-	"sync"
-	"testing"
-	"time"
 )
 
 func TestStickyBindingGenerationConcurrentCommit(t *testing.T) {
@@ -210,8 +211,86 @@ func TestStickyFirstBindingCannotOverwriteConcurrentSuccess(t *testing.T) {
 	require.NoError(t, errs[1])
 	require.ElementsMatch(t, []service.BindingCommitStatus{service.BindingCommitted, service.BindingChanged}, []service.BindingCommitStatus{changed[0].Status, changed[1].Status}, "the first successful delivery establishes one owner")
 	require.NoError(t, first.DeleteSessionAccountID(ctx, 7, key))
+	expected, err := first.ResolveSessionBinding(ctx, 7, key, legacy, false)
+	require.ErrorIs(t, err, service.ErrStickySessionNotFound)
+	require.True(t, expected.BothKeysMissing)
 	require.NoError(t, second.SetSessionAccountID(ctx, 7, legacy, 10, time.Hour))
-	ok, err := first.CommitSessionBinding(ctx, 7, key, service.StickySessionBinding{LegacyKey: legacy}, 1, time.Hour, service.BindingCommitOptions{})
+	ok, err := first.CommitSessionBinding(ctx, 7, key, expected, 1, time.Hour, service.BindingCommitOptions{})
 	require.NoError(t, err)
 	require.Equal(t, service.BindingChanged, ok.Status, "a newly discovered legacy owner also prevents first-binding replacement")
+}
+
+func TestStickyBindingRefreshAndDeleteRequireObservedGeneration(t *testing.T) {
+	fixture := miniredis.RunT(t)
+	client := redis.NewClient(&redis.Options{Addr: fixture.Addr()})
+	t.Cleanup(func() { _ = client.Close() })
+	cache := &gatewayCache{rdb: client}
+	ctx := context.Background()
+	const group = int64(731)
+	const key = "openai:synthetic-generation"
+	require.NoError(t, cache.SetSessionAccountID(ctx, group, key, 11, time.Hour))
+	observed, err := cache.GetSessionBinding(ctx, group, key)
+	require.NoError(t, err)
+
+	renewed, err := cache.RefreshSessionBinding(ctx, group, key, observed, time.Minute, false)
+	require.NoError(t, err)
+	require.True(t, renewed)
+	current, err := cache.GetSessionBinding(ctx, group, key)
+	require.NoError(t, err)
+	require.Equal(t, observed, current, "same-owner renewal preserves its generation")
+
+	committed, err := cache.CommitSessionBinding(ctx, group, key, current, 12, time.Hour, service.BindingCommitOptions{})
+	require.NoError(t, err)
+	require.Equal(t, service.BindingCommitted, committed.Status)
+
+	renewed, err = cache.RefreshSessionBinding(ctx, group, key, observed, time.Hour, false)
+	require.NoError(t, err)
+	require.False(t, renewed, "a late same-owner renewal cannot refresh the replaced generation")
+	deleted, err := cache.DeleteSessionBinding(ctx, group, key, observed)
+	require.NoError(t, err)
+	require.False(t, deleted, "a late owner deletion cannot remove the replacement")
+
+	winner, err := cache.GetSessionBinding(ctx, group, key)
+	require.NoError(t, err)
+	committed, err = cache.CommitSessionBinding(ctx, group, key, winner, 11, time.Hour, service.BindingCommitOptions{})
+	require.NoError(t, err)
+	require.Equal(t, service.BindingCommitted, committed.Status)
+	deleted, err = cache.DeleteSessionBinding(ctx, group, key, observed)
+	require.NoError(t, err)
+	require.False(t, deleted, "A-to-B-to-A rejects the first A generation")
+}
+
+func TestStickyBindingMissingAliasDoesNotAuthorizeCreate(t *testing.T) {
+	fixture := miniredis.RunT(t)
+	client := redis.NewClient(&redis.Options{Addr: fixture.Addr()})
+	t.Cleanup(func() { _ = client.Close() })
+	cache := &gatewayCache{rdb: client}
+	ctx := context.Background()
+	const group = int64(732)
+	const primary, legacy = "openai:v2:synthetic-missing-primary", "openai:synthetic-legacy"
+	require.NoError(t, cache.SetSessionAccountID(ctx, group, legacy, 22, time.Hour))
+	expected, err := cache.ResolveSessionBinding(ctx, group, primary, legacy, false)
+	require.ErrorIs(t, err, service.ErrStickySessionNotFound)
+	require.False(t, expected.BothKeysMissing)
+	require.Equal(t, legacy, expected.LegacyKey)
+	result, err := cache.CommitSessionBinding(ctx, group, primary, expected, 33, time.Hour, service.BindingCommitOptions{CreateAlias: true})
+	require.NoError(t, err)
+	require.Equal(t, service.BindingChanged, result.Status)
+	require.Equal(t, "22", client.Get(ctx, buildSessionKey(group, legacy)).Val())
+	require.EqualValues(t, 0, client.Exists(ctx, buildSessionKey(group, primary)).Val())
+
+	// Even if the old key now expires, this request never observed both missing.
+	require.NoError(t, client.Del(ctx, sessionBindingKeys(group, legacy)...).Err())
+	result, err = cache.CommitSessionBinding(ctx, group, primary, expected, 33, time.Hour, service.BindingCommitOptions{CreateAlias: true})
+	require.NoError(t, err)
+	require.Equal(t, service.BindingChanged, result.Status)
+	require.Zero(t, client.Exists(ctx, buildSessionKey(group, primary)).Val())
+
+	missing, err := cache.ResolveSessionBinding(ctx, group, "openai:v2:synthetic-empty", "openai:synthetic-empty-legacy", false)
+	require.ErrorIs(t, err, service.ErrStickySessionNotFound)
+	require.True(t, missing.BothKeysMissing)
+	result, err = cache.CommitSessionBinding(ctx, group, "openai:v2:synthetic-empty", missing, 33, time.Hour, service.BindingCommitOptions{CreateAlias: true})
+	require.NoError(t, err)
+	require.Equal(t, service.BindingCommitted, result.Status)
+	require.Equal(t, "33", client.Get(ctx, buildSessionKey(group, "openai:synthetic-empty-legacy")).Val())
 }

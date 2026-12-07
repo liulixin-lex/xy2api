@@ -18,6 +18,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/apicompat"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
 	"github.com/liulixin-lex/xy2api/internal/pkg/xai"
@@ -97,6 +98,7 @@ func (s *OpenAIGatewayService) handleStreamingResponse(ctx context.Context, resp
 }
 
 func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.Context, resp *http.Response, c *gin.Context, account *Account, startTime time.Time, originalModel, mappedModel, reasoningEffort string) (schedResult *openaiStreamingResult, schedErr error) {
+	shadow := resilience.OpaqueClassifierTurnFrom(ctx)
 	beginResponsesSourceObservation(c)
 	usageSource := "missing"
 	responsesObserved := false
@@ -363,6 +365,15 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 	suppressCurrentEvent := false
 	var bareErrorPayload []byte
 	bareErrorWrappedStatus := 0
+	var shadowBare, shadowBareOutput, shadowBareLegacy bool
+	if shadow != nil && codexFailureTerminal {
+		defer func() {
+			if shadowBare && sawBareError && !sawResponseFailed {
+				observeOpenAISSETerminalRejection(shadow, account, resp, "error", bareErrorWrappedStatus,
+					bareErrorPayload, shadowBareOutput, shadowBareLegacy)
+			}
+		}()
+	}
 	bareErrorAccountSideEffectsPending := false
 	pendingSSEEventType := ""
 	pendingSSEEventLine := ""
@@ -549,7 +560,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 			return resultWithUsage(), fmt.Errorf("stream usage incomplete: missing terminal event")
 		}
 		if sawFailedEvent {
-			return resultWithUsage(), fmt.Errorf("upstream response failed: %s", failedMessage)
+			return resultWithUsage(), newUpstreamError("upstream response failed: ", failedMessage, opaquestate.DigesterFromContext(ctx))
 		}
 		logOpenAISuccessMissingUsage(ctx, c, account, resp, usage, terminalEventType, clientDisconnected, usageSource != "missing")
 		return resultWithUsage(), nil
@@ -736,6 +747,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 			}
 			cyberHit := false
 			if currentTerminal.Failure {
+
 				if codexFailureTerminal && eventType == "error" {
 					sawBareError = true
 					bareErrorPayload = append(bareErrorPayload[:0], dataBytes...)
@@ -768,22 +780,42 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 				outputStarted := openAIStreamClientOutputStarted(c, clientOutputStarted)
 				if !outputStarted && !cyberHit {
 					if compactErr := newOpenAICompactFallbackSignal(c, dataBytes, failedMessage, wrappedStatus); compactErr != nil {
+						if shadow != nil {
+							observeOpenAISSETerminalRejection(shadow, account, resp, eventType, wrappedStatus, dataBytes, outputStarted, false)
+							shadowBare = false
+						}
 						sawFailedEvent = true
 						streamEarlyErr = compactErr
 						return
 					}
 					if replayErr := newOpenAIWebSearchReplaySignal(c, account, dataBytes, failedMessage, wrappedStatus); replayErr != nil {
+						if shadow != nil {
+							observeOpenAISSETerminalRejection(shadow, account, resp, eventType, wrappedStatus, dataBytes, outputStarted, false)
+							shadowBare = false
+						}
 						sawFailedEvent = true
 						streamEarlyErr = replayErr
 						return
 					}
-					if repairErr := newOpenAIRequestRepairSignal(ctx, c, account, dataBytes, failedMessage, wrappedStatus); repairErr != nil {
+					if repairErr := s.newOpenAIRequestRepairSignal(ctx, c, account, dataBytes, failedMessage, wrappedStatus); repairErr != nil {
+						if shadow != nil {
+							observeOpenAISSETerminalRejection(shadow, account, resp, eventType, wrappedStatus, dataBytes, outputStarted, opaqueLegacyStreamRepair(repairErr))
+							shadowBare = false
+						}
 						sawFailedEvent = true
 						streamEarlyErr = repairErr
 						return
 					}
 				}
-				captureOpenAIStateRejection(c, account, dataBytes, failedMessage, "native_sse", outputStarted, nil, wrappedStatus)
+				legacyOpaque := captureOpenAIStateRejection(c, account, dataBytes, failedMessage, "native_sse", outputStarted, nil, wrappedStatus)
+				if shadow != nil {
+					if codexFailureTerminal && eventType == "error" {
+						shadowBare, shadowBareOutput, shadowBareLegacy = true, outputStarted, legacyOpaque
+					} else {
+						observeOpenAISSETerminalRejection(shadow, account, resp, eventType, wrappedStatus, dataBytes, outputStarted, legacyOpaque)
+						shadowBare = false
+					}
+				}
 				if a := openAICollaborationAttempt(c); a != nil && a.applied && !outputStarted && resp.StatusCode == http.StatusOK {
 					status := openAIStreamFailedEventSemanticStatus(dataBytes, failedMessage, wrappedStatus)
 					a.clientRejected = a.clientRejected || (status >= 400 && status < 500 && status != 429 && classifyUpstreamHTTP(status, nil, dataBytes, failedMessage).Category == resilience.CategoryClientError)
@@ -841,7 +873,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 							// heartbeats committed 200 the rule's error ends the stream
 							// as the Responses terminal event instead of a bare JSON body.
 							writeOpenAIStreamRuleError(ctx, c, status, errType, errMsg)
-							streamEarlyErr = fmt.Errorf("upstream response failed: passthrough rule matched message=%s", errMsg)
+							streamEarlyErr = newUpstreamError("upstream response failed: passthrough rule matched message=", errMsg, opaquestate.DigesterFromContext(ctx))
 							return
 						}
 					}
@@ -897,7 +929,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 			restoredData = restoreCodexToolNamesFromSSEContext(c, restoredData, eventType)
 			restoredData, restoreErr = restoreOpenAICollaboration(c, eventType, restoredData, true)
 			if restoreErr != nil {
-				writeOpenAIStreamRuleError(ctx, c, http.StatusBadGateway, "upstream_error", openAICollabRestoreMessage)
+				writeOpenAIStreamRuleError(ctx, c, http.StatusBadGateway, "upstream_error", MarkOpsGatewayTerminalError(c, openAICollabRestoreMessage))
 				streamEarlyErr = restoreErr
 				return
 			}
@@ -1108,7 +1140,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 		if strings.TrimSpace(frame.Data) == "[DONE]" && !observedTerminal.Valid && !sawFailedEvent && !tailEvidence.complete() && !tailMetered {
 			streamEarlyErr = newOpenAIUpstreamStreamReadError(ErrOpenAIUpstreamStreamTruncated)
 			if !clientDisconnected {
-				WriteTargetProtocolError(c, PreOutputProtocolResponses, http.StatusBadGateway, "upstream_error", OpenAIUpstreamStreamTruncatedCode, "", "Upstream response stream ended before completion")
+				WriteTargetProtocolError(c, PreOutputProtocolResponses, http.StatusBadGateway, "upstream_error", OpenAIUpstreamStreamTruncatedCode, "", MarkOpsGatewayTerminalError(c, "Upstream response stream ended before completion"))
 			}
 			return
 		}
@@ -1298,7 +1330,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 		defer func() {
 			if recovered := recover(); recovered != nil {
 				resilience.NoteCollabWorkerPanic(recovered)
-				logger.L().With(zap.String("component", "openai.responses.sse_reader"), zap.Any("panic", recovered)).Error("gateway.sse_reader_panic")
+				logger.L().With(zap.String("component", "openai.responses.sse_reader"), zap.String("panic", logger.PanicDiagnostic(recovered))).Error("gateway.sse_reader_panic")
 			}
 		}()
 		defer putSSEScannerBuf64K(scanBuf)
@@ -1357,7 +1389,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 
 		case <-intervalCh:
 			if failureDelivered {
-				return resultWithUsage(), fmt.Errorf("upstream response failed: %s", failedMessage)
+				return resultWithUsage(), newUpstreamError("upstream response failed: ", failedMessage, opaquestate.DigesterFromContext(ctx))
 			}
 			lastRead := relayLive.lastActivity(time.Unix(0, atomic.LoadInt64(&lastReadAt)))
 			stallThreshold := resilienceStallThreshold(streamInterval, openAIStreamClientOutputStarted(c, clientOutputStarted) && !imageGenerationSeen)
@@ -2038,7 +2070,7 @@ func (s *OpenAIGatewayService) bindHTTPResponseAccount(ctx context.Context, c *g
 	groupID := getOpenAIGroupIDFromContext(c)
 	ttl := s.openAIWSResponseStickyTTL()
 	accountErr := store.BindResponseAccount(bindCtx, groupID, responseID, account.ID, ttl)
-	logOpenAIWSBindResponseAccountWarn(groupID, account.ID, responseID, accountErr)
+	logOpenAIWSBindResponseAccountWarn(ctx, groupID, account.ID, responseID, accountErr)
 	if rawOwner, ok := c.Get(openAIHTTPResponseOwnerContextKey); ok {
 		if owner, ok := rawOwner.(openAIHTTPResponseOwner); ok && owner.userID > 0 && owner.apiKeyID > 0 {
 			if err := s.BindOpenAIHTTPResponseOwner(bindCtx, groupID, responseID, owner.userID, owner.apiKeyID); err != nil {
@@ -2048,7 +2080,7 @@ func (s *OpenAIGatewayService) bindHTTPResponseAccount(ctx context.Context, c *g
 					zap.Int64("account_id", account.ID),
 					zap.Int64("user_id", owner.userID),
 					zap.Int64("api_key_id", owner.apiKeyID),
-					zap.String("response_id", truncateOpenAIWSLogValue(responseID, openAIWSIDValueMaxLen)),
+					zap.String("response_id", openAIWSIdentifierForLog(responseID, ctx)),
 					zap.Error(err),
 				)
 			} else if openAIHTTPParentWriter && accountErr == nil {
@@ -2116,6 +2148,7 @@ func openAICacheCreationTokensFromUsage(value gjson.Result) int {
 }
 
 func (s *OpenAIGatewayService) handleNonStreamingResponse(ctx context.Context, resp *http.Response, c *gin.Context, account *Account, originalModel, mappedModel string) (schedResult *openaiNonStreamingResult, schedErr error) {
+	shadow := resilience.OpaqueClassifierTurnFrom(ctx)
 	beginResponsesSourceObservation(c)
 	bodyKind, usageSource := "", "missing"
 	var observedUsage *OpenAIUsage
@@ -2168,14 +2201,23 @@ func (s *OpenAIGatewayService) handleNonStreamingResponse(ctx context.Context, r
 	if !isOpenAIResponseJSONObject(body) {
 		if bodyLooksLikeSSE || isEventStreamResponse(resp.Header) {
 			observedBody = false
-			return s.handleSSEToJSON(resp, c, account, body, originalModel, mappedModel)
+			return s.handleSSEToJSONFor(resp, c, account, body, originalModel, mappedModel, resilience.DispatchSlotFrom(ctx))
 		}
 		return nil, s.writeOpenAINonStreamingProtocolError(resp, c, "Upstream returned an invalid non-streaming response")
 	}
+	var legacyCompact grokCompactLegacyDelivery
+	var compactFailure opaquestate.ActionReason
+	compactDiscarded := 0
+	honestCompact := false
 	if account != nil && account.IsGrok() && isOpenAIResponsesCompactPath(c) {
-		body, err = convertGrokResponseToOpenAICompact(body)
-		if err != nil {
-			return nil, fmt.Errorf("convert Grok compact response: %w", err)
+		honestCompact = grokCompactUsesUpstreamStatus(ctx)
+		if honestCompact {
+			body, compactFailure, compactDiscarded = prepareGrokCompactUpstreamResponse(resp.StatusCode, body)
+		} else {
+			body, legacyCompact, err = prepareGrokCompactLegacyResponse(body)
+			if err != nil {
+				return nil, fmt.Errorf("convert Grok compact response: %w", err)
+			}
 		}
 	}
 
@@ -2188,8 +2230,9 @@ func (s *OpenAIGatewayService) handleNonStreamingResponse(ctx context.Context, r
 	if present {
 		usageSource = "upstream_json"
 	}
-	failedResponse := openAIResponsesJSONFailed(body)
+	failedResponse := !compactFailure.IsZero() || openAIResponsesJSONFailed(body)
 	if failedResponse {
+		observeOpenAIJSONRejection(shadow, account, resp, body)
 		schedCapture.noteUsage(usage)
 		observedUsage = nil
 		noteOpenAIResponsesRecoveryHint(c, account, resp.Header, body, time.Now())
@@ -2218,19 +2261,16 @@ func (s *OpenAIGatewayService) handleNonStreamingResponse(ctx context.Context, r
 	if err != nil {
 		return nil, s.writeOpenAINonStreamingProtocolError(resp, c, openAICollabRestoreMessage)
 	}
-	responseheaders.WriteFilteredHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
-	// Codex 协议要求 /responses/compact JSON 响应携带 x-codex-turn-state
-	// （codex-api/src/endpoint/compact.rs 从响应头捕获），显式回传。
-	s.relayOpenAICodexTurnState(c, account, resp.Header)
+	if !compactFailure.IsZero() {
+		return nil, s.writeGrokCompactUpstreamFailure(resp, c, account, body, compactFailure)
+	}
 
-	contentType := "application/json; charset=utf-8"
-	c.Writer.Header().Set("Content-Type", contentType)
-	c.Writer.Header().Del("Content-Length")
-
+	if honestCompact {
+		StopOpenAICompactSSEKeepaliveCommitted(c)
+	}
+	contentType := s.writeOpenAIAggregateHeaders(resp, c, account)
 	if failedResponse {
-		if !writeOpenAICompactSSEBridge(c, http.StatusBadGateway, body) {
-			c.Data(resp.StatusCode, contentType, body)
-		}
+		writeGrokCompactLegacyJSON(c, resp.StatusCode, http.StatusBadGateway, contentType, body, legacyCompact)
 		// Preserve the upstream envelope and normal client-name restoration,
 		// while keeping failed JSON out of successful billing ownership.
 		message := sanitizeUpstreamErrorMessage(strings.TrimSpace(extractUpstreamErrorMessage(body)))
@@ -2238,10 +2278,15 @@ func (s *OpenAIGatewayService) handleNonStreamingResponse(ctx context.Context, r
 			message = "Upstream response failed"
 		}
 		setOpsUpstreamError(c, http.StatusBadGateway, message, "")
-		return nil, fmt.Errorf("upstream response failed: %s", message)
+		return nil, newUpstreamError("upstream response failed: ", message, opaquestate.DigesterFromContext(ctx))
 	}
-	if !writeOpenAICompactSSEBridge(c, resp.StatusCode, body) {
-		c.Data(resp.StatusCode, contentType, body)
+	if honestCompact {
+		if !writeGrokCompactSSEBridge(c, resp.StatusCode, body, "response.completed") {
+			c.Data(resp.StatusCode, contentType, body)
+		}
+		recordGrokCompactTruncation(ctx, compactDiscarded)
+	} else {
+		writeGrokCompactLegacyJSON(c, resp.StatusCode, resp.StatusCode, contentType, body, legacyCompact)
 	}
 
 	return &openaiNonStreamingResult{
@@ -2291,11 +2336,18 @@ func bodyHasSSEFraming(body []byte) bool {
 	return false
 }
 
-func (s *OpenAIGatewayService) handleSSEToJSON(resp *http.Response, c *gin.Context, account *Account, body []byte, originalModel, mappedModel string) (result *openaiNonStreamingResult, resultErr error) {
+func (s *OpenAIGatewayService) handleSSEToJSON(resp *http.Response, c *gin.Context, account *Account, body []byte, originalModel, mappedModel string) (*openaiNonStreamingResult, error) {
+	return s.handleSSEToJSONFor(resp, c, account, body, originalModel, mappedModel, nil)
+}
+
+// handleSSEToJSONFor is handleSSEToJSON for the attempt whose dispatch slot
+// is opaque (observation only): a repair of the buffered response records
+// its rejection on that attempt's dispatch.
+func (s *OpenAIGatewayService) handleSSEToJSONFor(resp *http.Response, c *gin.Context, account *Account, body []byte, originalModel, mappedModel string, opaque *resilience.DispatchSlot) (result *openaiNonStreamingResult, resultErr error) {
 	beginResponsesSourceObservation(c)
 	bodyText := string(body)
 	usage, usageSource := s.openAIResponsesUsageFromBody(bodyText)
-	terminal, terminalSSEEvent, terminalPayload := extractOpenAISSETerminalEvent(bodyText)
+	terminal, terminalSSEEvent, terminalPayload, terminalFrame := selectOpenAISSETerminalEvent(bodyText)
 	openAIParentTerminalFrom(c).observe(terminalPayload, &terminal)
 	forEachOpenAISSEFrame(bodyText, func(event string, data []byte) { recordResponsesSourceObservation(c, data, event) })
 	defer func() {
@@ -2321,12 +2373,18 @@ func (s *OpenAIGatewayService) handleSSEToJSON(resp *http.Response, c *gin.Conte
 		}
 	}
 	terminalType := terminal.EventType
+	grokCompact := account != nil && account.IsGrok() && isOpenAIResponsesCompactPath(c)
+	ctx := c.Request.Context()
+	honestGrokCompact := grokCompact && grokCompactUsesUpstreamStatus(ctx)
 	observeSchedPayload(c, terminalPayload, terminalType)
 	if terminal.Failure && terminal.Valid {
 		noteOpenAIResponsesRecoveryHint(c, account, resp.Header, terminalPayload, time.Now())
 	}
 	if terminal.Failure {
 		if !terminal.Valid {
+			if honestGrokCompact {
+				return nil, s.writeGrokCompactUpstreamFailure(resp, c, account, grokCompactSSEFailureBody(terminalPayload), opaquestate.ReasonMissingStatus)
+			}
 			if terminal.Reason == "malformed_wrapped_error" {
 				logOpenAIWrappedErrorMalformed(c.Request.Context(), account, "native_sse_aggregate")
 			}
@@ -2337,31 +2395,54 @@ func (s *OpenAIGatewayService) handleSSEToJSON(resp *http.Response, c *gin.Conte
 			msg = "Upstream compact response failed"
 		}
 		wrappedStatus, _, malformed := openAIWrappedUpstreamErrorStatus(terminalSSEEvent, terminalPayload)
+
 		if malformed {
 			msg = openAIMalformedWrappedErrorMessage
-		} else if repairErr := newHTTPEncryptedContentRepairSignal(httpEncryptedRepairContext(c), c, account, openAIHTTPRepairBody(c), terminalPayload, msg, wrappedStatus, true); repairErr != nil {
-			return nil, repairErr
-		} else if compactErr := newOpenAICompactFallbackSignal(c, terminalPayload, msg, wrappedStatus); compactErr != nil {
-			return nil, compactErr
+		} else {
+			repairCtx := resilience.WithDispatchSlotOf(httpEncryptedRepairContext(c), opaque)
+			repairErr := s.newHTTPEncryptedContentRepairSignal(repairCtx, c, account, openAIHTTPRepairBody(c), terminalPayload, msg, wrappedStatus, true)
+			observeOpenAISSETerminalRejection(resilience.OpaqueClassifierTurnFrom(repairCtx), account, resp, terminalType, wrappedStatus, terminalPayload, false, repairErr != nil)
+			if repairErr != nil {
+				return nil, repairErr
+			}
+			if compactErr := newOpenAICompactFallbackSignal(c, terminalPayload, msg, wrappedStatus); compactErr != nil {
+				return nil, compactErr
+			}
 		}
 		if failoverErr := s.nonStreamingTerminalFailureFailover(c, resp, account, false, terminalType, terminalSSEEvent, terminalPayload, msg, mappedModel); failoverErr != nil {
 			return nil, failoverErr
 		}
-		return nil, s.writeOpenAINonStreamingProtocolError(resp, c, msg, openAIStreamErrorField(terminalPayload, "code").String())
+		if honestGrokCompact {
+			return nil, s.writeGrokCompactUpstreamFailure(resp, c, account, grokCompactSSEFailureBody(terminalPayload), opaquestate.ReasonUpstreamFailed)
+		}
+		return nil, s.writeOpenAIProtocolError(resp, c, msg, true, openAIStreamErrorField(terminalPayload, "code").String())
 	}
 	finalResponse, ok := openAIResponsesTerminalResponse(terminal, terminalPayload)
 	if !ok {
+		if honestGrokCompact {
+			return nil, s.writeGrokCompactUpstreamFailure(resp, c, account, grokCompactSSEFailureBody(terminalPayload), opaquestate.ReasonNoArtifact)
+		}
 		return nil, s.writeOpenAINonStreamingProtocolError(resp, c, "Upstream response stream ended before a valid terminal event", OpenAIUpstreamStreamTruncatedCode)
 	}
 
-	if ok {
-		if outputJSON, reconstructed := mergeResponsesOutputFromSSE(finalResponse, bodyText); reconstructed {
-			if patched, err := sjson.SetRawBytes(finalResponse, "output", outputJSON); err == nil {
-				finalResponse = patched
-			}
-		}
-		finalResponse = supplementCompactionItemFromSSE(c, finalResponse, bodyText)
+	compactDiscarded := 0
+	if honestGrokCompact {
+		var reason opaquestate.ActionReason
 		body = finalResponse
+		if gjson.GetBytes(finalResponse, "output").IsArray() {
+			body = mergeBufferedResponsesOutput(c, finalResponse, bodyText, terminalFrame)
+		}
+		body, reason, compactDiscarded = prepareGrokCompactUpstreamResponse(resp.StatusCode, body)
+		if !reason.IsZero() {
+			return nil, s.writeGrokCompactUpstreamFailure(resp, c, account, body, reason)
+		}
+	} else if grokCompact {
+		body = mergeGrokCompactLegacyOutput(finalResponse, bodyText)
+	} else {
+		body = mergeBufferedResponsesOutput(c, finalResponse, bodyText, terminalFrame)
+	}
+
+	if ok {
 		if originalModel != mappedModel {
 			body = s.replaceModelInResponseBody(body, mappedModel, originalModel)
 		}
@@ -2387,15 +2468,23 @@ func (s *OpenAIGatewayService) handleSSEToJSON(resp *http.Response, c *gin.Conte
 		body = restoredBody
 	}
 
-	responseheaders.WriteFilteredHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
-	logOpenAISuccessMissingUsage(c.Request.Context(), c, account, resp, usage, terminalType, false, usageSource != "missing")
-	s.relayOpenAICodexTurnState(c, account, resp.Header)
-
-	contentType := "application/json; charset=utf-8"
-	c.Writer.Header().Set("Content-Type", contentType)
-	c.Writer.Header().Del("Content-Length")
-	if !writeOpenAICompactSSEBridge(c, resp.StatusCode, body) {
-		c.Data(resp.StatusCode, contentType, body)
+	logOpenAISuccessMissingUsage(ctx, c, account, resp, usage, terminalType, false, usageSource != "missing")
+	if honestGrokCompact {
+		StopOpenAICompactSSEKeepaliveCommitted(c)
+	}
+	contentType := s.writeOpenAIAggregateHeaders(resp, c, account)
+	if honestGrokCompact {
+		if !writeGrokCompactSSEBridge(c, resp.StatusCode, body, "response.completed") {
+			c.Data(resp.StatusCode, contentType, body)
+		}
+		recordGrokCompactTruncation(ctx, compactDiscarded)
+	} else {
+		handled, completed := writeOpenAICompactSSEBridgeResult(c, resp.StatusCode, body)
+		if !handled {
+			c.Data(resp.StatusCode, contentType, body)
+		} else if completed && grokCompact && terminal.Status == "incomplete" {
+			recordGrokCompactLegacyRewrite(ctx, opaquestate.ReasonUpstreamIncomplete)
+		}
 	}
 
 	return &openaiNonStreamingResult{
@@ -2452,16 +2541,24 @@ func openAIResponsesTypedBareError(payload []byte) bool {
 }
 
 func extractOpenAISSETerminalEvent(body string) (OpenAIResponsesTerminal, string, []byte) {
+	terminal, event, payload, _ := selectOpenAISSETerminalEvent(body)
+	return terminal, event, payload
+}
+
+func selectOpenAISSETerminalEvent(body string) (OpenAIResponsesTerminal, string, []byte, int) {
 	var terminal OpenAIResponsesTerminal
 	var rawEvent string
 	var payload []byte
+	frame, selected := 0, 0
 	forEachOpenAIResponsesFrame(body, func(event string, data []byte) {
+		frame++
 		observed := ClassifyOpenAIResponsesTerminal(event, data)
 		if (!terminal.Failure || terminal.Valid && openAIResponsesTypedBareError(payload) && (observed.Success || observed.Failure)) && (observed.Seen || observed.Failure) {
 			terminal, rawEvent, payload = observed, event, append([]byte(nil), data...)
+			selected = frame
 		}
 	})
-	return terminal, rawEvent, payload
+	return terminal, rawEvent, payload, selected
 }
 
 func openAIResponsesTerminalResponse(terminal OpenAIResponsesTerminal, payload []byte) ([]byte, bool) {
@@ -2648,17 +2745,65 @@ func sanitizeOpenAIResponseFailedEventForClient(payload []byte, eventType string
 	return updated, !bytes.Equal(updated, payload)
 }
 
+func (s *OpenAIGatewayService) writeOpenAIAggregateHeaders(resp *http.Response, c *gin.Context, account *Account) string {
+	const contentType = "application/json; charset=utf-8"
+	if !c.Writer.Written() {
+		responseheaders.WriteFilteredHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
+		s.relayOpenAICodexTurnState(c, account, resp.Header)
+		c.Writer.Header().Set("Content-Type", contentType)
+		c.Writer.Header().Del("Content-Length")
+	}
+	return contentType
+}
+
+func writeGrokCompactLegacyJSON(c *gin.Context, jsonStatus, bridgeStatus int, contentType string, body []byte, delivery grokCompactLegacyDelivery) {
+	if delivery.reason.IsZero() && delivery.discarded == 0 {
+		if !writeOpenAICompactSSEBridge(c, bridgeStatus, body) {
+			c.Data(jsonStatus, contentType, body)
+		}
+		return
+	}
+	handled, completed := writeOpenAICompactSSEBridgeResult(c, bridgeStatus, body)
+	if !handled {
+		before := c.Writer.Size()
+		c.Data(jsonStatus, contentType, body)
+		if before < 0 {
+			before = 0
+		}
+		completed = c.Writer.Size()-before == len(body) && !GatewayDeliveryFailed(c)
+	}
+	if completed {
+		ctx := c.Request.Context()
+		if !delivery.reason.IsZero() {
+			recordGrokCompactLegacyRewrite(ctx, delivery.reason)
+		}
+		recordGrokCompactTruncation(ctx, delivery.discarded)
+	}
+}
+
 func (s *OpenAIGatewayService) writeOpenAINonStreamingProtocolError(resp *http.Response, c *gin.Context, message string, code ...string) error {
+	return s.writeOpenAIProtocolError(resp, c, message, false, code...)
+}
+
+func (s *OpenAIGatewayService) writeOpenAIProtocolError(resp *http.Response, c *gin.Context, message string, fromUpstream bool, code ...string) error {
 	message = sanitizeUpstreamErrorMessage(strings.TrimSpace(message))
 	if message == "" {
 		message = "Upstream returned an invalid non-streaming response"
 	}
-	setOpsUpstreamError(c, http.StatusBadGateway, message, "")
+	var protocolErr error
+	if fromUpstream {
+		protocolErr = newUpstreamError("non-streaming openai protocol error: ", message, opaqueDiagnosticTenant(c))
+		setOpsUpstreamError(c, http.StatusBadGateway, message, "")
+	} else {
+		protocolErr = fmt.Errorf("non-streaming openai protocol error: %s", message)
+		SetOpsGatewayUpstreamError(c, http.StatusBadGateway, message)
+		MarkOpsGatewayTerminalError(c, message)
+	}
 	// body-signal compact 心跳可能已把响应头提交为 200，此时只能以
 	// response.failed 终止事件回传错误，不能再写 JSON+状态码。
 	if openAICompactClientWantsStream(c) && StopOpenAICompactSSEKeepaliveCommitted(c) {
 		writeOpenAICompactSSEFailureMessage(c, http.StatusBadGateway, "upstream_error", message)
-		return fmt.Errorf("non-streaming openai protocol error: %s", message)
+		return protocolErr
 	}
 	responseheaders.WriteFilteredHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
 	c.Writer.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -2668,7 +2813,7 @@ func (s *OpenAIGatewayService) writeOpenAINonStreamingProtocolError(resp *http.R
 		errType, errorCode = "server_error", code[0]
 	}
 	WriteTargetProtocolError(c, PreOutputProtocolResponses, http.StatusBadGateway, errType, errorCode, "", message)
-	return fmt.Errorf("non-streaming openai protocol error: %s", message)
+	return protocolErr
 }
 
 func extractCodexFinalResponse(body string) ([]byte, bool) {
@@ -2866,15 +3011,32 @@ func isResponsesCompactionItemType(itemType string) bool {
 	}
 }
 
-// supplementCompactionItemFromSSE 保证 compact 请求的终态 output 携带
-// compaction item：终态 output 非空但缺失 compaction、而原始事件流的
-// output_item.done（或 added）中存在时（上游不一致形态），以 raw JSON 补入。
-// Codex remote compact v2 只从 output_item.done 收集 item 且要求恰好一个
-// compaction item——纯流式透传（v0.1.146）下客户端直接读事件流天然拿得到，
-// SSE→JSON 提取链路必须给出等价结果。非 compact 请求原样返回。
+// supplementCompactionItemFromSSE is the existing compact post-step. The
+// opaque merge starts only after this helper has produced the baseline result.
 func supplementCompactionItemFromSSE(c *gin.Context, finalResponse []byte, bodyText string) []byte {
-	if !isOpenAIResponsesCompactPath(c) {
+	if !isOpenAIResponsesCompactPath(c) || len(gjson.GetBytes(finalResponse, "output").Array()) == 0 {
 		return finalResponse
+	}
+	if responsesOutputHasCompactionItem(finalResponse) {
+		return finalResponse
+	}
+	item, found := findRawCompactionItemFromSSE(bodyText)
+	if !found {
+		return finalResponse
+	}
+	patched, err := sjson.SetRawBytes(finalResponse, "output.-1", item)
+	if err != nil {
+		return finalResponse
+	}
+	return patched
+}
+
+// Grok legacy mode continues to use the original aggregate and supplement.
+func mergeGrokCompactLegacyOutput(finalResponse []byte, bodyText string) []byte {
+	if output, ok := mergeResponsesOutputFromSSE(finalResponse, bodyText); ok {
+		if patched, err := sjson.SetRawBytes(finalResponse, "output", output); err == nil {
+			finalResponse = patched
+		}
 	}
 	if len(gjson.GetBytes(finalResponse, "output").Array()) == 0 {
 		// 空 output 由 reconstructResponseOutputFromSSE 整体修补，不在此处理。

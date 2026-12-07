@@ -63,6 +63,10 @@
             <Icon name="lock" size="sm" class="menu__icon" />
             <span class="tools-item__text">{{ t('admin.tlsFingerprintProfiles.title') }}</span>
           </button>
+          <button role="menuitem" type="button" class="account-tools-menu-item menu__item" @click="pick('upstream-fingerprints')">
+            <Icon name="search" size="sm" class="menu__icon" />
+            <span class="tools-item__text">{{ t('admin.accounts.upstreamFingerprint.title') }}</span>
+          </button>
           <!-- A phone has its own "Columns" button in the toolbar's info row. -->
           <template v-if="showColumns">
             <div class="menu__sep" role="separator"></div>
@@ -95,7 +99,7 @@ import { useOverlayLayer } from '@/composables/useOverlayLayer'
 import { getFloatingPanelPosition } from '@/utils/floatingPanel'
 import { vTip } from '@/utils/tip'
 
-export type AccountToolAction = 'bulk-edit-filtered' | 'sync-crs' | 'import' | 'openai-login' | 'export' | 'error-passthrough' | 'tls-profiles'
+export type AccountToolAction = 'bulk-edit-filtered' | 'sync-crs' | 'import' | 'openai-login' | 'export' | 'error-passthrough' | 'tls-profiles' | 'upstream-fingerprints'
 
 withDefaults(defineProps<{
   canManage: boolean

@@ -40,6 +40,7 @@ type Settings struct {
 	Stream                 StreamSettings                 `json:"stream"`
 	Capability             CapabilitySettings             `json:"capability"`
 	FCOCompat              FCOCompatSettings              `json:"fco_compat"`
+	EncryptedState         EncryptedStateSettings         `json:"encrypted_state"`
 }
 
 // Modes of the standalone function_call_output compatibility rewrite.
@@ -164,8 +165,9 @@ type SwitchSettings struct {
 // CollaborationPlaintextSettings opts verified upstream models into the Codex
 // collaboration plaintext channel. Models are final, mapped upstream names.
 type CollaborationPlaintextSettings struct {
-	Enabled bool     `json:"enabled"`
-	Models  []string `json:"models"`
+	ObserveCoverage bool     `json:"observe_coverage"`
+	Enabled         bool     `json:"enabled"`
+	Models          []string `json:"models"`
 }
 
 // FailureSettings tunes classification and soft cooldowns.
@@ -303,7 +305,7 @@ func Defaults() Settings {
 		LastResort:             SwitchSettings{Enabled: true},
 		AnthropicLatencyHold:   SwitchSettings{Enabled: true},
 		SameSiteHold:           SwitchSettings{Enabled: true},
-		CollaborationPlaintext: CollaborationPlaintextSettings{Models: []string{}},
+		CollaborationPlaintext: CollaborationPlaintextSettings{ObserveCoverage: true, Models: []string{}},
 		Balance:                BalanceSettings{Enabled: true, PauseSeconds: 300},
 		// Of attempts still silent at 20s in 48 h of production data, about half
 		// remained silent at 30s and one tenth at 60s; fresh attempts on healthy
@@ -342,11 +344,12 @@ func Defaults() Settings {
 			FailedFrameRetryAfter:        true,
 			CodexRetryAfterCapSeconds:    10,
 		},
-		FallbackGroup: FallbackSettings{Enabled: true, ReturnStableSeconds: 120, BindingTTLSeconds: 600},
-		Reservation:   ReservationSettings{CacheAwareEstimate: true, OutputP99Cap: true},
-		Stream:        StreamSettings{PreludeStaging: true, NativePreludeWhitelist: true, StrictTerminal: true},
-		Capability:    CapabilitySettings{StreamOnlyLearning: true, LearnTTLSeconds: 21600},
-		FCOCompat:     FCOCompatSettings{Mode: FCOCompatModeReactive, AdminNames: []string{}},
+		FallbackGroup:  FallbackSettings{Enabled: true, ReturnStableSeconds: 120, BindingTTLSeconds: 600},
+		Reservation:    ReservationSettings{CacheAwareEstimate: true, OutputP99Cap: true},
+		Stream:         StreamSettings{PreludeStaging: true, NativePreludeWhitelist: true, StrictTerminal: true},
+		Capability:     CapabilitySettings{StreamOnlyLearning: true, LearnTTLSeconds: 21600},
+		FCOCompat:      FCOCompatSettings{Mode: FCOCompatModeReactive, AdminNames: []string{}},
+		EncryptedState: DefaultEncryptedStateSettings(),
 	}
 }
 
@@ -456,6 +459,8 @@ func (s Settings) Validate() error {
 		check(group > 0, "collab.local_ending.groups entries must be positive")
 	}
 
+	s.EncryptedState.validate(check)
+
 	if len(p) > 0 {
 		return &ValidationError{Problems: p}
 	}
@@ -525,6 +530,7 @@ func (s *Settings) normalize() {
 		s.FCOCompat.Mode = FCOCompatModeReactive
 	}
 	s.FCOCompat.AdminNames = normalizeFCOCompatAdminNames(s.FCOCompat.AdminNames)
+	s.EncryptedState.normalize()
 }
 
 // Normalized returns a copy with nil collections filled; handlers use it
@@ -711,6 +717,7 @@ func (s Settings) Clone() Settings {
 	for k, v := range s.Budget.ModelOverrides {
 		c.Budget.ModelOverrides[k] = v
 	}
+	c.EncryptedState = s.EncryptedState.clone()
 	c.normalize()
 	return c
 }

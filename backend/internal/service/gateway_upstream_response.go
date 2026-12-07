@@ -16,8 +16,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
+	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"github.com/liulixin-lex/xy2api/internal/util/responseheaders"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -108,37 +110,110 @@ func sseEventIndex(event map[string]any) (int, bool) {
 // 的 400 不是签名缺失问题，retry 任何 thinking 变形都会破坏「原样回传」契约——直接透传
 // 错误给客户端。详见 thinking_protocol.go。
 func (s *GatewayService) shouldRectifySignatureError(ctx context.Context, account *Account, respBody []byte, mappedModel string) bool {
-	if !ShouldRectifyThinkingSignatureError(mappedModel) {
-		return false
-	}
-	if account.Type == AccountTypeAPIKey {
-		// API Key 账号：独立开关，一次读取配置
-		settings, err := s.settingService.GetRectifierSettings(ctx)
-		if err != nil || !settings.Enabled || !settings.APIKeySignatureEnabled {
-			return false
-		}
-		// 先检查内置模式（同 OAuth），再检查自定义关键词
-		if s.isThinkingBlockSignatureError(respBody) {
-			return true
-		}
-		return matchSignaturePatterns(respBody, settings.APIKeySignaturePatterns)
-	}
-	// OAuth/SetupToken/Upstream/Bedrock 等：保持原有行为（内置模式 + 原开关）
-	return s.isThinkingBlockSignatureError(respBody) && s.settingService.IsSignatureRectifierEnabled(ctx)
+	return s.signatureRectificationMatch(ctx, account, respBody, mappedModel).matched()
 }
 
-// isSignatureErrorPattern 仅做模式匹配，不检查开关。
-// 用于已进入重试流程后的二阶段检测（此时开关已在首次调用时验证过）。
-func (s *GatewayService) isSignatureErrorPattern(ctx context.Context, account *Account, respBody []byte) bool {
+type signatureRectificationMatch uint8
+
+const (
+	signatureRectificationNone signatureRectificationMatch = iota
+	signatureRectificationAuthExcluded
+	signatureRectificationBuiltin
+	signatureRectificationCustom
+)
+
+func (m signatureRectificationMatch) matched() bool {
+	return m == signatureRectificationBuiltin || m == signatureRectificationCustom
+}
+
+func (s *GatewayService) signatureRectificationMatch(ctx context.Context, account *Account, respBody []byte, mappedModel string) signatureRectificationMatch {
+	if !ShouldRectifyThinkingSignatureError(mappedModel) {
+		return signatureRectificationNone
+	}
+	if isRequestSignatureOrAuthError(respBody) {
+		return signatureRectificationAuthExcluded
+	}
+	if account.Type == AccountTypeAPIKey {
+		settings, err := s.settingService.GetRectifierSettings(ctx)
+		if err != nil || !settings.Enabled || !settings.APIKeySignatureEnabled {
+			return signatureRectificationNone
+		}
+		if s.isThinkingBlockSignatureError(respBody) {
+			return signatureRectificationBuiltin
+		}
+		if matchSignaturePatterns(respBody, settings.APIKeySignaturePatterns) {
+			return signatureRectificationCustom
+		}
+		return signatureRectificationNone
+	}
+	if s.isThinkingBlockSignatureError(respBody) && s.settingService.IsSignatureRectifierEnabled(ctx) {
+		return signatureRectificationBuiltin
+	}
+	return signatureRectificationNone
+}
+
+// signaturePatternMatch is isSignatureErrorPattern (same checks, same
+// order, same logs) that also reports whether only an API-key custom
+// keyword matched (observation only).
+func (s *GatewayService) signaturePatternMatch(ctx context.Context, account *Account, respBody []byte) (matched, custom bool) {
+	if isRequestSignatureOrAuthError(respBody) {
+		return false, false
+	}
 	if s.isThinkingBlockSignatureError(respBody) {
-		return true
+		return true, false
 	}
 	if account.Type == AccountTypeAPIKey {
 		settings, err := s.settingService.GetRectifierSettings(ctx)
 		if err != nil {
-			return false
+			return false, false
 		}
-		return matchSignaturePatterns(respBody, settings.APIKeySignaturePatterns)
+		matched := matchSignaturePatterns(respBody, settings.APIKeySignaturePatterns)
+		return matched, matched
+	}
+	return false, false
+}
+
+// Request signing and authentication failures cannot be repaired by editing
+// assistant history. Check these before either built-in or custom patterns.
+func isRequestSignatureOrAuthError(body []byte) bool {
+	envelope := gjson.ParseBytes(body)
+	if hasRequestAuthErrorCode(envelope) {
+		return true
+	}
+	// Some relays wrap an upstream error envelope in the message string.
+	inner := strings.TrimSpace(envelope.Get("error.message").Str)
+	if strings.HasPrefix(inner, "{") && hasRequestAuthErrorCode(gjson.Parse(inner)) {
+		return true
+	}
+
+	msg := extractUpstreamErrorMessage(body)
+	if msg == "" {
+		// Custom patterns also match plaintext and XML errors.
+		msg = string(body)
+	}
+	msg = strings.ToLower(msg)
+	// A message that names the thinking block is a history rejection even when a
+	// relay appends request metadata to it, so the existing recovery still applies.
+	if containsAny(msg, "thinking", "thought_signature") {
+		return false
+	}
+	return containsAny(msg, "sigv4", "aws4-hmac-sha256", "request signature", "signaturedoesnotmatch",
+		"invalidsignatureexception", "x-amz-", "authentication failed", "authentication error", "authentication signature",
+		"unauthorized", "authorization header", "invalid api key", "invalid x-api-key", "api key signature", "token signature",
+		"signature does not match")
+}
+
+func hasRequestAuthErrorCode(envelope gjson.Result) bool {
+	for _, path := range []string{"error.type", "error.code", "type", "code", "Code", "__type"} {
+		code := strings.ToLower(envelope.Get(path).String())
+		if _, name, found := strings.Cut(code, "#"); found {
+			code = name // AWS error types may include a namespace.
+		}
+		switch code {
+		case "authentication_error", "authentication_failed", "invalid_authentication", "unauthorized", "unauthorized_error",
+			"invalid_credentials", "invalid_api_key", "invalid_token", "permission_error", "signaturedoesnotmatch", "invalidsignatureexception":
+			return true
+		}
 	}
 	return false
 }
@@ -378,9 +453,13 @@ func (s *GatewayService) handleErrorResponse(ctx context.Context, resp *http.Res
 			account.ID, account.Name, resp.StatusCode, readErr)
 	}
 
+	diagnostic := projectOpsBytesAtSource(body, opaquestate.DigesterFromContext(ctx))
+	if s.cfg == nil || !s.cfg.Gateway.LogUpstreamErrorBody {
+		diagnostic.sample = ""
+	}
 	// 调试日志：打印上游错误响应
 	logger.LegacyPrintf("service.gateway", "[Forward] Upstream error (non-retryable): Account=%d(%s) Status=%d RequestID=%s Body=%s",
-		account.ID, account.Name, resp.StatusCode, resp.Header.Get("x-request-id"), truncateString(string(body), 1000))
+		account.ID, account.Name, resp.StatusCode, logredact.UpstreamRequestID(resp.Header.Get("x-request-id"), opaquestate.DigesterFromContext(ctx)), diagnostic.projected)
 
 	upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(body))
 	upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
@@ -392,7 +471,7 @@ func (s *GatewayService) handleErrorResponse(ctx context.Context, resp *http.Res
 			if line, ok := v.(string); ok && strings.TrimSpace(line) != "" {
 				logger.LegacyPrintf("service.gateway", "[ClaudeMimicDebugOnError] status=%d request_id=%s %s",
 					resp.StatusCode,
-					resp.Header.Get("x-request-id"),
+					logredact.UpstreamRequestID(resp.Header.Get("x-request-id"), opaquestate.DigesterFromContext(ctx)),
 					line,
 				)
 			}
@@ -400,15 +479,8 @@ func (s *GatewayService) handleErrorResponse(ctx context.Context, resp *http.Res
 	}
 
 	// Enrich Ops error logs with upstream status + message, and optionally a truncated body snippet.
-	upstreamDetail := ""
-	if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-		maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-		if maxBytes <= 0 {
-			maxBytes = 2048
-		}
-		upstreamDetail = truncateString(string(body), maxBytes)
-	}
-	setOpsUpstreamError(c, resp.StatusCode, upstreamMsg, upstreamDetail)
+	upstreamDetail := diagnostic.sample
+	setOpsUpstreamErrorWithDiagnostic(c, resp.StatusCode, upstreamMsg, upstreamDetail, diagnostic)
 	appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 		ProxyID:            opsUpstreamProxyID(account),
 		ProxyName:          opsUpstreamProxyName(account),
@@ -419,6 +491,9 @@ func (s *GatewayService) handleErrorResponse(ctx context.Context, resp *http.Res
 		Kind:               "http_error",
 		Message:            upstreamMsg,
 		Detail:             upstreamDetail,
+		bodyDiagnostic:     diagnostic,
+		classificationBody: body,
+		ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 	})
 
 	// 处理上游错误，标记账号状态
@@ -444,7 +519,7 @@ func (s *GatewayService) handleErrorResponse(ctx context.Context, resp *http.Res
 			account.ID,
 			account.Platform,
 			account.Type,
-			truncateForLog(body, s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes),
+			diagnostic.projected,
 		)
 	}
 
@@ -473,7 +548,7 @@ func (s *GatewayService) handleErrorResponse(ctx context.Context, resp *http.Res
 		if summary == "" {
 			return nil, fmt.Errorf("upstream error: %d (passthrough rule matched)", resp.StatusCode)
 		}
-		return nil, fmt.Errorf("upstream error: %d (passthrough rule matched) message=%s", resp.StatusCode, summary)
+		return nil, newUpstreamError(fmt.Sprintf("upstream error: %d (passthrough rule matched) message=", resp.StatusCode), summary, opaquestate.DigesterFromContext(ctx))
 	}
 
 	// 根据状态码返回适当的自定义错误响应（不透传上游详细信息）
@@ -490,7 +565,7 @@ func (s *GatewayService) handleErrorResponse(ctx context.Context, resp *http.Res
 		if summary == "" {
 			return nil, fmt.Errorf("upstream error: %d", resp.StatusCode)
 		}
-		return nil, fmt.Errorf("upstream error: %d message=%s", resp.StatusCode, summary)
+		return nil, newUpstreamError(fmt.Sprintf("upstream error: %d message=", resp.StatusCode), summary, opaquestate.DigesterFromContext(ctx))
 	case 401:
 		statusCode = http.StatusBadGateway
 		errType = "upstream_error"
@@ -521,6 +596,7 @@ func (s *GatewayService) handleErrorResponse(ctx context.Context, resp *http.Res
 	}
 
 	// 返回自定义错误响应
+	MarkOpsGatewayTerminalError(c, errMsg)
 	c.JSON(statusCode, gin.H{
 		"type": "error",
 		"error": gin.H{
@@ -532,7 +608,7 @@ func (s *GatewayService) handleErrorResponse(ctx context.Context, resp *http.Res
 	if upstreamMsg == "" {
 		return nil, fmt.Errorf("upstream error: %d", resp.StatusCode)
 	}
-	return nil, fmt.Errorf("upstream error: %d message=%s", resp.StatusCode, upstreamMsg)
+	return nil, newUpstreamError(fmt.Sprintf("upstream error: %d message=", resp.StatusCode), upstreamMsg, opaquestate.DigesterFromContext(ctx))
 }
 
 func (s *GatewayService) handleRetryExhaustedSideEffects(ctx context.Context, resp *http.Response, account *Account) {
@@ -576,28 +652,25 @@ func (s *GatewayService) handleRetryExhaustedError(ctx context.Context, resp *ht
 
 	upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(respBody))
 	upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
+	var diagnostic opsBodyDiagnostic
+	if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
+		diagnostic = projectOpsBytesAtSource(respBody, opaquestate.DigesterFromContext(ctx))
+	}
+	upstreamDetail := diagnostic.sample
 
 	if isClaudeCodeCredentialScopeError(upstreamMsg) && c != nil {
 		if v, ok := c.Get(claudeMimicDebugInfoKey); ok {
 			if line, ok := v.(string); ok && strings.TrimSpace(line) != "" {
 				logger.LegacyPrintf("service.gateway", "[ClaudeMimicDebugOnError] status=%d request_id=%s %s",
 					resp.StatusCode,
-					resp.Header.Get("x-request-id"),
+					logredact.UpstreamRequestID(resp.Header.Get("x-request-id"), opaquestate.DigesterFromContext(ctx)),
 					line,
 				)
 			}
 		}
 	}
 
-	upstreamDetail := ""
-	if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-		maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-		if maxBytes <= 0 {
-			maxBytes = 2048
-		}
-		upstreamDetail = truncateString(string(respBody), maxBytes)
-	}
-	setOpsUpstreamError(c, resp.StatusCode, upstreamMsg, upstreamDetail)
+	setOpsUpstreamErrorWithDiagnostic(c, resp.StatusCode, upstreamMsg, upstreamDetail, diagnostic)
 	appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 		ProxyID:            opsUpstreamProxyID(account),
 		ProxyName:          opsUpstreamProxyName(account),
@@ -608,6 +681,9 @@ func (s *GatewayService) handleRetryExhaustedError(ctx context.Context, resp *ht
 		Kind:               "retry_exhausted",
 		Message:            upstreamMsg,
 		Detail:             upstreamDetail,
+		bodyDiagnostic:     diagnostic,
+		classificationBody: respBody,
+		ruleBodyLimit:      opsRuleBodyLimit(s.cfg),
 	})
 
 	if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
@@ -617,7 +693,7 @@ func (s *GatewayService) handleRetryExhaustedError(ctx context.Context, resp *ht
 			account.ID,
 			account.Platform,
 			account.Type,
-			truncateForLog(respBody, s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes),
+			diagnostic.projected,
 		)
 	}
 
@@ -645,7 +721,7 @@ func (s *GatewayService) handleRetryExhaustedError(ctx context.Context, resp *ht
 		if summary == "" {
 			return nil, fmt.Errorf("upstream error: %d (retries exhausted, passthrough rule matched)", resp.StatusCode)
 		}
-		return nil, fmt.Errorf("upstream error: %d (retries exhausted, passthrough rule matched) message=%s", resp.StatusCode, summary)
+		return nil, newUpstreamError(fmt.Sprintf("upstream error: %d (retries exhausted, passthrough rule matched) message=", resp.StatusCode), summary, opaquestate.DigesterFromContext(ctx))
 	}
 
 	// 返回统一的重试耗尽错误响应
@@ -660,7 +736,7 @@ func (s *GatewayService) handleRetryExhaustedError(ctx context.Context, resp *ht
 	if upstreamMsg == "" {
 		return nil, fmt.Errorf("upstream error: %d (retries exhausted)", resp.StatusCode)
 	}
-	return nil, fmt.Errorf("upstream error: %d (retries exhausted) message=%s", resp.StatusCode, upstreamMsg)
+	return nil, newUpstreamError(fmt.Sprintf("upstream error: %d (retries exhausted) message=", resp.StatusCode), upstreamMsg, opaquestate.DigesterFromContext(ctx))
 }
 
 // streamingResult 流式响应结果
@@ -712,7 +788,8 @@ func partialStreamUsageResult(c *gin.Context, resp *http.Response, streamResult 
 	}
 }
 
-func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http.Response, c *gin.Context, account *Account, startTime time.Time, originalModel, mappedModel string, mimicClaudeCode bool) (*streamingResult, error) {
+func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http.Response, c *gin.Context, account *Account, startTime time.Time, originalModel, mappedModel string, mimicClaudeCode bool, lateRetry ...*claudeLateSignatureRetry) (*streamingResult, error) {
+	shadow := resilience.OpaqueClassifierTurnFrom(ctx)
 	// xy2api resilience: upstream headers arrived (design §8.2 stages).
 	resilience.StateFrom(ctx).SetStage(resilience.StagePreOutput)
 	observer := upstreamResponseModelObserverFromContext(c)
@@ -896,6 +973,10 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 		eventName, dataLine := anthropicSSEEvent(strings.Join(lines, "\n"))
 
 		if dataLine == "" {
+			if shadow != nil && eventName == "error" {
+				observeOpaqueRejection(shadow, account, opaquestate.DispatchRootRequest, opaquestate.CarrierSSEError, opaquestate.StreamError,
+					0, 0, !clientDisconnected && firstTokenMs != nil, PreOutputProtocolAnthropic, resp, nil, nil, claudeSignatureLegacyVersion, false)
+			}
 			return []string{strings.Join(lines, "\n") + "\n\n"}, "", nil, nil
 		}
 
@@ -909,8 +990,13 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 			return []string{block}, dataLine, nil, nil
 		}
 
+		dataBytes := []byte(dataLine)
 		var event map[string]any
-		if err := json.Unmarshal([]byte(dataLine), &event); err != nil {
+		if err := json.Unmarshal(dataBytes, &event); err != nil {
+			if shadow != nil && eventName == "error" {
+				observeOpaqueRejection(shadow, account, opaquestate.DispatchRootRequest, opaquestate.CarrierSSEError, opaquestate.StreamError,
+					0, 0, !clientDisconnected && firstTokenMs != nil, PreOutputProtocolAnthropic, resp, nil, dataBytes, claudeSignatureLegacyVersion, false)
+			}
 			// JSON 解析失败，直接透传原始数据
 			block := ""
 			if eventName != "" {
@@ -921,7 +1007,10 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 		}
 
 		eventType, _ := event["type"].(string)
-		observer.ObserveAnthropic([]byte(dataLine))
+		if shadow != nil && (eventName == "error" || eventType == "error") {
+			observeOpaqueRejection(shadow, account, opaquestate.DispatchRootRequest, opaquestate.CarrierSSEError, opaquestate.StreamError, 0, 0, !clientDisconnected && firstTokenMs != nil, PreOutputProtocolAnthropic, resp, nil, dataBytes, claudeSignatureLegacyVersion, false)
+		}
+		observer.ObserveAnthropic(dataBytes)
 		if eventName == "" {
 			eventName = eventType
 		}
@@ -1019,6 +1108,27 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 		return []string{block}, string(newData), usagePatch, nil
 	}
 
+	var projectLateSignatureFailure func(string) string
+	if len(lateRetry) != 0 && len(lateRetry[0].rejection) != 0 {
+		projectLateSignatureFailure = func(data string) string {
+			body := []byte(data)
+			if !isRequestSignatureOrAuthError(body) && isClaudeLateSignatureRejection(body) {
+				return string(lateRetry[0].rejection)
+			}
+			return data
+		}
+	}
+
+	if len(lateRetry) != 0 && lateRetry[0].canceledPrelude != nil {
+		// Settle complete prelude events already read before the disconnect
+		// through the same usage and model observation as an ordinary stream.
+		for _, block := range lateRetry[0].canceledPrelude {
+			_, _, patch, _ := processSSEEvent([]string{block})
+			mergeSSEUsagePatch(usage, patch)
+		}
+		return &streamingResult{usage: usage, clientDisconnect: true}, ctx.Err()
+	}
+
 	processPendingEvent := func() error {
 		if len(pendingEventLines) == 0 {
 			return nil
@@ -1037,7 +1147,7 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 				continue
 			}
 			restored := reverseToolNamesIfPresent(c, []byte(block))
-			class, writeErr := stage.submit(string(restored))
+			class, writeErr := stage.submit(string(restored), projectLateSignatureFailure)
 			if writeErr != nil {
 				var eventErr *sseStreamErrorEventError
 				if errors.As(writeErr, &eventErr) {
@@ -1374,13 +1484,21 @@ func (s *GatewayService) resolveCacheTTLUsageOverrideTarget(ctx context.Context,
 	return "", false
 }
 
-func (s *GatewayService) handleNonStreamingResponse(ctx context.Context, resp *http.Response, c *gin.Context, account *Account, originalModel, mappedModel string) (*ClaudeUsage, error) {
+func (s *GatewayService) handleNonStreamingResponse(ctx context.Context, resp *http.Response, c *gin.Context, account *Account, originalModel, mappedModel string, prepared ...*anthropicNonStreamingResponse) (*ClaudeUsage, error) {
 	// 更新5h窗口状态
 	s.rateLimitService.UpdateSessionWindow(ctx, account, resp.Header)
 
-	body, err := ReadUpstreamResponseBody(resp.Body, s.cfg, c, anthropicTooLargeError)
-	if err != nil {
-		return nil, nonstreamReadError(ctx, resp, err)
+	var response anthropicNonStreamingResponse
+	buffered := len(prepared) != 0 && prepared[0] != nil
+	var body []byte
+	if buffered {
+		body = prepared[0].body
+	} else {
+		var err error
+		body, err = ReadUpstreamResponseBody(resp.Body, s.cfg, c, anthropicTooLargeError)
+		if err != nil {
+			return nil, nonstreamReadError(ctx, resp, err)
+		}
 	}
 
 	observer := upstreamResponseModelObserverFromContext(c)
@@ -1389,29 +1507,31 @@ func (s *GatewayService) handleNonStreamingResponse(ctx context.Context, resp *h
 	}
 	observer.ObserveAnthropic(body)
 
-	// 解析usage
-	var response struct {
-		Usage ClaudeUsage `json:"usage"`
-	}
-	if err := json.Unmarshal(body, &response); err != nil {
+	usage := &response.Usage
+	if buffered {
+		usage = &prepared[0].Usage
+	} else if err := json.Unmarshal(body, &response); err != nil {
 		if resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusMultipleChoices {
 			return nil, invalidNonStreamingJSONFailoverError(ctx, s.rateLimitService, resp, account, body, err, mappedModel)
 		}
 		return nil, fmt.Errorf("parse response: %w", err)
 	}
+	return s.writeAnthropicNonStreamingResponse(ctx, resp, c, originalModel, mappedModel, body, usage), nil
+}
 
+func (s *GatewayService) writeAnthropicNonStreamingResponse(ctx context.Context, resp *http.Response, c *gin.Context, originalModel, mappedModel string, body []byte, usage *ClaudeUsage) *ClaudeUsage {
 	// 兼容 Kimi cached_tokens → cache_read_input_tokens
-	if response.Usage.CacheReadInputTokens == 0 {
+	if usage.CacheReadInputTokens == 0 {
 		cachedTokens := gjson.GetBytes(body, "usage.cached_tokens").Int()
 		if cachedTokens > 0 {
-			response.Usage.CacheReadInputTokens = int(cachedTokens)
+			usage.CacheReadInputTokens = int(cachedTokens)
 			if newBody, err := sjson.SetBytes(body, "usage.cache_read_input_tokens", cachedTokens); err == nil {
 				body = newBody
 			}
 		}
 	}
 
-	captureClaudeCacheRawUsage(ctx, response.Usage)
+	captureClaudeCacheRawUsage(ctx, *usage)
 
 	// 如果有模型映射，替换响应中的model字段
 	if originalModel != mappedModel {
@@ -1432,7 +1552,7 @@ func (s *GatewayService) handleNonStreamingResponse(ctx context.Context, resp *h
 	// 写入响应
 	c.Data(resp.StatusCode, contentType, body)
 
-	return &response.Usage, nil
+	return usage
 }
 
 // replaceModelInResponseBody 替换响应体中的model字段

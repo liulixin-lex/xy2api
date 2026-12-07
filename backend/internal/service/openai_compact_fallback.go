@@ -219,12 +219,10 @@ func (s *OpenAIGatewayService) appendOpenAICompactFallbackRetryOps(
 		requestID = resp.Header.Get("x-request-id")
 	}
 	detail := ""
+	ruleLimit := -1
 	if s != nil && s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-		maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-		if maxBytes <= 0 {
-			maxBytes = 2048
-		}
-		detail = truncateString(string(payload), maxBytes)
+		ruleLimit = opsRuleBodyLimit(s.cfg)
+		detail = string(payload)
 	}
 	appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 		ProxyID:              opsUpstreamProxyID(account),
@@ -238,6 +236,7 @@ func (s *OpenAIGatewayService) appendOpenAICompactFallbackRetryOps(
 		Kind:                 "retry",
 		Reason:               "compact_model_fallback",
 		Message:              sanitizeUpstreamErrorMessage(strings.TrimSpace(message)),
+		ruleBodyLimit:        ruleLimit,
 		Detail:               detail,
 		UpstreamResponseBody: detail,
 	})

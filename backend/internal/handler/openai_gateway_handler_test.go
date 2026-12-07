@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,6 +28,7 @@ import (
 	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/liulixin-lex/xy2api/internal/server/middleware"
 	"github.com/liulixin-lex/xy2api/internal/service"
+	"github.com/liulixin-lex/xy2api/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
@@ -2018,6 +2020,7 @@ func newOpenAIWSHandlerTestServer(t *testing.T, h *OpenAIGatewayHandler, subject
 }
 
 type openAIResponsesWSUsageLogCase struct {
+	upstreamCloseReason    string
 	seedQualityParent      bool
 	admissionPanicExpected string
 	configureAdmission     func(*openAIWSUsageHandlerAccountRepoStub, *concurrencyCacheMock)
@@ -2066,27 +2069,36 @@ type openAIResponsesWSUsageLogResult struct {
 	clientEvents         [][]byte
 }
 
-type wsQualityPinnedGatewayCache struct {
-	service.GatewayCache
-	bindings map[string]int64
-}
-
-func (c *wsQualityPinnedGatewayCache) GetSessionAccountID(_ context.Context, _ int64, key string) (int64, error) {
-	if accountID := c.bindings[key]; accountID > 0 {
-		return accountID, nil
+func TestOpenAIWSStickyCurrentHashOnly(t *testing.T) {
+	const session = "ws-hash-fixture"
+	const group = int64(4201)
+	ctx := context.Background()
+	for _, legacyExists := range []bool{false, true} {
+		t.Run(fmt.Sprint("legacy_exists=", legacyExists), func(t *testing.T) {
+			cache := testutil.NewRedisGatewayCache(t)
+			legacy := fmt.Sprintf("openai:%x", sha256.Sum256([]byte(session)))
+			if legacyExists {
+				require.NoError(t, cache.SetSessionAccountID(ctx, group, legacy, 99, time.Minute))
+			}
+			got := runOpenAIResponsesWebSocketUsageLogCase(t, openAIResponsesWSUsageLogCase{
+				firstPayload:  `{"type":"response.create","model":"public-alias","input":"first"}`,
+				secondPayload: `{"type":"response.create","model":"public-alias","input":"second"}`,
+				group:         compositeWSGroup("public-alias"), compositeResolver: compositeWSResolver(service.PlatformOpenAI, service.CompositeRouteEndpointResponses, "gpt-5.4"),
+				sessionID: session, gatewayCache: cache, ingressMode: service.OpenAIWSIngressModeCtxPool,
+			})
+			require.Len(t, got.logs, 2)
+			owner, err := cache.GetSessionAccountID(ctx, group, "openai:"+service.DeriveSessionHashFromSeed(session))
+			require.NoError(t, err)
+			require.Equal(t, got.logs[0].AccountID, owner)
+			old, err := cache.GetSessionAccountID(ctx, group, legacy)
+			if legacyExists {
+				require.NoError(t, err)
+				require.EqualValues(t, 99, old)
+			} else {
+				require.ErrorIs(t, err, service.ErrStickySessionNotFound)
+			}
+		})
 	}
-	return 0, service.ErrStickySessionNotFound
-}
-func (c *wsQualityPinnedGatewayCache) SetSessionAccountID(_ context.Context, _ int64, key string, accountID int64, _ time.Duration) error {
-	c.bindings[key] = accountID
-	return nil
-}
-func (*wsQualityPinnedGatewayCache) RefreshSessionTTL(context.Context, int64, string, time.Duration) error {
-	return nil
-}
-func (c *wsQualityPinnedGatewayCache) DeleteSessionAccountID(_ context.Context, _ int64, key string) error {
-	delete(c.bindings, key)
-	return nil
 }
 
 type wsPinnedQualityView struct{}
@@ -2101,7 +2113,7 @@ func (wsPinnedQualityView) StateOf(int64, int64, string) schedquality.StateView 
 
 func TestOpenAIResponsesWebSocket_QualityPinnedTurnOneUsesAdmissionResult(t *testing.T) {
 	responseID := "resp_quality_turn_one"
-	cache := &wsQualityPinnedGatewayCache{bindings: map[string]int64{}}
+	cache := testutil.NewRedisGatewayCache(t)
 	got := runOpenAIResponsesWebSocketUsageLogCase(t, openAIResponsesWSUsageLogCase{
 		firstPayload:      `{"type":"response.create","model":"gpt-5.1","previous_response_id":"` + responseID + `"}`,
 		seedQualityParent: true, sessionID: "quality-session", gatewayCache: cache, qualityView: wsPinnedQualityView{}, ingressMode: service.OpenAIWSIngressModeCtxPool,
@@ -2726,6 +2738,20 @@ func TestOpenAIResponses_APIKeyPassthroughSSERateLimitUsesConfiguredPoolRetry(t 
 	require.Equal(t, "Upstream rate limit exceeded, please retry later", gjson.GetBytes(rec.Body.Bytes(), "error.message").String())
 }
 
+type wsReadFailureCache struct {
+	service.GatewayCache
+	reads  atomic.Int32
+	failed chan string
+}
+
+func (c *wsReadFailureCache) GetSessionBinding(ctx context.Context, g int64, k string) (service.StickySessionBinding, error) {
+	if c.reads.Add(1) == 1 {
+		c.failed <- k
+		return service.StickySessionBinding{}, context.DeadlineExceeded
+	}
+	return c.GatewayCache.GetSessionBinding(ctx, g, k)
+}
+
 func TestOpenAIResponsesWebSocket_FailoverOnUpstreamUsageLimitEvent(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
@@ -2830,6 +2856,7 @@ func TestOpenAIResponsesWebSocket_FailoverOnUpstreamUsageLimitEvent(t *testing.T
 	accountRepo := &openAIWSFailoverHandlerAccountRepoStub{accounts: accounts}
 	rateLimitSvc := service.NewRateLimitService(accountRepo, nil, cfg, nil, nil)
 	billingCacheSvc := service.NewBillingCacheService(nil, nil, nil, nil, nil, nil, cfg, nil)
+	bindings := &wsReadFailureCache{GatewayCache: testutil.NewRedisGatewayCache(t), failed: make(chan string, 1)}
 	gatewaySvc := service.NewOpenAIGatewayService(
 		accountRepo,
 		nil,
@@ -2837,7 +2864,7 @@ func TestOpenAIResponsesWebSocket_FailoverOnUpstreamUsageLimitEvent(t *testing.T
 		nil,
 		nil,
 		nil,
-		nil,
+		bindings,
 		cfg,
 		nil,
 		nil,
@@ -2920,6 +2947,15 @@ func TestOpenAIResponsesWebSocket_FailoverOnUpstreamUsageLimitEvent(t *testing.T
 		t.Fatal("等待第二个上游收到重放首帧超时")
 	}
 	require.Equal(t, []int64{int64(9902)}, accountRepo.rateLimitedIDs)
+	require.GreaterOrEqual(t, bindings.reads.Load(), int32(2), "failover must read again after the first cache failure")
+	select {
+	case key := <-bindings.failed:
+		owner, err := bindings.GetSessionAccountID(context.Background(), groupID, key)
+		require.NoError(t, err)
+		require.EqualValues(t, 9903, owner)
+	default:
+		t.Fatal("first attempt did not observe the session")
+	}
 }
 
 func TestOpenAIResponsesWebSocket_FirstOutputTimeoutWithoutDownstreamReusesClientForOneFailover(t *testing.T) {
@@ -3192,6 +3228,14 @@ func runOpenAIResponsesWebSocketUsageLogCase(t *testing.T, tc openAIResponsesWSU
 				continue
 			}
 			upstreamPayloadCh <- payload
+			if tc.upstreamCloseReason != "" {
+				if err := conn.Write(r.Context(), coderws.MessageText, []byte(`{"type":"response.output_text.delta","delta":"fixture"}`)); err != nil {
+					upstreamErrCh <- err
+					return
+				}
+				upstreamErrCh <- conn.Close(coderws.StatusPolicyViolation, tc.upstreamCloseReason)
+				return
+			}
 			if turn == 1 && tc.afterFirstUpstreamRequest != nil {
 				if callbackErr := tc.afterFirstUpstreamRequest(channelSvc); callbackErr != nil {
 					upstreamErrCh <- callbackErr
@@ -3255,6 +3299,8 @@ func runOpenAIResponsesWebSocketUsageLogCase(t *testing.T, tc openAIResponsesWSU
 	cfg.Gateway.OpenAIWS.APIKeyEnabled = true
 	cfg.Gateway.OpenAIWS.ResponsesWebsocketsV2 = true
 	cfg.Gateway.OpenAIWS.ModeRouterV2Enabled = true
+	cfg.Gateway.OpenAIWS.SessionHashReadOldFallback = true
+	cfg.Gateway.OpenAIWS.SessionHashDualWriteOld = true
 	cfg.Gateway.OpenAIWS.DialTimeoutSeconds = 3
 	cfg.Gateway.OpenAIWS.ReadTimeoutSeconds = 3
 	cfg.Gateway.OpenAIWS.WriteTimeoutSeconds = 3
@@ -3441,6 +3487,23 @@ func runOpenAIResponsesWebSocketUsageLogCase(t *testing.T, tc openAIResponsesWSU
 	}
 	if tc.closeStatus == 0 {
 		tc.closeStatus = coderws.StatusPolicyViolation
+	}
+	if tc.upstreamCloseReason != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_, frame, err := clientConn.Read(ctx)
+		require.NoError(t, err)
+		require.Contains(t, string(frame), "fixture")
+		_, _, err = clientConn.Read(ctx)
+		require.Error(t, err)
+		require.NotEqual(t, coderws.StatusCode(-1), coderws.CloseStatus(err))
+		select {
+		case <-handlerDone:
+		case <-ctx.Done():
+			t.Fatal("gateway did not close the upstream turn")
+		}
+		require.Len(t, upstreamPayloadCh, 1)
+		return openAIResponsesWSUsageLogResult{}
 	}
 	if tc.firstFrameCloseExpected {
 		readCtx, cancelRead := context.WithTimeout(context.Background(), 3*time.Second)

@@ -126,6 +126,7 @@ func TestOpenAICacheDiagnosticPrivacy(t *testing.T) {
 type atomicStickyTestCache struct {
 	GatewayCache
 	mu       sync.Mutex
+	store    stubGatewayCache
 	bindings map[string]int64
 }
 
@@ -138,35 +139,46 @@ func (c *atomicStickyTestCache) GetSessionAccountID(_ context.Context, _ int64, 
 	return 0, ErrStickySessionNotFound
 }
 
-func (c *atomicStickyTestCache) ClaimSessionAccountID(_ context.Context, _ int64, key string, owner int64, _ time.Duration, _ bool) (int64, error) {
+func (c *atomicStickyTestCache) GetSessionBinding(ctx context.Context, g int64, k string) (StickySessionBinding, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.bindings[key] == 0 {
-		c.bindings[key] = owner
-	}
-	return c.bindings[key], nil
+	c.store.sessionBindings = c.bindings
+	return c.store.GetSessionBinding(ctx, g, k)
 }
 
-func (c *atomicStickyTestCache) DeleteSessionAccountID(_ context.Context, _ int64, key string) error {
+func (c *atomicStickyTestCache) ResolveSessionBinding(ctx context.Context, g int64, k, alias string, adopt bool) (StickySessionBinding, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	delete(c.bindings, key)
-	return nil
+	c.store.sessionBindings = c.bindings
+	return c.store.ResolveSessionBinding(ctx, g, k, alias, adopt)
 }
 
-func (c *atomicStickyTestCache) DeleteSessionAccountIDIfOwner(ctx context.Context, groupID int64, key string, owner int64) error {
-	_, err := c.DeleteSessionAccountIDIfOwnerAndReport(ctx, groupID, key, owner)
-	return err
-}
-
-func (c *atomicStickyTestCache) DeleteSessionAccountIDIfOwnerAndReport(_ context.Context, _ int64, key string, owner int64) (bool, error) {
+func (c *atomicStickyTestCache) SessionBindingKeysMissing(ctx context.Context, g int64, k, alias string) (bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.bindings[key] == owner {
-		delete(c.bindings, key)
-		return true, nil
-	}
-	return false, nil
+	c.store.sessionBindings = c.bindings
+	return c.store.SessionBindingKeysMissing(ctx, g, k, alias)
+}
+
+func (c *atomicStickyTestCache) CommitSessionBinding(ctx context.Context, g int64, k string, e StickySessionBinding, id int64, ttl time.Duration, o BindingCommitOptions) (BindingCommitResult, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.store.sessionBindings = c.bindings
+	return c.store.CommitSessionBinding(ctx, g, k, e, id, ttl, o)
+}
+
+func (c *atomicStickyTestCache) RefreshSessionBinding(ctx context.Context, g int64, k string, e StickySessionBinding, ttl time.Duration, create bool) (bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.store.sessionBindings = c.bindings
+	return c.store.RefreshSessionBinding(ctx, g, k, e, ttl, create)
+}
+
+func (c *atomicStickyTestCache) DeleteSessionBinding(ctx context.Context, g int64, k string, e StickySessionBinding) (bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.store.sessionBindings = c.bindings
+	return c.store.DeleteSessionBinding(ctx, g, k, e)
 }
 
 func TestOpenAICacheConcurrentColdSelection(t *testing.T) {

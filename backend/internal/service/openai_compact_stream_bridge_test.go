@@ -109,6 +109,19 @@ func TestBuildOpenAICompactSSEPayload_InjectsMissingResponseID(t *testing.T) {
 	require.NotEqual(t, "resp_", id)
 }
 
+func TestGrokCompactSSEBridgeUsesOneStringIDForNonStringInput(t *testing.T) {
+	payload, ok := buildOpenAICompactSSEEvents([]byte(`{"id":1,"status":"completed","output":[]}`), "response.completed")
+	require.True(t, ok)
+	events := parseCompactBridgeSSE(t, string(payload))
+	require.Len(t, events, 2)
+	createdID := gjson.Get(events[0][1], "response.id")
+	completedID := gjson.Get(events[1][1], "response.id")
+	require.Equal(t, gjson.String, createdID.Type)
+	require.Equal(t, createdID.Type, completedID.Type)
+	require.Equal(t, createdID.String(), completedID.String())
+	require.NotEqual(t, "1", completedID.String())
+}
+
 func TestBuildOpenAICompactSSEPayload_DropsMalformedUsage(t *testing.T) {
 	payload, ok := buildOpenAICompactSSEPayload([]byte(`{
 		"id":"resp_1",
@@ -463,29 +476,27 @@ func TestHandleSSEToJSON_CompactSupplementsMissingCompactionIntoNonEmptyOutput(t
 	require.Len(t, gjson.Get(events[2][1], "response.output").Array(), 2)
 }
 
-// 补全逻辑的门控：非 compact 请求原样返回；终态已含 compaction 不重复补入。
-func TestSupplementCompactionItemFromSSE_Gating(t *testing.T) {
-	bodyText := `data: {"type":"response.output_item.done","item":{"id":"cmp_g","type":"compaction","encrypted_content":"g"}}` + "\n"
+// A real compact output already in the terminal prevents adding another.
+func TestMergeBufferedResponsesOutput_CompactGating(t *testing.T) {
+	bodyText := `data: {"type":"response.output_item.done","output_index":1,"item":{"id":"cmp_g","type":"compaction","encrypted_content":"g"}}` + "\n"
 
-	// 非 compact 路径：不补入。
-	gin.SetMode(gin.TestMode)
-	rec := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(rec)
-	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
-	finalResponse := []byte(`{"id":"r1","output":[{"type":"message"}]}`)
-	require.Equal(t, string(finalResponse), string(supplementCompactionItemFromSSE(c, finalResponse, bodyText)))
+	c, _ := newCompactBridgeTestContext(t, false)
+	already := []byte(`{"id":"r2","output":[{"id":"cmp_existing","output_index":0,"type":"compaction","encrypted_content":"x"}]}`)
+	items := gjson.GetBytes(mergeBufferedResponsesOutput(c, already, bodyText, 0), "output").Array()
+	require.Len(t, items, 2)
+	require.Equal(t, "x", items[0].Get("encrypted_content").String())
+	require.Equal(t, "g", items[1].Get("encrypted_content").String())
 
-	// compact 路径 + 终态已含 compaction：不重复补入。
-	c2, _ := newCompactBridgeTestContext(t, false)
-	already := []byte(`{"id":"r2","output":[{"type":"compaction","encrypted_content":"x"}]}`)
-	require.Equal(t, string(already), string(supplementCompactionItemFromSSE(c2, already, bodyText)))
-
-	// compact 路径 + 终态非空缺 compaction：补入到末尾。
 	missing := []byte(`{"id":"r3","output":[{"type":"message"}]}`)
-	patched := supplementCompactionItemFromSSE(c2, missing, bodyText)
-	items := gjson.GetBytes(patched, "output").Array()
+	items = gjson.GetBytes(mergeBufferedResponsesOutput(c, missing, bodyText, 0), "output").Array()
 	require.Len(t, items, 2)
 	require.Equal(t, "compaction", items[1].Get("type").String())
+	require.Equal(t, "g", items[1].Get("encrypted_content").String())
+
+	c.Request.URL.Path = "/v1/responses"
+	items = gjson.GetBytes(mergeBufferedResponsesOutput(c, already, bodyText, 0), "output").Array()
+	require.Len(t, items, 2)
+	require.Equal(t, "x", items[0].Get("encrypted_content").String())
 	require.Equal(t, "g", items[1].Get("encrypted_content").String())
 }
 

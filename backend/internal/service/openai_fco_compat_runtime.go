@@ -199,6 +199,8 @@ func (a *openAIFCOCompatAttempt) prepare(req *http.Request, body []byte) ([]byte
 		req.ContentLength = int64(len(wire))
 		req.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(wire)), nil }
 		a.getSentBody = req.GetBody
+		// The dispatch (unregistered) carries the conversion.
+		resilience.DispatchPlanFrom(req.Context()).NoteConversions(fcoOpaqueConversion()...)
 	}
 	state := resilience.StateFrom(req.Context())
 	profile := state.AttemptProfile()
@@ -288,6 +290,9 @@ func (a *openAIFCOCompatAttempt) afterHTTP(ctx context.Context, c *gin.Context, 
 	if replay {
 		a.rewritten = true
 		a.refusal, a.refusalSequence = event, state.OpsUpstreamEventSequence()
+		for _, conv := range fcoOpaqueConversion() {
+			resilience.DispatchSlotFrom(ctx).NoteConversion(conv) // carried by the replay
+		}
 		return next, false
 	}
 	return nil, true
@@ -333,7 +338,8 @@ func (a *openAIFCOCompatAttempt) dispatched(ctx context.Context, account *Accoun
 		}
 	}
 	if a.rewritten && a.summary.Matched > 0 && (resp != nil || a.wrote != nil && a.wrote.Load() || resent) {
-		resilience.RecordConversionNotices(ctx, apicompat.ConversionNotice{Field: "input[].function_call_output", Action: "map"})
+		// Confirmed after the send; the dispatch noted it at the rewrite.
+		resilience.RecordSentConversionNotices(ctx, apicompat.ConversionNotice{Field: "input[].function_call_output", Action: "map"})
 		a.observe(ctx, "sent")
 	}
 }

@@ -70,6 +70,7 @@ type OpenAITOTPConfig struct {
 }
 
 type Config struct {
+	UpstreamFingerprint     UpstreamFingerprintConfig     `mapstructure:"upstream_fingerprint"`
 	ManagementMCP           ManagementMCPConfig           `mapstructure:"management_mcp"`
 	MCP                     MCPConfig                     `mapstructure:"mcp"`
 	OpenAITOTP              OpenAITOTPConfig              `mapstructure:"openai_totp"`
@@ -118,6 +119,12 @@ type Config struct {
 
 	// Enforce only API-key spending windows in simple mode.
 	SimpleModeKeyRateLimitEnabled bool `mapstructure:"simple_mode_key_rate_limit_enabled" yaml:"simple_mode_key_rate_limit_enabled"`
+}
+
+// UpstreamFingerprintConfig selects accounts for anonymous public-settings probes.
+type UpstreamFingerprintConfig struct {
+	Enabled    bool    `mapstructure:"enabled"`
+	AccountIDs []int64 `mapstructure:"account_ids"`
 }
 
 // SimpleModeConfig controls startup behavior in simple mode.
@@ -1121,9 +1128,9 @@ type GatewayConfig struct {
 	// MaxLineSize: 上游 SSE 单行最大字节数（0使用默认值）
 	MaxLineSize int `mapstructure:"max_line_size"`
 
-	// 是否记录上游错误响应体摘要（避免输出请求内容）
+	// 是否在运维诊断中记录上游错误体的安全投影
 	LogUpstreamErrorBody bool `mapstructure:"log_upstream_error_body"`
-	// 上游错误响应体记录最大字节数（超过会截断）
+	// 部分路径采集上游错误体供投影的字节上限
 	LogUpstreamErrorBodyMaxBytes int `mapstructure:"log_upstream_error_body_max_bytes"`
 
 	// API-key 账号在客户端未提供 anthropic-beta 时，是否按需自动补齐（默认关闭以保持兼容）
@@ -2013,6 +2020,8 @@ func configureConfigSource(setConfigFile, addConfigPath func(string)) {
 }
 
 func setDefaults() {
+	viper.SetDefault("upstream_fingerprint.enabled", true)
+	viper.SetDefault("upstream_fingerprint.account_ids", []int64{})
 	viper.SetDefault("run_mode", RunModeStandard)
 	viper.SetDefault("management_mcp.public_url", "")
 	viper.SetDefault("mcp.enabled", false)
