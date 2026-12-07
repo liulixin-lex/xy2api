@@ -165,8 +165,9 @@ type SwitchSettings struct {
 // CollaborationPlaintextSettings opts verified upstream models into the Codex
 // collaboration plaintext channel. Models are final, mapped upstream names.
 type CollaborationPlaintextSettings struct {
-	Enabled bool     `json:"enabled"`
-	Models  []string `json:"models"`
+	ObserveCoverage bool     `json:"observe_coverage,omitempty"`
+	Enabled         bool     `json:"enabled"`
+	Models          []string `json:"models"`
 }
 
 // FailureSettings tunes classification and soft cooldowns.

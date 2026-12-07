@@ -20,6 +20,12 @@ func OrderCollabFailoverCandidates(settings *Settings, candidates []int64, accou
 	if !settings.CollabRecordsOn() || !settings.CollabRecordRoutingOn() || len(candidates) < 2 {
 		return candidates
 	}
+	return OrderCollabOriginalCandidates(candidates, accounts, items, now)
+}
+
+// OrderCollabOriginalCandidates ranks only the already admitted selection tier.
+// Callers own the gate and keep unavailable or incomplete evidence neutral.
+func OrderCollabOriginalCandidates(candidates []int64, accounts map[int64]CollabDigest, items []CollabRoutingItem, now time.Time) []int64 {
 	var chosen *CollabRoutingItem
 	protected := 0
 	for i := range items {

@@ -41,7 +41,7 @@
   },
   "anthropic_latency_hold": { "enabled": true },
   "same_site_hold": { "enabled": true },
-  "collaboration_plaintext": { "enabled": false, "models": [] },
+  "collaboration_plaintext": { "enabled": false, "models": [], "observe_coverage": false },
   "collab": {
     "incremental_declarations": false,
     "records": true,
@@ -158,6 +158,8 @@
 | `last_resort.enabled` | true | 末位兜底 |
 
 ### 协作消息明文化 `collaboration_plaintext`
+
+开启 `observe_coverage` 后，原生 Responses HTTP 入口在准入时将已有的协作声明、无声明但有协作任务或密文、无协作证据分开记录到 `opaque_state.plaintext.class`。没有声明却有任务或密文的请求可通过 `undeclared_evidence` 查看。覆盖率为 `opaque_state.entry_count` 的 `plaintext_applied / plaintext_declared`，每个逻辑轮次最多计一次。未改写的声明可按 `plaintext.skip` 查看固定原因。独立观察开关默认关闭，运行观测无需开启明文改写。
 
 | 字段 | 默认 | 范围 | 说明 |
 |---|---|---|---|
@@ -344,7 +346,7 @@ Codex 客户端会发出不带 `call_id` 的具名 `function_call_output`（`nam
 | `claude_signature_clock` | `fixed_10s` | `request_budget`、`fixed_10s` | Claude Messages 收到明确的思考签名拒绝时，`request_budget` 允许 10 秒门槛之后按一级整流重发一次，`fixed_10s` 使用固定门槛。实验开关 |
 | `origin_retry` | `shadow` | `off`、`shadow` | 不可替代内容被上游拒绝时的处理线索：`shadow` 只记录（不改变请求），`off` 不记录。`on`（把原样的请求先换一个账号发送一次）此版本尚未提供：保存时返回 400，库里已存的 `on` 照常加载、按 `shadow` 运行。见下 |
 | `issuer_wait_seconds` | 5 | 0–30 | 为“回到原出口”预留的等待上限；该步骤尚未提供，目前不起作用 |
-| `collab_lossless_send` | `off` | `off`、`on` | 协作消息被拒时一次带完整原件的原样重发。实验开关 |
+| `collab_lossless_send` | `off` | `off`、`on` | 关闭旧阶梯时，对原生非流式 Responses 的协作密文终局拒绝，允许在当前预算内向一个尚未尝试、通过准入的 OpenAI API Key 账号再发一次。须有完整的拒绝和发送计数，未向客户端输出，且入站与实际出站的整个 `input` 数组逐字节相同。额外发送失败时交付保存的原错误。当前仅处理 256 KiB 以内的请求，跳过续接、托管工具及配对不明的历史。按组显式开启后，每个被拒的协作轮最多多发一次上游请求。若组内账号共享紧张的上游额度，额外请求可能使后续轮次更早收到 429，建议这类组保持 `off` |
 | `error_budget.mode` | `observe` | `observe`、`enforce` | 会新增可见错误的保护性行为的试验止损线：`observe` 只计数；`enforce` 越线后锁住该保护、暂停向更多分组扩大并告警，不改写任何分组的取值 |
 | `error_budget.window_seconds` | 604800 | 只能是 604800 | 止损线统计最近 7 天的滚动窗口（168 个小时计数，保存 8 天）；保留此键只为显示窗口，其它取值返回 400 |
 | `error_budget.max_new_visible_per_group` | 5 | 0–1000000 | 每个行为、每个分组在窗口内新增可见终局的上限，可按组覆盖 |

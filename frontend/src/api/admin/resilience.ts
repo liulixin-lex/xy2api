@@ -79,7 +79,7 @@ export interface GatewayResilienceSettings {
    * and only on accounts with extra.openai_collaboration_plaintext. `models` are the verified
    * outbound models after mapping (at most 16, 1 to 128 characters each, no duplicates).
    */
-  collaboration_plaintext: { enabled: boolean; models: string[] }
+  collaboration_plaintext: { enabled: boolean; models: string[]; observe_coverage?: boolean }
   /** Older backends omit this section. Only records defaults to true. */
   collab?: CollaborationSettings
   /**

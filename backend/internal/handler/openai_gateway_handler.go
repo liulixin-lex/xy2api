@@ -552,7 +552,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 	if apiKey.GroupID != nil {
 		collabGroupID = *apiKey.GroupID
 	}
-	service.BeginOpenAICollabRequest(c, body, subject.UserID, collabGroupID)
+	plaintextClass := service.BeginOpenAICollabRequest(c, body, subject.UserID, collabGroupID)
 	h.gatewayService.PrepareOpenAICollabIdentity(c)
 	defer service.FinishOpenAICollabDelivery(c)
 	defer service.LogOpenAICollabObservation(c, body)
@@ -743,6 +743,10 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 	scope := openAIResponsesRequestScope(imageIntent)
 	defer beginGatewayRequestWithScope(c, func() *service.APIKey { return apiKey }, reqModel, reqStream, h.gatewayService, scope)()
 
+	if !plaintextClass.IsZero() {
+		service.RecordOpenAICollabIngressClass(c.Request.Context(), plaintextClass)
+	}
+
 	requireCompact := legacyCompact
 
 	maxAccountSwitches := h.maxAccountSwitches
@@ -779,7 +783,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 	// the loop below. finish runs before all other deferred cleanup; restore
 	// runs after the heartbeat wrapper above the seam is gone.
 	defer service.FinishOpenAICollabDelivery(c)
-	collabSeam := h.armCollabSeam(c, forwardBody, previousResponseID, requestPlatform, legacyCompact)
+	collabSeam := h.armCollabSeam(c, forwardBody, previousResponseID, requestPlatform, legacyCompact, sessionHash)
 	wireCollabDeliveryRescue(collabSeam)
 	h.wireCollabLocalEnding(collabSeam)
 	if collabSeam != nil {
@@ -870,6 +874,12 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 				!imageIntent,
 				requestPlatform,
 			)
+		}
+		if collabSeam != nil && collabSeam.singleOriginal {
+			collabSeam.originalSelection = collabOriginalSelection{
+				group: apiKey.GroupID, session: sessionHash, model: forwardModel, capability: requiredCapability,
+				excluded: failedAccountIDs, allowed: authorizedParent == nil && !imageIntent && switchCount < maxAccountSwitches,
+			}
 		}
 		resilience.StateFrom(c.Request.Context()).BeginDispatchPhase("account_selection_ms", time.Now())
 		selection, scheduleDecision, err := selectNext(beginStickySelection(c), failedAccountIDs)

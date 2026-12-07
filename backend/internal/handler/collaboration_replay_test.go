@@ -217,6 +217,12 @@ func replaySettings(c replayCase, snapshot resilience.Settings) resilience.Setti
 		s.Budget.FirstOutputTimeoutSeconds.Default = 90
 		s.Budget.PreOutputBudgetSeconds = 90
 	}
+	if c.PreOutputSeconds > 0 {
+		s.Budget.PreOutputBudgetSeconds = c.PreOutputSeconds
+	}
+	if c.FirstOutputSeconds > 0 {
+		s.Budget.FirstOutputTimeoutSeconds.Default = c.FirstOutputSeconds
+	}
 	s.FCOCompat.Mode = resilience.FCOCompatModeReactive
 	if c.MixedMarkers {
 		s.CollaborationPlaintext.Enabled = true
@@ -284,7 +290,11 @@ func runCollaborationReplay(t *testing.T, c replayCase, snapshot resilience.Sett
 		if c.Route == "chat_bridge" {
 			extra["openai_responses_supported"] = false
 		}
-		accounts = append(accounts, service.Account{ID: id + accountBase, Platform: service.PlatformOpenAI, Type: service.AccountTypeAPIKey, Status: service.StatusActive, Schedulable: true, Priority: int(id), Concurrency: 2, Credentials: map[string]any{"api_key": "synthetic-key", "base_url": "https://fixture.invalid"}, Extra: extra})
+		concurrency := 2
+		if id == 2 && c.SecondConcurrency > 0 {
+			concurrency = c.SecondConcurrency
+		}
+		accounts = append(accounts, service.Account{ID: id + accountBase, Platform: service.PlatformOpenAI, Type: service.AccountTypeAPIKey, Status: service.StatusActive, Schedulable: true, Priority: int(id), Concurrency: concurrency, Credentials: map[string]any{"api_key": "synthetic-key", "base_url": "https://fixture.invalid"}, Extra: extra})
 	}
 	repo := &openAIWSFailoverHandlerAccountRepoStub{accounts: accounts, groupLookup: replayGroupLookup}
 	memory := &replayMemory{accountBase: accountBase, bindings: map[string]int64{}, avoids: map[string]map[int64]time.Time{}, avoidUntil: map[string]map[int64]time.Time{}, failures: map[string]map[int64]int64{}}
@@ -404,6 +414,10 @@ func runCollaborationReplay(t *testing.T, c replayCase, snapshot resilience.Sett
 			router.POST(path, func(current *gin.Context) {
 				current.Set(string(middleware.ContextKeyAPIKey), key)
 				current.Set(string(middleware.ContextKeyUser), subject)
+				if len(snapshot.EncryptedState.GroupOverrides) > 0 {
+					// In production the authenticated fast-fail middleware binds the group before admission.
+					resilience.StateFrom(current.Request.Context()).SetGroup(group)
+				}
 				h.Responses(current)
 				gc = current
 			})

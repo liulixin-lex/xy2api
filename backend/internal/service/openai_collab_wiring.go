@@ -5,6 +5,7 @@ import (
 	"context"
 
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
 )
 
@@ -17,6 +18,7 @@ type openAICollabRequest struct {
 	settings         *resilience.Settings
 	ingress          resilience.CollabIngressObservation
 	delivery         *openAICollabDeliveryWriter
+	coverage         *collabPlaintextCoverage
 	attempt          *openAICollabAttempt
 	gateway          *OpenAIGatewayService
 	observation      *resilience.CollabObservationAccumulator
@@ -39,7 +41,7 @@ type openAICollabRequest struct {
 
 // BeginOpenAICollabRequest inspects validated ingress before route selection.
 // Ordinary requests retain their existing context and allocate no extra state.
-func BeginOpenAICollabRequest(c *gin.Context, body []byte, userID, groupID int64) {
+func BeginOpenAICollabRequest(c *gin.Context, body []byte, userID, groupID int64) (class opaquestate.PlaintextClass) {
 	if c == nil || c.Request == nil {
 		return
 	}
@@ -47,12 +49,22 @@ func BeginOpenAICollabRequest(c *gin.Context, body []byte, userID, groupID int64
 	if openAICollabRequestFrom(ctx) != nil {
 		return
 	}
-	ingress := resilience.InspectCollabIngress(body, resilience.CollabIngressValidationPassed)
-	countOpenAICollabIngress(c, body, ingress)
 	owner := resilience.StateFrom(ctx)
 	settings := owner.CollabSettingsSnapshot()
 	if owner == nil {
 		settings = resilience.Current()
+	}
+	ingress := resilience.InspectCollabIngress(body, resilience.CollabIngressValidationPassed, settings.CollaborationPlaintext.ObserveCoverage)
+	countOpenAICollabIngress(c, body, ingress)
+	if settings.CollaborationPlaintext.ObserveCoverage && ingress.Observed {
+		switch {
+		case ingress.Declared:
+			class = opaquestate.PlaintextDeclared
+		case ingress.EncryptedAgent || ingress.EncryptedTool || ingress.TaskOrEncryptedCall:
+			class = opaquestate.PlaintextUndeclaredEvidence
+		default:
+			class = opaquestate.PlaintextNoEvidence
+		}
 	}
 	if !ingress.Declared && !ingress.EncryptedAgent && !ingress.EncryptedTool {
 		// Auxiliary ciphertext can reach the ladder without collaboration
@@ -80,6 +92,7 @@ func BeginOpenAICollabRequest(c *gin.Context, body []byte, userID, groupID int64
 	c.Request = c.Request.WithContext(context.WithValue(ctx, openAICollabRequestKey{}, request))
 	request.delivery = &openAICollabDeliveryWriter{ResponseWriter: c.Writer, ctx: c.Request.Context(), hooks: state.DeliveryHooks}
 	c.Writer = request.delivery
+	return
 }
 
 func openAICollabRequestFrom(ctx context.Context) *openAICollabRequest {

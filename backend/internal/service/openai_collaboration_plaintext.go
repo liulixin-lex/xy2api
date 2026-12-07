@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/pkg/openai"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/tidwall/gjson"
@@ -26,11 +27,34 @@ func (a *Account) IsOpenAICollaborationPlaintextEnabled() bool {
 // The decision uses actual client headers, never ForceCodexCLI, and the final
 // mapped upstream model. Unsupported routes cannot acquire a mutating plan.
 func openAICollaborationEligible(c *gin.Context, a *Account, model string, transport OpenAIUpstreamTransport, passthrough, compact, bridge bool) bool {
-	return c != nil && GetOpenAIClientTransport(c) == OpenAIClientTransportHTTP &&
-		transport == OpenAIUpstreamTransportHTTPSSE && !passthrough && !compact && !bridge &&
-		a != nil && a.IsOpenAI() && a.IsOpenAICollaborationPlaintextEnabled() && !a.IsOpenAIResponsesFlattenNamespacesEnabled() &&
-		openai.IsCodexOfficialClientByHeaders(c.GetHeader("User-Agent"), c.GetHeader("originator")) &&
-		openAICollabSettings(c).CollaborationPlaintextModel(model)
+	return openAICollaborationSkip(c, a, model, transport, passthrough, compact, bridge).IsZero()
+}
+
+func openAICollaborationSkip(c *gin.Context, a *Account, model string, transport OpenAIUpstreamTransport, passthrough, compact, bridge bool) opaquestate.PlaintextSkip {
+	switch {
+	case c == nil || GetOpenAIClientTransport(c) != OpenAIClientTransportHTTP || transport != OpenAIUpstreamTransportHTTPSSE:
+		return opaquestate.PlaintextSkipNotHTTP
+	case passthrough:
+		return opaquestate.PlaintextSkipPassthrough
+	case compact:
+		return opaquestate.PlaintextSkipCompact
+	case bridge:
+		return opaquestate.PlaintextSkipBridge
+	case !a.IsOpenAICollaborationPlaintextEnabled():
+		return opaquestate.PlaintextSkipAccountNotEnabled
+	case a.IsOpenAIResponsesFlattenNamespacesEnabled():
+		return opaquestate.PlaintextSkipNamespaceFlattening
+	case !openai.IsCodexOfficialClientByHeaders(c.GetHeader("User-Agent"), c.GetHeader("originator")):
+		return opaquestate.PlaintextSkipOther
+	}
+	settings := openAICollabSettings(c)
+	if !settings.CollaborationPlaintextOn() {
+		return opaquestate.PlaintextSkipOther
+	}
+	if !settings.CollaborationPlaintextModel(model) {
+		return opaquestate.PlaintextSkipModelNotListed
+	}
+	return opaquestate.PlaintextSkip{}
 }
 
 // Only declaration carriers are visited; historical calls and arbitrary input

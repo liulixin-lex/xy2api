@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -85,7 +86,7 @@ func applyCodexCollaborationPlaintext(body []byte) (out []byte, plan *codexColla
 
 // planCodexCollaborationPlaintext runs all atomic checks without editing body.
 func planCodexCollaborationPlaintext(body []byte) ([]codexCollabJSONEdit, *codexCollabPlan, codexCollabOutcome) {
-	return planCodexCollaborationLegacy(body, nil)
+	return planCodexCollaborationLegacy(body, nil, nil)
 }
 
 // The optional scan reuses the legacy pass even when differing declarations
@@ -98,7 +99,7 @@ type codexCollabDeclarationScan struct {
 	ready        bool
 }
 
-func planCodexCollaborationLegacy(body []byte, scan *codexCollabDeclarationScan) ([]codexCollabJSONEdit, *codexCollabPlan, codexCollabOutcome) {
+func planCodexCollaborationLegacy(body []byte, scan *codexCollabDeclarationScan, skip *opaquestate.PlaintextSkip) ([]codexCollabJSONEdit, *codexCollabPlan, codexCollabOutcome) {
 	if !json.Valid(body) || !gjson.ParseBytes(body).IsObject() {
 		return nil, nil, codexCollabInvalid
 	}
@@ -107,15 +108,17 @@ func planCodexCollaborationLegacy(body []byte, scan *codexCollabDeclarationScan)
 		return nil, nil, codexCollabInvalid
 	}
 	if previous := root.Get("previous_response_id"); previous.Exists() && previous.Type != gjson.Null && strings.TrimSpace(previous.String()) != "" {
+		noteCollabPlanSkip(skip, opaquestate.PlaintextSkipPreviousResponseID)
 		return nil, nil, codexCollabUnsupported
 	}
 	if root.Get("store").Bool() {
+		noteCollabPlanSkip(skip, opaquestate.PlaintextSkipStoreTrue)
 		return nil, nil, codexCollabUnsupported
 	}
 	if !codexCollabRequestContainersUnique(root) {
 		return nil, nil, codexCollabConflict
 	}
-	if codexCollabUnsupportedShape(root) {
+	if codexCollabUnsupportedShape(root, skip) {
 		return nil, nil, codexCollabUnsupported
 	}
 
@@ -126,6 +129,7 @@ func planCodexCollaborationLegacy(body []byte, scan *codexCollabDeclarationScan)
 	// Alias declarations are never accepted. Only historical call items may
 	// carry names emitted by an earlier transformed request.
 	if codexCollabHasPrivateName(root) {
+		noteCollabPlanSkip(skip, opaquestate.PlaintextSkipAliasCollision)
 		return nil, nil, codexCollabConflict
 	}
 	textEdits, textRewrites, err := codexCollabDeveloperTextEdits(root)
@@ -254,8 +258,9 @@ func codexCollabRequestContainersUnique(root gjson.Result) bool {
 	return true
 }
 
-func codexCollabUnsupportedShape(root gjson.Result) bool {
+func codexCollabUnsupportedShape(root gjson.Result, skip *opaquestate.PlaintextSkip) bool {
 	if choice := root.Get("tool_choice"); choice.Exists() && (choice.Type != gjson.String || (choice.String() != "auto" && choice.String() != "none" && choice.String() != "required")) {
+		noteCollabPlanSkip(skip, opaquestate.PlaintextSkipToolChoiceConflict)
 		return true
 	}
 	if root.Get("functions").Exists() {
@@ -527,14 +532,18 @@ type CollabDeclarationResult struct {
 // normalized-body planning. The guard must succeed before applying any edits.
 // Keep calling planCodexCollaborationPlaintext directly when the feature is off,
 // avoiding even the shared-plan adaptation cost on the disabled path.
-func PlanCodexCollaborationDeclarations(body []byte, options CollabDeclarationOptions) (result CollabDeclarationResult) {
+func PlanCodexCollaborationDeclarations(body []byte, options CollabDeclarationOptions) CollabDeclarationResult {
+	return planCodexCollaborationDeclarations(body, options, nil)
+}
+
+func planCodexCollaborationDeclarations(body []byte, options CollabDeclarationOptions, skip *opaquestate.PlaintextSkip) (result CollabDeclarationResult) {
 	defer func() {
 		result.sourceDigest = sha256.Sum256(body)
 		result.sourceOptions = options
 		result.sourceBound = true
 	}()
 	var scan codexCollabDeclarationScan
-	legacyEdits, legacyPlan, legacyOutcome := planCodexCollaborationLegacy(body, &scan)
+	legacyEdits, legacyPlan, legacyOutcome := planCodexCollaborationLegacy(body, &scan, skip)
 	legacy := CollabDeclarationResult{
 		Outcome: resilience.CollabPlanOutcome(legacyOutcome),
 		Reason:  codexCollabLegacyReason(legacyOutcome), edits: legacyEdits,
@@ -570,7 +579,7 @@ func planCodexCollaborationIncremental(body []byte, options CollabDeclarationOpt
 		if !codexCollabRequestContainersUnique(root) {
 			return decline(resilience.CollabPlanOutcomeConflict, resilience.CollabPlanReasonDuplicateKey)
 		}
-		if codexCollabUnsupportedShape(root) {
+		if codexCollabUnsupportedShape(root, nil) {
 			return decline(resilience.CollabPlanOutcomeUnsupported, resilience.CollabPlanReasonUnsupportedShape)
 		}
 	}
