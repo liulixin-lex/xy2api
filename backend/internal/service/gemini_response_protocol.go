@@ -11,10 +11,10 @@ import (
 // Validate the provider envelope before relaying native bytes. Google error
 // and safety envelopes retain their established signal/error policy handling.
 func validateGeminiResponseProtocol(raw []byte) error {
-	raw, _ = unwrapGeminiResponse(raw)
 	if !json.Valid(raw) {
 		return geminiProtocolMismatch()
 	}
+	raw, _ = unwrapGeminiResponse(raw)
 	v := gjson.ParseBytes(raw)
 	if v.IsArray() {
 		for _, item := range v.Array() {
@@ -34,7 +34,19 @@ func validateGeminiResponseProtocol(raw []byte) error {
 	if typeName == "message" || typeName == "error" || strings.HasPrefix(typeName, "message_") || strings.HasPrefix(typeName, "content_block_") || strings.HasPrefix(typeName, "response.") || v.Get("choices").Exists() || v.Get("object").String() == "response" {
 		return geminiProtocolMismatch()
 	}
-	if v.Get("candidates").IsArray() || v.Get("usageMetadata").IsObject() || v.Get("promptFeedback").IsObject() || v.Get("error").IsObject() || v.Get("totalTokens").Type == gjson.Number {
+	if e := v.Get("error"); e.IsObject() {
+		// OpenAI error objects use type/param and often a string code.
+		// Google Status uses a numeric code and optional status or message.
+		code := e.Get("code")
+		if e.Get("type").Exists() || e.Get("param").Exists() || (code.Exists() && code.Type != gjson.Number) {
+			return geminiProtocolMismatch()
+		}
+		if code.Type == gjson.Number || e.Get("status").Type == gjson.String || e.Get("message").Type == gjson.String {
+			return nil
+		}
+		return geminiProtocolMismatch()
+	}
+	if v.Get("candidates").IsArray() || v.Get("usageMetadata").IsObject() || v.Get("promptFeedback").IsObject() || v.Get("totalTokens").Type == gjson.Number {
 		return nil
 	}
 	// Some providers send identity metadata before content.

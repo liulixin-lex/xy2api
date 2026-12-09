@@ -4185,6 +4185,15 @@ func cleanToolSchema(schema any) any {
 	case map[string]any:
 		cleaned := make(map[string]any)
 		for key, value := range v {
+			// Property names are user data, including names like "$ref" and "minLength".
+			if properties, ok := value.(map[string]any); key == "properties" && ok {
+				children := make(map[string]any, len(properties))
+				for name, child := range properties {
+					children[name] = cleanToolSchema(child)
+				}
+				cleaned[key] = children
+				continue
+			}
 			// 跳过不支持的字段
 			if key == "$schema" || key == "$id" || key == "$ref" ||
 				key == "$defs" || key == "definitions" ||

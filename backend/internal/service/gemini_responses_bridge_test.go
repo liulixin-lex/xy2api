@@ -319,6 +319,28 @@ func TestGeminiProtocolAcceptsArrayFallback(t *testing.T) {
 	}
 }
 
+func TestGeminiProtocolErrorEnvelopes(t *testing.T) {
+	require.NoError(t, validateGeminiResponseProtocol([]byte(`{"error":{"code":503,"message":"busy","status":"UNAVAILABLE"}}`)))
+	require.NoError(t, validateGeminiResponseProtocol([]byte(`{"error":{"message":"busy"}}`)))
+	for _, raw := range []string{
+		`{"error":{"message":"busy","type":"server_error","code":null,"param":null}}`,
+		`{"error":{"message":"bad model","code":"model_not_found"}}`,
+		`{"error":{}}`,
+		`{"response":{"candidates":[]}} trailing`,
+	} {
+		require.Error(t, validateGeminiResponseProtocol([]byte(raw)))
+	}
+}
+
+func TestGeminiToolSchemaPreservesReservedPropertyNames(t *testing.T) {
+	body := []byte(`{"messages":[],"tools":[{"name":"edit","input_schema":{"type":"object","properties":{"$ref":{"type":"string"},"options":{"type":"object","properties":{"minLength":{"type":"integer"}}}},"required":["$ref","options"]}}]}`)
+	wire, err := buildGeminiAPIKeyCompatRequest(body, "gemini-4-neon", apicompat.ConversionOptions{})
+	require.NoError(t, err)
+	properties := gjson.GetBytes(wire, "tools.0.functionDeclarations.0.parameters.properties")
+	require.Equal(t, "STRING", properties.Get("$ref.type").String())
+	require.Equal(t, "INTEGER", properties.Get("options.properties.minLength.type").String())
+}
+
 func TestGeminiResponsesProtocolAdminWrites(t *testing.T) {
 	ctx := context.Background()
 	account := geminiPolicyFixtureAccount()
