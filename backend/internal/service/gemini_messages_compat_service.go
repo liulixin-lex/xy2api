@@ -488,7 +488,7 @@ func (s *GeminiMessagesCompatService) validateUpstreamBaseURL(raw string) (strin
 	}
 	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
 	if host == "anthropic.com" || strings.HasSuffix(host, ".anthropic.com") {
-		return "", errors.New("Gemini credentials require a Gemini upstream endpoint")
+		return "", errors.New("gemini credentials require a Gemini upstream endpoint")
 	}
 	if s.cfg != nil && !s.cfg.Security.URLAllowlist.Enabled {
 		normalized, err := urlvalidator.ValidateURLFormat(raw, s.cfg.Security.URLAllowlist.AllowInsecureHTTP)

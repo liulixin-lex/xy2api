@@ -345,3 +345,37 @@ func TestGeminiNeonDocumentedCapabilities(t *testing.T) {
 	require.Equal(t, "object", gjson.GetBytes(wire, "generationConfig.responseJsonSchema.type").String())
 	require.True(t, geminiCompatCapabilities("gemini-4-neon").ToolResponseMedia)
 }
+
+func TestGeminiResponsesCustomToolRoundTrip(t *testing.T) {
+	for _, stream := range []bool{false, true} {
+		t.Run(fmt.Sprintf("stream=%t", stream), func(t *testing.T) {
+			part := `{"candidates":[{"content":{"parts":[{"functionCall":{"id":"patch1","name":"apply_patch","args":{"input":"*** Begin Patch\n*** End Patch"}},"thoughtSignature":"sig"}]},"finishReason":"STOP"}]}`
+			ct := "application/json"
+			if stream {
+				part, ct = "data: "+part+"\n\n", "text/event-stream"
+			}
+			up := &queuedHTTPUpstreamStub{responses: []*http.Response{geminiTestReply(ct, part)}}
+			svc := &GeminiMessagesCompatService{cfg: &config.Config{}, httpUpstream: up}
+			body := []byte(fmt.Sprintf(`{"model":"gemini-4-neon","stream":%t,"input":"patch","tools":[{"type":"custom","name":"apply_patch","format":{"type":"text"}}]}`, stream))
+			c, rec := newAntigravityCompatContext(http.MethodPost, "/v1/responses", body)
+			_, err := svc.ForwardAsResponses(c.Request.Context(), c, geminiPolicyFixtureAccount(), body)
+			require.NoError(t, err, rec.Body.String())
+			require.Equal(t, "apply_patch", gjson.GetBytes(up.requestBodies[0], "tools.0.functionDeclarations.0.name").String())
+			var item gjson.Result
+			if stream {
+				for _, line := range strings.Split(rec.Body.String(), "\n") {
+					frame := gjson.Parse(strings.TrimPrefix(line, "data: "))
+					if frame.Get("type").String() == "response.output_item.done" {
+						item = frame.Get("item")
+					}
+				}
+			} else {
+				item = gjson.Get(rec.Body.String(), "output.0")
+			}
+			require.Equal(t, "custom_tool_call", item.Get("type").String())
+			require.Equal(t, "patch1", item.Get("call_id").String())
+			require.Equal(t, "*** Begin Patch\n*** End Patch", item.Get("input").String())
+			require.Equal(t, "sig", item.Get("thought_signature").String())
+		})
+	}
+}

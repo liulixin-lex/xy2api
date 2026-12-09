@@ -18,6 +18,32 @@ func marshalEvent(t *testing.T, e ResponsesStreamEvent) map[string]any {
 	return m
 }
 
+func TestResponsesToolThoughtSignatureWire(t *testing.T) {
+	for _, kind := range []string{"function_call", "custom_tool_call", "tool_search_call"} {
+		t.Run(kind, func(t *testing.T) {
+			for _, signature := range []string{"", "gemini-signature"} {
+				item := ResponsesOutput{Type: kind, ID: "item_1", CallID: "call_1", Name: "tool", Arguments: `{}`, ThoughtSignature: signature}
+				wire, err := json.Marshal(item)
+				require.NoError(t, err)
+				var decoded map[string]any
+				require.NoError(t, json.Unmarshal(wire, &decoded))
+				items := []map[string]any{decoded}
+				for _, eventType := range []string{"response.output_item.added", "response.output_item.done"} {
+					event := marshalEvent(t, ResponsesStreamEvent{Type: eventType, Item: &item})
+					items = append(items, event["item"].(map[string]any))
+				}
+				for _, output := range items {
+					if signature == "" {
+						require.NotContains(t, output, "thought_signature")
+					} else {
+						require.Equal(t, signature, output["thought_signature"])
+					}
+				}
+			}
+		})
+	}
+}
+
 // TestWire_IndexFieldsPresentAtZero guards the omitempty trap: output_index/
 // content_index/summary_index must serialize even when 0.
 func TestWire_IndexFieldsPresentAtZero(t *testing.T) {

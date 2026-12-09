@@ -541,6 +541,9 @@ func (o ResponsesOutput) MarshalJSON() ([]byte, error) {
 	if len(o.EncryptedFunctionArgs) > 0 {
 		m["encrypted_function_args"] = o.EncryptedFunctionArgs
 	}
+	if o.ThoughtSignature != "" {
+		m["thought_signature"] = o.ThoughtSignature
+	}
 	return json.Marshal(m)
 }
 

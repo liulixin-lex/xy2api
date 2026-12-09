@@ -574,8 +574,5 @@ func geminiSchemaNeedsJSONCarrier(schema gjson.Result) bool {
 			return true
 		}
 	}
-	if geminiSchemaNeedsJSONCarrier(schema.Get("items")) {
-		return true
-	}
-	return false
+	return geminiSchemaNeedsJSONCarrier(schema.Get("items"))
 }

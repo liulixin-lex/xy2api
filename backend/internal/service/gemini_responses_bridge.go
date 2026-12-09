@@ -38,7 +38,7 @@ func geminiMessagesOutputProtocol(c *gin.Context) string {
 
 func (s *GeminiMessagesCompatService) ForwardAsResponses(ctx context.Context, c *gin.Context, account *Account, body []byte) (*ForwardResult, error) {
 	if err := validateGeminiResponsesProtocol(account); err != nil {
-		return nil, err
+		return nil, &apicompat.UnsupportedConversionError{Field: "upstream_protocol", Reason: "invalid Gemini Responses protocol configuration"}
 	}
 	if protocol := account.GetCredential("gemini_responses_protocol"); protocol != "" && protocol != "gemini" {
 		return nil, &apicompat.UnsupportedConversionError{Field: "upstream_protocol", Reason: "unsupported Gemini Responses protocol or relay URL"}
@@ -158,15 +158,15 @@ func (o *geminiResponsesOutput) writeEvent(c *gin.Context, event string, payload
 		o.signatures[parsed.ContentBlock.ID] = parsed.ContentBlock.Signature
 	}
 	for _, frame := range apicompat.AnthropicEventToResponsesEventsWithBridgeOptions(&parsed, o.stream, o.options) {
-		if frame.Item != nil {
-			frame.Item.ThoughtSignature = o.signatures[frame.Item.CallID]
-		}
-		if frame.Response != nil {
-			for i := range frame.Response.Output {
-				frame.Response.Output[i].ThoughtSignature = o.signatures[frame.Response.Output[i].CallID]
-			}
-		}
 		for _, restored := range o.tools.Restore(frame) {
+			if restored.Item != nil {
+				restored.Item.ThoughtSignature = o.signatures[restored.Item.CallID]
+			}
+			if restored.Response != nil {
+				for i := range restored.Response.Output {
+					restored.Response.Output[i].ThoughtSignature = o.signatures[restored.Response.Output[i].CallID]
+				}
+			}
 			sse, err := apicompat.ResponsesEventToSSE(restored)
 			if err == nil {
 				_, err = writeConvertedResponsesFrame(c, sse)

@@ -78,7 +78,7 @@ func recordGeminiDispatch(c *gin.Context, account *Account, req *http.Request) {
 		}
 	}
 	c.Set(geminiDispatchKey, d)
-	logger.L().Info("gemini_upstream_dispatch", zap.Int64("account_id", d.AccountID), zap.String("upstream_protocol", d.Protocol), zap.String("upstream_method", d.Method), zap.String("upstream_path", d.Path), zap.Int("attempt", d.Attempt))
+	logger.FromContext(req.Context()).Info("gemini_upstream_dispatch", zap.Int64("account_id", d.AccountID), zap.String("upstream_protocol", d.Protocol), zap.String("upstream_method", d.Method), zap.String("upstream_path", d.Path), zap.Int("attempt", d.Attempt))
 }
 
 func validateGeminiResponsesProtocol(account *Account) error {
