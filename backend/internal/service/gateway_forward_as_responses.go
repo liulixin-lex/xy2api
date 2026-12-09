@@ -38,6 +38,9 @@ func (s *GatewayService) ForwardAsResponses(
 	body []byte,
 	parsed *ParsedRequest,
 ) (result *ForwardResult, err error) {
+	if account != nil && account.Platform == PlatformGemini && (!account.GeminiResponsesUsesAnthropic() || IsOpenAIResponsesCompactPath(c) || IsOpenAIResponsesInputTokensRequestPath(c)) {
+		return nil, &apicompat.UnsupportedConversionError{Field: "upstream_protocol", Reason: "Gemini account requires the Gemini Responses adapter"}
+	}
 	if err := validateProviderResourceBridge(c, body); err != nil {
 		return nil, err
 	}
@@ -189,6 +192,9 @@ func (s *GatewayService) ForwardAsResponses(
 	// 11. Send request
 	resilience.StateFrom(ctx).SetAttemptProfile(profile)
 	resilience.StateFrom(ctx).ObserveAttemptStart()
+	if account.Platform == PlatformGemini {
+		recordGeminiDispatch(c, account, upstreamReq)
+	}
 	resp, err := s.httpUpstream.DoWithTLS(upstreamReq, proxyURL, account.ID, account.Concurrency, s.tlsFPProfileService.ResolveTLSProfile(account))
 	if err != nil {
 		if resp != nil && resp.Body != nil {

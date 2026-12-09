@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
+	"github.com/liulixin-lex/xy2api/internal/pkg/apicompat"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
 )
 
@@ -166,9 +167,12 @@ func finishOpaqueAttemptDispatch(ctx context.Context, c *gin.Context, result *Fo
 		clientGone = true
 	}
 	var res opaquestate.DispatchResult
+	var conversion *apicompat.UpstreamConversionError
 	switch {
 	case clientGone:
 		res.Outcome = opaquestate.OutcomeCanceled
+	case errors.As(err, &conversion):
+		res.Outcome = opaquestate.OutcomeUnknown
 	case err != nil || result == nil:
 		return
 	case stream.terminal:

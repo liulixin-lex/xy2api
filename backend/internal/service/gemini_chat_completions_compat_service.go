@@ -19,6 +19,7 @@ import (
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/liulixin-lex/xy2api/internal/util/responseheaders"
+	"github.com/tidwall/gjson"
 )
 
 // ForwardAsChatCompletions serves OpenAI Chat Completions clients through
@@ -35,6 +36,7 @@ func (s *GeminiMessagesCompatService) ForwardAsChatCompletions(
 	opaqueStream := &opaqueStreamFacts{}
 	ctx = context.WithValue(ctx, opaqueStreamFactsKey{}, opaqueStream)
 	defer func() { finishOpaqueAttemptDispatch(ctx, c, opaqueResult, opaqueErr, *opaqueStream) }()
+	beginUpstreamResponseModelObservation(c)
 	startTime := time.Now()
 
 	var ccReq apicompat.ChatCompletionsRequest
@@ -57,9 +59,7 @@ func (s *GeminiMessagesCompatService) ForwardAsChatCompletions(
 			return apicompat.ChatCompletionsToResponsesWithOptions(req, opts)
 		}
 	}
-	if geminiBridgePolicyFrom(ctx).provenance {
-		ccReq.ReadGeminiToolSignatures(body)
-	}
+	ccReq.ReadGeminiToolSignatures(body)
 	responsesReq, err := convertChat(&ccReq)
 	if err != nil {
 		var conversion *apicompat.UnsupportedConversionError
@@ -146,6 +146,7 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 		mappedModel = account.GetMappedModel(req.Model)
 	}
 
+	claudeBody = s.restoreToolSignatures(ctx, c, account, mappedModel, claudeBody)
 	policy := geminiBridgePolicyFrom(ctx)
 	var bridgeChanges geminiBridgeChanges
 	var changes *geminiBridgeChanges
@@ -215,6 +216,7 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 		attemptStart := time.Now()
 		resilience.StateFrom(ctx).SetAttemptProfile(resilience.AttemptProfile{AccountID: account.ID, AttemptStart: attemptStart})
 		attemptGuard.observeDispatch(attemptStart)
+		recordGeminiDispatch(c, account, upstreamReq)
 		resp, err = s.httpUpstream.Do(upstreamReq, proxyURL, account.ID, account.Concurrency)
 		if err != nil {
 			return nil, s.handleUpstreamTransportError(ctx, c, account, err)
@@ -355,6 +357,7 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 			return nil, s.writeChatCompletionsError(c, http.StatusBadGateway, "upstream_error", MarkOpsGatewayTerminalError(c, "Failed to read upstream stream"))
 		}
 		collectedBytes, _ := json.Marshal(collected)
+		upstreamResponseModelObserverFromContext(c).ObserveGemini(collectedBytes)
 		geminiAttemptOf(resp).observeFacts(collectedBytes, "sse")
 		chatResp, usageObj2, err := geminiResponseToChatCompletions(collected, originalModel, collectedBytes, usageObj, geminiCompatConversionOptions(ctx))
 		if err != nil {
@@ -365,6 +368,7 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 				usageObj2 = usageObj
 			}
 		} else {
+			rememberGeminiChatToolSignatures(c, chatResp)
 			c.JSON(http.StatusOK, chatResp)
 		}
 		usage = usageObj2
@@ -396,19 +400,21 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 	}
 
 	return &ForwardResult{
-		RequestID:        requestID,
-		UpstreamHeaders:  resp.Header,
-		Usage:            *usage,
-		Model:            originalModel,
-		UpstreamModel:    mappedModel,
-		Stream:           clientStream,
-		Duration:         time.Since(startTime),
-		FirstTokenMs:     firstTokenMs,
-		ReasoningEffort:  reasoningEffort,
-		ImageCount:       imageCount,
-		ImageSize:        imageSize,
-		ImageInputSize:   imageInputSize,
-		ClientDisconnect: false,
+		RequestID:                     requestID,
+		UpstreamHeaders:               resp.Header,
+		Usage:                         *usage,
+		UpstreamResponseModel:         observedUpstreamResponseModel(c),
+		UpstreamResponseModelConflict: observedUpstreamResponseModelConflict(c),
+		Model:                         originalModel,
+		UpstreamModel:                 mappedModel,
+		Stream:                        clientStream,
+		Duration:                      time.Since(startTime),
+		FirstTokenMs:                  firstTokenMs,
+		ReasoningEffort:               reasoningEffort,
+		ImageCount:                    imageCount,
+		ImageSize:                     imageSize,
+		ImageInputSize:                imageInputSize,
+		ClientDisconnect:              false,
 	}, responseErr
 }
 
@@ -580,9 +586,19 @@ func (s *GeminiMessagesCompatService) handleChatCompletionsNonStreamingResponseF
 		}
 	}
 
+	observer := upstreamResponseModelObserverFromContext(c)
+	if observer == nil {
+		observer = beginUpstreamResponseModelObservation(c)
+	}
+	observer.ObserveGemini(respBody)
 	var geminiResp map[string]any
-	if err := json.Unmarshal(respBody, &geminiResp); err != nil {
+	if err := decodeOpenAIJSONUseNumber(respBody, &geminiResp); err != nil {
 		return nil, s.writeChatCompletionsError(c, http.StatusBadGateway, "upstream_error", MarkOpsGatewayTerminalError(c, "Failed to parse upstream response"))
+	}
+
+	if err := validateGeminiResponseProtocol(respBody); err != nil {
+		writeGeminiCompatConversionError(c, resp, PreOutputProtocolChat, err)
+		return nil, err
 	}
 
 	chatResp, usage, err := geminiResponseToChatCompletions(geminiResp, originalModel, respBody, nil, geminiCompatResponseOptions(c))
@@ -592,6 +608,7 @@ func (s *GeminiMessagesCompatService) handleChatCompletionsNonStreamingResponseF
 	}
 
 	responseheaders.WriteFilteredHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
+	rememberGeminiChatToolSignatures(c, chatResp)
 	c.JSON(http.StatusOK, chatResp)
 	return usage, nil
 }
@@ -630,6 +647,14 @@ func geminiResponseToChatCompletions(
 	}
 	responsesResp := apicompat.AnthropicToResponsesResponse(&anthropicResp)
 	chat := apicompat.ResponsesToChatCompletions(responsesResp, originalModel)
+	for i := range chat.Choices[0].Message.ToolCalls {
+		call := &chat.Choices[0].Message.ToolCalls[i]
+		for _, block := range anthropicResp.Content {
+			if block.Type == "tool_use" && block.ID == call.ID && block.Signature != "" {
+				call.ExtraContent = geminiChatSignatureExtension(map[string]any{"thoughtSignature": block.Signature})
+			}
+		}
+	}
 	reason, err := projectGeminiCompatTerminal(geminiResp, "chat", len(chat.Choices[0].Message.ToolCalls) > 0, opts...)
 	if err != nil {
 		return nil, usage, err
@@ -652,6 +677,10 @@ func (s *GeminiMessagesCompatService) handleChatCompletionsStreamingResponseFrom
 		var syntaxError *json.SyntaxError
 		if errors.As(err, &syntaxError) {
 			return nil, s.writeChatCompletionsError(c, http.StatusBadGateway, "upstream_error", MarkOpsGatewayTerminalError(c, "Failed to parse upstream response"))
+		}
+		var conversion *apicompat.UpstreamConversionError
+		if errors.As(err, &conversion) {
+			writeGeminiCompatConversionError(c, resp, PreOutputProtocolChat, err)
 		}
 		return nil, err
 	}
@@ -697,7 +726,14 @@ func (s *GeminiMessagesCompatService) handleChatCompletionsStreamingResponseFrom
 	var terminalResponse map[string]any
 	sawToolUse := false
 
+	signatures := make(map[string]json.RawMessage)
 	writeChatChunk := func(chunk apicompat.ChatCompletionsChunk) bool {
+		for i := range chunk.Choices {
+			for j := range chunk.Choices[i].Delta.ToolCalls {
+				call := &chunk.Choices[i].Delta.ToolCalls[j]
+				call.ExtraContent = signatures[call.ID]
+			}
+		}
 		sse, err := apicompat.ChatChunkToSSE(chunk)
 		if err != nil {
 			return false
@@ -752,9 +788,6 @@ func (s *GeminiMessagesCompatService) handleChatCompletionsStreamingResponseFrom
 			},
 		})
 	}
-	if geminiStreamMayWrite(resp) && startMessage() {
-		return &geminiStreamResult{usage: &usage, firstTokenMs: firstTokenMs}, ccState.Err()
-	}
 
 	nextBlockIndex := 0
 	openBlockIndex := -1
@@ -763,6 +796,8 @@ func (s *GeminiMessagesCompatService) handleChatCompletionsStreamingResponseFrom
 	seenThinking := ""
 	openToolIndex := -1
 	openToolName := ""
+	openToolID := ""
+	openToolSignature := ""
 	seenToolJSON := ""
 	var toolArguments []string
 
@@ -792,13 +827,13 @@ func (s *GeminiMessagesCompatService) handleChatCompletionsStreamingResponseFrom
 		line, err := reader.ReadString('\n')
 		if len(line) > 0 {
 			trimmed := strings.TrimRight(line, "\r\n")
+			if geminiForeignSSELine(trimmed) {
+				return nil, geminiProtocolMismatch()
+			}
 			if strings.HasPrefix(trimmed, "data:") {
 				payload := strings.TrimSpace(strings.TrimPrefix(trimmed, "data:"))
 				if guardErr := observeGeminiStream(resp, []byte(payload)); guardErr != nil {
 					return nil, guardErr
-				}
-				if geminiStreamMayWrite(resp) && startMessage() {
-					return &geminiStreamResult{usage: &usage, firstTokenMs: firstTokenMs}, ccState.Err()
 				}
 				if payload != "" && payload != "[DONE]" {
 					rawBytes := []byte(payload)
@@ -809,7 +844,15 @@ func (s *GeminiMessagesCompatService) handleChatCompletionsStreamingResponseFrom
 					}
 
 					var geminiResp map[string]any
-					if err := json.Unmarshal(rawBytes, &geminiResp); err == nil {
+					if err := decodeOpenAIJSONUseNumber(rawBytes, &geminiResp); err == nil {
+						observer := upstreamResponseModelObserverFromContext(c)
+						if observer == nil {
+							observer = beginUpstreamResponseModelObservation(c)
+						}
+						if geminiStreamMayWrite(resp) && startMessage() {
+							return &geminiStreamResult{usage: &usage, firstTokenMs: firstTokenMs}, ccState.Err()
+						}
+						observer.ObserveGemini(rawBytes)
 						if firstChunk && geminiStreamMayWrite(resp) {
 							firstChunk = false
 							ms := int(time.Since(startTime).Milliseconds())
@@ -829,7 +872,7 @@ func (s *GeminiMessagesCompatService) handleChatCompletionsStreamingResponseFrom
 							terminalResponse = geminiResp
 						}
 
-						for _, part := range extractGeminiParts(geminiResp) {
+						for partIndex, part := range extractGeminiParts(geminiResp) {
 							if text, ok := part["text"].(string); ok && text != "" {
 								if openToolIndex >= 0 {
 									if closeOpenTool() {
@@ -887,7 +930,8 @@ func (s *GeminiMessagesCompatService) handleChatCompletionsStreamingResponseFrom
 								if closeOpenBlock() {
 									return &geminiStreamResult{usage: &usage, firstTokenMs: firstTokenMs}, ccState.Err()
 								}
-								if openToolIndex >= 0 && openToolName != name {
+								callID, _ := fc["id"].(string)
+								if openToolIndex >= 0 && (openToolName != name || (callID != "" && callID != openToolID) || (callID == "" && (partIndex > 0 || json.Valid([]byte(seenToolJSON))))) {
 									if closeOpenTool() {
 										return &geminiStreamResult{usage: &usage, firstTokenMs: firstTokenMs}, ccState.Err()
 									}
@@ -897,13 +941,19 @@ func (s *GeminiMessagesCompatService) handleChatCompletionsStreamingResponseFrom
 									nextBlockIndex++
 									openToolIndex = idx
 									openToolName = name
+									openToolID = callID
+									if openToolID == "" {
+										openToolID = "toolu_" + randomHex(8)
+									}
 									sawToolUse = true
+									signatures[openToolID] = geminiChatSignatureExtension(part)
+									openToolSignature, _ = part["thoughtSignature"].(string)
 									if emitAnthropicEvent(&apicompat.AnthropicStreamEvent{
 										Type:  "content_block_start",
 										Index: &idx,
 										ContentBlock: &apicompat.AnthropicContentBlock{
 											Type:  "tool_use",
-											ID:    "toolu_" + randomHex(8),
+											ID:    openToolID,
 											Name:  name,
 											Input: json.RawMessage(`{}`),
 										},
@@ -915,6 +965,10 @@ func (s *GeminiMessagesCompatService) handleChatCompletionsStreamingResponseFrom
 								argsJSONText := geminiFunctionCallArguments(fc)
 								delta, newSeen := computeGeminiTextDelta(seenToolJSON, argsJSONText)
 								seenToolJSON = newSeen
+								if signature, _ := part["thoughtSignature"].(string); signature != "" {
+									openToolSignature = signature
+								}
+								rememberGeminiToolSignature(c, openToolID, openToolName, seenToolJSON, openToolSignature)
 								if delta != "" {
 									if emitAnthropicEvent(&apicompat.AnthropicStreamEvent{
 										Type: "content_block_delta",
@@ -1134,4 +1188,13 @@ func (s *GeminiMessagesCompatService) writeChatCompletionsErrorResponse(c *gin.C
 			"message": message,
 		},
 	})
+}
+
+func rememberGeminiChatToolSignatures(c *gin.Context, response *apicompat.ChatCompletionsResponse) {
+	for _, choice := range response.Choices {
+		for _, call := range choice.Message.ToolCalls {
+			signature := gjson.GetBytes(call.ExtraContent, "google.thought_signature").String()
+			rememberGeminiToolSignature(c, call.ID, call.Function.Name, call.Function.Arguments, signature)
+		}
+	}
 }

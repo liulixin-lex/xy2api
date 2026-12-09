@@ -184,6 +184,16 @@ func RegisterGatewayRoutes(
 				h.OpenAIGateway.BackgroundResource(c)
 				return
 			}
+			if getGroupPlatform(c) == service.PlatformGemini {
+				service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
+				c.AbortWithStatusJSON(http.StatusNotFound, gin.H{
+					"error": gin.H{
+						"type":    "not_found_error",
+						"message": "Responses compact and input token counting are not supported for Gemini accounts",
+					},
+				})
+				return
+			}
 			if service.IsOpenAIResponsesInputTokensRequestPath(c) && isOpenAIResponsesCompatibleGatewayPlatform(c) {
 				h.OpenAIGateway.ResponsesInputTokens(c)
 				return

@@ -199,6 +199,24 @@ async function openCodexImportStep(toggleClicks = 0) {
 }
 
 describe('CreateAccountModal OpenAI long-context billing', () => {
+  it('defaults Gemini Responses to native and sends the selected relay protocol', async () => {
+    const wrapper = mountModal()
+    await wrapper.get('[data-pf="gemini"]').trigger('click')
+    await selectButtonByText(wrapper, 'admin.accounts.gemini.accountType.apiKeyTitle')
+    const protocol = wrapper.get('#create-gemini-responses-protocol')
+    expect((protocol.element as HTMLSelectElement).value).toBe('gemini')
+    await protocol.setValue('anthropic')
+    await wrapper.get('[data-testid="create-access-address"] input').setValue('https://relay.example')
+    await wrapper.get('form#create-account-form input[type="text"]').setValue('Gemini relay')
+    await wrapper.get('form#create-account-form input[type="password"]').setValue('fixture')
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(createAccountMock.mock.calls[0]?.[0]?.credentials).toMatchObject({
+      base_url: 'https://relay.example', gemini_responses_protocol: 'anthropic'
+    })
+    wrapper.unmount()
+  })
+
   it('keeps account editing free of scheduling scope and failure-domain settings', async () => {
     const wrapper = mountModal()
     await flushPromises()

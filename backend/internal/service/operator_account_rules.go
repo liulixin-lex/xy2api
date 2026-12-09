@@ -12,7 +12,7 @@ import (
 )
 
 var OperatorAddressKeys = []string{"credentials.base_url", "credentials.api_base_urls", "extra.custom_base_url", "extra.custom_base_url_enabled"}
-var OperatorNetworkIdentityKeys = []string{"credentials.base_url", "credentials.api_base_urls", "extra.custom_base_url", "extra.custom_base_url_enabled", "proxy_id", "type", "platform", "credentials.api_protocol", "credentials.account_mode", "credentials.aws_region"}
+var OperatorNetworkIdentityKeys = []string{"credentials.base_url", "credentials.api_base_urls", "extra.custom_base_url", "extra.custom_base_url_enabled", "proxy_id", "type", "platform", "credentials.api_protocol", "credentials.gemini_responses_protocol", "credentials.account_mode", "credentials.aws_region"}
 var OperatorRefreshableTypes = []string{"oauth", "setup-token", "service_account"}
 var OperatorAccountBillingExtraKeys = []string{"cache_ttl_override_enabled", "cache_ttl_override_target", "openai_long_context_billing_enabled"}
 var operatorAWSRegion = regexp.MustCompile(`^[a-z]{2}(-[a-z]+)+-[0-9]+$`)

@@ -60,7 +60,7 @@ func responsesToAnthropicRequest(req *ResponsesRequest, preserveThinking bool, o
 	if err != nil {
 		return nil, err
 	}
-	restoreBridgeAnthropicHistory(messages, restore)
+	restoreBridgeAnthropicHistory(messages, restore, opts)
 	out.Messages = messages
 	if len(system) > 0 {
 		out.System = system
@@ -143,7 +143,7 @@ func convertResponsesInputToAnthropicWithOptions(instructions string, inputRaw j
 			}
 			block := AnthropicContentBlock{
 				Type:      "tool_use",
-				ID:        fromResponsesCallIDToAnthropic(item.CallID),
+				ID:        responsesCallIDForTarget(item.CallID, opts),
 				Name:      item.Name,
 				Input:     input,
 				Signature: geminiToolSignatures[itemIndex],
@@ -163,7 +163,7 @@ func convertResponsesInputToAnthropicWithOptions(instructions string, inputRaw j
 			}
 			block := AnthropicContentBlock{
 				Type:      "tool_result",
-				ToolUseID: fromResponsesCallIDToAnthropic(item.CallID),
+				ToolUseID: responsesCallIDForTarget(item.CallID, opts),
 				Content:   contentJSON,
 			}
 			block.CacheControl = responsesToolOutputCacheControl(item)
@@ -695,4 +695,11 @@ func convertResponsesToAnthropicToolChoice(raw json.RawMessage) (json.RawMessage
 	}
 
 	return raw, nil
+}
+
+func responsesCallIDForTarget(id string, opts *ConversionOptions) string {
+	if opts != nil && opts.geminiCallIDs {
+		return id
+	}
+	return fromResponsesCallIDToAnthropic(id)
 }

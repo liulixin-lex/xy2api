@@ -15,6 +15,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/liulixin-lex/xy2api/internal/pkg/apicompat"
 	"github.com/liulixin-lex/xy2api/internal/pkg/ctxkey"
+	"github.com/liulixin-lex/xy2api/internal/pkg/googleapi"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/liulixin-lex/xy2api/internal/util/responseheaders"
@@ -541,7 +542,7 @@ func writeTargetProtocolError(c *gin.Context, protocol string, status int, errTy
 		return false, false, false
 	}
 	switch protocol {
-	case PreOutputProtocolChat, PreOutputProtocolAnthropic, PreOutputProtocolResponses:
+	case PreOutputProtocolChat, PreOutputProtocolAnthropic, PreOutputProtocolResponses, PreOutputProtocolGemini:
 	default:
 		return false, false, false
 	}
@@ -572,6 +573,9 @@ func writeTargetProtocolError(c *gin.Context, protocol string, status int, errTy
 		errorBody["param"] = param
 	} else if notice {
 		errorBody["param"] = nil
+	}
+	if protocol == PreOutputProtocolGemini {
+		errorBody = gin.H{"code": status, "message": message, "status": googleapi.HTTPStatusToGoogleStatus(status)}
 	}
 	payload := gin.H{"error": errorBody}
 	if protocol == PreOutputProtocolAnthropic {

@@ -41,7 +41,10 @@ func buildGeminiAPIKeyCompatRequestWithPolicy(claudeBody []byte, mappedModel str
 		return nil, err
 	}
 	capabilities := geminiCompatCapabilities(mappedModel)
-	body, err := policy.convert(history, geminiContentOptions{URLImages: true, ToolResponseMedia: capabilities.ToolResponseMedia}, changes)
+	if !capabilities.JSONMIME && !capabilities.Budget && len(capabilities.ThinkingLevels) == 0 {
+		recordGeminiConversion(opts, "model.capabilities", "unknown")
+	}
+	body, err := policy.convert(history, geminiContentOptions{URLImages: true, ToolResponseMedia: capabilities.ToolResponseMedia, conversion: opts}, changes)
 	if err != nil {
 		return nil, err
 	}
@@ -89,6 +92,7 @@ func buildGeminiAPIKeyCompatRequestWithPolicy(claudeBody []byte, mappedModel str
 // geminiContentOptions enables API-key-only content mappings in the shared
 // Claude→Gemini converter. Other transports retain the ID-free wire format.
 type geminiContentOptions struct {
+	conversion        apicompat.ConversionOptions
 	URLImages         bool
 	ToolResponseMedia bool
 	noSentinel        bool
@@ -186,6 +190,9 @@ func geminiCompatCapabilities(model string) GeminiCompatCapabilities {
 		return GeminiCompatCapabilities{ToolResponseMedia: true, ThinkingLevels: []string{"low", "medium", "high"}, Budget: true, JSONMIME: true, JSONSchema: true}
 	case "gemini-3-flash", "gemini-3-flash-preview", "gemini-3.5-flash":
 		return GeminiCompatCapabilities{ToolResponseMedia: true, ThinkingLevels: []string{"minimal", "low", "medium", "high"}, Budget: true, JSONMIME: true, JSONSchema: true}
+	case "gemini-4-neon":
+		// https://aistudio.google.com/docs/models/gemini-4-neon
+		return GeminiCompatCapabilities{ToolResponseMedia: true, ThinkingLevels: []string{"low", "medium", "high", "xhigh"}, JSONMIME: true, JSONSchema: true}
 	case "gemini-3.8-flash":
 		// Production model; the repository only confirms low/medium/high levels
 		// (antigravity_gemini_thinking_variant.go), so minimal is not listed.
@@ -493,4 +500,79 @@ func visitGeminiSchemaChildren(schema map[string]any, visit func(any, string)) {
 	for _, keyword := range []string{"additionalProperties", "propertyNames", "not", "if", "then", "else", "contains"} {
 		visit(schema[keyword], "."+keyword)
 	}
+}
+
+// Use the JSON Schema carrier when the legacy Gemini Schema carrier would
+// remove constraints. It preserves local references and the associated defs.
+func preserveGeminiToolJSONSchemas(source, body []byte, opts apicompat.ConversionOptions) ([]byte, error) {
+	tools := gjson.GetBytes(source, "tools").Array()
+	declarations := gjson.GetBytes(body, "tools.0.functionDeclarations").Array()
+	declarationIndex := 0
+	for index, tool := range tools {
+		kind := tool.Get("type").String()
+		if isClaudeWebSearchToolMap(map[string]any{"type": kind}) {
+			continue
+		}
+		schema := tool.Get("input_schema")
+		if kind == "custom" && tool.Get("custom").IsObject() {
+			schema = tool.Get("custom.input_schema")
+		}
+		name := tool.Get("name").String()
+		if name == "" {
+			return nil, geminiContentError(fmt.Sprintf("tools[%d].name", index), "tool name is required")
+		}
+		match := declarationIndex
+		declarationIndex++
+		if match >= len(declarations) || declarations[match].Get("name").String() != name {
+			return nil, geminiContentError(fmt.Sprintf("tools[%d]", index), "tool cannot be represented by Gemini")
+		}
+		if !schema.Exists() {
+			continue
+		}
+		if !schema.IsObject() {
+			return nil, geminiContentError(fmt.Sprintf("tools[%d].input_schema", index), "expected a JSON Schema object")
+		}
+		if !geminiSchemaNeedsJSONCarrier(schema) {
+			continue
+		}
+		prefix := fmt.Sprintf("tools.0.functionDeclarations.%d.", match)
+		var err error
+		body, err = sjson.DeleteBytes(body, prefix+"parameters")
+		if err != nil {
+			return nil, err
+		}
+		body, err = sjson.SetRawBytes(body, prefix+"parametersJsonSchema", []byte(schema.Raw))
+		if err != nil {
+			return nil, err
+		}
+		recordGeminiConversion(opts, fmt.Sprintf("tools[%d].input_schema", index), "map")
+	}
+	return body, nil
+}
+
+func geminiSchemaNeedsJSONCarrier(schema gjson.Result) bool {
+	if !schema.IsObject() {
+		return false
+	}
+	for _, keyword := range []string{"$ref", "$defs", "$schema", "$id", "deprecated", "definitions", "additionalProperties", "patternProperties", "minLength", "maxLength", "minItems", "maxItems", "exclusiveMinimum", "exclusiveMaximum", "allOf", "anyOf", "oneOf"} {
+		if schema.Get(keyword).Exists() {
+			return true
+		}
+	}
+	if schema.Get("type").IsArray() {
+		return true
+	}
+	if schema.Get("enum").IsArray() {
+		for _, v := range schema.Get("enum").Array() {
+			if v.Type != gjson.String {
+				return true
+			}
+		}
+	}
+	for _, child := range schema.Get("properties").Map() {
+		if geminiSchemaNeedsJSONCarrier(child) {
+			return true
+		}
+	}
+	return geminiSchemaNeedsJSONCarrier(schema.Get("items"))
 }

@@ -85,16 +85,9 @@ func TestN12ExistingGeminiEntriesCarryBillingMetadata(t *testing.T) {
 			f := newHandlerCompatFixture(t)
 			f.group.Platform, f.account.Platform = service.PlatformGemini, service.PlatformGemini
 			f.account.Extra = nil
-			if entry == "responses" {
-				// The baseline Responses bridge speaks Messages even for a Gemini
-				// group backed by a compatible intermediary; preserve that routing.
-				f.response = func(uint64) string {
-					return strings.ReplaceAll(scopeAnthropicSSE, "claude-opus-4-8", "gemini-2.5-flash")
-				}
-			} else {
-				f.account.Credentials = map[string]any{"api_key": "fixture", "base_url": "https://gemini.example"}
-			}
+			f.account.Credentials = map[string]any{"api_key": "fixture", "base_url": "https://gemini.example"}
 			up := &captureUpstream{reply: func(_ int, req *http.Request, _ []byte) (*http.Response, error) {
+				require.Contains(t, req.URL.Path, "/models/gemini-2.5-flash:")
 				body := `{"candidates":[{"content":{"role":"model","parts":[{"text":"ok"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":1,"candidatesTokenCount":1,"totalTokenCount":2}}`
 				stream := strings.Contains(req.URL.Path, "streamGenerateContent")
 				if stream {
@@ -116,12 +109,8 @@ func TestN12ExistingGeminiEntriesCarryBillingMetadata(t *testing.T) {
 				f.call(entry, `{"model":"gemini-2.5-flash","input":"fixture","messages":[{"role":"user","content":"fixture"}],"max_tokens":32}`, response)
 			}
 			require.Equal(t, 200, response.Code, response.Body.String())
-			if entry == "responses" {
-				require.Len(t, f.wire, 1)
-				require.Zero(t, up.calls)
-			} else {
-				require.Equal(t, 1, up.calls)
-			}
+			require.Equal(t, 1, up.calls)
+			require.Empty(t, f.wire)
 			n12RequireBillingMetadata(t, f.usage.logs, f.usage.unbilled)
 		})
 	}

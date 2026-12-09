@@ -213,6 +213,9 @@ func responsesItemWire(item *ResponsesOutput) map[string]any {
 	if len(item.EncryptedFunctionArgs) > 0 {
 		m["encrypted_function_args"] = item.EncryptedFunctionArgs
 	}
+	if item.ThoughtSignature != "" {
+		m["thought_signature"] = item.ThoughtSignature
+	}
 	return m
 }
 

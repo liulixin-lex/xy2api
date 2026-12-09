@@ -13,7 +13,7 @@ export const REFRESHABLE_ACCOUNT_TYPES: readonly string[] = ['oauth', 'setup-tok
 /** Address keys inside `credentials`. */
 export const OPERATOR_ADDRESS_CREDENTIAL_KEYS = ['base_url', 'api_base_urls'] as const
 /** Network identity keys inside `credentials` (address keys plus protocol, mode and region). */
-export const OPERATOR_NETWORK_CREDENTIAL_KEYS = ['base_url', 'api_base_urls', 'api_protocol', 'account_mode', 'aws_region'] as const
+export const OPERATOR_NETWORK_CREDENTIAL_KEYS = ['base_url', 'api_base_urls', 'api_protocol', 'gemini_responses_protocol', 'account_mode', 'aws_region'] as const
 /** Address keys inside `extra`. */
 export const OPERATOR_ADDRESS_EXTRA_KEYS = ['custom_base_url', 'custom_base_url_enabled'] as const
 /** Billing extras: price fields under "Adjust balance". */

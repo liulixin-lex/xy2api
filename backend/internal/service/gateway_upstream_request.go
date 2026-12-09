@@ -21,6 +21,9 @@ import (
 )
 
 func (s *GatewayService) buildUpstreamRequest(ctx context.Context, c *gin.Context, account *Account, body []byte, token, tokenType, modelID string, reqStream bool, mimicClaudeCode bool) (request *http.Request, wireBody []byte, retErr error) {
+	if account.Platform == PlatformGemini && !account.GeminiResponsesUsesAnthropic() {
+		return nil, nil, fmt.Errorf("gemini account requires a native Gemini upstream")
+	}
 	recordTarget := beginAnthropicUpstreamTarget(ctx, account)
 	defer func() { recordTarget(request) }()
 	compat, compatErr := s.newAnthropicCompatPlan(ctx, c, account, modelID)

@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/liulixin-lex/xy2api/internal/config"
 	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
 )
 
 // ---------------------------------------------------------------------------
@@ -387,6 +388,11 @@ func TestGeminiForwardNative_StreamNonSSEEmptyBodyIsEmpty(t *testing.T) {
 			c, rec := newGeminiNativeTestContext(t)
 			_, err := svc.ForwardNative(context.Background(), c, geminiSignalTestAccount(),
 				"gemini-3.7-flash", "streamGenerateContent", true, geminiSignalTestRequest())
+			if name != "empty candidates" {
+				require.Error(t, err)
+				require.Equal(t, http.StatusBadGateway, rec.Code)
+				return
+			}
 			require.NoError(t, err)
 			require.Equal(t, body, rec.Body.String())
 			streamErrs := GetOpsStreamErrors(c)
@@ -463,6 +469,11 @@ func TestGeminiForwardNative_NonStreamEmptyBodyMarksEmptyResponse(t *testing.T) 
 			c, rec := newGeminiNativeTestContext(t)
 			result, err := svc.ForwardNative(context.Background(), c, geminiSignalTestAccount(),
 				"gemini-3.7-flash", "generateContent", false, geminiSignalTestRequest())
+			if name != "empty candidates" {
+				require.Error(t, err)
+				require.Equal(t, http.StatusBadGateway, rec.Code)
+				return
+			}
 			require.NoError(t, err)
 			require.NotNil(t, result)
 			require.Equal(t, body, rec.Body.String())
@@ -491,7 +502,7 @@ func TestGeminiForwardNative_CountTokensBodyLeavesNoMark(t *testing.T) {
 	require.Empty(t, upstreamErrorEventsFromContext(t, c))
 }
 
-func TestCollectGeminiSSEObserved_SeesTerminalChunkEvenWhenAggregateDropsIt(t *testing.T) {
+func TestCollectGeminiSSEObserved_PreservesTerminalSignalInAggregate(t *testing.T) {
 	var observed []string
 	collected, usage, stats, err := collectGeminiSSEObserved(strings.NewReader(geminiSignalTestProhibitedSSE), false, func(raw []byte) {
 		observed = append(observed, string(raw))
@@ -510,8 +521,8 @@ func TestCollectGeminiSSEObserved_SeesTerminalChunkEvenWhenAggregateDropsIt(t *t
 		}
 	}
 	require.True(t, hit)
-	// 聚合结果沿用"最后一个带 parts 的块"，本身不携带末块的 finishReason；检测必须逐事件进行。
+	// Both the per-frame observer and the aggregate retain the terminal signal.
 	aggregated, err := json.Marshal(collected)
 	require.NoError(t, err)
-	require.NotContains(t, string(aggregated), "PROHIBITED_CONTENT")
+	require.Equal(t, "PROHIBITED_CONTENT", gjson.GetBytes(aggregated, "candidates.0.finishReason").String())
 }

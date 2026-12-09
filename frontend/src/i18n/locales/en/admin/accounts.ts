@@ -1981,6 +1981,10 @@ export default {
           'All model requests are forwarded directly to the Gemini API without model restrictions or mappings.',
         baseUrlHint: 'Leave default for official Gemini API',
         apiKeyHint: 'Your Gemini API Key (starts with AIza)',
+        responsesProtocol: 'Responses upstream protocol',
+        responsesProtocolNative: 'Native Gemini',
+        responsesProtocolAnthropic: 'Anthropic-compatible relay',
+        responsesProtocolHint: 'Defaults to Gemini native endpoints. Select the Anthropic relay option for a third-party HTTPS relay that provides a Messages endpoint.',
         tier: {
           label: 'Account Tier',
           hint: 'Tip: The system will try to auto-detect the tier first; if auto-detection is unavailable or fails, your selected tier is used as a fallback (simulated quota).',

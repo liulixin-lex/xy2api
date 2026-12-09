@@ -41,7 +41,7 @@ func geminiObservedService(contentType, body string) *GeminiMessagesCompatServic
 
 // forwardGeminiNative runs one native Gemini request of a turn through the
 // production forwarder and returns what the client received and the turn.
-func forwardGeminiNative(t *testing.T, ctx context.Context, svc *GeminiMessagesCompatService, stream bool) string {
+func forwardGeminiNative(t *testing.T, ctx context.Context, svc *GeminiMessagesCompatService, stream bool, protocolError ...bool) string {
 	t.Helper()
 	c, rec := newGeminiNativeTestContext(t)
 	c.Request = c.Request.WithContext(ctx)
@@ -50,7 +50,12 @@ func forwardGeminiNative(t *testing.T, ctx context.Context, svc *GeminiMessagesC
 		action = "streamGenerateContent"
 	}
 	_, err := svc.ForwardNative(ctx, c, geminiSignalTestAccount(), "gemini-3.7-flash", action, stream, geminiSignalTestRequest())
-	require.NoError(t, err)
+	if len(protocolError) > 0 && protocolError[0] {
+		require.Error(t, err)
+		require.Equal(t, http.StatusBadGateway, rec.Code)
+	} else {
+		require.NoError(t, err)
+	}
 	return rec.Body.String()
 }
 
@@ -97,7 +102,7 @@ func TestOpaqueGeminiDeliveryComesFromTheReader(t *testing.T) {
 			sse(`{"candidates":[{"content":{"parts":[{"text":"a"}]},"finishReason":"STOP"}]}`, `{"error":{"code":500,"message":"x"}}`),
 			opaquestate.OutcomeUnknown, opaquestate.DeliverySemanticOutput, opaquestate.StreamStatus{}},
 		{"stream answered with json", true, "application/json", `{"candidates":[{"content":{"parts":[{"text":"a"}]},"finishReason":"STOP"}]}`,
-			opaquestate.OutcomeUnknown, opaquestate.Delivery{}, opaquestate.StreamStatus{}},
+			opaquestate.OutcomeOK, opaquestate.DeliveryCompleted, opaquestate.StreamStatus{}},
 		{"json stop", false, "application/json", `{"candidates":[{"content":{"parts":[{"text":"a"}]},"finishReason":"STOP"}]}`,
 			opaquestate.OutcomeOK, opaquestate.DeliveryCompleted, opaquestate.StreamStatus{}},
 		{"json unspecified finish", false, "application/json",
@@ -111,7 +116,7 @@ func TestOpaqueGeminiDeliveryComesFromTheReader(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, _, turn := opaqueTestTurn(t, opaquestate.PlatformGemini)
 			svc := geminiObservedService(tc.contentType, tc.body)
-			got := forwardGeminiNative(t, ctx, svc, tc.stream)
+			got := forwardGeminiNative(t, ctx, svc, tc.stream, tc.name == "json empty object" || tc.name == "json truncated")
 			require.NotEmpty(t, got, "the client receives the response as before")
 			snap := turn.OpaqueRecorder().Snapshot()
 			require.Len(t, snap.Dispatch, 1)

@@ -538,8 +538,9 @@ func setOpsError(c *gin.Context, upstreamStatusCode int, upstreamMessage, upstre
 // OpsUpstreamErrorEvent describes one upstream error attempt during a single gateway request.
 // It is stored in ops_error_logs.upstream_errors as a JSON array.
 type OpsUpstreamErrorEvent struct {
-	RejectedField string `json:"rejected_field,omitempty"`
-	Resent        bool   `json:"resent"`
+	GeminiDispatch *GeminiDispatch `json:"gemini_dispatch,omitempty"`
+	RejectedField  string          `json:"rejected_field,omitempty"`
+	Resent         bool            `json:"resent"`
 
 	resilience.TimeoutDiagnostics
 	Source           string `json:"source,omitempty"`
@@ -633,6 +634,9 @@ func appendOpsUpstreamError(c *gin.Context, ev OpsUpstreamErrorEvent) *OpsUpstre
 		ev.AtUnixMs = time.Now().UnixMilli()
 	}
 	ev.Platform = strings.TrimSpace(ev.Platform)
+	if ev.Platform == PlatformGemini {
+		ev.GeminiDispatch = CurrentGeminiDispatch(c, ev.AccountID)
+	}
 	normalizeOpsUpstreamProxyAttribution(&ev)
 	ev.UpstreamRequestID = strings.TrimSpace(ev.UpstreamRequestID)
 	ev.UpstreamResponseBody = strings.TrimSpace(ev.UpstreamResponseBody)

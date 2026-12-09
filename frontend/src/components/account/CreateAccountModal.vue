@@ -1552,6 +1552,15 @@
           />
         </div>
 
+        <div v-if="showUpstreamAddress && form.platform === 'gemini'" class="afd-row">
+          <label for="create-gemini-responses-protocol" class="input-label">{{ t('admin.accounts.gemini.responsesProtocol') }}</label>
+          <select id="create-gemini-responses-protocol" v-model="geminiResponsesProtocol" class="input">
+            <option value="gemini">{{ t('admin.accounts.gemini.responsesProtocolNative') }}</option>
+            <option value="anthropic">{{ t('admin.accounts.gemini.responsesProtocolAnthropic') }}</option>
+          </select>
+          <p class="input-hint">{{ t('admin.accounts.gemini.responsesProtocolHint') }}</p>
+        </div>
+
         <!-- Gemini API Key tier selection -->
         <div class="afd-row" v-if="form.platform === 'gemini' && isOfficialGeminiBaseUrl(apiKeyBaseUrl)">
           <label class="input-label">{{ t('admin.accounts.gemini.tier.label') }}</label>
@@ -4385,6 +4394,7 @@ const issues = useFormIssues({ root: () => formRef.value, fallback: (message) =>
 watch(() => props.show, () => issues.clear())
 const accountCategory = ref<'oauth-based' | 'apikey' | 'bedrock' | 'service_account'>('oauth-based') // UI selection for account category
 const addMethod = ref<AddMethod>('oauth') // For oauth-based: 'oauth' or 'setup-token'
+const geminiResponsesProtocol = ref<'gemini' | 'anthropic'>('gemini')
 const apiKeyBaseUrl = ref('https://api.anthropic.com')
 const apiKeyValue = ref('')
 const upstreamBillingAutoProbeEnabled = ref(true)
@@ -5605,6 +5615,7 @@ const resetForm = () => {
   apiProtocol.value = 'adaptive'
   openCodeGoProtocolRules.value = cloneOpenCodeGoProtocolRules(defaultOpenCodeProtocolRules('zen'))
   adaptiveBaseUrls.value = { chat_completions: '', anthropic: '', responses: '' }
+  geminiResponsesProtocol.value = 'gemini'
   apiKeyBaseUrl.value = 'https://api.anthropic.com'
   apiKeyValue.value = ''
   newApiWallet.value = emptyNewApiWalletDraft()
@@ -6085,6 +6096,7 @@ const handleSubmit = async () => {
     base_url: apiKeyBaseUrl.value.trim() || defaultBaseUrl,
     api_key: apiKeyValue.value.trim()
   }
+  if (form.platform === 'gemini') credentials.gemini_responses_protocol = geminiResponsesProtocol.value
   if (form.platform === 'gemini' && isOfficialGeminiBaseUrl(credentials.base_url)) {
     credentials.tier_id = geminiTierAIStudio.value
   }

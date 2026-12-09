@@ -2072,6 +2072,10 @@ export default {
         modelPassthroughDesc: '所有模型请求将直接转发至 Gemini API，不进行模型限制或映射。',
         baseUrlHint: '留空使用官方 Gemini API',
         apiKeyHint: '您的 Gemini API Key（以 AIza 开头）',
+        responsesProtocol: 'Responses 上游协议',
+        responsesProtocolNative: 'Gemini 原生',
+        responsesProtocolAnthropic: 'Anthropic 兼容中继',
+        responsesProtocolHint: '默认向 Gemini 原生端点转换。仅在第三方 HTTPS 中继提供 Messages 接口时选择 Anthropic 兼容中继。',
         tier: {
           label: '账号等级',
           hint: '提示：系统会优先尝试自动识别账号等级；若自动识别不可用或失败，则使用你选择的等级作为回退（本地模拟配额）。',
