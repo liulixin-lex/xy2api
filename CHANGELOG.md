@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-09
+
+Gemini 账号收到 `/v1/responses` 请求时，默认调用 Gemini 原生生成接口。**升级提示**：如果现有第三方中继只提供 Anthropic Messages 接口，请在 Gemini API Key 账号的「Responses 上游协议」中选择「Anthropic 兼容中继」，并填写该中继的 HTTPS 地址。使用 Gemini 原生接口的账号沿用默认设置即可。
+
+- 修复 Oh My Pi 等客户端多轮工具调用中的信息丢失。兼容转换保留调用 ID、同名并行调用、大整数参数和工具参数约束；客户端省略 Gemini 工具签名时，网关可从同一 API Key、账号和模型的缓存中恢复匹配签名。
+- 网关校验 Gemini 上游返回的 JSON 和流式事件，并记录每次生成请求实际使用的上游协议、路径及尝试序号。Gemini 分组的 Responses 压缩和输入计数子端点会返回不支持；Messages 计数使用本地估算，并通过响应头标明来源。
+- Gemini 4 Neon 的兼容转换支持思考等级、结构化输出和工具结果中的媒体。Code Assist 的多候选流按候选编号聚合，保留工具调用、结束原因和用量。
+
 - 前端第二十二轮：渠道状态（V1）看上去更平稳——零星的慢检查和失败不再在一片绿里刺眼。近 60 次记录的块全部同高（不再用 60%、35% 的矮块在绿带上啃出缺口）、更细更短（1707 宽下每块 6px、间隔 2px，约 478px，宽屏上逐步放到 7px、8px），静止时黄和红换成更柔和、与绿色明度相近的一档（仍是黄和红），最旧的一端渐隐；鼠标指向这一行、键盘聚焦或读数时换回原来的全色并撤掉渐隐，浅色下记录块以正片叠底印在行底上；详情弹窗里的整条记录仍是全色。每个服务商的名字和渠道数移进各自表头的第一格，不再单独占一行；全页没有渠道显示分组或倍率时，这两列从每块面板里去掉；渠道信息靠左、状态靠右，中间留出空档；行更紧凑，名字、模型和数字在同一基线上，表头文字对准各列内容。切换 7 / 15 / 30 天或自动刷新时，只有变了的数字做一次轻微的模糊淡入（新一档的数字到齐后一次换上，不再先闪成「—」），首次加载时列表从骨架一次淡入，减少动态效果时直接替换。手机上每个渠道三行：名字和可用率、模型和响应时间与 PING、整行宽的记录条。页面、空状态和详情弹窗的高度改用动态视口高度，手机地址栏伸缩时不再被遮住或跳动。管理端监控抽屉的记录条同样不再有矮块。只改前端，无数据库迁移。
 
 ## [0.7.2] - 2026-12-07
@@ -2680,7 +2688,8 @@ XY2API 首个独立版本：基于 Sub2API 0.1.184 的代码建立独立的仓�
 - 切换前备份数据库和 Redis；不要让新旧实例长时间同时运行迁移或后台写任务。
 - 切换步骤与兼容边界见 [品牌与迁移兼容边界](https://github.com/liulixin-lex/xy2api/blob/v0.0.1/docs/BRANDING_AND_MIGRATION_COMPATIBILITY.md)。
 
-[Unreleased]: https://github.com/liulixin-lex/xy2api/compare/v0.7.2...HEAD
+[Unreleased]: https://github.com/liulixin-lex/xy2api/compare/v0.7.3...HEAD
+[0.7.3]: https://github.com/liulixin-lex/xy2api/compare/v0.7.2...v0.7.3
 [0.7.2]: https://github.com/liulixin-lex/xy2api/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/liulixin-lex/xy2api/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/liulixin-lex/xy2api/compare/v0.6.15...v0.7.0
