@@ -30,7 +30,9 @@ func TestResponsesToolThoughtSignatureWire(t *testing.T) {
 				items := []map[string]any{decoded}
 				for _, eventType := range []string{"response.output_item.added", "response.output_item.done"} {
 					event := marshalEvent(t, ResponsesStreamEvent{Type: eventType, Item: &item})
-					items = append(items, event["item"].(map[string]any))
+					output, ok := event["item"].(map[string]any)
+					require.True(t, ok)
+					items = append(items, output)
 				}
 				for _, output := range items {
 					if signature == "" {
