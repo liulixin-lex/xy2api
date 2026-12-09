@@ -469,6 +469,9 @@ func normalizeOpenAILongContextBillingUpdateExtra(account *Account, input *Updat
 // Grok media eligibility helpers live in account_grok_media_eligibility.go.
 
 func buildAccountForCreate(input *CreateAccountInput, accountExtra map[string]any) (*Account, error) {
+	if err := validateGeminiResponsesProtocol(&Account{Platform: input.Platform, Type: input.Type, Credentials: input.Credentials}); err != nil {
+		return nil, err
+	}
 	var err error
 	accountExtra, err = prepareAnthropicCompatExtra(&Account{Platform: input.Platform, Type: input.Type, Credentials: input.Credentials, Extra: accountExtra}, nil, true)
 	if err != nil {
@@ -774,6 +777,9 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 		}
 		// Strip SSO/password residue that must never sit next to OAuth tokens.
 		account.Credentials = SanitizeStoredCredentials(account.Platform, account.Credentials)
+	}
+	if err := validateGeminiResponsesProtocol(account); err != nil {
+		return nil, err
 	}
 	// Extra 使用 map：需要区分“未提供(nil)”与“显式清空({})”。
 	// 关闭配额限制时前端会删除 quota_* 键并提交 extra:{}，此时也必须落库。
@@ -1304,6 +1310,21 @@ func (s *adminServiceImpl) BulkUpdateAccounts(ctx context.Context, input *BulkUp
 	if input.Credentials != nil {
 		input.Credentials = SanitizeStoredCredentials("", input.Credentials)
 		if err := validateNewAPIAccessCredentials(input.Credentials); err != nil {
+			return nil, err
+		}
+	}
+
+	for _, target := range cachedTargets {
+		if target == nil {
+			continue
+		}
+		candidate := *target
+		candidate.Credentials = maps.Clone(target.Credentials)
+		if candidate.Credentials == nil {
+			candidate.Credentials = map[string]any{}
+		}
+		maps.Copy(candidate.Credentials, input.Credentials)
+		if err := validateGeminiResponsesProtocol(&candidate); err != nil {
 			return nil, err
 		}
 	}

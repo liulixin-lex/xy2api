@@ -240,6 +240,19 @@ describe('EditAccountModal for operators: upstream address and proxy', () => {
     expect(oauthPayload.extra ?? {}).not.toHaveProperty('custom_base_url_enabled')
   })
 
+  it('loads the Gemini relay protocol and allows a flag holder to switch it back to native', async () => {
+    seedOperator(['accounts.upstream_address', 'users.balance_adjust'])
+    const wrapper = mountModal(baseAccount({
+      platform: 'gemini', credentials: { base_url: 'https://relay.example', gemini_responses_protocol: 'anthropic' }
+    }))
+    await flushPromises()
+    const protocol = wrapper.get('#edit-gemini-responses-protocol')
+    expect((protocol.element as HTMLSelectElement).value).toBe('anthropic')
+    await protocol.setValue('gemini')
+    const payload = await submit(wrapper)
+    expect(payload.credentials.gemini_responses_protocol).toBe('gemini')
+  })
+
   it('lets a flag holder edit the address and proxy of an API-key account', async () => {
     seedOperator(['accounts.upstream_address', 'users.balance_adjust'])
     const wrapper = mountModal(baseAccount({

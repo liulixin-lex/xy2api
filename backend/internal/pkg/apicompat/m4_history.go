@@ -126,13 +126,13 @@ func restoreBridgeChatHistory(messages []ChatMessage, restore map[string]string)
 	}
 }
 
-func restoreBridgeAnthropicHistory(messages []AnthropicMessage, restore map[string]string) {
+func restoreBridgeAnthropicHistory(messages []AnthropicMessage, restore map[string]string, opts *ConversionOptions) {
 	if len(restore) == 0 {
 		return
 	}
 	ids := make(map[string]string)
 	for key, id := range restore {
-		ids[fromResponsesCallIDToAnthropic(key)] = fromResponsesCallIDToAnthropic(id)
+		ids[responsesCallIDForTarget(key, opts)] = responsesCallIDForTarget(id, opts)
 	}
 	for i := range messages {
 		blocks := parseContentBlocks(messages[i].Content)

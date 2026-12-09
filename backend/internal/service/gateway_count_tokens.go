@@ -27,6 +27,16 @@ func (s *GatewayService) ForwardCountTokens(ctx context.Context, c *gin.Context,
 		return fmt.Errorf("parse request: empty request")
 	}
 
+	if account != nil && account.Platform == PlatformGemini {
+		tokens, err := estimateAnthropicCountTokensLocally(parsed.Body.Bytes())
+		if err != nil {
+			s.countTokensError(c, http.StatusBadRequest, "invalid_request_error", "Cannot estimate tokens for this request")
+			return err
+		}
+		c.Header("X-Token-Count-Source", "local-estimate")
+		c.JSON(http.StatusOK, gin.H{"input_tokens": tokens})
+		return nil
+	}
 	compatErr := beginAnthropicForwardAttempt(ctx, c, account, parsed.Body.Bytes())
 	if compatErr != nil {
 		return compatErr

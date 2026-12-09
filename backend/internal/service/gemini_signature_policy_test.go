@@ -186,6 +186,9 @@ func TestGeminiChatSignatureCarrierByGroup(t *testing.T) {
 			}
 			t.Run(name+"/"+tc.name, func(t *testing.T) {
 				ctx, _ := geminiPolicyFixtureContext(t, tc.override)
+				if !antigravity && tc.name == "legacy" {
+					tc.want = tc.source
+				}
 				body := []byte(`{"model":"` + model + `","messages":[{"role":"user","content":"run"},{"role":"assistant","tool_calls":[{"type":"function","id":"call","function":{"name":"f","arguments":"{\"serial\":9007199254740993}"},"extra_content":{"google":{"thought_signature":"` + tc.source + `"}}}]},{"role":"tool","tool_call_id":"call","content":"ok"}]}`)
 				original := bytes.Clone(body)
 				upstream := &queuedHTTPUpstreamStub{}

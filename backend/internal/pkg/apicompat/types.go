@@ -321,7 +321,10 @@ type ResponsesInputItem struct {
 	CallID    string `json:"call_id,omitempty"`
 	Name      string `json:"name,omitempty"`
 	Arguments string `json:"arguments,omitempty"`
-	ID        string `json:"id,omitempty"`
+	// ThoughtSignature carries Gemini's function-call signature across a
+	// Responses round trip when the client echoes the previous output item.
+	ThoughtSignature string `json:"thought_signature,omitempty"`
+	ID               string `json:"id,omitempty"`
 
 	// type=function_call_output
 	Output    string `json:"output,omitempty"`
@@ -479,6 +482,9 @@ type ResponsesOutput struct {
 	CallID    string `json:"call_id,omitempty"`
 	Name      string `json:"name,omitempty"`
 	Arguments string `json:"arguments,omitempty"`
+	// ThoughtSignature carries Gemini's function-call signature to clients
+	// that need to replay the call in a later turn.
+	ThoughtSignature string `json:"thought_signature,omitempty"`
 	// 来源为 namespace 子工具时的归属命名空间（codex 按 namespace+name 路由该调用）。
 	Namespace string `json:"namespace,omitempty"`
 
@@ -862,6 +868,7 @@ type ChatFunction struct {
 // ChatToolCall represents a tool call made by the assistant.
 // Index is only populated in streaming chunks (omitted in non-streaming responses).
 type ChatToolCall struct {
+	ExtraContent        json.RawMessage  `json:"extra_content,omitempty"`
 	Index               *int             `json:"index,omitempty"`
 	ID                  string           `json:"id,omitempty"`
 	Type                string           `json:"type,omitempty"` // "function"

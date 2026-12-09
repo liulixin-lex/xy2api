@@ -264,6 +264,15 @@
           <FormIssueText :issues="issues" field="api-key" />
           <p class="input-hint">{{ t('admin.accounts.leaveEmptyToKeep') }}</p>
         </div>
+        <div v-if="showUpstreamAddress && account.platform === 'gemini'" class="afd-row">
+          <label for="edit-gemini-responses-protocol" class="input-label">{{ t('admin.accounts.gemini.responsesProtocol') }}</label>
+          <select id="edit-gemini-responses-protocol" v-model="editGeminiResponsesProtocol" class="input">
+            <option value="gemini">{{ t('admin.accounts.gemini.responsesProtocolNative') }}</option>
+            <option value="anthropic">{{ t('admin.accounts.gemini.responsesProtocolAnthropic') }}</option>
+          </select>
+          <p class="input-hint">{{ t('admin.accounts.gemini.responsesProtocolHint') }}</p>
+        </div>
+
         <NewApiWalletSection data-field="newapi-wallet"
           v-if="account.platform !== 'antigravity'"
           :key="account.id"
@@ -3479,6 +3488,7 @@ onMounted(() => {
 })
 
 // Platform-specific hint for Base URL
+const editGeminiResponsesProtocol = ref<'gemini' | 'anthropic'>('gemini')
 const baseUrlHint = computed(() => {
   if (!props.account) return t('admin.accounts.baseUrlHint')
   if (props.account.platform === 'openai') return t('admin.accounts.openai.baseUrlHint')
@@ -4632,6 +4642,7 @@ const syncFormFromAccount = (newAccount: Account | null) => {
           cloneOpenCodeGoProtocolRules(defaultProviderProtocolRules(newAccount.platform, currentOpenCodeOrCNMode()))
       }
     }
+    editGeminiResponsesProtocol.value = credentials.gemini_responses_protocol === 'anthropic' ? 'anthropic' : 'gemini'
     const platformDefaultUrl =
       newAccount.platform === 'openai'
         ? 'https://api.openai.com'
@@ -5381,6 +5392,8 @@ const handleSubmit = async () => {
         ...currentCredentials,
         base_url: newBaseUrl
       }
+
+      if (props.account.platform === 'gemini') newCredentials.gemini_responses_protocol = editGeminiResponsesProtocol.value
 
       // 国产供应商：模式与协议写入凭据（决定额度/余额探测与转发端点/格式）。
       if (isCNApiKeyAccount.value) {

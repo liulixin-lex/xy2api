@@ -239,6 +239,12 @@ func observeGeminiStream(resp *http.Response, payload []byte) error {
 }
 
 func observeGeminiStreamWithShadow(shadow *resilience.OpaqueTurn, resp *http.Response, account *Account, payload []byte, output bool) error {
+	payload = bytes.TrimSpace(payload)
+	if len(payload) > 0 && string(payload) != "[DONE]" {
+		if err := validateGeminiResponseProtocol(payload); err != nil {
+			return err
+		}
+	}
 	g := geminiAttemptOf(resp)
 	if g == nil {
 		return nil
@@ -361,11 +367,13 @@ func geminiJSONStreamReader(c *gin.Context, resp *http.Response, cfg *config.Con
 		return nil, err
 	}
 	body = bytes.TrimSpace(body)
-	events := []json.RawMessage{body}
+	var events []json.RawMessage
 	if len(body) > 0 && body[0] == '[' {
 		if err := json.Unmarshal(body, &events); err != nil {
 			return nil, err
 		}
+	} else {
+		events = []json.RawMessage{body}
 	}
 	var frames bytes.Buffer
 	for _, event := range events {
@@ -377,6 +385,9 @@ func geminiJSONStreamReader(c *gin.Context, resp *http.Response, cfg *config.Con
 		_, _ = frames.Write(compact.Bytes())
 		_, _ = frames.WriteString("\n\n")
 	}
+	if err := validateGeminiResponseProtocol(body); err != nil {
+		return nil, err
+	}
 	return bytes.NewReader(frames.Bytes()), nil
 }
 
@@ -387,7 +398,7 @@ func geminiNativeStreamReader(c *gin.Context, resp *http.Response, cfg *config.C
 		return geminiJSONStreamReader(c, resp, cfg)
 	}
 	g := geminiAttemptOf(resp)
-	if g == nil || g.timeout <= 0 || !strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "application/json") {
+	if !strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "application/json") {
 		return resp.Body, nil
 	}
 	body, err := ReadUpstreamResponseBody(resp.Body, cfg, c, openAITooLargeError)
@@ -397,9 +408,14 @@ func geminiNativeStreamReader(c *gin.Context, resp *http.Response, cfg *config.C
 	if err = completeGeminiResponse(resp, err); err != nil {
 		return nil, err
 	}
-	g.mu.Lock()
-	g.output, g.terminal = true, true
-	g.mu.Unlock()
+	if err := validateGeminiResponseProtocol(body); err != nil {
+		return nil, err
+	}
+	if g != nil {
+		g.mu.Lock()
+		g.output, g.terminal = true, true
+		g.mu.Unlock()
+	}
 	return bytes.NewReader(body), nil
 }
 

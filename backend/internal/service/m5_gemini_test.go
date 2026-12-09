@@ -260,6 +260,14 @@ func TestM5EmptyToolEnum(t *testing.T) {
 			require.JSONEq(t, tt.want, string(after))
 			body := []byte(`{"model":"gemini-2.5-flash","max_tokens":512,"messages":[{"role":"user","content":"hi"}],"tools":[{"name":"f","input_schema":` + tt.schema + `}]}`)
 			wire, _, notices := m5ForwardMessages(t, body)
+			// The JSON Schema carrier preserves the authored constraints verbatim.
+			switch tt.name {
+			case "numbers", "nested", "one_of", "unaffected", "containers":
+				require.JSONEq(t, tt.schema, gjson.GetBytes(wire, "tools.0.functionDeclarations.0.parametersJsonSchema").Raw)
+				require.False(t, gjson.GetBytes(wire, "tools.0.functionDeclarations.0.parameters").Exists())
+				require.Equal(t, []apicompat.ConversionNotice{{Field: "tools[0].input_schema", Action: "map"}}, notices)
+				return
+			}
 			var expected map[string]any
 			require.NoError(t, json.Unmarshal([]byte(tt.want), &expected))
 			cleanedExpected, err := json.Marshal(cleanToolSchema(expected))
@@ -267,9 +275,6 @@ func TestM5EmptyToolEnum(t *testing.T) {
 			require.JSONEq(t, string(cleanedExpected), gjson.GetBytes(wire, "tools.0.functionDeclarations.0.parameters").Raw)
 			var wantNotices []apicompat.ConversionNotice
 			for _, field := range tt.omitted {
-				if tt.name == "containers" && (strings.Contains(field, "patternProperties") || strings.Contains(field, "$defs") || strings.Contains(field, "definitions") || strings.Contains(field, "additionalProperties")) {
-					continue // The established cleaner already removes these keywords.
-				}
 				wantNotices = append(wantNotices, apicompat.ConversionNotice{Field: strings.Replace(field, "schema", "tools[0].functionDeclarations[0].parameters", 1), Action: "omit"})
 			}
 			require.Equal(t, wantNotices, notices)

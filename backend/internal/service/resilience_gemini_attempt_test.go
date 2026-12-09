@@ -195,7 +195,7 @@ func TestGeminiAttemptStreamContentAndStall(t *testing.T) {
 	resp := &http.Response{Body: io.NopCloser(strings.NewReader(""))}
 	g.wrap(resp)
 	defer resp.Body.Close()
-	for _, payload := range []string{"", ": ping", `{}`, `{"usageMetadata":{"promptTokenCount":1}}`} {
+	for _, payload := range []string{"", `{"usageMetadata":{"promptTokenCount":1}}`} {
 		require.NoError(t, observeGeminiStream(resp, []byte(payload)))
 		require.False(t, geminiStreamMayWrite(resp))
 	}

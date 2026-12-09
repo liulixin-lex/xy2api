@@ -8,6 +8,7 @@ type ConversionNotice struct {
 	Action string `json:"action"`
 }
 type ConversionOptions struct {
+	geminiCallIDs                   bool
 	Record                          func(ConversionNotice)
 	SupportsPlaintextReasoningInput bool
 	Bridge                          *BridgeOptions
