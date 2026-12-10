@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+- 管理员可为 V1 渠道监控生成正常与降级状态样本，样本同步显示在渠道状态页并计入历史统计。
+
 ## [0.7.3] - 2026-12-09
 
 Gemini 账号收到 `/v1/responses` 请求时，默认调用 Gemini 原生生成接口。**升级提示**：如果现有第三方中继只提供 Anthropic Messages 接口，请在 Gemini API Key 账号的「Responses 上游协议」中选择「Anthropic 兼容中继」，并填写该中继的 HTTPS 地址。使用 Gemini 原生接口的账号沿用默认设置即可。

@@ -167,7 +167,13 @@
               :row="row"
               :running="runningId === row.id"
               :duplicating="duplicatingIds.has(row.id)"
+              :show-simulation-actions="isV1Mode"
+              :simulation-running="normalSimulationId !== null || degradedSimulationId !== null"
+              :normal-generating="normalSimulationId === row.id"
+              :degraded-generating="degradedSimulationId === row.id"
               @run="handleRunNow"
+              @generate-normal="handleGenerateNormalSimulation"
+              @generate-degraded="handleGenerateDegradedSimulation"
               @duplicate="handleDuplicate"
               @edit="openEditDialog"
               @delete="handleDelete"
@@ -353,6 +359,8 @@ const enabledSegments = computed(() => enabledFilterOptions.value.map((option) =
 const monitors = ref<ChannelMonitor[]>([])
 const loading = ref(false)
 const runningId = ref<number | null>(null)
+const normalSimulationId = ref<number | null>(null)
+const degradedSimulationId = ref<number | null>(null)
 const searchQuery = ref('')
 const providerFilter = ref<Provider | ''>('')
 const enabledFilter = ref<'' | 'true' | 'false'>('')
@@ -587,6 +595,34 @@ async function handleRunNow(row: ChannelMonitor) {
     appStore.showError(extractApiErrorMessage(err, t('admin.channelMonitor.runFailed')))
   } finally {
     runningId.value = null
+  }
+}
+
+async function handleGenerateNormalSimulation(row: ChannelMonitor) {
+  if (!isV1Mode.value || normalSimulationId.value !== null || degradedSimulationId.value !== null) return
+  normalSimulationId.value = row.id
+  try {
+    const result = await adminAPI.channelMonitor.generateNormalSimulation(row.id)
+    appStore.showSuccess(t('admin.channelMonitor.simulationNormalSuccess', { count: result.count }))
+    await reload()
+  } catch (err: unknown) {
+    appStore.showError(extractApiErrorMessage(err, t('admin.channelMonitor.simulationFailed')))
+  } finally {
+    normalSimulationId.value = null
+  }
+}
+
+async function handleGenerateDegradedSimulation(row: ChannelMonitor) {
+  if (!isV1Mode.value || normalSimulationId.value !== null || degradedSimulationId.value !== null) return
+  degradedSimulationId.value = row.id
+  try {
+    const result = await adminAPI.channelMonitor.generateDegradedSimulation(row.id)
+    appStore.showSuccess(t('admin.channelMonitor.simulationDegradedSuccess', { count: result.count }))
+    await reload()
+  } catch (err: unknown) {
+    appStore.showError(extractApiErrorMessage(err, t('admin.channelMonitor.simulationFailed')))
+  } finally {
+    degradedSimulationId.value = null
   }
 }
 

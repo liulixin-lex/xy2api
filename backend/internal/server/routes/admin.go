@@ -899,6 +899,8 @@ func registerChannelMonitorRoutes(admin *gin.RouterGroup, h *handler.Handlers, s
 		monitors.PUT("/:id", h.Admin.ChannelMonitor.Update)
 		monitors.DELETE("/:id", h.Admin.ChannelMonitor.Delete)
 		monitors.POST("/:id/run", h.Admin.ChannelMonitor.Run)
+		monitors.POST("/:id/simulations/normal-batch", h.Admin.ChannelMonitor.GenerateNormalSimulation)
+		monitors.POST("/:id/simulations/degraded-session", h.Admin.ChannelMonitor.GenerateDegradedSimulation)
 		monitors.GET("/:id/history", h.Admin.ChannelMonitor.History)
 	}
 

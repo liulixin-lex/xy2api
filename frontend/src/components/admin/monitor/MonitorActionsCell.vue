@@ -6,13 +6,37 @@
     <button
       type="button"
       class="ld-op"
-      :disabled="running"
+      :disabled="running || simulationRunning"
       v-tip="t('admin.channelMonitor.runNow')"
       data-testid="monitor-run"
       @click.stop="$emit('run', row)"
     >
       <Icon name="refresh" size="sm" :class="running ? 'animate-spin' : ''" />
       <span class="sr-only">{{ t('admin.channelMonitor.runNow') }}</span>
+    </button>
+    <button
+      v-if="showSimulationActions"
+      type="button"
+      class="ld-op"
+      :disabled="simulationRunning"
+      v-tip="t('admin.channelMonitor.simulationNormal')"
+      data-testid="monitor-sim-normal"
+      @click.stop="$emit('generate-normal', row)"
+    >
+      <Icon :name="normalGenerating ? 'refresh' : 'plus'" size="sm" :class="normalGenerating ? 'animate-spin' : ''" />
+      <span class="sr-only">{{ normalGenerating ? t('admin.channelMonitor.simulationGenerating') : t('admin.channelMonitor.simulationNormal') }}</span>
+    </button>
+    <button
+      v-if="showSimulationActions"
+      type="button"
+      class="ld-op"
+      :disabled="simulationRunning"
+      v-tip="t('admin.channelMonitor.simulationDegraded')"
+      data-testid="monitor-sim-degraded"
+      @click.stop="$emit('generate-degraded', row)"
+    >
+      <Icon :name="degradedGenerating ? 'refresh' : 'exclamationTriangle'" size="sm" :class="degradedGenerating ? 'animate-spin' : ''" />
+      <span class="sr-only">{{ degradedGenerating ? t('admin.channelMonitor.simulationGenerating') : t('admin.channelMonitor.simulationDegraded') }}</span>
     </button>
     <button type="button" class="ld-op" v-tip="t('common.edit')" data-testid="monitor-edit" @click.stop="$emit('edit', row)">
       <Icon name="edit" size="sm" />
@@ -55,15 +79,26 @@ import UiMenu from '@/components/ui/UiMenu.vue'
 import type { MenuItem } from '@/components/ui/types'
 import { vTip } from '@/utils/tip'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   row: ChannelMonitor
   running: boolean
   duplicating: boolean
-}>()
+  showSimulationActions?: boolean
+  simulationRunning?: boolean
+  normalGenerating?: boolean
+  degradedGenerating?: boolean
+}>(), {
+  showSimulationActions: false,
+  simulationRunning: false,
+  normalGenerating: false,
+  degradedGenerating: false,
+})
 
 const emit = defineEmits<{
   (e: 'run', row: ChannelMonitor): void
   (e: 'duplicate', row: ChannelMonitor): void
+  (e: 'generate-normal', row: ChannelMonitor): void
+  (e: 'generate-degraded', row: ChannelMonitor): void
   (e: 'edit', row: ChannelMonitor): void
   (e: 'delete', row: ChannelMonitor): void
 }>()

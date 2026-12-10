@@ -2314,6 +2314,34 @@
   "ws": false
  },
  {
+  "method": "POST",
+  "path": "/channel-monitors/:id/simulations/degraded-session",
+  "group": "admin",
+  "reg": "registerChannelMonitorRoutes",
+  "module": "channels",
+  "level": "manage",
+  "any_of": [],
+  "flags": [],
+  "target": null,
+  "fields": null,
+  "redact": [],
+  "ws": false
+ },
+ {
+  "method": "POST",
+  "path": "/channel-monitors/:id/simulations/normal-batch",
+  "group": "admin",
+  "reg": "registerChannelMonitorRoutes",
+  "module": "channels",
+  "level": "manage",
+  "any_of": [],
+  "flags": [],
+  "target": null,
+  "fields": null,
+  "redact": [],
+  "ws": false
+ },
+ {
   "method": "GET",
   "path": "/channels",
   "group": "admin",
