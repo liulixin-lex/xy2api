@@ -14760,46 +14760,55 @@ func (m *BatchImageJobMutation) ResetEdge(name string) error {
 // ChannelMonitorMutation represents an operation that mutates the ChannelMonitor nodes in the graph.
 type ChannelMonitorMutation struct {
 	config
-	op                      Op
-	typ                     string
-	id                      *int64
-	created_at              *time.Time
-	updated_at              *time.Time
-	name                    *string
-	provider                *channelmonitor.Provider
-	check_mode              *string
-	account_id              *int64
-	addaccount_id           *int64
-	api_mode                *string
-	endpoint                *string
-	api_key_encrypted       *string
-	primary_model           *string
-	extra_models            *[]string
-	appendextra_models      []string
-	group_name              *string
-	enabled                 *bool
-	interval_seconds        *int
-	addinterval_seconds     *int
-	jitter_seconds          *int
-	addjitter_seconds       *int
-	last_checked_at         *time.Time
-	created_by              *int64
-	addcreated_by           *int64
-	extra_headers           *map[string]string
-	body_override_mode      *string
-	body_override           *map[string]interface{}
-	clearedFields           map[string]struct{}
-	history                 map[int64]struct{}
-	removedhistory          map[int64]struct{}
-	clearedhistory          bool
-	daily_rollups           map[int64]struct{}
-	removeddaily_rollups    map[int64]struct{}
-	cleareddaily_rollups    bool
-	request_template        *int64
-	clearedrequest_template bool
-	done                    bool
-	oldValue                func(context.Context) (*ChannelMonitor, error)
-	predicates              []predicate.ChannelMonitor
+	op                             Op
+	typ                            string
+	id                             *int64
+	created_at                     *time.Time
+	updated_at                     *time.Time
+	name                           *string
+	provider                       *channelmonitor.Provider
+	check_mode                     *string
+	account_id                     *int64
+	addaccount_id                  *int64
+	api_mode                       *string
+	endpoint                       *string
+	api_key_encrypted              *string
+	primary_model                  *string
+	extra_models                   *[]string
+	appendextra_models             []string
+	group_name                     *string
+	enabled                        *bool
+	virtual_enabled                *bool
+	virtual_latency_min_ms         *int
+	addvirtual_latency_min_ms      *int
+	virtual_latency_max_ms         *int
+	addvirtual_latency_max_ms      *int
+	virtual_degraded_min_checks    *int
+	addvirtual_degraded_min_checks *int
+	virtual_degraded_max_checks    *int
+	addvirtual_degraded_max_checks *int
+	interval_seconds               *int
+	addinterval_seconds            *int
+	jitter_seconds                 *int
+	addjitter_seconds              *int
+	last_checked_at                *time.Time
+	created_by                     *int64
+	addcreated_by                  *int64
+	extra_headers                  *map[string]string
+	body_override_mode             *string
+	body_override                  *map[string]interface{}
+	clearedFields                  map[string]struct{}
+	history                        map[int64]struct{}
+	removedhistory                 map[int64]struct{}
+	clearedhistory                 bool
+	daily_rollups                  map[int64]struct{}
+	removeddaily_rollups           map[int64]struct{}
+	cleareddaily_rollups           bool
+	request_template               *int64
+	clearedrequest_template        bool
+	done                           bool
+	oldValue                       func(context.Context) (*ChannelMonitor, error)
+	predicates                     []predicate.ChannelMonitor
 }
 
 var _ ent.Mutation = (*ChannelMonitorMutation)(nil)
@@ -15430,6 +15439,266 @@ func (m *ChannelMonitorMutation) ResetEnabled() {
 	m.enabled = nil
 }
 
+// SetVirtualEnabled sets the "virtual_enabled" field.
+func (m *ChannelMonitorMutation) SetVirtualEnabled(b bool) {
+	m.virtual_enabled = &b
+}
+
+// VirtualEnabled returns the value of the "virtual_enabled" field in the mutation.
+func (m *ChannelMonitorMutation) VirtualEnabled() (r bool, exists bool) {
+	v := m.virtual_enabled
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVirtualEnabled returns the old "virtual_enabled" field's value of the ChannelMonitor entity.
+// If the ChannelMonitor object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ChannelMonitorMutation) OldVirtualEnabled(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVirtualEnabled is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVirtualEnabled requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVirtualEnabled: %w", err)
+	}
+	return oldValue.VirtualEnabled, nil
+}
+
+// ResetVirtualEnabled resets all changes to the "virtual_enabled" field.
+func (m *ChannelMonitorMutation) ResetVirtualEnabled() {
+	m.virtual_enabled = nil
+}
+
+// SetVirtualLatencyMinMs sets the "virtual_latency_min_ms" field.
+func (m *ChannelMonitorMutation) SetVirtualLatencyMinMs(i int) {
+	m.virtual_latency_min_ms = &i
+	m.addvirtual_latency_min_ms = nil
+}
+
+// VirtualLatencyMinMs returns the value of the "virtual_latency_min_ms" field in the mutation.
+func (m *ChannelMonitorMutation) VirtualLatencyMinMs() (r int, exists bool) {
+	v := m.virtual_latency_min_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVirtualLatencyMinMs returns the old "virtual_latency_min_ms" field's value of the ChannelMonitor entity.
+// If the ChannelMonitor object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ChannelMonitorMutation) OldVirtualLatencyMinMs(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVirtualLatencyMinMs is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVirtualLatencyMinMs requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVirtualLatencyMinMs: %w", err)
+	}
+	return oldValue.VirtualLatencyMinMs, nil
+}
+
+// AddVirtualLatencyMinMs adds i to the "virtual_latency_min_ms" field.
+func (m *ChannelMonitorMutation) AddVirtualLatencyMinMs(i int) {
+	if m.addvirtual_latency_min_ms != nil {
+		*m.addvirtual_latency_min_ms += i
+	} else {
+		m.addvirtual_latency_min_ms = &i
+	}
+}
+
+// AddedVirtualLatencyMinMs returns the value that was added to the "virtual_latency_min_ms" field in this mutation.
+func (m *ChannelMonitorMutation) AddedVirtualLatencyMinMs() (r int, exists bool) {
+	v := m.addvirtual_latency_min_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetVirtualLatencyMinMs resets all changes to the "virtual_latency_min_ms" field.
+func (m *ChannelMonitorMutation) ResetVirtualLatencyMinMs() {
+	m.virtual_latency_min_ms = nil
+	m.addvirtual_latency_min_ms = nil
+}
+
+// SetVirtualLatencyMaxMs sets the "virtual_latency_max_ms" field.
+func (m *ChannelMonitorMutation) SetVirtualLatencyMaxMs(i int) {
+	m.virtual_latency_max_ms = &i
+	m.addvirtual_latency_max_ms = nil
+}
+
+// VirtualLatencyMaxMs returns the value of the "virtual_latency_max_ms" field in the mutation.
+func (m *ChannelMonitorMutation) VirtualLatencyMaxMs() (r int, exists bool) {
+	v := m.virtual_latency_max_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVirtualLatencyMaxMs returns the old "virtual_latency_max_ms" field's value of the ChannelMonitor entity.
+// If the ChannelMonitor object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ChannelMonitorMutation) OldVirtualLatencyMaxMs(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVirtualLatencyMaxMs is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVirtualLatencyMaxMs requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVirtualLatencyMaxMs: %w", err)
+	}
+	return oldValue.VirtualLatencyMaxMs, nil
+}
+
+// AddVirtualLatencyMaxMs adds i to the "virtual_latency_max_ms" field.
+func (m *ChannelMonitorMutation) AddVirtualLatencyMaxMs(i int) {
+	if m.addvirtual_latency_max_ms != nil {
+		*m.addvirtual_latency_max_ms += i
+	} else {
+		m.addvirtual_latency_max_ms = &i
+	}
+}
+
+// AddedVirtualLatencyMaxMs returns the value that was added to the "virtual_latency_max_ms" field in this mutation.
+func (m *ChannelMonitorMutation) AddedVirtualLatencyMaxMs() (r int, exists bool) {
+	v := m.addvirtual_latency_max_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetVirtualLatencyMaxMs resets all changes to the "virtual_latency_max_ms" field.
+func (m *ChannelMonitorMutation) ResetVirtualLatencyMaxMs() {
+	m.virtual_latency_max_ms = nil
+	m.addvirtual_latency_max_ms = nil
+}
+
+// SetVirtualDegradedMinChecks sets the "virtual_degraded_min_checks" field.
+func (m *ChannelMonitorMutation) SetVirtualDegradedMinChecks(i int) {
+	m.virtual_degraded_min_checks = &i
+	m.addvirtual_degraded_min_checks = nil
+}
+
+// VirtualDegradedMinChecks returns the value of the "virtual_degraded_min_checks" field in the mutation.
+func (m *ChannelMonitorMutation) VirtualDegradedMinChecks() (r int, exists bool) {
+	v := m.virtual_degraded_min_checks
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVirtualDegradedMinChecks returns the old "virtual_degraded_min_checks" field's value of the ChannelMonitor entity.
+// If the ChannelMonitor object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ChannelMonitorMutation) OldVirtualDegradedMinChecks(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVirtualDegradedMinChecks is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVirtualDegradedMinChecks requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVirtualDegradedMinChecks: %w", err)
+	}
+	return oldValue.VirtualDegradedMinChecks, nil
+}
+
+// AddVirtualDegradedMinChecks adds i to the "virtual_degraded_min_checks" field.
+func (m *ChannelMonitorMutation) AddVirtualDegradedMinChecks(i int) {
+	if m.addvirtual_degraded_min_checks != nil {
+		*m.addvirtual_degraded_min_checks += i
+	} else {
+		m.addvirtual_degraded_min_checks = &i
+	}
+}
+
+// AddedVirtualDegradedMinChecks returns the value that was added to the "virtual_degraded_min_checks" field in this mutation.
+func (m *ChannelMonitorMutation) AddedVirtualDegradedMinChecks() (r int, exists bool) {
+	v := m.addvirtual_degraded_min_checks
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetVirtualDegradedMinChecks resets all changes to the "virtual_degraded_min_checks" field.
+func (m *ChannelMonitorMutation) ResetVirtualDegradedMinChecks() {
+	m.virtual_degraded_min_checks = nil
+	m.addvirtual_degraded_min_checks = nil
+}
+
+// SetVirtualDegradedMaxChecks sets the "virtual_degraded_max_checks" field.
+func (m *ChannelMonitorMutation) SetVirtualDegradedMaxChecks(i int) {
+	m.virtual_degraded_max_checks = &i
+	m.addvirtual_degraded_max_checks = nil
+}
+
+// VirtualDegradedMaxChecks returns the value of the "virtual_degraded_max_checks" field in the mutation.
+func (m *ChannelMonitorMutation) VirtualDegradedMaxChecks() (r int, exists bool) {
+	v := m.virtual_degraded_max_checks
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVirtualDegradedMaxChecks returns the old "virtual_degraded_max_checks" field's value of the ChannelMonitor entity.
+// If the ChannelMonitor object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ChannelMonitorMutation) OldVirtualDegradedMaxChecks(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVirtualDegradedMaxChecks is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVirtualDegradedMaxChecks requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVirtualDegradedMaxChecks: %w", err)
+	}
+	return oldValue.VirtualDegradedMaxChecks, nil
+}
+
+// AddVirtualDegradedMaxChecks adds i to the "virtual_degraded_max_checks" field.
+func (m *ChannelMonitorMutation) AddVirtualDegradedMaxChecks(i int) {
+	if m.addvirtual_degraded_max_checks != nil {
+		*m.addvirtual_degraded_max_checks += i
+	} else {
+		m.addvirtual_degraded_max_checks = &i
+	}
+}
+
+// AddedVirtualDegradedMaxChecks returns the value that was added to the "virtual_degraded_max_checks" field in this mutation.
+func (m *ChannelMonitorMutation) AddedVirtualDegradedMaxChecks() (r int, exists bool) {
+	v := m.addvirtual_degraded_max_checks
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetVirtualDegradedMaxChecks resets all changes to the "virtual_degraded_max_checks" field.
+func (m *ChannelMonitorMutation) ResetVirtualDegradedMaxChecks() {
+	m.virtual_degraded_max_checks = nil
+	m.addvirtual_degraded_max_checks = nil
+}
+
 // SetIntervalSeconds sets the "interval_seconds" field.
 func (m *ChannelMonitorMutation) SetIntervalSeconds(i int) {
 	m.interval_seconds = &i
@@ -15999,7 +16268,7 @@ func (m *ChannelMonitorMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ChannelMonitorMutation) Fields() []string {
-	fields := make([]string, 0, 21)
+	fields := make([]string, 0, 26)
 	if m.created_at != nil {
 		fields = append(fields, channelmonitor.FieldCreatedAt)
 	}
@@ -16038,6 +16307,21 @@ func (m *ChannelMonitorMutation) Fields() []string {
 	}
 	if m.enabled != nil {
 		fields = append(fields, channelmonitor.FieldEnabled)
+	}
+	if m.virtual_enabled != nil {
+		fields = append(fields, channelmonitor.FieldVirtualEnabled)
+	}
+	if m.virtual_latency_min_ms != nil {
+		fields = append(fields, channelmonitor.FieldVirtualLatencyMinMs)
+	}
+	if m.virtual_latency_max_ms != nil {
+		fields = append(fields, channelmonitor.FieldVirtualLatencyMaxMs)
+	}
+	if m.virtual_degraded_min_checks != nil {
+		fields = append(fields, channelmonitor.FieldVirtualDegradedMinChecks)
+	}
+	if m.virtual_degraded_max_checks != nil {
+		fields = append(fields, channelmonitor.FieldVirtualDegradedMaxChecks)
 	}
 	if m.interval_seconds != nil {
 		fields = append(fields, channelmonitor.FieldIntervalSeconds)
@@ -16097,6 +16381,16 @@ func (m *ChannelMonitorMutation) Field(name string) (ent.Value, bool) {
 		return m.GroupName()
 	case channelmonitor.FieldEnabled:
 		return m.Enabled()
+	case channelmonitor.FieldVirtualEnabled:
+		return m.VirtualEnabled()
+	case channelmonitor.FieldVirtualLatencyMinMs:
+		return m.VirtualLatencyMinMs()
+	case channelmonitor.FieldVirtualLatencyMaxMs:
+		return m.VirtualLatencyMaxMs()
+	case channelmonitor.FieldVirtualDegradedMinChecks:
+		return m.VirtualDegradedMinChecks()
+	case channelmonitor.FieldVirtualDegradedMaxChecks:
+		return m.VirtualDegradedMaxChecks()
 	case channelmonitor.FieldIntervalSeconds:
 		return m.IntervalSeconds()
 	case channelmonitor.FieldJitterSeconds:
@@ -16148,6 +16442,16 @@ func (m *ChannelMonitorMutation) OldField(ctx context.Context, name string) (ent
 		return m.OldGroupName(ctx)
 	case channelmonitor.FieldEnabled:
 		return m.OldEnabled(ctx)
+	case channelmonitor.FieldVirtualEnabled:
+		return m.OldVirtualEnabled(ctx)
+	case channelmonitor.FieldVirtualLatencyMinMs:
+		return m.OldVirtualLatencyMinMs(ctx)
+	case channelmonitor.FieldVirtualLatencyMaxMs:
+		return m.OldVirtualLatencyMaxMs(ctx)
+	case channelmonitor.FieldVirtualDegradedMinChecks:
+		return m.OldVirtualDegradedMinChecks(ctx)
+	case channelmonitor.FieldVirtualDegradedMaxChecks:
+		return m.OldVirtualDegradedMaxChecks(ctx)
 	case channelmonitor.FieldIntervalSeconds:
 		return m.OldIntervalSeconds(ctx)
 	case channelmonitor.FieldJitterSeconds:
@@ -16264,6 +16568,41 @@ func (m *ChannelMonitorMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetEnabled(v)
 		return nil
+	case channelmonitor.FieldVirtualEnabled:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVirtualEnabled(v)
+		return nil
+	case channelmonitor.FieldVirtualLatencyMinMs:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVirtualLatencyMinMs(v)
+		return nil
+	case channelmonitor.FieldVirtualLatencyMaxMs:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVirtualLatencyMaxMs(v)
+		return nil
+	case channelmonitor.FieldVirtualDegradedMinChecks:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVirtualDegradedMinChecks(v)
+		return nil
+	case channelmonitor.FieldVirtualDegradedMaxChecks:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVirtualDegradedMaxChecks(v)
+		return nil
 	case channelmonitor.FieldIntervalSeconds:
 		v, ok := value.(int)
 		if !ok {
@@ -16331,6 +16670,18 @@ func (m *ChannelMonitorMutation) AddedFields() []string {
 	if m.addaccount_id != nil {
 		fields = append(fields, channelmonitor.FieldAccountID)
 	}
+	if m.addvirtual_latency_min_ms != nil {
+		fields = append(fields, channelmonitor.FieldVirtualLatencyMinMs)
+	}
+	if m.addvirtual_latency_max_ms != nil {
+		fields = append(fields, channelmonitor.FieldVirtualLatencyMaxMs)
+	}
+	if m.addvirtual_degraded_min_checks != nil {
+		fields = append(fields, channelmonitor.FieldVirtualDegradedMinChecks)
+	}
+	if m.addvirtual_degraded_max_checks != nil {
+		fields = append(fields, channelmonitor.FieldVirtualDegradedMaxChecks)
+	}
 	if m.addinterval_seconds != nil {
 		fields = append(fields, channelmonitor.FieldIntervalSeconds)
 	}
@@ -16350,6 +16701,14 @@ func (m *ChannelMonitorMutation) AddedField(name string) (ent.Value, bool) {
 	switch name {
 	case channelmonitor.FieldAccountID:
 		return m.AddedAccountID()
+	case channelmonitor.FieldVirtualLatencyMinMs:
+		return m.AddedVirtualLatencyMinMs()
+	case channelmonitor.FieldVirtualLatencyMaxMs:
+		return m.AddedVirtualLatencyMaxMs()
+	case channelmonitor.FieldVirtualDegradedMinChecks:
+		return m.AddedVirtualDegradedMinChecks()
+	case channelmonitor.FieldVirtualDegradedMaxChecks:
+		return m.AddedVirtualDegradedMaxChecks()
 	case channelmonitor.FieldIntervalSeconds:
 		return m.AddedIntervalSeconds()
 	case channelmonitor.FieldJitterSeconds:
@@ -16371,6 +16730,34 @@ func (m *ChannelMonitorMutation) AddField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.AddAccountID(v)
+		return nil
+	case channelmonitor.FieldVirtualLatencyMinMs:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddVirtualLatencyMinMs(v)
+		return nil
+	case channelmonitor.FieldVirtualLatencyMaxMs:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddVirtualLatencyMaxMs(v)
+		return nil
+	case channelmonitor.FieldVirtualDegradedMinChecks:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddVirtualDegradedMinChecks(v)
+		return nil
+	case channelmonitor.FieldVirtualDegradedMaxChecks:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddVirtualDegradedMaxChecks(v)
 		return nil
 	case channelmonitor.FieldIntervalSeconds:
 		v, ok := value.(int)
@@ -16491,6 +16878,21 @@ func (m *ChannelMonitorMutation) ResetField(name string) error {
 		return nil
 	case channelmonitor.FieldEnabled:
 		m.ResetEnabled()
+		return nil
+	case channelmonitor.FieldVirtualEnabled:
+		m.ResetVirtualEnabled()
+		return nil
+	case channelmonitor.FieldVirtualLatencyMinMs:
+		m.ResetVirtualLatencyMinMs()
+		return nil
+	case channelmonitor.FieldVirtualLatencyMaxMs:
+		m.ResetVirtualLatencyMaxMs()
+		return nil
+	case channelmonitor.FieldVirtualDegradedMinChecks:
+		m.ResetVirtualDegradedMinChecks()
+		return nil
+	case channelmonitor.FieldVirtualDegradedMaxChecks:
+		m.ResetVirtualDegradedMaxChecks()
 		return nil
 	case channelmonitor.FieldIntervalSeconds:
 		m.ResetIntervalSeconds()

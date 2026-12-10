@@ -41,6 +41,16 @@ const (
 	FieldGroupName = "group_name"
 	// FieldEnabled holds the string denoting the enabled field in the database.
 	FieldEnabled = "enabled"
+	// FieldVirtualEnabled holds the string denoting the virtual_enabled field in the database.
+	FieldVirtualEnabled = "virtual_enabled"
+	// FieldVirtualLatencyMinMs holds the string denoting the virtual_latency_min_ms field in the database.
+	FieldVirtualLatencyMinMs = "virtual_latency_min_ms"
+	// FieldVirtualLatencyMaxMs holds the string denoting the virtual_latency_max_ms field in the database.
+	FieldVirtualLatencyMaxMs = "virtual_latency_max_ms"
+	// FieldVirtualDegradedMinChecks holds the string denoting the virtual_degraded_min_checks field in the database.
+	FieldVirtualDegradedMinChecks = "virtual_degraded_min_checks"
+	// FieldVirtualDegradedMaxChecks holds the string denoting the virtual_degraded_max_checks field in the database.
+	FieldVirtualDegradedMaxChecks = "virtual_degraded_max_checks"
 	// FieldIntervalSeconds holds the string denoting the interval_seconds field in the database.
 	FieldIntervalSeconds = "interval_seconds"
 	// FieldJitterSeconds holds the string denoting the jitter_seconds field in the database.
@@ -104,6 +114,11 @@ var Columns = []string{
 	FieldExtraModels,
 	FieldGroupName,
 	FieldEnabled,
+	FieldVirtualEnabled,
+	FieldVirtualLatencyMinMs,
+	FieldVirtualLatencyMaxMs,
+	FieldVirtualDegradedMinChecks,
+	FieldVirtualDegradedMaxChecks,
 	FieldIntervalSeconds,
 	FieldJitterSeconds,
 	FieldLastCheckedAt,
@@ -155,6 +170,24 @@ var (
 	GroupNameValidator func(string) error
 	// DefaultEnabled holds the default value on creation for the "enabled" field.
 	DefaultEnabled bool
+	// DefaultVirtualEnabled holds the default value on creation for the "virtual_enabled" field.
+	DefaultVirtualEnabled bool
+	// DefaultVirtualLatencyMinMs holds the default value on creation for the "virtual_latency_min_ms" field.
+	DefaultVirtualLatencyMinMs int
+	// VirtualLatencyMinMsValidator is a validator for the "virtual_latency_min_ms" field. It is called by the builders before save.
+	VirtualLatencyMinMsValidator func(int) error
+	// DefaultVirtualLatencyMaxMs holds the default value on creation for the "virtual_latency_max_ms" field.
+	DefaultVirtualLatencyMaxMs int
+	// VirtualLatencyMaxMsValidator is a validator for the "virtual_latency_max_ms" field. It is called by the builders before save.
+	VirtualLatencyMaxMsValidator func(int) error
+	// DefaultVirtualDegradedMinChecks holds the default value on creation for the "virtual_degraded_min_checks" field.
+	DefaultVirtualDegradedMinChecks int
+	// VirtualDegradedMinChecksValidator is a validator for the "virtual_degraded_min_checks" field. It is called by the builders before save.
+	VirtualDegradedMinChecksValidator func(int) error
+	// DefaultVirtualDegradedMaxChecks holds the default value on creation for the "virtual_degraded_max_checks" field.
+	DefaultVirtualDegradedMaxChecks int
+	// VirtualDegradedMaxChecksValidator is a validator for the "virtual_degraded_max_checks" field. It is called by the builders before save.
+	VirtualDegradedMaxChecksValidator func(int) error
 	// IntervalSecondsValidator is a validator for the "interval_seconds" field. It is called by the builders before save.
 	IntervalSecondsValidator func(int) error
 	// DefaultJitterSeconds holds the default value on creation for the "jitter_seconds" field.
@@ -266,6 +299,31 @@ func ByGroupName(opts ...sql.OrderTermOption) OrderOption {
 // ByEnabled orders the results by the enabled field.
 func ByEnabled(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldEnabled, opts...).ToFunc()
+}
+
+// ByVirtualEnabled orders the results by the virtual_enabled field.
+func ByVirtualEnabled(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldVirtualEnabled, opts...).ToFunc()
+}
+
+// ByVirtualLatencyMinMs orders the results by the virtual_latency_min_ms field.
+func ByVirtualLatencyMinMs(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldVirtualLatencyMinMs, opts...).ToFunc()
+}
+
+// ByVirtualLatencyMaxMs orders the results by the virtual_latency_max_ms field.
+func ByVirtualLatencyMaxMs(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldVirtualLatencyMaxMs, opts...).ToFunc()
+}
+
+// ByVirtualDegradedMinChecks orders the results by the virtual_degraded_min_checks field.
+func ByVirtualDegradedMinChecks(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldVirtualDegradedMinChecks, opts...).ToFunc()
+}
+
+// ByVirtualDegradedMaxChecks orders the results by the virtual_degraded_max_checks field.
+func ByVirtualDegradedMaxChecks(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldVirtualDegradedMaxChecks, opts...).ToFunc()
 }
 
 // ByIntervalSeconds orders the results by the interval_seconds field.

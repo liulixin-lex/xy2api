@@ -373,6 +373,8 @@
     "326_usage_metering_columns.sql": "df519423e44fcb7dcfdea2969f86996f3ff02a445f8dbfeee91b0b49c45363cd",
     "327_undelivered_gateway_request_id.sql": "5f26321121bef42c784df87b98ffef3073fbdbd9c9be31ecb5c797b7b66476e9",
     "328_undelivered_gateway_request_id_index_notx.sql": "b74c15ca39989fe2e7eaa84a5e578a322b9ea3d536ed69392ce6469c4c0b4390",
-    "329_usage_opaque_state.sql": "ac15105276b4233d365065b232e7f2b977131a8bcd128be908565498b29a3ce6"
+    "329_usage_opaque_state.sql": "ac15105276b4233d365065b232e7f2b977131a8bcd128be908565498b29a3ce6",
+    "330_channel_monitor_virtual_mode.sql": "b4e38ebf24c43ed3392a8c5acb5736bcfd153f55358d21672c868b060c17b35b",
+    "331_channel_monitor_virtual_degraded_range.sql": "058bf407beefdc9363f5e6e509ee5bc020fbc5826682b5ab5ffcb72cfbd8d202"
   }
 }

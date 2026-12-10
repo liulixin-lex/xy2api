@@ -159,6 +159,76 @@ func (_c *ChannelMonitorCreate) SetNillableEnabled(v *bool) *ChannelMonitorCreat
 	return _c
 }
 
+// SetVirtualEnabled sets the "virtual_enabled" field.
+func (_c *ChannelMonitorCreate) SetVirtualEnabled(v bool) *ChannelMonitorCreate {
+	_c.mutation.SetVirtualEnabled(v)
+	return _c
+}
+
+// SetNillableVirtualEnabled sets the "virtual_enabled" field if the given value is not nil.
+func (_c *ChannelMonitorCreate) SetNillableVirtualEnabled(v *bool) *ChannelMonitorCreate {
+	if v != nil {
+		_c.SetVirtualEnabled(*v)
+	}
+	return _c
+}
+
+// SetVirtualLatencyMinMs sets the "virtual_latency_min_ms" field.
+func (_c *ChannelMonitorCreate) SetVirtualLatencyMinMs(v int) *ChannelMonitorCreate {
+	_c.mutation.SetVirtualLatencyMinMs(v)
+	return _c
+}
+
+// SetNillableVirtualLatencyMinMs sets the "virtual_latency_min_ms" field if the given value is not nil.
+func (_c *ChannelMonitorCreate) SetNillableVirtualLatencyMinMs(v *int) *ChannelMonitorCreate {
+	if v != nil {
+		_c.SetVirtualLatencyMinMs(*v)
+	}
+	return _c
+}
+
+// SetVirtualLatencyMaxMs sets the "virtual_latency_max_ms" field.
+func (_c *ChannelMonitorCreate) SetVirtualLatencyMaxMs(v int) *ChannelMonitorCreate {
+	_c.mutation.SetVirtualLatencyMaxMs(v)
+	return _c
+}
+
+// SetNillableVirtualLatencyMaxMs sets the "virtual_latency_max_ms" field if the given value is not nil.
+func (_c *ChannelMonitorCreate) SetNillableVirtualLatencyMaxMs(v *int) *ChannelMonitorCreate {
+	if v != nil {
+		_c.SetVirtualLatencyMaxMs(*v)
+	}
+	return _c
+}
+
+// SetVirtualDegradedMinChecks sets the "virtual_degraded_min_checks" field.
+func (_c *ChannelMonitorCreate) SetVirtualDegradedMinChecks(v int) *ChannelMonitorCreate {
+	_c.mutation.SetVirtualDegradedMinChecks(v)
+	return _c
+}
+
+// SetNillableVirtualDegradedMinChecks sets the "virtual_degraded_min_checks" field if the given value is not nil.
+func (_c *ChannelMonitorCreate) SetNillableVirtualDegradedMinChecks(v *int) *ChannelMonitorCreate {
+	if v != nil {
+		_c.SetVirtualDegradedMinChecks(*v)
+	}
+	return _c
+}
+
+// SetVirtualDegradedMaxChecks sets the "virtual_degraded_max_checks" field.
+func (_c *ChannelMonitorCreate) SetVirtualDegradedMaxChecks(v int) *ChannelMonitorCreate {
+	_c.mutation.SetVirtualDegradedMaxChecks(v)
+	return _c
+}
+
+// SetNillableVirtualDegradedMaxChecks sets the "virtual_degraded_max_checks" field if the given value is not nil.
+func (_c *ChannelMonitorCreate) SetNillableVirtualDegradedMaxChecks(v *int) *ChannelMonitorCreate {
+	if v != nil {
+		_c.SetVirtualDegradedMaxChecks(*v)
+	}
+	return _c
+}
+
 // SetIntervalSeconds sets the "interval_seconds" field.
 func (_c *ChannelMonitorCreate) SetIntervalSeconds(v int) *ChannelMonitorCreate {
 	_c.mutation.SetIntervalSeconds(v)
@@ -351,6 +421,26 @@ func (_c *ChannelMonitorCreate) defaults() {
 		v := channelmonitor.DefaultEnabled
 		_c.mutation.SetEnabled(v)
 	}
+	if _, ok := _c.mutation.VirtualEnabled(); !ok {
+		v := channelmonitor.DefaultVirtualEnabled
+		_c.mutation.SetVirtualEnabled(v)
+	}
+	if _, ok := _c.mutation.VirtualLatencyMinMs(); !ok {
+		v := channelmonitor.DefaultVirtualLatencyMinMs
+		_c.mutation.SetVirtualLatencyMinMs(v)
+	}
+	if _, ok := _c.mutation.VirtualLatencyMaxMs(); !ok {
+		v := channelmonitor.DefaultVirtualLatencyMaxMs
+		_c.mutation.SetVirtualLatencyMaxMs(v)
+	}
+	if _, ok := _c.mutation.VirtualDegradedMinChecks(); !ok {
+		v := channelmonitor.DefaultVirtualDegradedMinChecks
+		_c.mutation.SetVirtualDegradedMinChecks(v)
+	}
+	if _, ok := _c.mutation.VirtualDegradedMaxChecks(); !ok {
+		v := channelmonitor.DefaultVirtualDegradedMaxChecks
+		_c.mutation.SetVirtualDegradedMaxChecks(v)
+	}
 	if _, ok := _c.mutation.JitterSeconds(); !ok {
 		v := channelmonitor.DefaultJitterSeconds
 		_c.mutation.SetJitterSeconds(v)
@@ -439,6 +529,41 @@ func (_c *ChannelMonitorCreate) check() error {
 	}
 	if _, ok := _c.mutation.Enabled(); !ok {
 		return &ValidationError{Name: "enabled", err: errors.New(`ent: missing required field "ChannelMonitor.enabled"`)}
+	}
+	if _, ok := _c.mutation.VirtualEnabled(); !ok {
+		return &ValidationError{Name: "virtual_enabled", err: errors.New(`ent: missing required field "ChannelMonitor.virtual_enabled"`)}
+	}
+	if _, ok := _c.mutation.VirtualLatencyMinMs(); !ok {
+		return &ValidationError{Name: "virtual_latency_min_ms", err: errors.New(`ent: missing required field "ChannelMonitor.virtual_latency_min_ms"`)}
+	}
+	if v, ok := _c.mutation.VirtualLatencyMinMs(); ok {
+		if err := channelmonitor.VirtualLatencyMinMsValidator(v); err != nil {
+			return &ValidationError{Name: "virtual_latency_min_ms", err: fmt.Errorf(`ent: validator failed for field "ChannelMonitor.virtual_latency_min_ms": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.VirtualLatencyMaxMs(); !ok {
+		return &ValidationError{Name: "virtual_latency_max_ms", err: errors.New(`ent: missing required field "ChannelMonitor.virtual_latency_max_ms"`)}
+	}
+	if v, ok := _c.mutation.VirtualLatencyMaxMs(); ok {
+		if err := channelmonitor.VirtualLatencyMaxMsValidator(v); err != nil {
+			return &ValidationError{Name: "virtual_latency_max_ms", err: fmt.Errorf(`ent: validator failed for field "ChannelMonitor.virtual_latency_max_ms": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.VirtualDegradedMinChecks(); !ok {
+		return &ValidationError{Name: "virtual_degraded_min_checks", err: errors.New(`ent: missing required field "ChannelMonitor.virtual_degraded_min_checks"`)}
+	}
+	if v, ok := _c.mutation.VirtualDegradedMinChecks(); ok {
+		if err := channelmonitor.VirtualDegradedMinChecksValidator(v); err != nil {
+			return &ValidationError{Name: "virtual_degraded_min_checks", err: fmt.Errorf(`ent: validator failed for field "ChannelMonitor.virtual_degraded_min_checks": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.VirtualDegradedMaxChecks(); !ok {
+		return &ValidationError{Name: "virtual_degraded_max_checks", err: errors.New(`ent: missing required field "ChannelMonitor.virtual_degraded_max_checks"`)}
+	}
+	if v, ok := _c.mutation.VirtualDegradedMaxChecks(); ok {
+		if err := channelmonitor.VirtualDegradedMaxChecksValidator(v); err != nil {
+			return &ValidationError{Name: "virtual_degraded_max_checks", err: fmt.Errorf(`ent: validator failed for field "ChannelMonitor.virtual_degraded_max_checks": %w`, err)}
+		}
 	}
 	if _, ok := _c.mutation.IntervalSeconds(); !ok {
 		return &ValidationError{Name: "interval_seconds", err: errors.New(`ent: missing required field "ChannelMonitor.interval_seconds"`)}
@@ -548,6 +673,26 @@ func (_c *ChannelMonitorCreate) createSpec() (*ChannelMonitor, *sqlgraph.CreateS
 	if value, ok := _c.mutation.Enabled(); ok {
 		_spec.SetField(channelmonitor.FieldEnabled, field.TypeBool, value)
 		_node.Enabled = value
+	}
+	if value, ok := _c.mutation.VirtualEnabled(); ok {
+		_spec.SetField(channelmonitor.FieldVirtualEnabled, field.TypeBool, value)
+		_node.VirtualEnabled = value
+	}
+	if value, ok := _c.mutation.VirtualLatencyMinMs(); ok {
+		_spec.SetField(channelmonitor.FieldVirtualLatencyMinMs, field.TypeInt, value)
+		_node.VirtualLatencyMinMs = value
+	}
+	if value, ok := _c.mutation.VirtualLatencyMaxMs(); ok {
+		_spec.SetField(channelmonitor.FieldVirtualLatencyMaxMs, field.TypeInt, value)
+		_node.VirtualLatencyMaxMs = value
+	}
+	if value, ok := _c.mutation.VirtualDegradedMinChecks(); ok {
+		_spec.SetField(channelmonitor.FieldVirtualDegradedMinChecks, field.TypeInt, value)
+		_node.VirtualDegradedMinChecks = value
+	}
+	if value, ok := _c.mutation.VirtualDegradedMaxChecks(); ok {
+		_spec.SetField(channelmonitor.FieldVirtualDegradedMaxChecks, field.TypeInt, value)
+		_node.VirtualDegradedMaxChecks = value
 	}
 	if value, ok := _c.mutation.IntervalSeconds(); ok {
 		_spec.SetField(channelmonitor.FieldIntervalSeconds, field.TypeInt, value)
@@ -837,6 +982,90 @@ func (u *ChannelMonitorUpsert) SetEnabled(v bool) *ChannelMonitorUpsert {
 // UpdateEnabled sets the "enabled" field to the value that was provided on create.
 func (u *ChannelMonitorUpsert) UpdateEnabled() *ChannelMonitorUpsert {
 	u.SetExcluded(channelmonitor.FieldEnabled)
+	return u
+}
+
+// SetVirtualEnabled sets the "virtual_enabled" field.
+func (u *ChannelMonitorUpsert) SetVirtualEnabled(v bool) *ChannelMonitorUpsert {
+	u.Set(channelmonitor.FieldVirtualEnabled, v)
+	return u
+}
+
+// UpdateVirtualEnabled sets the "virtual_enabled" field to the value that was provided on create.
+func (u *ChannelMonitorUpsert) UpdateVirtualEnabled() *ChannelMonitorUpsert {
+	u.SetExcluded(channelmonitor.FieldVirtualEnabled)
+	return u
+}
+
+// SetVirtualLatencyMinMs sets the "virtual_latency_min_ms" field.
+func (u *ChannelMonitorUpsert) SetVirtualLatencyMinMs(v int) *ChannelMonitorUpsert {
+	u.Set(channelmonitor.FieldVirtualLatencyMinMs, v)
+	return u
+}
+
+// UpdateVirtualLatencyMinMs sets the "virtual_latency_min_ms" field to the value that was provided on create.
+func (u *ChannelMonitorUpsert) UpdateVirtualLatencyMinMs() *ChannelMonitorUpsert {
+	u.SetExcluded(channelmonitor.FieldVirtualLatencyMinMs)
+	return u
+}
+
+// AddVirtualLatencyMinMs adds v to the "virtual_latency_min_ms" field.
+func (u *ChannelMonitorUpsert) AddVirtualLatencyMinMs(v int) *ChannelMonitorUpsert {
+	u.Add(channelmonitor.FieldVirtualLatencyMinMs, v)
+	return u
+}
+
+// SetVirtualLatencyMaxMs sets the "virtual_latency_max_ms" field.
+func (u *ChannelMonitorUpsert) SetVirtualLatencyMaxMs(v int) *ChannelMonitorUpsert {
+	u.Set(channelmonitor.FieldVirtualLatencyMaxMs, v)
+	return u
+}
+
+// UpdateVirtualLatencyMaxMs sets the "virtual_latency_max_ms" field to the value that was provided on create.
+func (u *ChannelMonitorUpsert) UpdateVirtualLatencyMaxMs() *ChannelMonitorUpsert {
+	u.SetExcluded(channelmonitor.FieldVirtualLatencyMaxMs)
+	return u
+}
+
+// AddVirtualLatencyMaxMs adds v to the "virtual_latency_max_ms" field.
+func (u *ChannelMonitorUpsert) AddVirtualLatencyMaxMs(v int) *ChannelMonitorUpsert {
+	u.Add(channelmonitor.FieldVirtualLatencyMaxMs, v)
+	return u
+}
+
+// SetVirtualDegradedMinChecks sets the "virtual_degraded_min_checks" field.
+func (u *ChannelMonitorUpsert) SetVirtualDegradedMinChecks(v int) *ChannelMonitorUpsert {
+	u.Set(channelmonitor.FieldVirtualDegradedMinChecks, v)
+	return u
+}
+
+// UpdateVirtualDegradedMinChecks sets the "virtual_degraded_min_checks" field to the value that was provided on create.
+func (u *ChannelMonitorUpsert) UpdateVirtualDegradedMinChecks() *ChannelMonitorUpsert {
+	u.SetExcluded(channelmonitor.FieldVirtualDegradedMinChecks)
+	return u
+}
+
+// AddVirtualDegradedMinChecks adds v to the "virtual_degraded_min_checks" field.
+func (u *ChannelMonitorUpsert) AddVirtualDegradedMinChecks(v int) *ChannelMonitorUpsert {
+	u.Add(channelmonitor.FieldVirtualDegradedMinChecks, v)
+	return u
+}
+
+// SetVirtualDegradedMaxChecks sets the "virtual_degraded_max_checks" field.
+func (u *ChannelMonitorUpsert) SetVirtualDegradedMaxChecks(v int) *ChannelMonitorUpsert {
+	u.Set(channelmonitor.FieldVirtualDegradedMaxChecks, v)
+	return u
+}
+
+// UpdateVirtualDegradedMaxChecks sets the "virtual_degraded_max_checks" field to the value that was provided on create.
+func (u *ChannelMonitorUpsert) UpdateVirtualDegradedMaxChecks() *ChannelMonitorUpsert {
+	u.SetExcluded(channelmonitor.FieldVirtualDegradedMaxChecks)
+	return u
+}
+
+// AddVirtualDegradedMaxChecks adds v to the "virtual_degraded_max_checks" field.
+func (u *ChannelMonitorUpsert) AddVirtualDegradedMaxChecks(v int) *ChannelMonitorUpsert {
+	u.Add(channelmonitor.FieldVirtualDegradedMaxChecks, v)
 	return u
 }
 
@@ -1203,6 +1432,104 @@ func (u *ChannelMonitorUpsertOne) SetEnabled(v bool) *ChannelMonitorUpsertOne {
 func (u *ChannelMonitorUpsertOne) UpdateEnabled() *ChannelMonitorUpsertOne {
 	return u.Update(func(s *ChannelMonitorUpsert) {
 		s.UpdateEnabled()
+	})
+}
+
+// SetVirtualEnabled sets the "virtual_enabled" field.
+func (u *ChannelMonitorUpsertOne) SetVirtualEnabled(v bool) *ChannelMonitorUpsertOne {
+	return u.Update(func(s *ChannelMonitorUpsert) {
+		s.SetVirtualEnabled(v)
+	})
+}
+
+// UpdateVirtualEnabled sets the "virtual_enabled" field to the value that was provided on create.
+func (u *ChannelMonitorUpsertOne) UpdateVirtualEnabled() *ChannelMonitorUpsertOne {
+	return u.Update(func(s *ChannelMonitorUpsert) {
+		s.UpdateVirtualEnabled()
+	})
+}
+
+// SetVirtualLatencyMinMs sets the "virtual_latency_min_ms" field.
+func (u *ChannelMonitorUpsertOne) SetVirtualLatencyMinMs(v int) *ChannelMonitorUpsertOne {
+	return u.Update(func(s *ChannelMonitorUpsert) {
+		s.SetVirtualLatencyMinMs(v)
+	})
+}
+
+// AddVirtualLatencyMinMs adds v to the "virtual_latency_min_ms" field.
+func (u *ChannelMonitorUpsertOne) AddVirtualLatencyMinMs(v int) *ChannelMonitorUpsertOne {
+	return u.Update(func(s *ChannelMonitorUpsert) {
+		s.AddVirtualLatencyMinMs(v)
+	})
+}
+
+// UpdateVirtualLatencyMinMs sets the "virtual_latency_min_ms" field to the value that was provided on create.
+func (u *ChannelMonitorUpsertOne) UpdateVirtualLatencyMinMs() *ChannelMonitorUpsertOne {
+	return u.Update(func(s *ChannelMonitorUpsert) {
+		s.UpdateVirtualLatencyMinMs()
+	})
+}
+
+// SetVirtualLatencyMaxMs sets the "virtual_latency_max_ms" field.
+func (u *ChannelMonitorUpsertOne) SetVirtualLatencyMaxMs(v int) *ChannelMonitorUpsertOne {
+	return u.Update(func(s *ChannelMonitorUpsert) {
+		s.SetVirtualLatencyMaxMs(v)
+	})
+}
+
+// AddVirtualLatencyMaxMs adds v to the "virtual_latency_max_ms" field.
+func (u *ChannelMonitorUpsertOne) AddVirtualLatencyMaxMs(v int) *ChannelMonitorUpsertOne {
+	return u.Update(func(s *ChannelMonitorUpsert) {
+		s.AddVirtualLatencyMaxMs(v)
+	})
+}
+
+// UpdateVirtualLatencyMaxMs sets the "virtual_latency_max_ms" field to the value that was provided on create.
+func (u *ChannelMonitorUpsertOne) UpdateVirtualLatencyMaxMs() *ChannelMonitorUpsertOne {
+	return u.Update(func(s *ChannelMonitorUpsert) {
+		s.UpdateVirtualLatencyMaxMs()
+	})
+}
+
+// SetVirtualDegradedMinChecks sets the "virtual_degraded_min_checks" field.
+func (u *ChannelMonitorUpsertOne) SetVirtualDegradedMinChecks(v int) *ChannelMonitorUpsertOne {
+	return u.Update(func(s *ChannelMonitorUpsert) {
+		s.SetVirtualDegradedMinChecks(v)
+	})
+}
+
+// AddVirtualDegradedMinChecks adds v to the "virtual_degraded_min_checks" field.
+func (u *ChannelMonitorUpsertOne) AddVirtualDegradedMinChecks(v int) *ChannelMonitorUpsertOne {
+	return u.Update(func(s *ChannelMonitorUpsert) {
+		s.AddVirtualDegradedMinChecks(v)
+	})
+}
+
+// UpdateVirtualDegradedMinChecks sets the "virtual_degraded_min_checks" field to the value that was provided on create.
+func (u *ChannelMonitorUpsertOne) UpdateVirtualDegradedMinChecks() *ChannelMonitorUpsertOne {
+	return u.Update(func(s *ChannelMonitorUpsert) {
+		s.UpdateVirtualDegradedMinChecks()
+	})
+}
+
+// SetVirtualDegradedMaxChecks sets the "virtual_degraded_max_checks" field.
+func (u *ChannelMonitorUpsertOne) SetVirtualDegradedMaxChecks(v int) *ChannelMonitorUpsertOne {
+	return u.Update(func(s *ChannelMonitorUpsert) {
+		s.SetVirtualDegradedMaxChecks(v)
+	})
+}
+
+// AddVirtualDegradedMaxChecks adds v to the "virtual_degraded_max_checks" field.
+func (u *ChannelMonitorUpsertOne) AddVirtualDegradedMaxChecks(v int) *ChannelMonitorUpsertOne {
+	return u.Update(func(s *ChannelMonitorUpsert) {
+		s.AddVirtualDegradedMaxChecks(v)
+	})
+}
+
+// UpdateVirtualDegradedMaxChecks sets the "virtual_degraded_max_checks" field to the value that was provided on create.
+func (u *ChannelMonitorUpsertOne) UpdateVirtualDegradedMaxChecks() *ChannelMonitorUpsertOne {
+	return u.Update(func(s *ChannelMonitorUpsert) {
+		s.UpdateVirtualDegradedMaxChecks()
 	})
 }
 
@@ -1757,6 +2084,104 @@ func (u *ChannelMonitorUpsertBulk) SetEnabled(v bool) *ChannelMonitorUpsertBulk 
 func (u *ChannelMonitorUpsertBulk) UpdateEnabled() *ChannelMonitorUpsertBulk {
 	return u.Update(func(s *ChannelMonitorUpsert) {
 		s.UpdateEnabled()
+	})
+}
+
+// SetVirtualEnabled sets the "virtual_enabled" field.
+func (u *ChannelMonitorUpsertBulk) SetVirtualEnabled(v bool) *ChannelMonitorUpsertBulk {
+	return u.Update(func(s *ChannelMonitorUpsert) {
+		s.SetVirtualEnabled(v)
+	})
+}
+
+// UpdateVirtualEnabled sets the "virtual_enabled" field to the value that was provided on create.
+func (u *ChannelMonitorUpsertBulk) UpdateVirtualEnabled() *ChannelMonitorUpsertBulk {
+	return u.Update(func(s *ChannelMonitorUpsert) {
+		s.UpdateVirtualEnabled()
+	})
+}
+
+// SetVirtualLatencyMinMs sets the "virtual_latency_min_ms" field.
+func (u *ChannelMonitorUpsertBulk) SetVirtualLatencyMinMs(v int) *ChannelMonitorUpsertBulk {
+	return u.Update(func(s *ChannelMonitorUpsert) {
+		s.SetVirtualLatencyMinMs(v)
+	})
+}
+
+// AddVirtualLatencyMinMs adds v to the "virtual_latency_min_ms" field.
+func (u *ChannelMonitorUpsertBulk) AddVirtualLatencyMinMs(v int) *ChannelMonitorUpsertBulk {
+	return u.Update(func(s *ChannelMonitorUpsert) {
+		s.AddVirtualLatencyMinMs(v)
+	})
+}
+
+// UpdateVirtualLatencyMinMs sets the "virtual_latency_min_ms" field to the value that was provided on create.
+func (u *ChannelMonitorUpsertBulk) UpdateVirtualLatencyMinMs() *ChannelMonitorUpsertBulk {
+	return u.Update(func(s *ChannelMonitorUpsert) {
+		s.UpdateVirtualLatencyMinMs()
+	})
+}
+
+// SetVirtualLatencyMaxMs sets the "virtual_latency_max_ms" field.
+func (u *ChannelMonitorUpsertBulk) SetVirtualLatencyMaxMs(v int) *ChannelMonitorUpsertBulk {
+	return u.Update(func(s *ChannelMonitorUpsert) {
+		s.SetVirtualLatencyMaxMs(v)
+	})
+}
+
+// AddVirtualLatencyMaxMs adds v to the "virtual_latency_max_ms" field.
+func (u *ChannelMonitorUpsertBulk) AddVirtualLatencyMaxMs(v int) *ChannelMonitorUpsertBulk {
+	return u.Update(func(s *ChannelMonitorUpsert) {
+		s.AddVirtualLatencyMaxMs(v)
+	})
+}
+
+// UpdateVirtualLatencyMaxMs sets the "virtual_latency_max_ms" field to the value that was provided on create.
+func (u *ChannelMonitorUpsertBulk) UpdateVirtualLatencyMaxMs() *ChannelMonitorUpsertBulk {
+	return u.Update(func(s *ChannelMonitorUpsert) {
+		s.UpdateVirtualLatencyMaxMs()
+	})
+}
+
+// SetVirtualDegradedMinChecks sets the "virtual_degraded_min_checks" field.
+func (u *ChannelMonitorUpsertBulk) SetVirtualDegradedMinChecks(v int) *ChannelMonitorUpsertBulk {
+	return u.Update(func(s *ChannelMonitorUpsert) {
+		s.SetVirtualDegradedMinChecks(v)
+	})
+}
+
+// AddVirtualDegradedMinChecks adds v to the "virtual_degraded_min_checks" field.
+func (u *ChannelMonitorUpsertBulk) AddVirtualDegradedMinChecks(v int) *ChannelMonitorUpsertBulk {
+	return u.Update(func(s *ChannelMonitorUpsert) {
+		s.AddVirtualDegradedMinChecks(v)
+	})
+}
+
+// UpdateVirtualDegradedMinChecks sets the "virtual_degraded_min_checks" field to the value that was provided on create.
+func (u *ChannelMonitorUpsertBulk) UpdateVirtualDegradedMinChecks() *ChannelMonitorUpsertBulk {
+	return u.Update(func(s *ChannelMonitorUpsert) {
+		s.UpdateVirtualDegradedMinChecks()
+	})
+}
+
+// SetVirtualDegradedMaxChecks sets the "virtual_degraded_max_checks" field.
+func (u *ChannelMonitorUpsertBulk) SetVirtualDegradedMaxChecks(v int) *ChannelMonitorUpsertBulk {
+	return u.Update(func(s *ChannelMonitorUpsert) {
+		s.SetVirtualDegradedMaxChecks(v)
+	})
+}
+
+// AddVirtualDegradedMaxChecks adds v to the "virtual_degraded_max_checks" field.
+func (u *ChannelMonitorUpsertBulk) AddVirtualDegradedMaxChecks(v int) *ChannelMonitorUpsertBulk {
+	return u.Update(func(s *ChannelMonitorUpsert) {
+		s.AddVirtualDegradedMaxChecks(v)
+	})
+}
+
+// UpdateVirtualDegradedMaxChecks sets the "virtual_degraded_max_checks" field to the value that was provided on create.
+func (u *ChannelMonitorUpsertBulk) UpdateVirtualDegradedMaxChecks() *ChannelMonitorUpsertBulk {
+	return u.Update(func(s *ChannelMonitorUpsert) {
+		s.UpdateVirtualDegradedMaxChecks()
 	})
 }
 

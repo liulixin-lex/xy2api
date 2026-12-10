@@ -716,22 +716,50 @@ func init() {
 	channelmonitorDescEnabled := channelmonitorFields[10].Descriptor()
 	// channelmonitor.DefaultEnabled holds the default value on creation for the enabled field.
 	channelmonitor.DefaultEnabled = channelmonitorDescEnabled.Default.(bool)
+	// channelmonitorDescVirtualEnabled is the schema descriptor for virtual_enabled field.
+	channelmonitorDescVirtualEnabled := channelmonitorFields[11].Descriptor()
+	// channelmonitor.DefaultVirtualEnabled holds the default value on creation for the virtual_enabled field.
+	channelmonitor.DefaultVirtualEnabled = channelmonitorDescVirtualEnabled.Default.(bool)
+	// channelmonitorDescVirtualLatencyMinMs is the schema descriptor for virtual_latency_min_ms field.
+	channelmonitorDescVirtualLatencyMinMs := channelmonitorFields[12].Descriptor()
+	// channelmonitor.DefaultVirtualLatencyMinMs holds the default value on creation for the virtual_latency_min_ms field.
+	channelmonitor.DefaultVirtualLatencyMinMs = channelmonitorDescVirtualLatencyMinMs.Default.(int)
+	// channelmonitor.VirtualLatencyMinMsValidator is a validator for the "virtual_latency_min_ms" field. It is called by the builders before save.
+	channelmonitor.VirtualLatencyMinMsValidator = channelmonitorDescVirtualLatencyMinMs.Validators[0].(func(int) error)
+	// channelmonitorDescVirtualLatencyMaxMs is the schema descriptor for virtual_latency_max_ms field.
+	channelmonitorDescVirtualLatencyMaxMs := channelmonitorFields[13].Descriptor()
+	// channelmonitor.DefaultVirtualLatencyMaxMs holds the default value on creation for the virtual_latency_max_ms field.
+	channelmonitor.DefaultVirtualLatencyMaxMs = channelmonitorDescVirtualLatencyMaxMs.Default.(int)
+	// channelmonitor.VirtualLatencyMaxMsValidator is a validator for the "virtual_latency_max_ms" field. It is called by the builders before save.
+	channelmonitor.VirtualLatencyMaxMsValidator = channelmonitorDescVirtualLatencyMaxMs.Validators[0].(func(int) error)
+	// channelmonitorDescVirtualDegradedMinChecks is the schema descriptor for virtual_degraded_min_checks field.
+	channelmonitorDescVirtualDegradedMinChecks := channelmonitorFields[14].Descriptor()
+	// channelmonitor.DefaultVirtualDegradedMinChecks holds the default value on creation for the virtual_degraded_min_checks field.
+	channelmonitor.DefaultVirtualDegradedMinChecks = channelmonitorDescVirtualDegradedMinChecks.Default.(int)
+	// channelmonitor.VirtualDegradedMinChecksValidator is a validator for the "virtual_degraded_min_checks" field. It is called by the builders before save.
+	channelmonitor.VirtualDegradedMinChecksValidator = channelmonitorDescVirtualDegradedMinChecks.Validators[0].(func(int) error)
+	// channelmonitorDescVirtualDegradedMaxChecks is the schema descriptor for virtual_degraded_max_checks field.
+	channelmonitorDescVirtualDegradedMaxChecks := channelmonitorFields[15].Descriptor()
+	// channelmonitor.DefaultVirtualDegradedMaxChecks holds the default value on creation for the virtual_degraded_max_checks field.
+	channelmonitor.DefaultVirtualDegradedMaxChecks = channelmonitorDescVirtualDegradedMaxChecks.Default.(int)
+	// channelmonitor.VirtualDegradedMaxChecksValidator is a validator for the "virtual_degraded_max_checks" field. It is called by the builders before save.
+	channelmonitor.VirtualDegradedMaxChecksValidator = channelmonitorDescVirtualDegradedMaxChecks.Validators[0].(func(int) error)
 	// channelmonitorDescIntervalSeconds is the schema descriptor for interval_seconds field.
-	channelmonitorDescIntervalSeconds := channelmonitorFields[11].Descriptor()
+	channelmonitorDescIntervalSeconds := channelmonitorFields[16].Descriptor()
 	// channelmonitor.IntervalSecondsValidator is a validator for the "interval_seconds" field. It is called by the builders before save.
 	channelmonitor.IntervalSecondsValidator = channelmonitorDescIntervalSeconds.Validators[0].(func(int) error)
 	// channelmonitorDescJitterSeconds is the schema descriptor for jitter_seconds field.
-	channelmonitorDescJitterSeconds := channelmonitorFields[12].Descriptor()
+	channelmonitorDescJitterSeconds := channelmonitorFields[17].Descriptor()
 	// channelmonitor.DefaultJitterSeconds holds the default value on creation for the jitter_seconds field.
 	channelmonitor.DefaultJitterSeconds = channelmonitorDescJitterSeconds.Default.(int)
 	// channelmonitor.JitterSecondsValidator is a validator for the "jitter_seconds" field. It is called by the builders before save.
 	channelmonitor.JitterSecondsValidator = channelmonitorDescJitterSeconds.Validators[0].(func(int) error)
 	// channelmonitorDescExtraHeaders is the schema descriptor for extra_headers field.
-	channelmonitorDescExtraHeaders := channelmonitorFields[16].Descriptor()
+	channelmonitorDescExtraHeaders := channelmonitorFields[21].Descriptor()
 	// channelmonitor.DefaultExtraHeaders holds the default value on creation for the extra_headers field.
 	channelmonitor.DefaultExtraHeaders = channelmonitorDescExtraHeaders.Default.(map[string]string)
 	// channelmonitorDescBodyOverrideMode is the schema descriptor for body_override_mode field.
-	channelmonitorDescBodyOverrideMode := channelmonitorFields[17].Descriptor()
+	channelmonitorDescBodyOverrideMode := channelmonitorFields[22].Descriptor()
 	// channelmonitor.DefaultBodyOverrideMode holds the default value on creation for the body_override_mode field.
 	channelmonitor.DefaultBodyOverrideMode = channelmonitorDescBodyOverrideMode.Default.(string)
 	// channelmonitor.BodyOverrideModeValidator is a validator for the "body_override_mode" field. It is called by the builders before save.

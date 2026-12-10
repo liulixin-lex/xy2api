@@ -85,7 +85,7 @@ describe('MonitorDetailDialog: the readings coloured as on the row', () => {
     expect(cells.map((c) => inked(c).hue)).toEqual(['err', undefined, undefined, undefined, 'err'])
   })
 
-  it('reads the same band as the row for the same latency and availability', async () => {
+  it('uses the window average in the status row while the detail retains its latest latency', async () => {
     const reading = { latency: 10656, availability: 94 }
     mocks.status.mockResolvedValue({
       id: 1, name: 'Claude', provider: 'anthropic', group_name: '',
@@ -95,7 +95,9 @@ describe('MonitorDetailDialog: the readings coloured as on the row', () => {
     await flushPromises()
     const row = mount(MonitorRow, {
       props: {
-        item: { id: 1, name: 'Claude', provider: 'anthropic', group_name: '', primary_model: 'm', primary_status: 'degraded', primary_latency_ms: reading.latency, primary_ping_latency_ms: 20, availability_7d: reading.availability, extra_models: [], timeline: [] },
+        item: { id: 1, name: 'Claude', provider: 'anthropic', group_name: '', primary_model: 'm', primary_status: 'degraded', primary_latency_ms: reading.latency, primary_ping_latency_ms: 20, availability_7d: reading.availability, avg_latency_7d_ms: 400, extra_models: [], timeline: [] },
+        displayStatus: 'operational',
+        responseLatencyMs: 400,
         availabilityValue: reading.availability,
       },
     })
@@ -103,7 +105,8 @@ describe('MonitorDetailDialog: the readings coloured as on the row', () => {
     const rowAvailability = row.get('[data-testid="monitor-availability"]')
     const [dialogLatency, dialogAvailability] = dialog.findAll('tbody td.md-num')
     expect(inked(dialogLatency).hue).toBe('warn')
-    expect(inked(dialogLatency).hue).toBe(inked(rowLatency).hue)
+    expect(rowLatency.text()).toBe('400ms')
+    expect(inked(rowLatency).hue).toBe('ok')
     expect(inked(dialogAvailability).hue).toBeUndefined()
     expect(inked(rowAvailability).hue).toBeUndefined()
     expect(colourRulesOn(inked(rowLatency).el!.element)).toEqual([])

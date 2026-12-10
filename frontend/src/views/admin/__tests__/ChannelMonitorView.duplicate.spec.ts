@@ -8,6 +8,7 @@ import ChannelMonitorView from '@/views/admin/ChannelMonitorView.vue'
 
 const {
   listMonitors,
+  updateMonitor,
   duplicateMonitor,
   generateNormalSimulation,
   generateDegradedSimulation,
@@ -15,6 +16,7 @@ const {
   showError,
 } = vi.hoisted(() => ({
   listMonitors: vi.fn(),
+  updateMonitor: vi.fn(),
   duplicateMonitor: vi.fn(),
   generateNormalSimulation: vi.fn(),
   generateDegradedSimulation: vi.fn(),
@@ -38,7 +40,7 @@ vi.mock('@/api/admin', () => ({
     channelMonitor: {
       list: listMonitors,
       duplicate: duplicateMonitor,
-      update: vi.fn(),
+      update: updateMonitor,
       runNow: vi.fn(),
       generateNormalSimulation,
       generateDegradedSimulation,
@@ -73,7 +75,7 @@ const DataTableStub = defineComponent({
     columns: { type: Array, default: () => [] },
     loading: { type: Boolean, default: false },
   },
-  template: '<div><div v-for="row in data" :key="row.id"><slot name="cell-actions" :row="row" /></div></div>',
+  template: '<div><div v-for="row in data" :key="row.id"><slot name="cell-enabled" :row="row" /><slot name="cell-actions" :row="row" /></div></div>',
 })
 
 function makeMonitor(overrides: Partial<ChannelMonitor> = {}): ChannelMonitor {
@@ -88,6 +90,9 @@ function makeMonitor(overrides: Partial<ChannelMonitor> = {}): ChannelMonitor {
     extra_models: [],
     group_name: '',
     enabled: true,
+    virtual_enabled: true,
+    virtual_latency_min_ms: 1000,
+    virtual_latency_max_ms: 3000,
     interval_seconds: 60,
     jitter_seconds: 0,
     last_checked_at: null,
@@ -117,6 +122,11 @@ function mountView() {
         AppLayout: AppLayoutStub,
         TablePageLayout: TablePageLayoutStub,
         DataTable: DataTableStub,
+        UiSwitch: defineComponent({
+          props: { modelValue: Boolean, ariaLabel: String },
+          emits: ['update:modelValue'],
+          template: '<button :aria-label="ariaLabel" @click="$emit(\'update:modelValue\', !modelValue)" />',
+        }),
         MonitorFiltersBar: true,
         Pagination: true,
         ConfirmDialog: true,
@@ -135,7 +145,7 @@ function mountView() {
 describe('ChannelMonitorView duplicate action', () => {
   beforeEach(() => {
     localStorage.clear()
-    for (const fn of [listMonitors, duplicateMonitor, generateNormalSimulation, generateDegradedSimulation, showSuccess, showError]) fn.mockReset()
+    for (const fn of [listMonitors, updateMonitor, duplicateMonitor, generateNormalSimulation, generateDegradedSimulation, showSuccess, showError]) fn.mockReset()
     listMonitors.mockResolvedValue({
       items: [monitor],
       total: 1,
@@ -259,6 +269,19 @@ describe('ChannelMonitorView duplicate action', () => {
     expect(generateDegradedSimulation).toHaveBeenCalledWith(42)
     expect(showSuccess).toHaveBeenCalledWith('admin.channelMonitor.simulationDegradedSuccess')
     expect(listMonitors.mock.calls.length).toBeGreaterThan(1)
+    wrapper.unmount()
+  })
+
+  it('toggles virtual monitoring for the selected row', async () => {
+    updateMonitor.mockResolvedValue(makeMonitor({ virtual_enabled: false }))
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.get('[aria-label="admin.channelMonitor.virtualEnabled"]').trigger('click')
+    await flushPromises()
+
+    expect(updateMonitor).toHaveBeenCalledWith(42, { virtual_enabled: false })
+    expect(monitor.virtual_enabled).toBe(false)
     wrapper.unmount()
   })
 })

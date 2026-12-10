@@ -110,6 +110,31 @@ func Enabled(v bool) predicate.ChannelMonitor {
 	return predicate.ChannelMonitor(sql.FieldEQ(FieldEnabled, v))
 }
 
+// VirtualEnabled applies equality check predicate on the "virtual_enabled" field. It's identical to VirtualEnabledEQ.
+func VirtualEnabled(v bool) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldEQ(FieldVirtualEnabled, v))
+}
+
+// VirtualLatencyMinMs applies equality check predicate on the "virtual_latency_min_ms" field. It's identical to VirtualLatencyMinMsEQ.
+func VirtualLatencyMinMs(v int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldEQ(FieldVirtualLatencyMinMs, v))
+}
+
+// VirtualLatencyMaxMs applies equality check predicate on the "virtual_latency_max_ms" field. It's identical to VirtualLatencyMaxMsEQ.
+func VirtualLatencyMaxMs(v int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldEQ(FieldVirtualLatencyMaxMs, v))
+}
+
+// VirtualDegradedMinChecks applies equality check predicate on the "virtual_degraded_min_checks" field. It's identical to VirtualDegradedMinChecksEQ.
+func VirtualDegradedMinChecks(v int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldEQ(FieldVirtualDegradedMinChecks, v))
+}
+
+// VirtualDegradedMaxChecks applies equality check predicate on the "virtual_degraded_max_checks" field. It's identical to VirtualDegradedMaxChecksEQ.
+func VirtualDegradedMaxChecks(v int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldEQ(FieldVirtualDegradedMaxChecks, v))
+}
+
 // IntervalSeconds applies equality check predicate on the "interval_seconds" field. It's identical to IntervalSecondsEQ.
 func IntervalSeconds(v int) predicate.ChannelMonitor {
 	return predicate.ChannelMonitor(sql.FieldEQ(FieldIntervalSeconds, v))
@@ -763,6 +788,176 @@ func EnabledEQ(v bool) predicate.ChannelMonitor {
 // EnabledNEQ applies the NEQ predicate on the "enabled" field.
 func EnabledNEQ(v bool) predicate.ChannelMonitor {
 	return predicate.ChannelMonitor(sql.FieldNEQ(FieldEnabled, v))
+}
+
+// VirtualEnabledEQ applies the EQ predicate on the "virtual_enabled" field.
+func VirtualEnabledEQ(v bool) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldEQ(FieldVirtualEnabled, v))
+}
+
+// VirtualEnabledNEQ applies the NEQ predicate on the "virtual_enabled" field.
+func VirtualEnabledNEQ(v bool) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldNEQ(FieldVirtualEnabled, v))
+}
+
+// VirtualLatencyMinMsEQ applies the EQ predicate on the "virtual_latency_min_ms" field.
+func VirtualLatencyMinMsEQ(v int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldEQ(FieldVirtualLatencyMinMs, v))
+}
+
+// VirtualLatencyMinMsNEQ applies the NEQ predicate on the "virtual_latency_min_ms" field.
+func VirtualLatencyMinMsNEQ(v int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldNEQ(FieldVirtualLatencyMinMs, v))
+}
+
+// VirtualLatencyMinMsIn applies the In predicate on the "virtual_latency_min_ms" field.
+func VirtualLatencyMinMsIn(vs ...int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldIn(FieldVirtualLatencyMinMs, vs...))
+}
+
+// VirtualLatencyMinMsNotIn applies the NotIn predicate on the "virtual_latency_min_ms" field.
+func VirtualLatencyMinMsNotIn(vs ...int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldNotIn(FieldVirtualLatencyMinMs, vs...))
+}
+
+// VirtualLatencyMinMsGT applies the GT predicate on the "virtual_latency_min_ms" field.
+func VirtualLatencyMinMsGT(v int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldGT(FieldVirtualLatencyMinMs, v))
+}
+
+// VirtualLatencyMinMsGTE applies the GTE predicate on the "virtual_latency_min_ms" field.
+func VirtualLatencyMinMsGTE(v int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldGTE(FieldVirtualLatencyMinMs, v))
+}
+
+// VirtualLatencyMinMsLT applies the LT predicate on the "virtual_latency_min_ms" field.
+func VirtualLatencyMinMsLT(v int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldLT(FieldVirtualLatencyMinMs, v))
+}
+
+// VirtualLatencyMinMsLTE applies the LTE predicate on the "virtual_latency_min_ms" field.
+func VirtualLatencyMinMsLTE(v int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldLTE(FieldVirtualLatencyMinMs, v))
+}
+
+// VirtualLatencyMaxMsEQ applies the EQ predicate on the "virtual_latency_max_ms" field.
+func VirtualLatencyMaxMsEQ(v int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldEQ(FieldVirtualLatencyMaxMs, v))
+}
+
+// VirtualLatencyMaxMsNEQ applies the NEQ predicate on the "virtual_latency_max_ms" field.
+func VirtualLatencyMaxMsNEQ(v int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldNEQ(FieldVirtualLatencyMaxMs, v))
+}
+
+// VirtualLatencyMaxMsIn applies the In predicate on the "virtual_latency_max_ms" field.
+func VirtualLatencyMaxMsIn(vs ...int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldIn(FieldVirtualLatencyMaxMs, vs...))
+}
+
+// VirtualLatencyMaxMsNotIn applies the NotIn predicate on the "virtual_latency_max_ms" field.
+func VirtualLatencyMaxMsNotIn(vs ...int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldNotIn(FieldVirtualLatencyMaxMs, vs...))
+}
+
+// VirtualLatencyMaxMsGT applies the GT predicate on the "virtual_latency_max_ms" field.
+func VirtualLatencyMaxMsGT(v int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldGT(FieldVirtualLatencyMaxMs, v))
+}
+
+// VirtualLatencyMaxMsGTE applies the GTE predicate on the "virtual_latency_max_ms" field.
+func VirtualLatencyMaxMsGTE(v int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldGTE(FieldVirtualLatencyMaxMs, v))
+}
+
+// VirtualLatencyMaxMsLT applies the LT predicate on the "virtual_latency_max_ms" field.
+func VirtualLatencyMaxMsLT(v int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldLT(FieldVirtualLatencyMaxMs, v))
+}
+
+// VirtualLatencyMaxMsLTE applies the LTE predicate on the "virtual_latency_max_ms" field.
+func VirtualLatencyMaxMsLTE(v int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldLTE(FieldVirtualLatencyMaxMs, v))
+}
+
+// VirtualDegradedMinChecksEQ applies the EQ predicate on the "virtual_degraded_min_checks" field.
+func VirtualDegradedMinChecksEQ(v int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldEQ(FieldVirtualDegradedMinChecks, v))
+}
+
+// VirtualDegradedMinChecksNEQ applies the NEQ predicate on the "virtual_degraded_min_checks" field.
+func VirtualDegradedMinChecksNEQ(v int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldNEQ(FieldVirtualDegradedMinChecks, v))
+}
+
+// VirtualDegradedMinChecksIn applies the In predicate on the "virtual_degraded_min_checks" field.
+func VirtualDegradedMinChecksIn(vs ...int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldIn(FieldVirtualDegradedMinChecks, vs...))
+}
+
+// VirtualDegradedMinChecksNotIn applies the NotIn predicate on the "virtual_degraded_min_checks" field.
+func VirtualDegradedMinChecksNotIn(vs ...int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldNotIn(FieldVirtualDegradedMinChecks, vs...))
+}
+
+// VirtualDegradedMinChecksGT applies the GT predicate on the "virtual_degraded_min_checks" field.
+func VirtualDegradedMinChecksGT(v int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldGT(FieldVirtualDegradedMinChecks, v))
+}
+
+// VirtualDegradedMinChecksGTE applies the GTE predicate on the "virtual_degraded_min_checks" field.
+func VirtualDegradedMinChecksGTE(v int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldGTE(FieldVirtualDegradedMinChecks, v))
+}
+
+// VirtualDegradedMinChecksLT applies the LT predicate on the "virtual_degraded_min_checks" field.
+func VirtualDegradedMinChecksLT(v int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldLT(FieldVirtualDegradedMinChecks, v))
+}
+
+// VirtualDegradedMinChecksLTE applies the LTE predicate on the "virtual_degraded_min_checks" field.
+func VirtualDegradedMinChecksLTE(v int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldLTE(FieldVirtualDegradedMinChecks, v))
+}
+
+// VirtualDegradedMaxChecksEQ applies the EQ predicate on the "virtual_degraded_max_checks" field.
+func VirtualDegradedMaxChecksEQ(v int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldEQ(FieldVirtualDegradedMaxChecks, v))
+}
+
+// VirtualDegradedMaxChecksNEQ applies the NEQ predicate on the "virtual_degraded_max_checks" field.
+func VirtualDegradedMaxChecksNEQ(v int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldNEQ(FieldVirtualDegradedMaxChecks, v))
+}
+
+// VirtualDegradedMaxChecksIn applies the In predicate on the "virtual_degraded_max_checks" field.
+func VirtualDegradedMaxChecksIn(vs ...int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldIn(FieldVirtualDegradedMaxChecks, vs...))
+}
+
+// VirtualDegradedMaxChecksNotIn applies the NotIn predicate on the "virtual_degraded_max_checks" field.
+func VirtualDegradedMaxChecksNotIn(vs ...int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldNotIn(FieldVirtualDegradedMaxChecks, vs...))
+}
+
+// VirtualDegradedMaxChecksGT applies the GT predicate on the "virtual_degraded_max_checks" field.
+func VirtualDegradedMaxChecksGT(v int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldGT(FieldVirtualDegradedMaxChecks, v))
+}
+
+// VirtualDegradedMaxChecksGTE applies the GTE predicate on the "virtual_degraded_max_checks" field.
+func VirtualDegradedMaxChecksGTE(v int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldGTE(FieldVirtualDegradedMaxChecks, v))
+}
+
+// VirtualDegradedMaxChecksLT applies the LT predicate on the "virtual_degraded_max_checks" field.
+func VirtualDegradedMaxChecksLT(v int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldLT(FieldVirtualDegradedMaxChecks, v))
+}
+
+// VirtualDegradedMaxChecksLTE applies the LTE predicate on the "virtual_degraded_max_checks" field.
+func VirtualDegradedMaxChecksLTE(v int) predicate.ChannelMonitor {
+	return predicate.ChannelMonitor(sql.FieldLTE(FieldVirtualDegradedMaxChecks, v))
 }
 
 // IntervalSecondsEQ applies the EQ predicate on the "interval_seconds" field.

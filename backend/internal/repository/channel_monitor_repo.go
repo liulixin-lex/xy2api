@@ -50,6 +50,11 @@ func (r *channelMonitorRepository) Create(ctx context.Context, m *service.Channe
 		SetExtraModels(emptySliceIfNil(m.ExtraModels)).
 		SetGroupName(m.GroupName).
 		SetEnabled(m.Enabled).
+		SetVirtualEnabled(m.VirtualEnabled).
+		SetVirtualLatencyMinMs(m.VirtualLatencyMinMs).
+		SetVirtualLatencyMaxMs(m.VirtualLatencyMaxMs).
+		SetVirtualDegradedMinChecks(m.VirtualDegradedMinChecks).
+		SetVirtualDegradedMaxChecks(m.VirtualDegradedMaxChecks).
 		SetIntervalSeconds(m.IntervalSeconds).
 		SetJitterSeconds(m.JitterSeconds).
 		SetCreatedBy(m.CreatedBy).
@@ -122,6 +127,11 @@ func (r *channelMonitorRepository) Update(ctx context.Context, m *service.Channe
 		SetExtraModels(emptySliceIfNil(m.ExtraModels)).
 		SetGroupName(m.GroupName).
 		SetEnabled(m.Enabled).
+		SetVirtualEnabled(m.VirtualEnabled).
+		SetVirtualLatencyMinMs(m.VirtualLatencyMinMs).
+		SetVirtualLatencyMaxMs(m.VirtualLatencyMaxMs).
+		SetVirtualDegradedMinChecks(m.VirtualDegradedMinChecks).
+		SetVirtualDegradedMaxChecks(m.VirtualDegradedMaxChecks).
 		SetIntervalSeconds(m.IntervalSeconds).
 		SetJitterSeconds(m.JitterSeconds).
 		SetExtraHeaders(channelMonitorHeadersForPersistence(m)).
@@ -810,27 +820,32 @@ func entToServiceMonitor(row *dbent.ChannelMonitor) *service.ChannelMonitor {
 	duplicateOperationID := headers[service.ChannelMonitorDuplicateOperationIDMetadataKey]
 	delete(headers, service.ChannelMonitorDuplicateOperationIDMetadataKey)
 	out := &service.ChannelMonitor{
-		ID:                   row.ID,
-		Name:                 row.Name,
-		Provider:             string(row.Provider),
-		APIMode:              defaultAPIModeRepo(row.APIMode),
-		Endpoint:             row.Endpoint,
-		APIKey:               row.APIKeyEncrypted, // 仍为密文，service 层负责解密
-		PrimaryModel:         row.PrimaryModel,
-		ExtraModels:          extras,
-		GroupName:            row.GroupName,
-		Enabled:              row.Enabled,
-		IntervalSeconds:      row.IntervalSeconds,
-		JitterSeconds:        row.JitterSeconds,
-		LastCheckedAt:        row.LastCheckedAt,
-		CreatedBy:            row.CreatedBy,
-		CreatedAt:            row.CreatedAt,
-		UpdatedAt:            row.UpdatedAt,
-		ExtraHeaders:         headers,
-		BodyOverrideMode:     row.BodyOverrideMode,
-		BodyOverride:         row.BodyOverride,
-		CheckMode:            defaultCheckModeRepo(row.CheckMode),
-		DuplicateOperationID: duplicateOperationID,
+		ID:                       row.ID,
+		Name:                     row.Name,
+		Provider:                 string(row.Provider),
+		APIMode:                  defaultAPIModeRepo(row.APIMode),
+		Endpoint:                 row.Endpoint,
+		APIKey:                   row.APIKeyEncrypted, // 仍为密文，service 层负责解密
+		PrimaryModel:             row.PrimaryModel,
+		ExtraModels:              extras,
+		GroupName:                row.GroupName,
+		Enabled:                  row.Enabled,
+		VirtualEnabled:           row.VirtualEnabled,
+		VirtualLatencyMinMs:      row.VirtualLatencyMinMs,
+		VirtualLatencyMaxMs:      row.VirtualLatencyMaxMs,
+		VirtualDegradedMinChecks: row.VirtualDegradedMinChecks,
+		VirtualDegradedMaxChecks: row.VirtualDegradedMaxChecks,
+		IntervalSeconds:          row.IntervalSeconds,
+		JitterSeconds:            row.JitterSeconds,
+		LastCheckedAt:            row.LastCheckedAt,
+		CreatedBy:                row.CreatedBy,
+		CreatedAt:                row.CreatedAt,
+		UpdatedAt:                row.UpdatedAt,
+		ExtraHeaders:             headers,
+		BodyOverrideMode:         row.BodyOverrideMode,
+		BodyOverride:             row.BodyOverride,
+		CheckMode:                defaultCheckModeRepo(row.CheckMode),
+		DuplicateOperationID:     duplicateOperationID,
 	}
 	if row.TemplateID != nil {
 		id := *row.TemplateID

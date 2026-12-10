@@ -41,6 +41,8 @@
               v-for="item in g.items"
               :key="item.id"
               :item="item"
+              :display-status="resolveDisplayStatus(item)"
+              :response-latency-ms="resolveResponseLatency(item)"
               :availability-value="resolveAvailability(item)"
               :rate="rateOf(item)"
               @open="emit('open', item)"
@@ -127,5 +129,19 @@ function resolveAvailability(item: UserMonitorView): number | null {
   const primary = detail.models.find(m => m.model === item.primary_model)
   if (!primary) return null
   return checkedAvailability(primary.latest_status, props.window === '15d' ? primary.availability_15d : primary.availability_30d)
+}
+
+function resolveDisplayStatus(item: UserMonitorView): UserMonitorView['primary_status'] {
+  const recent = item.timeline.slice(0, 10)
+  if (recent.length < 10) return 'operational'
+  if (recent.every(point => point.status === 'degraded')) return 'degraded'
+  if (recent.every(point => point.status === 'failed' || point.status === 'error')) return 'error'
+  return 'operational'
+}
+
+function resolveResponseLatency(item: UserMonitorView): number | null {
+  if (props.window === '7d') return item.avg_latency_7d_ms ?? null
+  if (props.window === '15d') return item.avg_latency_15d_ms ?? null
+  return item.avg_latency_30d_ms ?? null
 }
 </script>

@@ -162,7 +162,7 @@
 .mp-h--model { grid-column: model; }
 .mp-h--group { grid-column: group; }
 .mp-h--rate { grid-column: rate; }
-.mp-h--strip { grid-column: strip; }
+.mp-h--strip { grid-column: gutter / strip; text-align: right; }
 .mp-h--availability { grid-column: availability; }
 .mp-h--response { grid-column: response; }
 .mp-h--ping { grid-column: ping; }
@@ -205,7 +205,7 @@
 .mr-c--model { grid-column: model; }
 .mr-c--group { grid-column: group; }
 .mr-c--rate { grid-column: rate; }
-.mr-c--strip { grid-column: strip; }
+.mr-c--strip { grid-column: gutter / strip; width: 100%; }
 .mr-c--availability { grid-column: availability; }
 .mr-c--response { grid-column: response; }
 .mr-c--ping { grid-column: ping; }
@@ -312,22 +312,10 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-/* 近 60 次记录 in a row (round 22, the owner: 「只要出现一点黄色/红色，就会显得整个状态不太好」「状态单条可以稍微细点，整体行短点」):
-   sixty thin blocks of one height, 18px (the state icon's height, on the first line with it), at the page's pitch
-   (--strip-w and --strip-gap on .mg, below: 6 + 2px at the owner's width, whole device pixels at 150 % and 200 %), so
-   the record is its own width (60 × 6 + 59 × 2 = 478px) and the spare width goes to the gutter. At rest the record is
-   calm: the strip tones (--strip-*, category.css: a soft yellow and a soft coral near the green's lightness, still a
-   yellow and a red) and the oldest end fading out (边缘渐隐: 40 % at the far left, whole a third of the way in), so a
-   stray slow or failed check no longer punches a hole in the page and the newest checks on the right read at full
-   strength. Pointing at the row, focusing it or reading a check lifts both: the full --probe-* colours, no fade. */
-@property --strip-fade {
-  syntax: '<number>';
-  inherits: false;
-  initial-value: 1;
-}
+/* Recent checks fill the flexible space before the readings. Every block uses the same calm state colours and opacity. */
 .mr > .mr-c--strip {
   align-self: start;
-  justify-self: start;
+  justify-self: stretch;
   margin-top: 1px; /* the state icon's offset: both 18px, centred on the first line (19.6px) */
   container-type: normal; /* as wide as its blocks (inline-size containment would make it nothing) */
 }
@@ -336,13 +324,10 @@
   --bar-warn: var(--strip-warn);
   --bar-err: var(--strip-fail);
   --bar-none: var(--strip-empty);
-  --strip-fade: 0.4;
-  grid-template-columns: repeat(var(--n, 60), var(--strip-w));
+  grid-template-columns: repeat(var(--n, 60), minmax(0, 1fr));
   gap: var(--strip-gap);
   height: 18px;
-  -webkit-mask-image: linear-gradient(90deg, rgb(0 0 0 / var(--strip-fade)), #000 34%);
-  mask-image: linear-gradient(90deg, rgb(0 0 0 / var(--strip-fade)), #000 34%);
-  transition: --strip-fade var(--motion-base) var(--ease-out);
+  width: 100%;
 }
 .mr .mc-tl__bar {
   border-radius: 1.5px;
@@ -350,24 +335,7 @@
     opacity var(--motion-fast) var(--ease-out),
     background-color var(--motion-base) var(--ease-out);
 }
-.mr:has(:focus-visible) .mc-tl__bars,
-.mr .mc-tl__bars.is-reading {
-  --bar-ok: var(--probe-ok);
-  --bar-warn: var(--probe-slow);
-  --bar-err: var(--probe-fail);
-  --bar-none: var(--probe-empty);
-  --strip-fade: 1;
-}
-@media (hover: hover) {
-  .mr:hover .mc-tl__bars {
-    --bar-ok: var(--probe-ok);
-    --bar-warn: var(--probe-slow);
-    --bar-err: var(--probe-fail);
-    --bar-none: var(--probe-empty);
-    --strip-fade: 1;
-  }
-}
-/* The focus ring on the strip's cell, outside the mask (which would clip a ring drawn by the blocks' own box). */
+/* Keep the strip's focus ring outside its blocks. */
 .mr .mc-tl__bars:focus-visible {
   outline: none;
 }
@@ -522,7 +490,7 @@
      blocks narrow to fit a phone but never pass the desktop's 6px, so a tablet-wide row keeps thin blocks (a shorter
      record, left-aligned) instead of 10px slabs. */
   .mr .mc-tl__bars {
-    grid-template-columns: repeat(var(--n, 60), minmax(0, 6px));
+    grid-template-columns: repeat(var(--n, 60), minmax(0, 1fr));
     height: 24px;
     margin-block: -5px;
     padding-block: 5px;

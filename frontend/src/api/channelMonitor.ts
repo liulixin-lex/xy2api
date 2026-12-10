@@ -31,6 +31,9 @@ export interface UserMonitorView {
   primary_latency_ms: number | null
   primary_ping_latency_ms: number | null
   availability_7d: number
+  avg_latency_7d_ms?: number | null
+  avg_latency_15d_ms?: number | null
+  avg_latency_30d_ms?: number | null
   extra_models: UserMonitorExtraModel[]
   timeline: MonitorTimelinePoint[]
   /**
@@ -51,7 +54,9 @@ export interface UserMonitorModelDetail {
   availability_7d: number
   availability_15d: number
   availability_30d: number
-  avg_latency_7d_ms: number | null
+  avg_latency_7d_ms?: number | null
+  avg_latency_15d_ms?: number | null
+  avg_latency_30d_ms?: number | null
 }
 
 export interface UserMonitorDetail {

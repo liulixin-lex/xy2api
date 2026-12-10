@@ -61,7 +61,7 @@ describe('V1 channel status: no data reports no state', () => {
       },
     })
 
-  it('shows no overall capsule for an empty list, so no 「全部正常」 beside 「暂无可显示的渠道」', async () => {
+  it('does not show an overall channel status for an empty list', async () => {
     mocks.list.mockResolvedValue({ items: [] })
     const wrapper = mountPage()
     await flushPromises()
@@ -69,37 +69,16 @@ describe('V1 channel status: no data reports no state', () => {
     expect(wrapper.find('[data-testid="monitor-overall"]').exists()).toBe(false)
   })
 
-  // Round 11, third wave: at 980t the capsule's arrival folded the bar onto two lines and pushed the page 42px (CLS 0.10)
-  it('holds the overall capsule’s place, invisible, while the first list loads, and lets it go when nothing is judged', async () => {
+  it('does not show an overall channel status while the first list loads or after it arrives', async () => {
     let resolve: (v: { items: UserMonitorView[] }) => void = () => {}
     mocks.list.mockReturnValueOnce(new Promise((r) => (resolve = r)))
     const wrapper = mountPage()
     await wrapper.vm.$nextTick()
-    const hold = wrapper.get('[data-testid="monitor-overall-hold"]')
-    expect(hold.attributes('aria-hidden')).toBe('true')
-    expect(hold.classes()).toContain('mh-hold')
-    expect(hold.text()).toBe('monitorDesk.overall.operational')
+    expect(wrapper.find('[data-testid="monitor-overall-hold"]').exists()).toBe(false)
     resolve({ items: [unchecked()] })
     await flushPromises()
     expect(wrapper.find('[data-testid="monitor-overall-hold"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="monitor-overall"]').exists()).toBe(false)
-  })
-
-  it('shows no overall capsule while only unchecked channels exist, and judges the checked ones alone', async () => {
-    mocks.list.mockResolvedValue({ items: [unchecked()] })
-    const wrapper = mountPage()
-    await flushPromises()
-    expect(wrapper.find('[data-testid="monitor-overall"]').exists()).toBe(false)
-
-    mocks.list.mockResolvedValue({ items: [unchecked(), unchecked({ id: 2, primary_status: 'operational', availability_7d: 99.5 })] })
-    const ok = mountPage()
-    await flushPromises()
-    expect(ok.get('[data-testid="monitor-overall"]').text()).toBe('monitorDesk.overall.operational')
-
-    mocks.list.mockResolvedValue({ items: [unchecked(), unchecked({ id: 2, primary_status: 'failed' })] })
-    const bad = mountPage()
-    await flushPromises()
-    expect(bad.get('[data-testid="monitor-overall"]').text()).toBe('monitorDesk.overall.degraded')
   })
 
   it('writes an unchecked row’s availability and latency as the empty mark in the quiet ink, never a 0.00%', () => {
@@ -129,11 +108,19 @@ describe('V1 channel status: no data reports no state', () => {
     expect(availability.classes()).toContain('is-none')
   })
 
-  // Round 17 (the owner's 「丙」): the availability is never coloured; a real 0% is still a figure, not the empty mark,
-  // while the failed state shows in the red icon and the 30 s response in the red ink.
+  // Availability stays plain. A channel icon only turns red when its ten most recent checks all failed.
   it('keeps a real 0% (plain, not the empty mark) when the channel was checked and failed every time', () => {
     const wrapper = mount(MonitorRows, {
-      props: { items: [unchecked({ primary_status: 'failed', primary_latency_ms: 30000 })], window: '7d', loading: false, detailCache: {} },
+      props: {
+        items: [unchecked({
+          primary_status: 'failed',
+          avg_latency_7d_ms: 30000,
+          timeline: Array.from({ length: 10 }, (_, index) => ({ status: 'failed' as const, latency_ms: 30000, ping_latency_ms: null, checked_at: new Date(index).toISOString() })),
+        })],
+        window: '7d',
+        loading: false,
+        detailCache: {},
+      },
     })
     const availability = wrapper.get('[data-testid="monitor-availability"]')
     expect(availability.text().trim()).toBe('0.00%')

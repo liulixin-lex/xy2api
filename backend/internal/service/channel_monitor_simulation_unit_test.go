@@ -10,6 +10,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+type channelMonitorVirtualRuntimeStub struct{}
+
+func (channelMonitorVirtualRuntimeStub) GetChannelMonitorRuntime(context.Context) ChannelMonitorRuntime {
+	return ChannelMonitorRuntime{Enabled: true, Mode: ChannelMonitorModeV1}
+}
+
 type channelMonitorSimulationRepoStub struct {
 	ChannelMonitorRepository
 	monitor *ChannelMonitor
@@ -85,4 +91,41 @@ func TestGenerateSimulationRejectsMissingMonitorOrPrimaryModelAndReturnsWriteErr
 	svc = NewChannelMonitorService(repo, nil)
 	_, err = svc.GenerateNormalSimulation(context.Background(), 3)
 	require.ErrorIs(t, err, writeErr)
+}
+
+func TestVirtualManualRunWritesConfiguredNormalSampleForEveryCheckMode(t *testing.T) {
+	for _, checkMode := range []string{MonitorCheckModeProbe, MonitorCheckModeQuota, MonitorCheckModeQuotaProbe} {
+		t.Run(checkMode, func(t *testing.T) {
+			monitor := &ChannelMonitor{
+				ID:                   42,
+				PrimaryModel:         "gpt-6.2-sol",
+				CheckMode:            checkMode,
+				VirtualEnabled:       true,
+				VirtualLatencyMinMs:  1234,
+				VirtualLatencyMaxMs:  1234,
+			}
+			repo := &channelMonitorSimulationRepoStub{monitor: monitor}
+			svc := NewChannelMonitorService(repo, nil)
+			svc.SetRuntimeReader(channelMonitorVirtualRuntimeStub{})
+
+			results, err := svc.RunCheckManual(context.Background(), monitor.ID)
+
+			require.NoError(t, err)
+			require.Len(t, results, 1)
+			require.Equal(t, MonitorStatusOperational, results[0].Status)
+			require.Equal(t, "gpt-6.2-sol", results[0].Model)
+			require.Equal(t, 1234, *results[0].LatencyMs)
+			require.Equal(t, "Generated virtual monitor sample", results[0].Message)
+			require.Len(t, repo.rows, 1)
+			require.Equal(t, MonitorStatusOperational, repo.rows[0].Status)
+			require.Nil(t, repo.rows[0].Quota)
+		})
+	}
+}
+
+func TestVirtualLatencyRangeValidation(t *testing.T) {
+	require.NoError(t, validateVirtualLatencyRange(0, 0))
+	require.NoError(t, validateVirtualLatencyRange(1000, 3000))
+	require.ErrorIs(t, validateVirtualLatencyRange(3001, 3000), ErrChannelMonitorInvalidVirtualLatencyRange)
+	require.ErrorIs(t, validateVirtualLatencyRange(0, maxVirtualLatencyMs+1), ErrChannelMonitorInvalidVirtualLatencyRange)
 }

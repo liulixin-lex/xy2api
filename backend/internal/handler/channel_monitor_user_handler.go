@@ -61,6 +61,9 @@ type channelMonitorUserListItem struct {
 	PrimaryLatencyMs     *int                                 `json:"primary_latency_ms"`
 	PrimaryPingLatencyMs *int                                 `json:"primary_ping_latency_ms"`
 	Availability7d       float64                              `json:"availability_7d"`
+	AvgLatency7dMs       *int                                 `json:"avg_latency_7d_ms"`
+	AvgLatency15dMs      *int                                 `json:"avg_latency_15d_ms"`
+	AvgLatency30dMs      *int                                 `json:"avg_latency_30d_ms"`
 	ExtraModels          []dto.ChannelMonitorExtraModelStatus `json:"extra_models"`
 	Timeline             []channelMonitorUserTimelinePoint    `json:"timeline"`
 	// LatestQuota 主模型最近配额快照；channel_monitor_show_quota=false 时
@@ -93,6 +96,8 @@ type channelMonitorUserModelStat struct {
 	Availability15d float64 `json:"availability_15d"`
 	Availability30d float64 `json:"availability_30d"`
 	AvgLatency7dMs  *int    `json:"avg_latency_7d_ms"`
+	AvgLatency15dMs *int    `json:"avg_latency_15d_ms"`
+	AvgLatency30dMs *int    `json:"avg_latency_30d_ms"`
 }
 
 func userMonitorViewToItem(v *service.UserMonitorView, includeQuota bool) channelMonitorUserListItem {
@@ -123,6 +128,9 @@ func userMonitorViewToItem(v *service.UserMonitorView, includeQuota bool) channe
 		PrimaryLatencyMs:     v.PrimaryLatencyMs,
 		PrimaryPingLatencyMs: v.PrimaryPingLatencyMs,
 		Availability7d:       v.Availability7d,
+		AvgLatency7dMs:       v.AvgLatency7dMs,
+		AvgLatency15dMs:      v.AvgLatency15dMs,
+		AvgLatency30dMs:      v.AvgLatency30dMs,
 		ExtraModels:          extras,
 		Timeline:             timeline,
 	}
@@ -143,6 +151,8 @@ func userMonitorDetailToResponse(d *service.UserMonitorDetail) *channelMonitorUs
 			Availability15d: m.Availability15d,
 			Availability30d: m.Availability30d,
 			AvgLatency7dMs:  m.AvgLatency7dMs,
+			AvgLatency15dMs: m.AvgLatency15dMs,
+			AvgLatency30dMs: m.AvgLatency30dMs,
 		})
 	}
 	return &channelMonitorUserDetailResponse{
