@@ -238,9 +238,28 @@ func observeGeminiStream(resp *http.Response, payload []byte) error {
 	return observeGeminiStreamWithShadow(nil, resp, nil, payload, false)
 }
 
+func observeGeminiJSONResponse(resp *http.Response, body []byte) error {
+	if !gjson.ValidBytes(body) {
+		return geminiProtocolMismatch()
+	}
+	root := gjson.ParseBytes(body)
+	if !root.IsArray() {
+		return observeGeminiStream(resp, body)
+	}
+	for _, item := range root.Array() {
+		if err := observeGeminiStream(resp, []byte(item.Raw)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func observeGeminiStreamWithShadow(shadow *resilience.OpaqueTurn, resp *http.Response, account *Account, payload []byte, output bool) error {
 	payload = bytes.TrimSpace(payload)
 	if len(payload) > 0 && string(payload) != "[DONE]" {
+		if isGeminiEmptySSEPayload(payload) {
+			return nil
+		}
 		if err := validateGeminiResponseProtocol(payload); err != nil {
 			return err
 		}
@@ -255,19 +274,24 @@ func observeGeminiStreamWithShadow(shadow *resilience.OpaqueTurn, resp *http.Res
 	g.observeFacts(payload, "sse")
 	root := gjson.ParseBytes(payload)
 	hasError := root.Get("error").Exists()
-	terminal := string(payload) == "[DONE]" || hasError || root.Get("promptFeedback.blockReason").String() != ""
+	blocked := root.Get("promptFeedback.blockReason").String() != ""
+	terminal := string(payload) == "[DONE]" || hasError || blocked
 	content := false
 	for _, candidate := range root.Get("candidates").Array() {
-		terminal = terminal || candidate.Get("finishReason").String() != ""
+		finishReason := candidate.Get("finishReason").String()
+		terminal = terminal || finishReason != ""
+		content = content || isGeminiContentFilterFinishReason(finishReason)
 		for _, part := range candidate.Get("content.parts").Array() {
-			content = content || part.Get("text").String() != "" || part.Get("functionCall").Exists() || part.Get("inlineData").Exists()
+			content = content || part.Get("text").String() != "" || part.Get("functionCall").Exists() ||
+				part.Get("inlineData").Exists() || part.Get("fileData").Exists() ||
+				part.Get("executableCode").Exists() || part.Get("codeExecutionResult").Exists()
 		}
 	}
 	g.mu.Lock()
 	cause := context.Cause(g.ctx)
 	if cause == nil {
 		g.content = g.content || content
-		if terminal || content {
+		if hasError || blocked || g.content {
 			g.startOutput(terminal)
 		}
 	}
@@ -304,9 +328,27 @@ func (g *geminiAttempt) outputStarted() bool {
 	return g.output
 }
 
+func (g *geminiAttempt) semanticOutputStarted() bool {
+	if g == nil {
+		return true
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.content || g.facts.requestScopedFailure
+}
+
+func (g *geminiAttempt) usageObserved() bool {
+	if g == nil {
+		return false
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.facts.usagePresent
+}
+
 func geminiStreamMayWrite(resp *http.Response) bool {
 	g := geminiAttemptOf(resp)
-	return g == nil || (g.timeout <= 0 && !g.keepalive) || g.outputStarted()
+	return g == nil || (g.outputStarted() && g.semanticOutputStarted())
 }
 
 // Native passthrough stages every prelude byte, including metadata and SSE
@@ -367,6 +409,9 @@ func geminiJSONStreamReader(c *gin.Context, resp *http.Response, cfg *config.Con
 		return nil, err
 	}
 	body = bytes.TrimSpace(body)
+	if isGeminiEmptyJSONResponseBody(body) {
+		return nil, &geminiEmptyUpstreamResponseError{}
+	}
 	var events []json.RawMessage
 	if len(body) > 0 && body[0] == '[' {
 		if err := json.Unmarshal(body, &events); err != nil {
@@ -408,8 +453,17 @@ func geminiNativeStreamReader(c *gin.Context, resp *http.Response, cfg *config.C
 	if err = completeGeminiResponse(resp, err); err != nil {
 		return nil, err
 	}
+	if isGeminiEmptyJSONResponseBody(body) {
+		return nil, &geminiEmptyUpstreamResponseError{}
+	}
 	if err := validateGeminiResponseProtocol(body); err != nil {
 		return nil, err
+	}
+	if err := observeGeminiJSONResponse(resp, body); err != nil {
+		return nil, err
+	}
+	if signal, ok := detectGeminiResponseSignalInBody(body); ok && signal.Kind == geminiSignalError && geminiRetryableResponseSignalStatus(signal.Status) {
+		return nil, &geminiUpstreamResponseSignalError{signal: signal}
 	}
 	if g != nil {
 		g.mu.Lock()

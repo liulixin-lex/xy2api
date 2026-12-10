@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"encoding/json"
 	"strings"
 
@@ -54,6 +55,27 @@ func validateGeminiResponseProtocol(raw []byte) error {
 		return nil
 	}
 	return geminiProtocolMismatch()
+}
+
+// A small number of Gemini-compatible relays emit data: {} as a progress
+// frame before the first response candidate. Accept it only in an SSE stream
+// and leave it out of response facts so a later candidate or error frame owns
+// the outcome.
+func isGeminiEmptySSEPayload(raw []byte) bool {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 || !gjson.ValidBytes(raw) {
+		return false
+	}
+	value := gjson.ParseBytes(raw)
+	if !value.IsObject() {
+		return false
+	}
+	empty := true
+	value.ForEach(func(_, _ gjson.Result) bool {
+		empty = false
+		return false
+	})
+	return empty
 }
 
 func geminiProtocolMismatch() error {

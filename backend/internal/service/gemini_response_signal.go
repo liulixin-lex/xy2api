@@ -2,17 +2,19 @@ package service
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/pkg/apicompat"
 	"github.com/liulixin-lex/xy2api/internal/util/logredact"
 	"github.com/tidwall/gjson"
 )
 
-// geminiResponseSignalKind 区分 Gemini 2xx 响应事件里携带的带内信号。
-// 这些信号都承载在 HTTP 2xx 之上，客户端字节原样透传，只影响 ops 记录。
+// geminiResponseSignalKind 区分 Gemini 2xx 响应事件里的内容策略结果和错误信号。
+// 错误信号会在没有交付正文时触发重试，正文已交付时保留流并记录失败。
 // 数值越大优先级越高：同一响应出现多个信号时只登记优先级最高的一个。
 type geminiResponseSignalKind int
 
@@ -48,6 +50,25 @@ const (
 	// geminiSSEFallbackBodyLimit 是非 data 行兜底内容的收集上限，超过即放弃整段判定。
 	geminiSSEFallbackBodyLimit = 1 << 20
 )
+
+var geminiEmptyResponseFailoverBody = []byte(`{"error":{"code":502,"message":"Gemini upstream returned no semantic output","status":"BAD_GATEWAY"}}`)
+
+type geminiEmptyUpstreamResponseError struct{}
+
+func (geminiEmptyUpstreamResponseError) Error() string {
+	return "Gemini upstream returned no semantic output"
+}
+
+type geminiUpstreamResponseSignalError struct {
+	signal geminiResponseSignal
+}
+
+func (e *geminiUpstreamResponseSignalError) Error() string {
+	if e == nil {
+		return "Gemini upstream returned an error response"
+	}
+	return e.signal.Message
+}
 
 // geminiSignalProbeKeys 是三类信号各自必然出现的字段名；事件不含任何一个即可跳过 JSON 解析。
 var geminiSignalProbeKeys = [][]byte{[]byte(`"error"`), []byte(`"promptFeedback"`), []byte(`"finishReason"`)}
@@ -167,8 +188,9 @@ func detectGeminiResponseSignalInBody(body []byte) (geminiResponseSignal, bool) 
 	return best, best.Kind != geminiSignalNone
 }
 
-// isGeminiEmptyResponseBody 判定 2xx 响应体是否没有任何响应内容：空白、空对象、candidates 为空数组
-// 且没有 promptFeedback，或数组为空 / 全部元素都满足前述条件；Code Assist 的 response 包装先解包。
+// isGeminiEmptyResponseBody 判定生成响应是否带有可交付内容。它涵盖空白、仅含元数据的对象、
+// 空 candidates，以及所有候选均无文本、函数调用或媒体内容的情况。promptFeedback、Google 错误
+// 信封和内容过滤终止属于明确结果，不当作空响应。Code Assist 的 response 包装先解包。
 func isGeminiEmptyResponseBody(body []byte) bool {
 	body = bytes.TrimSpace(body)
 	if len(body) == 0 {
@@ -189,6 +211,11 @@ func isGeminiEmptyResponseBody(body []byte) bool {
 	return isGeminiEmptyResponseObject(parsed)
 }
 
+func isGeminiEmptyJSONResponseBody(body []byte) bool {
+	body = bytes.TrimSpace(body)
+	return len(body) > 0 && gjson.ValidBytes(body) && isGeminiEmptyResponseBody(body)
+}
+
 func isGeminiEmptyResponseObject(item gjson.Result) bool {
 	if !item.IsObject() {
 		return false
@@ -196,16 +223,89 @@ func isGeminiEmptyResponseObject(item gjson.Result) bool {
 	if inner := item.Get("response"); inner.Exists() && inner.IsObject() {
 		item = inner
 	}
-	empty := true
-	item.ForEach(func(_, _ gjson.Result) bool {
-		empty = false
+	if item.Get("promptFeedback").Exists() || item.Get("error").IsObject() {
 		return false
-	})
-	if empty {
-		return true
 	}
 	candidates := item.Get("candidates")
-	return candidates.IsArray() && len(candidates.Array()) == 0 && !item.Get("promptFeedback").Exists()
+	if !candidates.Exists() {
+		if item.Get("usageMetadata").IsObject() {
+			return false
+		}
+		return item.Get("totalTokens").Type != gjson.Number
+	}
+	if !candidates.IsArray() {
+		return false
+	}
+	for _, candidate := range candidates.Array() {
+		reason := strings.ToUpper(strings.TrimSpace(candidate.Get("finishReason").String()))
+		if reason != "" && reason != "STOP" && reason != "FINISH_REASON_UNSPECIFIED" {
+			return false
+		}
+	}
+	return !geminiCandidatesHaveSemanticOutput(candidates.Array())
+}
+
+func geminiResponseHasSemanticOutput(body []byte) bool {
+	body = bytes.TrimSpace(body)
+	if !gjson.ValidBytes(body) {
+		return false
+	}
+	root := gjson.ParseBytes(body)
+	if inner := root.Get("response"); inner.IsObject() {
+		root = inner
+	}
+	if root.IsArray() {
+		for _, item := range root.Array() {
+			if geminiResponseHasSemanticOutput([]byte(item.Raw)) {
+				return true
+			}
+		}
+		return false
+	}
+	return geminiCandidatesHaveSemanticOutput(root.Get("candidates").Array())
+}
+
+func geminiResponseHasPromptFeedback(body []byte) bool {
+	if !gjson.ValidBytes(body) {
+		return false
+	}
+	root := gjson.ParseBytes(body)
+	if inner := root.Get("response"); inner.IsObject() {
+		root = inner
+	}
+	return root.Get("promptFeedback").IsObject()
+}
+
+func geminiCandidatesHaveSemanticOutput(candidates []gjson.Result) bool {
+	for _, candidate := range candidates {
+		if geminiCandidateHasSemanticOutput(candidate) {
+			return true
+		}
+	}
+	return false
+}
+
+func geminiCandidateHasSemanticOutput(candidate gjson.Result) bool {
+	if !candidate.IsObject() {
+		return false
+	}
+	if isGeminiContentFilterFinishReason(strings.ToUpper(strings.TrimSpace(candidate.Get("finishReason").String()))) {
+		return true
+	}
+	for _, part := range candidate.Get("content.parts").Array() {
+		if !part.IsObject() {
+			continue
+		}
+		if part.Get("text").Type == gjson.String && part.Get("text").String() != "" {
+			return true
+		}
+		for _, field := range []string{"functionCall", "inlineData", "fileData", "executableCode", "codeExecutionResult"} {
+			if part.Get(field).Exists() && part.Get(field).Type != gjson.Null {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // isGeminiContentFilterFinishReason 的集合与 gemini-cli 遥测的 CONTENT_FILTER 归类一致，并纳入同语义的图片枚举。
@@ -394,8 +494,8 @@ func (s *GeminiMessagesCompatService) markGeminiResponseSignal(c *gin.Context, a
 	})
 }
 
-// markGeminiEmptyResponse 登记"上游 2xx 但没有任何响应内容"的结果：流式指整段 body 没有 data 事件
-// 也没有其它非空内容，非流式指空体、空对象或 candidates 为空数组。只记录不换号。
+// markGeminiEmptyResponse 记录上游 2xx 响应没有可交付正文的失败原因。
+// 调用方负责在记录后通过 failover 错误请求其它账号。
 func (s *GeminiMessagesCompatService) markGeminiEmptyResponse(c *gin.Context, account *Account, stream bool, upstreamRequestID string) {
 	reason := geminiSignalEmptyResponseReason
 	message := "Gemini upstream returned an empty response body"
@@ -410,6 +510,107 @@ func (s *GeminiMessagesCompatService) markGeminiEmptyResponse(c *gin.Context, ac
 		Message:        message,
 		Status:         http.StatusBadGateway,
 	}, stream, upstreamRequestID)
+}
+
+func (s *GeminiMessagesCompatService) geminiEmptyResponseFailoverError(c *gin.Context, resp *http.Response, account *Account, stream bool, upstreamRequestID string) *UpstreamFailoverError {
+	s.markGeminiEmptyResponse(c, account, stream, upstreamRequestID)
+	var headers http.Header
+	if resp != nil {
+		headers = resp.Header.Clone()
+	}
+	return &UpstreamFailoverError{
+		StatusCode:               http.StatusBadGateway,
+		Reason:                   GeminiEmptyResponseReason,
+		ResponseBody:             geminiEmptyResponseFailoverBody,
+		ResponseHeaders:          headers,
+		SafeToFailoverAfterWrite: geminiHeartbeatOnlyWritten(c),
+	}
+}
+
+func (s *GeminiMessagesCompatService) geminiResponseSignalFailoverError(c *gin.Context, resp *http.Response, account *Account, signal geminiResponseSignal, stream bool, upstreamRequestID string) *UpstreamFailoverError {
+	if signal.Kind != geminiSignalError || !geminiRetryableResponseSignalStatus(signal.Status) {
+		return nil
+	}
+	if geminiResponseHasClientOutput(c) {
+		return nil
+	}
+	s.markGeminiResponseSignal(c, account, signal, stream, upstreamRequestID)
+	status := signal.Status
+	if status < http.StatusBadRequest || status > 599 {
+		status = http.StatusBadGateway
+	}
+	message := sanitizeUpstreamErrorMessage(strings.TrimSpace(signal.Message))
+	if message == "" {
+		message = "Gemini upstream returned an error before producing content"
+	}
+	body, err := json.Marshal(map[string]any{
+		"error": map[string]any{
+			"code":    status,
+			"message": message,
+			"status":  signal.Reason,
+		},
+	})
+	if err != nil {
+		body = geminiEmptyResponseFailoverBody
+	}
+	var headers http.Header
+	if resp != nil {
+		headers = resp.Header.Clone()
+	}
+	return &UpstreamFailoverError{
+		StatusCode:               status,
+		Reason:                   GeminiUpstreamSignalReason,
+		ResponseBody:             body,
+		ResponseHeaders:          headers,
+		RetryableOnSameAccount:   status < http.StatusInternalServerError && account != nil && account.IsPoolMode() && account.IsPoolModeRetryableStatus(status),
+		SafeToFailoverAfterWrite: geminiHeartbeatOnlyWritten(c),
+	}
+}
+
+func (s *GeminiMessagesCompatService) writeGeminiResponseSignalError(c *gin.Context, account *Account, signal geminiResponseSignal, stream bool, upstreamRequestID, protocol string) error {
+	if !geminiHeartbeatOnlyWritten(c) {
+		s.markGeminiResponseSignal(c, account, signal, stream, upstreamRequestID)
+	}
+	message := sanitizeUpstreamErrorMessage(strings.TrimSpace(signal.Message))
+	if message == "" {
+		message = "Gemini upstream returned an error response"
+	}
+	status := signal.Status
+	if status < http.StatusBadRequest || status > 599 {
+		status = http.StatusBadGateway
+	}
+	WriteTargetProtocolError(c, protocol, status, "upstream_error", "", "", message)
+	return fmt.Errorf("Gemini upstream returned an error response")
+}
+
+func geminiRetryableResponseSignalStatus(status int) bool {
+	return status == http.StatusForbidden || status == http.StatusRequestTimeout || status == http.StatusTooManyRequests || status >= http.StatusInternalServerError && status <= 599
+}
+
+func geminiResponseHasClientOutput(c *gin.Context) bool {
+	return c != nil && (IsResponseCommitted(c) || OpenAICompactKeepaliveAdjustedWrittenSize(c) > 0)
+}
+
+func geminiPostOutputSignalConversionError() *apicompat.UpstreamConversionError {
+	return &apicompat.UpstreamConversionError{
+		SourceProtocol: "gemini",
+		Field:          "response",
+		Reason:         "upstream response failed after output",
+	}
+}
+
+func geminiUpstreamRequestID(resp *http.Response) string {
+	if resp == nil {
+		return ""
+	}
+	if requestID := strings.TrimSpace(resp.Header.Get("x-request-id")); requestID != "" {
+		return requestID
+	}
+	return strings.TrimSpace(resp.Header.Get("x-goog-request-id"))
+}
+
+func geminiHeartbeatOnlyWritten(c *gin.Context) bool {
+	return c != nil && c.Writer != nil && c.Writer.Written() && !IsResponseCommitted(c) && OpenAICompactKeepaliveAdjustedWrittenSize(c) <= 0
 }
 
 // finalizeGeminiSSESignal 在上游 SSE 读完后做最终登记：优先登记流中优先级最高的信号；

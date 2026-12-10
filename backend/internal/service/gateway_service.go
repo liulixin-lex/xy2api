@@ -593,6 +593,12 @@ const PlannedFirstOutputTimeoutReason GatewayFailureReason = "planned_first_outp
 
 const OpenAIAlphaSearchE5001Reason GatewayFailureReason = "openai_alpha_search_e5001_server_error"
 
+const (
+	GeminiProtocolMismatchReason GatewayFailureReason = "gemini_protocol_mismatch"
+	GeminiEmptyResponseReason    GatewayFailureReason = "gemini_empty_response"
+	GeminiUpstreamSignalReason   GatewayFailureReason = "gemini_upstream_signal"
+)
+
 // UpstreamFailoverError indicates an upstream or credential error that may
 // trigger account failover. Additive metadata keeps existing composite literals
 // source-compatible and preserves their legacy retry-next-account behavior.
@@ -632,6 +638,14 @@ func annotateUpstreamFailoverAccount(failoverErr *UpstreamFailoverError, account
 		failoverErr.UpstreamAccountType = account.Type
 	}
 	return failoverErr
+}
+
+func annotateUpstreamFailoverError(err error, account *Account) error {
+	var failoverErr *UpstreamFailoverError
+	if errors.As(err, &failoverErr) {
+		annotateUpstreamFailoverAccount(failoverErr, account)
+	}
+	return err
 }
 
 func (e *UpstreamFailoverError) Error() string {

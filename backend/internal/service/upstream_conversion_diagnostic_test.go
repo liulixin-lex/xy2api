@@ -157,13 +157,13 @@ func TestConversionDiagnosticGeminiTerminals(t *testing.T) {
 				svc := &GeminiMessagesCompatService{cfg: rawChatCompletionsTestConfig()}
 				var err error
 				if target == "chat" && stream {
-					_, err = svc.handleChatCompletionsStreamingResponseFromGemini(c, resp, time.Now(), "fixture", false, true)
+					_, err = svc.handleChatCompletionsStreamingResponseFromGemini(c, resp, time.Now(), "fixture", false, true, nil)
 				} else if target == "chat" {
-					_, err = svc.handleChatCompletionsNonStreamingResponseFromGemini(c, resp, "fixture", false)
+					_, err = svc.handleChatCompletionsNonStreamingResponseFromGemini(c, resp, "fixture", false, nil)
 				} else if stream {
 					_, err = svc.handleStreamingResponse(c, resp, time.Now(), "fixture", nil)
 				} else {
-					_, err = svc.handleNonStreamingResponse(c, resp, "fixture")
+					_, err = svc.handleNonStreamingResponse(c, resp, "fixture", nil)
 				}
 				require.Error(t, err)
 				events := conversionDiagnosticEvents(sink)

@@ -207,7 +207,7 @@ func TestM5ThinkingConfig(t *testing.T) {
 				if protocol == "messages" {
 					_, err = svc.handleStreamingResponse(c, resp, time.Now(), "gemini-2.5-flash", nil)
 				} else {
-					_, err = svc.handleChatCompletionsStreamingResponseFromGemini(c, resp, time.Now(), "gemini-2.5-flash", false, true)
+					_, err = svc.handleChatCompletionsStreamingResponseFromGemini(c, resp, time.Now(), "gemini-2.5-flash", false, true, nil)
 				}
 				require.NoError(t, err)
 				out := recorder.Body.String()
@@ -550,7 +550,7 @@ func TestM5CacheOnlyUsage(t *testing.T) {
 				if protocol == "messages" {
 					result, err = svc.handleStreamingResponse(c, resp, time.Now(), "gemini-2.5-flash", nil)
 				} else {
-					result, err = svc.handleChatCompletionsStreamingResponseFromGemini(c, resp, time.Now(), "gemini-2.5-flash", false, true)
+					result, err = svc.handleChatCompletionsStreamingResponseFromGemini(c, resp, time.Now(), "gemini-2.5-flash", false, true, nil)
 				}
 				require.NoError(t, err)
 				require.Equal(t, collected, result.usage)
@@ -911,7 +911,7 @@ func TestM5FinishReasonMapping(t *testing.T) {
 				if protocol == "messages" {
 					got, err = svc.handleStreamingResponse(c, resp, time.Now(), "gemini-2.5-flash", nil)
 				} else {
-					got, err = svc.handleChatCompletionsStreamingResponseFromGemini(c, resp, time.Now(), "gemini-2.5-flash", false, true)
+					got, err = svc.handleChatCompletionsStreamingResponseFromGemini(c, resp, time.Now(), "gemini-2.5-flash", false, true, nil)
 				}
 				require.NotNil(t, got, protocol)
 				require.Equal(t, 5, got.usage.InputTokens)
@@ -1012,7 +1012,7 @@ func TestM5FinishReasonMapping(t *testing.T) {
 				_, err = svc.handleStreamingResponse(c, resp, time.Now(), "gemini-2.5-flash", nil)
 				require.Contains(t, recorder.Body.String(), `"stop_reason":"end_turn"`)
 			} else {
-				_, err = svc.handleChatCompletionsStreamingResponseFromGemini(c, resp, time.Now(), "gemini-2.5-flash", false, true)
+				_, err = svc.handleChatCompletionsStreamingResponseFromGemini(c, resp, time.Now(), "gemini-2.5-flash", false, true, nil)
 				require.Contains(t, recorder.Body.String(), `"finish_reason":"stop"`)
 				require.True(t, strings.HasSuffix(recorder.Body.String(), "data: [DONE]\n\n"))
 			}

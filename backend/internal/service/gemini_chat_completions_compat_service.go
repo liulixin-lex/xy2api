@@ -278,10 +278,7 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	requestID := resp.Header.Get(requestIDHeader)
-	if requestID == "" {
-		requestID = resp.Header.Get("x-goog-request-id")
-	}
+	requestID := geminiUpstreamRequestID(resp)
 	if requestID != "" {
 		c.Header("x-request-id", requestID)
 	}
@@ -335,7 +332,7 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 	var firstTokenMs *int
 	var responseErr error
 	if clientStream {
-		streamRes, err := s.handleChatCompletionsStreamingResponseFromGemini(c, resp, startTime, originalModel, account.Type == AccountTypeOAuth, includeUsage)
+		streamRes, err := s.handleChatCompletionsStreamingResponseFromGemini(c, resp, startTime, originalModel, account.Type == AccountTypeOAuth, includeUsage, account)
 		if err != nil && streamRes == nil {
 			return nil, err
 		}
@@ -346,7 +343,12 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 		usage = streamRes.usage
 		firstTokenMs = streamRes.firstTokenMs
 	} else if useUpstreamStream {
-		collected, usageObj, _, err := collectGeminiSSEObserved(resp.Body, account.Type == AccountTypeOAuth, nil)
+		var best geminiResponseSignal
+		collected, usageObj, _, err := collectGeminiSSEObserved(resp.Body, account.Type == AccountTypeOAuth, func(payload []byte) {
+			if signal, ok := detectGeminiResponseSignal(payload); ok && signal.Kind > best.Kind {
+				best = signal
+			}
+		})
 		err = completeGeminiResponse(resp, err)
 		if err != nil {
 			classified := nonstreamReadError(ctx, resp, err)
@@ -357,13 +359,25 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 			return nil, s.writeChatCompletionsError(c, http.StatusBadGateway, "upstream_error", MarkOpsGatewayTerminalError(c, "Failed to read upstream stream"))
 		}
 		collectedBytes, _ := json.Marshal(collected)
+		requestID := resp.Header.Get(requestIDHeader)
+		if requestID == "" {
+			requestID = resp.Header.Get("x-goog-request-id")
+		}
+		if best.Kind == geminiSignalError {
+			if failover := s.geminiResponseSignalFailoverError(c, resp, account, best, false, requestID); failover != nil {
+				return nil, failover
+			}
+			return nil, s.writeGeminiResponseSignalError(c, account, best, false, requestID, PreOutputProtocolChat)
+		}
+		if best.Kind == geminiSignalNone && isGeminiEmptyResponseBody(collectedBytes) {
+			return nil, s.geminiEmptyResponseFailoverError(c, resp, account, false, requestID)
+		}
 		upstreamResponseModelObserverFromContext(c).ObserveGemini(collectedBytes)
 		geminiAttemptOf(resp).observeFacts(collectedBytes, "sse")
 		chatResp, usageObj2, err := geminiResponseToChatCompletions(collected, originalModel, collectedBytes, usageObj, geminiCompatConversionOptions(ctx))
 		if err != nil {
 			// Same as the direct JSON reader: write the specific error and keep the usage read.
-			writeGeminiCompatConversionError(c, resp, PreOutputProtocolChat, err)
-			responseErr = err
+			responseErr = writeGeminiCompatConversionError(c, resp, PreOutputProtocolChat, err)
 			if usageObj != nil && (usageObj.InputTokens > 0 || usageObj.OutputTokens > 0 || usageObj.CacheReadInputTokens > 0) {
 				usageObj2 = usageObj
 			}
@@ -373,7 +387,7 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 		}
 		usage = usageObj2
 	} else {
-		usageResp, err := s.handleChatCompletionsNonStreamingResponseFromGemini(c, resp, originalModel, account.Type == AccountTypeOAuth)
+		usageResp, err := s.handleChatCompletionsNonStreamingResponseFromGemini(c, resp, originalModel, account.Type == AccountTypeOAuth, account)
 		if err != nil && usageResp == nil {
 			return nil, err
 		}
@@ -570,6 +584,7 @@ func (s *GeminiMessagesCompatService) handleChatCompletionsNonStreamingResponseF
 	resp *http.Response,
 	originalModel string,
 	isOAuth bool,
+	account *Account,
 ) (_ *ClaudeUsage, retErr error) {
 	respBody, err := ReadUpstreamResponseBody(resp.Body, s.cfg, c, openAITooLargeError)
 	if err == nil {
@@ -596,15 +611,21 @@ func (s *GeminiMessagesCompatService) handleChatCompletionsNonStreamingResponseF
 		return nil, s.writeChatCompletionsError(c, http.StatusBadGateway, "upstream_error", MarkOpsGatewayTerminalError(c, "Failed to parse upstream response"))
 	}
 
-	if err := validateGeminiResponseProtocol(respBody); err != nil {
-		writeGeminiCompatConversionError(c, resp, PreOutputProtocolChat, err)
-		return nil, err
+	requestID := geminiUpstreamRequestID(resp)
+	if isGeminiEmptyResponseBody(respBody) {
+		return nil, s.geminiEmptyResponseFailoverError(c, resp, account, false, requestID)
 	}
-
+	if err := validateGeminiResponseProtocol(respBody); err != nil {
+		return nil, writeGeminiCompatConversionError(c, resp, PreOutputProtocolChat, err)
+	}
+	if signal, ok := detectGeminiResponseSignalInBody(respBody); ok {
+		if failover := s.geminiResponseSignalFailoverError(c, resp, account, signal, false, requestID); failover != nil {
+			return nil, failover
+		}
+	}
 	chatResp, usage, err := geminiResponseToChatCompletions(geminiResp, originalModel, respBody, nil, geminiCompatResponseOptions(c))
 	if err != nil {
-		writeGeminiCompatConversionError(c, resp, PreOutputProtocolChat, err)
-		return usage, err
+		return usage, writeGeminiCompatConversionError(c, resp, PreOutputProtocolChat, err)
 	}
 
 	responseheaders.WriteFilteredHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
@@ -670,17 +691,22 @@ func (s *GeminiMessagesCompatService) handleChatCompletionsStreamingResponseFrom
 	originalModel string,
 	isOAuth bool,
 	includeUsage bool,
+	account *Account,
 ) (result *geminiStreamResult, retErr error) {
 	ResumeCommittedPreOutputKeepalive(c, time.Duration(resilience.Current().Keepalive.IntervalSeconds)*time.Second)
 	upstreamBody, err := geminiJSONStreamReader(c, resp, s.cfg)
 	if err != nil {
+		var empty *geminiEmptyUpstreamResponseError
+		if errors.As(err, &empty) {
+			return nil, s.geminiEmptyResponseFailoverError(c, resp, account, true, geminiUpstreamRequestID(resp))
+		}
 		var syntaxError *json.SyntaxError
 		if errors.As(err, &syntaxError) {
 			return nil, s.writeChatCompletionsError(c, http.StatusBadGateway, "upstream_error", MarkOpsGatewayTerminalError(c, "Failed to parse upstream response"))
 		}
 		var conversion *apicompat.UpstreamConversionError
 		if errors.As(err, &conversion) {
-			writeGeminiCompatConversionError(c, resp, PreOutputProtocolChat, err)
+			err = writeGeminiCompatConversionError(c, resp, PreOutputProtocolChat, err)
 		}
 		return nil, err
 	}
@@ -713,7 +739,7 @@ func (s *GeminiMessagesCompatService) handleChatCompletionsStreamingResponseFrom
 		var conversion *apicompat.UpstreamConversionError
 		if errors.As(retErr, &conversion) {
 			result = &geminiStreamResult{usage: &usage, firstTokenMs: firstTokenMs}
-			writeGeminiCompatConversionError(c, resp, PreOutputProtocolChat, retErr)
+			retErr = writeGeminiCompatConversionError(c, resp, PreOutputProtocolChat, retErr)
 		}
 	}()
 	firstChunk := true
@@ -724,6 +750,7 @@ func (s *GeminiMessagesCompatService) handleChatCompletionsStreamingResponseFrom
 		}
 	}()
 	var terminalResponse map[string]any
+	var bestSignal geminiResponseSignal
 	sawToolUse := false
 
 	signatures := make(map[string]json.RawMessage)
@@ -835,6 +862,15 @@ func (s *GeminiMessagesCompatService) handleChatCompletionsStreamingResponseFrom
 				if guardErr := observeGeminiStream(resp, []byte(payload)); guardErr != nil {
 					return nil, guardErr
 				}
+				if isGeminiEmptySSEPayload([]byte(payload)) {
+					if errors.Is(err, io.EOF) {
+						break
+					}
+					if err != nil {
+						return nil, err
+					}
+					continue
+				}
 				if payload != "" && payload != "[DONE]" {
 					rawBytes := []byte(payload)
 					if isOAuth {
@@ -845,6 +881,20 @@ func (s *GeminiMessagesCompatService) handleChatCompletionsStreamingResponseFrom
 
 					var geminiResp map[string]any
 					if err := decodeOpenAIJSONUseNumber(rawBytes, &geminiResp); err == nil {
+						if signal, ok := detectGeminiResponseSignal(rawBytes); ok && signal.Kind > bestSignal.Kind {
+							bestSignal = signal
+						}
+						if bestSignal.Kind == geminiSignalError {
+							requestID := geminiUpstreamRequestID(resp)
+							if failover := s.geminiResponseSignalFailoverError(c, resp, account, bestSignal, true, requestID); failover != nil {
+								return nil, failover
+							}
+							if geminiResponseHasClientOutput(c) {
+								s.markGeminiResponseSignal(c, account, bestSignal, true, requestID)
+								return nil, geminiPostOutputSignalConversionError()
+							}
+							return nil, s.writeGeminiResponseSignalError(c, account, bestSignal, true, requestID, PreOutputProtocolChat)
+						}
 						observer := upstreamResponseModelObserverFromContext(c)
 						if observer == nil {
 							observer = beginUpstreamResponseModelObservation(c)
@@ -997,6 +1047,22 @@ func (s *GeminiMessagesCompatService) handleChatCompletionsStreamingResponseFrom
 
 	if err := completeGeminiResponse(resp, nil); err != nil {
 		return nil, err
+	}
+	if bestSignal.Kind == geminiSignalError {
+		requestID := geminiUpstreamRequestID(resp)
+		if failover := s.geminiResponseSignalFailoverError(c, resp, account, bestSignal, true, requestID); failover != nil {
+			return nil, failover
+		}
+		if geminiResponseHasClientOutput(c) {
+			s.markGeminiResponseSignal(c, account, bestSignal, true, requestID)
+			return nil, geminiPostOutputSignalConversionError()
+		}
+		return nil, s.writeGeminiResponseSignalError(c, account, bestSignal, true, requestID, PreOutputProtocolChat)
+	}
+	semanticOutput := geminiAttemptOf(resp).semanticOutputStarted()
+	if !semanticOutput && !geminiAttemptOf(resp).usageObserved() && bestSignal.Kind == geminiSignalNone {
+		requestID := geminiUpstreamRequestID(resp)
+		return nil, s.geminiEmptyResponseFailoverError(c, resp, account, true, requestID)
 	}
 	if startMessage() {
 		return &geminiStreamResult{usage: &usage, firstTokenMs: firstTokenMs}, ccState.Err()

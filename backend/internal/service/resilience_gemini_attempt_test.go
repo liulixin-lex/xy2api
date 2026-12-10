@@ -223,9 +223,12 @@ func TestGeminiAttemptStreamContentAndStall(t *testing.T) {
 	terminal.wrap(resp)
 	defer resp.Body.Close()
 	require.NoError(t, observeGeminiStream(resp, []byte(`{"candidates":[{"finishReason":"STOP"}]}`)))
-	require.True(t, geminiStreamMayWrite(resp))
-	require.Nil(t, terminal.timer)
+	require.False(t, geminiStreamMayWrite(resp), "a terminal with no semantic content must stay buffered")
+	require.NotNil(t, terminal.timer, "an empty terminal must not disarm the first-output deadline")
 	require.NoError(t, terminal.ctx.Err())
+	require.NoError(t, observeGeminiStream(resp, []byte(`{"candidates":[{"finishReason":"SAFETY"}]}`)))
+	require.True(t, geminiStreamMayWrite(resp), "a recognized content-filter outcome is a meaningful terminal")
+	require.Nil(t, terminal.timer)
 
 	// Metadata can fill the bounded native prelude before content arrives.
 	overflow := newGeminiAttempt(ctx, account, "gemini-2.5-flash", "streamGenerateContent", body, true, "gemini", time.Now())
