@@ -643,7 +643,7 @@ func annotateUpstreamFailoverAccount(failoverErr *UpstreamFailoverError, account
 func annotateUpstreamFailoverError(err error, account *Account) error {
 	var failoverErr *UpstreamFailoverError
 	if errors.As(err, &failoverErr) {
-		annotateUpstreamFailoverAccount(failoverErr, account)
+		return annotateUpstreamFailoverAccount(failoverErr, account)
 	}
 	return err
 }

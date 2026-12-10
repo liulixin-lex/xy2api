@@ -580,7 +580,7 @@ func (s *GeminiMessagesCompatService) writeGeminiResponseSignalError(c *gin.Cont
 		status = http.StatusBadGateway
 	}
 	WriteTargetProtocolError(c, protocol, status, "upstream_error", "", "", message)
-	return fmt.Errorf("Gemini upstream returned an error response")
+	return fmt.Errorf("gemini upstream returned an error response")
 }
 
 func geminiRetryableResponseSignalStatus(status int) bool {
