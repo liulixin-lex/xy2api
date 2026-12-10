@@ -98,6 +98,32 @@ describe('MonitorRow (round 17; round 18 「B」): one row in its provider’s p
   it('keeps an availability not loaded yet quiet', () => {
     expect(mountRow({}, null).get('[data-testid="monitor-availability"]').classes()).toContain('is-none')
   })
+
+  it('keeps the last measured ping when a healthy generated sample has no ping value', () => {
+    const wrapper = mountRow({
+      primary_status: 'operational',
+      primary_ping_latency_ms: null,
+      timeline: [
+        { status: 'operational', latency_ms: 1200, ping_latency_ms: null, checked_at: '2026-12-10T12:05:00Z' },
+        { status: 'operational', latency_ms: 1400, ping_latency_ms: 29, checked_at: '2026-12-10T12:00:00Z' },
+      ],
+    })
+
+    expect(wrapper.get('[data-testid="monitor-ping"]').text()).toBe('29ms')
+  })
+
+  it('leaves ping empty when the latest probe failed', () => {
+    const wrapper = mountRow({
+      primary_status: 'failed',
+      primary_ping_latency_ms: null,
+      timeline: [
+        { status: 'failed', latency_ms: null, ping_latency_ms: null, checked_at: '2026-12-10T12:05:00Z' },
+        { status: 'operational', latency_ms: 1400, ping_latency_ms: 29, checked_at: '2026-12-10T12:00:00Z' },
+      ],
+    })
+
+    expect(wrapper.get('[data-testid="monitor-ping"]').text()).toBe('monitorCommon.latencyEmpty')
+  })
 })
 
 describe('MonitorTimeline: the last checks as blocks in the probe colours', () => {
