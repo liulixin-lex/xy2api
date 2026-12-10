@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/alitto/pond/v2"
+	"github.com/liulixin-lex/xy2api/internal/resilience"
 )
 
 // MonitorScheduler 调度器接口，供 ChannelMonitorService 在 CRUD 时回调，
@@ -315,6 +316,13 @@ func (r *ChannelMonitorRunner) runScheduled(ctx context.Context, task *scheduled
 func (r *ChannelMonitorRunner) runVirtualProbeLoop(ctx context.Context, task *scheduledMonitor, probe virtualMonitorProbeRunner, ticker *time.Ticker) {
 	defer r.wg.Done()
 	defer ticker.Stop()
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			resilience.NoteCollabWorkerPanic(recovered)
+			slog.Error("channel_monitor: virtual probe loop panic",
+				"monitor_id", task.id, "name", task.name, "panic", recovered)
+		}
+	}()
 	for {
 		select {
 		case <-ctx.Done():

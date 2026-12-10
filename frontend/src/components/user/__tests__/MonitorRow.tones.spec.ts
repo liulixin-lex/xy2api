@@ -35,6 +35,7 @@ function item(overrides: Partial<UserMonitorView> = {}): UserMonitorView {
     primary_model: 'claude-sonnet-4-8',
     primary_status: 'degraded',
     primary_latency_ms: 4200,
+    avg_latency_7d_ms: 4200,
     primary_ping_latency_ms: 20,
     availability_7d: 96.5,
     extra_models: [],
@@ -43,7 +44,14 @@ function item(overrides: Partial<UserMonitorView> = {}): UserMonitorView {
   }
 }
 const mountRow = (overrides: Partial<UserMonitorView> = {}, availabilityValue: number | null = 96.5) =>
-  mount(MonitorRow, { props: { item: item(overrides), availabilityValue } })
+  mount(MonitorRow, {
+    props: {
+      item: item(overrides),
+      displayStatus: item(overrides).primary_status,
+      responseLatencyMs: item(overrides).avg_latency_7d_ms ?? null,
+      availabilityValue,
+    },
+  })
 
 describe('MonitorRow (round 17; round 18 「B」): one row in its provider’s panel, colour where it means something', () => {
   it('is a list row, not a paper or a floating card', () => {
@@ -53,7 +61,7 @@ describe('MonitorRow (round 17; round 18 「B」): one row in its provider’s p
     expect(wrapper.attributes()).not.toHaveProperty('data-hover-float')
   })
 
-  it('marks the latest check with a filled circle in its probe colour, named for assistive tech', () => {
+  it('renders the resolved row state with a filled circle in its probe colour, named for assistive tech', () => {
     const cases = [
       ['operational', 'ok'],
       ['degraded', 'warn'],
@@ -79,8 +87,8 @@ describe('MonitorRow (round 17; round 18 「B」): one row in its provider’s p
     expect(wrapper.get('[data-testid="monitor-availability"]').classes()).toEqual(['mr-v'])
     expect(wrapper.get('[data-testid="monitor-latency"]').classes()).toContain('text-(--ok-ink)') // 4.2 s: under 10 s
     expect(wrapper.get('[data-testid="monitor-ping"]').classes()).toEqual(['mr-v']) // 20 ms: fast, plain ink
-    expect(mountRow({ primary_latency_ms: 10_656 }).get('[data-testid="monitor-latency"]').classes()).toContain('text-(--warn-ink)')
-    expect(mountRow({ primary_latency_ms: 30_000 }).get('[data-testid="monitor-latency"]').classes()).toContain('text-(--err-ink)')
+    expect(mountRow({ avg_latency_7d_ms: 10_656 }).get('[data-testid="monitor-latency"]').classes()).toContain('text-(--warn-ink)')
+    expect(mountRow({ avg_latency_7d_ms: 30_000 }).get('[data-testid="monitor-latency"]').classes()).toContain('text-(--err-ink)')
     expect(mountRow({}, 12).get('[data-testid="monitor-availability"]').classes()).toEqual(['mr-v'])
     // the plain ink is the cell's (inherited), so a band's ink utility on the figure itself still wins
     expect(rule('.mr-num')).toMatch(/color: var\(--ink-1\)/)

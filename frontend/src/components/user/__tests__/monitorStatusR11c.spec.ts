@@ -189,8 +189,9 @@ describe('status row: one cell per column, the strip bare', () => {
     expect(strip.findAll('.mc-tl__bar')).toHaveLength(60)
     // each cell in its named column of the page's grid
     for (const col of ['name', 'model', 'group', 'rate', 'strip', 'availability', 'response', 'ping']) {
-      expect(rule(`.mr-c--${col}`), col).toMatch(new RegExp(`grid-column: ${col};`))
-      expect(rule(`.mp-h--${col}`), col).toMatch(new RegExp(`grid-column: ${col};`))
+      const expected = col === 'strip' ? 'gutter / strip' : col
+      expect(rule(`.mr-c--${col}`), col).toMatch(new RegExp(`grid-column: ${expected.replace('/', '\\/')}(?:;|\\s)`))
+      expect(rule(`.mp-h--${col}`), col).toMatch(new RegExp(`grid-column: ${expected.replace('/', '\\/')}(?:;|\\s)`))
     }
   })
 
