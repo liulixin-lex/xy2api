@@ -175,6 +175,11 @@ export interface RunNowResponse {
   results: CheckResult[]
 }
 
+export interface SimulationResponse {
+  count: number
+  results: CheckResult[]
+}
+
 export interface HistoryItem {
   id: number
   model: string
@@ -337,6 +342,20 @@ export async function runNow(id: number): Promise<RunNowResponse> {
   return data
 }
 
+export async function generateNormalSimulation(id: number): Promise<SimulationResponse> {
+  const { data } = await apiClient.post<SimulationResponse>(
+    `/admin/channel-monitors/${id}/simulations/normal-batch`,
+  )
+  return data
+}
+
+export async function generateDegradedSimulation(id: number): Promise<SimulationResponse> {
+  const { data } = await apiClient.post<SimulationResponse>(
+    `/admin/channel-monitors/${id}/simulations/degraded-session`,
+  )
+  return data
+}
+
 /**
  * List historical check results for a monitor.
  */
@@ -359,6 +378,8 @@ export const channelMonitorAPI = {
   update,
   del,
   runNow,
+  generateNormalSimulation,
+  generateDegradedSimulation,
   listHistory,
 }
 

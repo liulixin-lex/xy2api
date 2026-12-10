@@ -95,3 +95,50 @@ describe('MonitorActionsCell duplicate action', () => {
     wrapper.unmount()
   })
 })
+
+describe('MonitorActionsCell simulation actions', () => {
+  it('shows simulation buttons only when enabled and emits the selected row', async () => {
+    const row = makeMonitor()
+    const wrapper = mount(MonitorActionsCell, {
+      props: {
+        row,
+        running: false,
+        duplicating: false,
+        showSimulationActions: true,
+      },
+      attachTo: document.body,
+      global: { stubs: { Teleport: false } },
+    })
+
+    expect(wrapper.findAll('.ld-ops > button').map((button) => button.attributes('data-testid'))).toEqual([
+      'monitor-run',
+      'monitor-sim-normal',
+      'monitor-sim-degraded',
+      'monitor-edit',
+      'monitor-more',
+    ])
+    await wrapper.get('[data-testid="monitor-sim-normal"]').trigger('click')
+    expect(wrapper.emitted('generate-normal')).toEqual([[row]])
+    wrapper.unmount()
+  })
+
+  it('disables both simulation actions while a generation is active', async () => {
+    const wrapper = mount(MonitorActionsCell, {
+      props: {
+        row: makeMonitor(),
+        running: false,
+        duplicating: false,
+        showSimulationActions: true,
+        simulationRunning: true,
+        degradedGenerating: true,
+      },
+      attachTo: document.body,
+      global: { stubs: { Teleport: false } },
+    })
+
+    expect(wrapper.get('[data-testid="monitor-sim-normal"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="monitor-sim-degraded"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="monitor-sim-degraded"] .sr-only').text()).toContain('admin.channelMonitor.simulationGenerating')
+    wrapper.unmount()
+  })
+})

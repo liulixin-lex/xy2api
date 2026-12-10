@@ -9,11 +9,15 @@ import ChannelMonitorView from '@/views/admin/ChannelMonitorView.vue'
 const {
   listMonitors,
   duplicateMonitor,
+  generateNormalSimulation,
+  generateDegradedSimulation,
   showSuccess,
   showError,
 } = vi.hoisted(() => ({
   listMonitors: vi.fn(),
   duplicateMonitor: vi.fn(),
+  generateNormalSimulation: vi.fn(),
+  generateDegradedSimulation: vi.fn(),
   showSuccess: vi.fn(),
   showError: vi.fn(),
 }))
@@ -36,6 +40,8 @@ vi.mock('@/api/admin', () => ({
       duplicate: duplicateMonitor,
       update: vi.fn(),
       runNow: vi.fn(),
+      generateNormalSimulation,
+      generateDegradedSimulation,
       del: vi.fn(),
     },
   },
@@ -129,7 +135,7 @@ function mountView() {
 describe('ChannelMonitorView duplicate action', () => {
   beforeEach(() => {
     localStorage.clear()
-    for (const fn of [listMonitors, duplicateMonitor, showSuccess, showError]) fn.mockReset()
+    for (const fn of [listMonitors, duplicateMonitor, generateNormalSimulation, generateDegradedSimulation, showSuccess, showError]) fn.mockReset()
     listMonitors.mockResolvedValue({
       items: [monitor],
       total: 1,
@@ -138,6 +144,8 @@ describe('ChannelMonitorView duplicate action', () => {
       pages: 1,
     })
     duplicateMonitor.mockResolvedValue(makeMonitor({ id: 43, name: 'primary (Copy)', enabled: false }))
+    generateNormalSimulation.mockResolvedValue({ count: 20, results: [] })
+    generateDegradedSimulation.mockResolvedValue({ count: 1, results: [] })
   })
 
   it('duplicates the selected monitor, reports success, and refreshes the list', async () => {
@@ -225,6 +233,32 @@ describe('ChannelMonitorView duplicate action', () => {
 
     expect(duplicateMonitor).not.toHaveBeenCalled()
     expect(showError).toHaveBeenCalledWith('admin.channelMonitor.duplicateKeyUnavailable')
+    wrapper.unmount()
+  })
+
+  it('generates normal samples and refreshes the monitor list', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+
+    wrapper.findComponent(MonitorActionsCell).vm.$emit('generate-normal', monitor)
+    await flushPromises()
+
+    expect(generateNormalSimulation).toHaveBeenCalledWith(42)
+    expect(showSuccess).toHaveBeenCalledWith('admin.channelMonitor.simulationNormalSuccess')
+    expect(listMonitors.mock.calls.length).toBeGreaterThan(1)
+    wrapper.unmount()
+  })
+
+  it('generates a degraded sample and refreshes the monitor list', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+
+    wrapper.findComponent(MonitorActionsCell).vm.$emit('generate-degraded', monitor)
+    await flushPromises()
+
+    expect(generateDegradedSimulation).toHaveBeenCalledWith(42)
+    expect(showSuccess).toHaveBeenCalledWith('admin.channelMonitor.simulationDegradedSuccess')
+    expect(listMonitors.mock.calls.length).toBeGreaterThan(1)
     wrapper.unmount()
   })
 })

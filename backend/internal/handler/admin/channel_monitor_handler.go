@@ -489,6 +489,33 @@ func (h *ChannelMonitorHandler) Run(c *gin.Context) {
 	response.Success(c, gin.H{"results": out})
 }
 
+// GenerateNormalSimulation POST /api/v1/admin/channel-monitors/:id/simulations/normal-batch
+func (h *ChannelMonitorHandler) GenerateNormalSimulation(c *gin.Context) {
+	h.generateSimulation(c, h.monitorService.GenerateNormalSimulation)
+}
+
+// GenerateDegradedSimulation POST /api/v1/admin/channel-monitors/:id/simulations/degraded-session
+func (h *ChannelMonitorHandler) GenerateDegradedSimulation(c *gin.Context) {
+	h.generateSimulation(c, h.monitorService.GenerateDegradedSimulation)
+}
+
+func (h *ChannelMonitorHandler) generateSimulation(c *gin.Context, generate func(context.Context, int64) ([]*service.CheckResult, error)) {
+	id, ok := ParseChannelMonitorID(c)
+	if !ok {
+		return
+	}
+	results, err := generate(c.Request.Context(), id)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	out := make([]channelMonitorCheckResultResponse, 0, len(results))
+	for _, result := range results {
+		out = append(out, checkResultToResponse(result))
+	}
+	response.Success(c, gin.H{"count": len(out), "results": out})
+}
+
 // History GET /api/v1/admin/channel-monitors/:id/history
 func (h *ChannelMonitorHandler) History(c *gin.Context) {
 	id, ok := ParseChannelMonitorID(c)

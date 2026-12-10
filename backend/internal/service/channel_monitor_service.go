@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/rand"
 	"strconv"
 	"strings"
 	"time"
@@ -145,6 +146,60 @@ func (s *ChannelMonitorService) Get(ctx context.Context, id int64) (*ChannelMoni
 	}
 	s.decryptInPlace(m)
 	return m, nil
+}
+
+// GenerateNormalSimulation writes a batch of synthetic successful checks to
+// the same history used by the V1 channel-status page. It does not probe the
+// configured upstream.
+func (s *ChannelMonitorService) GenerateNormalSimulation(ctx context.Context, id int64) ([]*CheckResult, error) {
+	return s.generateSimulation(ctx, id, MonitorStatusOperational, 1000, 3000, 20)
+}
+
+// GenerateDegradedSimulation writes one synthetic degraded check to the same
+// history used by the V1 channel-status page. It does not probe the upstream.
+func (s *ChannelMonitorService) GenerateDegradedSimulation(ctx context.Context, id int64) ([]*CheckResult, error) {
+	return s.generateSimulation(ctx, id, MonitorStatusDegraded, 10000, 20000, 1)
+}
+
+func (s *ChannelMonitorService) generateSimulation(ctx context.Context, id int64, status string, minLatency, maxLatency, count int) ([]*CheckResult, error) {
+	monitor, err := s.repo.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if monitor == nil {
+		return nil, ErrChannelMonitorNotFound
+	}
+	if strings.TrimSpace(monitor.PrimaryModel) == "" {
+		return nil, ErrChannelMonitorMissingPrimaryModel
+	}
+
+	checkedAt := time.Now().UTC()
+	results := make([]*CheckResult, 0, count)
+	rows := make([]*ChannelMonitorHistoryRow, 0, count)
+	for i := 0; i < count; i++ {
+		latency := minLatency + rand.Intn(maxLatency-minLatency+1)
+		at := checkedAt.Add(time.Duration(i) * time.Millisecond)
+		result := &CheckResult{
+			Model:     monitor.PrimaryModel,
+			Status:    status,
+			LatencyMs: &latency,
+			Message:   "Generated simulation sample",
+			CheckedAt: at,
+		}
+		results = append(results, result)
+		rows = append(rows, &ChannelMonitorHistoryRow{
+			MonitorID: id,
+			Model:     monitor.PrimaryModel,
+			Status:    status,
+			LatencyMs: &latency,
+			Message:   result.Message,
+			CheckedAt: at,
+		})
+	}
+	if err := s.repo.InsertHistoryBatch(ctx, rows); err != nil {
+		return nil, fmt.Errorf("insert channel monitor simulation history: %w", err)
+	}
+	return results, nil
 }
 
 // Create 创建监控（内部加密 api_key）。
