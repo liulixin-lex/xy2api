@@ -33,6 +33,12 @@ type monitorRunnerSvc interface {
 	RunCheck(ctx context.Context, id int64) ([]*CheckResult, error)
 }
 
+type virtualMonitorProbeRunner interface {
+	RunVirtualProbe(ctx context.Context, id int64) error
+}
+
+const virtualMonitorProbeInterval = 5 * time.Minute
+
 // ChannelMonitorRunner 渠道监控调度器。
 //
 // 设计：
@@ -74,11 +80,12 @@ type ChannelMonitorRunner struct {
 
 // scheduledMonitor 单个监控的运行时上下文。
 type scheduledMonitor struct {
-	id       int64
-	name     string
-	interval time.Duration
-	jitter   time.Duration // 每轮 ± [0, jitter] 的均匀随机偏移；0 = 固定间隔
-	cancel   context.CancelFunc
+	id             int64
+	name           string
+	interval       time.Duration
+	jitter         time.Duration // 每轮 ± [0, jitter] 的均匀随机偏移；0 = 固定间隔
+	virtualEnabled bool
+	cancel         context.CancelFunc
 	// scheduledAt 任务建立时间，对账时只撤销早于库快照的任务。
 	scheduledAt time.Time
 	// forceNext 新建、编辑、启用触发的首轮不受认领间隔限制（仍会认领、记下开始时间），
@@ -155,7 +162,7 @@ func (r *ChannelMonitorRunner) Start() {
 }
 
 // Schedule 为指定监控创建（或重置）独立定时任务。
-//   - m.Enabled=false 或 APIKeyDecryptFailed=true → 等同于 Unschedule(m.ID)
+//   - m.Enabled=false 或（非虚拟模式且 API key 解密失败）→ 等同于 Unschedule(m.ID)
 //   - 已存在的任务会先被取消再重建（适用于 IntervalSeconds 变更场景）
 //   - 新任务立即触发首次检测，之后按 IntervalSeconds 周期触发
 func (r *ChannelMonitorRunner) Schedule(m *ChannelMonitor) {
@@ -168,7 +175,7 @@ func (r *ChannelMonitorRunner) scheduleTask(m *ChannelMonitor, firstDelay time.D
 	if r == nil || m == nil {
 		return
 	}
-	if !m.Enabled || m.APIKeyDecryptFailed {
+	if !m.Enabled || (!m.VirtualEnabled && m.APIKeyDecryptFailed) {
 		r.Unschedule(m.ID)
 		return
 	}
@@ -205,12 +212,13 @@ func (r *ChannelMonitorRunner) scheduleTask(m *ChannelMonitor, firstDelay time.D
 	}
 	ctx, cancel := context.WithCancel(r.parentCtx)
 	task := &scheduledMonitor{
-		id:          m.ID,
-		name:        m.Name,
-		interval:    interval,
-		jitter:      jitter,
-		cancel:      cancel,
-		scheduledAt: time.Now(),
+		id:             m.ID,
+		name:           m.Name,
+		interval:       interval,
+		jitter:         jitter,
+		virtualEnabled: m.VirtualEnabled,
+		cancel:         cancel,
+		scheduledAt:    time.Now(),
 	}
 	task.forceNext.Store(forceFirst)
 	r.tasks[m.ID] = task
@@ -275,6 +283,20 @@ func (r *ChannelMonitorRunner) runScheduled(ctx context.Context, task *scheduled
 		case <-first.C:
 		}
 	}
+	if task.virtualEnabled {
+		if probe, ok := r.svc.(virtualMonitorProbeRunner); ok {
+			ticker := time.NewTicker(virtualMonitorProbeInterval)
+			r.runVirtualProbe(ctx, task, probe)
+			r.mu.Lock()
+			if !r.stopped && ctx.Err() == nil {
+				r.wg.Add(1)
+				go r.runVirtualProbeLoop(ctx, task, probe, ticker)
+			} else {
+				ticker.Stop()
+			}
+			r.mu.Unlock()
+		}
+	}
 	r.fire(ctx, task)
 
 	timer := time.NewTimer(task.nextDelay())
@@ -287,6 +309,31 @@ func (r *ChannelMonitorRunner) runScheduled(ctx context.Context, task *scheduled
 			r.fire(ctx, task)
 			timer.Reset(task.nextDelay())
 		}
+	}
+}
+
+func (r *ChannelMonitorRunner) runVirtualProbeLoop(ctx context.Context, task *scheduledMonitor, probe virtualMonitorProbeRunner, ticker *time.Ticker) {
+	defer r.wg.Done()
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			r.runVirtualProbe(ctx, task, probe)
+		}
+	}
+}
+
+func (r *ChannelMonitorRunner) runVirtualProbe(ctx context.Context, task *scheduledMonitor, probe virtualMonitorProbeRunner) {
+	if r.settingService != nil && !r.settingService.GetChannelMonitorRuntime(ctx).ActiveProbesAllowed() {
+		return
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	if err := probe.RunVirtualProbe(probeCtx, task.id); err != nil && ctx.Err() == nil {
+		slog.Warn("channel_monitor: virtual real probe failed",
+			"monitor_id", task.id, "name", task.name, "error", err)
 	}
 }
 

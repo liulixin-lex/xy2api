@@ -32,22 +32,27 @@ const (
 
 // ChannelMonitor 渠道监控配置（service 层模型，不直接暴露 ent 类型）。
 type ChannelMonitor struct {
-	ID              int64
-	Name            string
-	Provider        string
-	APIMode         string
-	Endpoint        string
-	APIKey          string // 解密后的明文 API Key（仅在 service 内部使用，handler 层不应直接序列化返回）
-	PrimaryModel    string
-	ExtraModels     []string
-	GroupName       string
-	Enabled         bool
-	IntervalSeconds int
-	JitterSeconds   int // 每次调度 ± [0, jitter] 的随机偏移（秒），0 = 固定间隔
-	LastCheckedAt   *time.Time
-	CreatedBy       int64
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	ID                       int64
+	Name                     string
+	Provider                 string
+	APIMode                  string
+	Endpoint                 string
+	APIKey                   string // 解密后的明文 API Key（仅在 service 内部使用，handler 层不应直接序列化返回）
+	PrimaryModel             string
+	ExtraModels              []string
+	GroupName                string
+	Enabled                  bool
+	VirtualEnabled           bool
+	VirtualLatencyMinMs      int
+	VirtualLatencyMaxMs      int
+	VirtualDegradedMinChecks int
+	VirtualDegradedMaxChecks int
+	IntervalSeconds          int
+	JitterSeconds            int // 每次调度 ± [0, jitter] 的随机偏移（秒），0 = 固定间隔
+	LastCheckedAt            *time.Time
+	CreatedBy                int64
+	CreatedAt                time.Time
+	UpdatedAt                time.Time
 
 	// 配额模式（check_mode = quota / quota_probe）：
 	// 关联已有账号复用账号侧用量服务，Endpoint/APIKey 可为空（quota 模式）。
@@ -82,22 +87,27 @@ type ChannelMonitorListParams struct {
 
 // ChannelMonitorCreateParams 创建参数。
 type ChannelMonitorCreateParams struct {
-	Name             string
-	Provider         string
-	APIMode          string
-	Endpoint         string
-	APIKey           string
-	PrimaryModel     string
-	ExtraModels      []string
-	GroupName        string
-	Enabled          bool
-	IntervalSeconds  int
-	JitterSeconds    int
-	CreatedBy        int64
-	TemplateID       *int64
-	ExtraHeaders     map[string]string
-	BodyOverrideMode string
-	BodyOverride     map[string]any
+	Name                     string
+	Provider                 string
+	APIMode                  string
+	Endpoint                 string
+	APIKey                   string
+	PrimaryModel             string
+	ExtraModels              []string
+	GroupName                string
+	Enabled                  bool
+	IntervalSeconds          int
+	JitterSeconds            int
+	VirtualEnabled           bool
+	VirtualLatencyMinMs      *int
+	VirtualLatencyMaxMs      *int
+	VirtualDegradedMinChecks *int
+	VirtualDegradedMaxChecks *int
+	CreatedBy                int64
+	TemplateID               *int64
+	ExtraHeaders             map[string]string
+	BodyOverrideMode         string
+	BodyOverride             map[string]any
 
 	// 配额模式：CheckMode 空串默认 probe；quota/quota_probe 必须关联账号。
 	CheckMode string
@@ -106,17 +116,22 @@ type ChannelMonitorCreateParams struct {
 
 // ChannelMonitorUpdateParams 更新参数（指针字段表示"未提供则不更新"）。
 type ChannelMonitorUpdateParams struct {
-	Name            *string
-	Provider        *string
-	APIMode         *string
-	Endpoint        *string
-	APIKey          *string // 空字符串表示不修改；非空字符串覆盖
-	PrimaryModel    *string
-	ExtraModels     *[]string
-	GroupName       *string
-	Enabled         *bool
-	IntervalSeconds *int
-	JitterSeconds   *int
+	Name                     *string
+	Provider                 *string
+	APIMode                  *string
+	Endpoint                 *string
+	APIKey                   *string // 空字符串表示不修改；非空字符串覆盖
+	PrimaryModel             *string
+	ExtraModels              *[]string
+	GroupName                *string
+	Enabled                  *bool
+	IntervalSeconds          *int
+	JitterSeconds            *int
+	VirtualEnabled           *bool
+	VirtualLatencyMinMs      *int
+	VirtualLatencyMaxMs      *int
+	VirtualDegradedMinChecks *int
+	VirtualDegradedMaxChecks *int
 	// 自定义快照字段：指针为 nil 表示不更新，非 nil 覆盖
 	// TemplateID *(*int64)：用 ** 表达三态：nil=不更新；&nil=清空；&&id=设为 id。
 	// 简化处理：用 ClearTemplate 显式标志 + TemplateID（普通指针）
@@ -155,6 +170,9 @@ type UserMonitorView struct {
 	PrimaryLatencyMs     *int
 	PrimaryPingLatencyMs *int    // 主模型最近一次 ping 延迟
 	Availability7d       float64 // 0-100
+	AvgLatency7dMs       *int
+	AvgLatency15dMs      *int
+	AvgLatency30dMs      *int
 	ExtraModels          []ExtraModelStatus
 	Timeline             []UserMonitorTimelinePoint // 主模型最近 N 个历史点（按 checked_at DESC，最新在前）
 	// LatestQuota 主模型最近一次配额快照；channel_monitor_show_quota=false
@@ -195,6 +213,8 @@ type ModelDetail struct {
 	Availability15d float64
 	Availability30d float64
 	AvgLatency7dMs  *int
+	AvgLatency15dMs *int
+	AvgLatency30dMs *int
 }
 
 // ChannelMonitorHistoryRow 历史记录入库行（service 层向 repository 提交的数据）。
@@ -248,6 +268,9 @@ type MonitorStatusSummary struct {
 	PrimaryStatus    string // 空字符串表示无历史
 	PrimaryLatencyMs *int
 	Availability7d   float64 // 0-100，无历史时为 0
+	AvgLatency7dMs   *int
+	AvgLatency15dMs  *int
+	AvgLatency30dMs  *int
 	ExtraModels      []ExtraModelStatus
 	LatestQuota      *domain.MonitorQuotaSnapshot // 主模型最近配额快照（配额模式）
 }

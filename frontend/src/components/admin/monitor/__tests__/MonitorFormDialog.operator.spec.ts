@@ -67,6 +67,9 @@ function makeMonitor(overrides: Partial<ChannelMonitor> = {}): ChannelMonitor {
     extra_models: [],
     group_name: '',
     enabled: true,
+    virtual_enabled: false,
+    virtual_latency_min_ms: 1000,
+    virtual_latency_max_ms: 3000,
     interval_seconds: 60,
     jitter_seconds: 0,
     last_checked_at: null,
@@ -205,6 +208,30 @@ describe('MonitorFormDialog for operators', () => {
     const payload = monitorUpdate.mock.calls[0][1] as Record<string, unknown>
     expect(payload).not.toHaveProperty('template_id')
     expect(payload).not.toHaveProperty('clear_template')
+  })
+
+  it('persists the virtual latency range and rejects an inverted range', async () => {
+    seedOperator({ accounts: 'view' }, ['accounts.upstream_address'])
+    const wrapper = mountDialog(makeMonitor({ virtual_latency_min_ms: 1200, virtual_latency_max_ms: 2500 }))
+    await flushPromises()
+
+    const inputs = wrapper.findAll('[data-testid="virtual-latency-range"] input')
+    expect(inputs).toHaveLength(2)
+    await inputs[0].setValue('1400')
+    await inputs[1].setValue('2600')
+    await submit(wrapper)
+
+    expect(monitorUpdate).toHaveBeenCalledTimes(1)
+    expect(monitorUpdate.mock.calls[0][1]).toMatchObject({
+      virtual_latency_min_ms: 1400,
+      virtual_latency_max_ms: 2600
+    })
+
+    monitorUpdate.mockClear()
+    const invalid = mountDialog(makeMonitor({ virtual_latency_min_ms: 3000, virtual_latency_max_ms: 2000 }))
+    await flushPromises()
+    await submit(invalid)
+    expect(monitorUpdate).not.toHaveBeenCalled()
   })
 
   it('keeps the linked account read-only without accounts:view', async () => {

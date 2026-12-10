@@ -175,6 +175,36 @@ func TestSchedule_DecryptFailedRedirectsToUnschedule(t *testing.T) {
 	stoppedWithin(t, r, 3*time.Second)
 }
 
+func TestSchedule_VirtualMonitorAllowsDecryptFailure(t *testing.T) {
+	svc := &stubMonitorSvc{runCalled: make(chan int64, 1)}
+	r := newRunnerForTest(svc)
+	r.Start()
+
+	r.Schedule(&ChannelMonitor{
+		ID:                  13,
+		Enabled:             true,
+		VirtualEnabled:      true,
+		VirtualLatencyMinMs: 1000,
+		VirtualLatencyMaxMs: 3000,
+		IntervalSeconds:     60,
+		APIKeyDecryptFailed: true,
+	})
+
+	if got := runnerTaskCount(r); got != 1 {
+		t.Fatalf("expected virtual monitor with decrypt failure to be scheduled, got %d tasks", got)
+	}
+	select {
+	case id := <-svc.runCalled:
+		if id != 13 {
+			t.Fatalf("expected virtual monitor id=13 to fire, got %d", id)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected virtual monitor to fire immediately")
+	}
+
+	stoppedWithin(t, r, 3*time.Second)
+}
+
 func TestSchedule_RepairedAPIKeyCanBeScheduled(t *testing.T) {
 	svc := &stubMonitorSvc{runCalled: make(chan int64, 1)}
 	r := newRunnerForTest(svc)

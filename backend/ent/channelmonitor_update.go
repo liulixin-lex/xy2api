@@ -209,6 +209,104 @@ func (_u *ChannelMonitorUpdate) SetNillableEnabled(v *bool) *ChannelMonitorUpdat
 	return _u
 }
 
+// SetVirtualEnabled sets the "virtual_enabled" field.
+func (_u *ChannelMonitorUpdate) SetVirtualEnabled(v bool) *ChannelMonitorUpdate {
+	_u.mutation.SetVirtualEnabled(v)
+	return _u
+}
+
+// SetNillableVirtualEnabled sets the "virtual_enabled" field if the given value is not nil.
+func (_u *ChannelMonitorUpdate) SetNillableVirtualEnabled(v *bool) *ChannelMonitorUpdate {
+	if v != nil {
+		_u.SetVirtualEnabled(*v)
+	}
+	return _u
+}
+
+// SetVirtualLatencyMinMs sets the "virtual_latency_min_ms" field.
+func (_u *ChannelMonitorUpdate) SetVirtualLatencyMinMs(v int) *ChannelMonitorUpdate {
+	_u.mutation.ResetVirtualLatencyMinMs()
+	_u.mutation.SetVirtualLatencyMinMs(v)
+	return _u
+}
+
+// SetNillableVirtualLatencyMinMs sets the "virtual_latency_min_ms" field if the given value is not nil.
+func (_u *ChannelMonitorUpdate) SetNillableVirtualLatencyMinMs(v *int) *ChannelMonitorUpdate {
+	if v != nil {
+		_u.SetVirtualLatencyMinMs(*v)
+	}
+	return _u
+}
+
+// AddVirtualLatencyMinMs adds value to the "virtual_latency_min_ms" field.
+func (_u *ChannelMonitorUpdate) AddVirtualLatencyMinMs(v int) *ChannelMonitorUpdate {
+	_u.mutation.AddVirtualLatencyMinMs(v)
+	return _u
+}
+
+// SetVirtualLatencyMaxMs sets the "virtual_latency_max_ms" field.
+func (_u *ChannelMonitorUpdate) SetVirtualLatencyMaxMs(v int) *ChannelMonitorUpdate {
+	_u.mutation.ResetVirtualLatencyMaxMs()
+	_u.mutation.SetVirtualLatencyMaxMs(v)
+	return _u
+}
+
+// SetNillableVirtualLatencyMaxMs sets the "virtual_latency_max_ms" field if the given value is not nil.
+func (_u *ChannelMonitorUpdate) SetNillableVirtualLatencyMaxMs(v *int) *ChannelMonitorUpdate {
+	if v != nil {
+		_u.SetVirtualLatencyMaxMs(*v)
+	}
+	return _u
+}
+
+// AddVirtualLatencyMaxMs adds value to the "virtual_latency_max_ms" field.
+func (_u *ChannelMonitorUpdate) AddVirtualLatencyMaxMs(v int) *ChannelMonitorUpdate {
+	_u.mutation.AddVirtualLatencyMaxMs(v)
+	return _u
+}
+
+// SetVirtualDegradedMinChecks sets the "virtual_degraded_min_checks" field.
+func (_u *ChannelMonitorUpdate) SetVirtualDegradedMinChecks(v int) *ChannelMonitorUpdate {
+	_u.mutation.ResetVirtualDegradedMinChecks()
+	_u.mutation.SetVirtualDegradedMinChecks(v)
+	return _u
+}
+
+// SetNillableVirtualDegradedMinChecks sets the "virtual_degraded_min_checks" field if the given value is not nil.
+func (_u *ChannelMonitorUpdate) SetNillableVirtualDegradedMinChecks(v *int) *ChannelMonitorUpdate {
+	if v != nil {
+		_u.SetVirtualDegradedMinChecks(*v)
+	}
+	return _u
+}
+
+// AddVirtualDegradedMinChecks adds value to the "virtual_degraded_min_checks" field.
+func (_u *ChannelMonitorUpdate) AddVirtualDegradedMinChecks(v int) *ChannelMonitorUpdate {
+	_u.mutation.AddVirtualDegradedMinChecks(v)
+	return _u
+}
+
+// SetVirtualDegradedMaxChecks sets the "virtual_degraded_max_checks" field.
+func (_u *ChannelMonitorUpdate) SetVirtualDegradedMaxChecks(v int) *ChannelMonitorUpdate {
+	_u.mutation.ResetVirtualDegradedMaxChecks()
+	_u.mutation.SetVirtualDegradedMaxChecks(v)
+	return _u
+}
+
+// SetNillableVirtualDegradedMaxChecks sets the "virtual_degraded_max_checks" field if the given value is not nil.
+func (_u *ChannelMonitorUpdate) SetNillableVirtualDegradedMaxChecks(v *int) *ChannelMonitorUpdate {
+	if v != nil {
+		_u.SetVirtualDegradedMaxChecks(*v)
+	}
+	return _u
+}
+
+// AddVirtualDegradedMaxChecks adds value to the "virtual_degraded_max_checks" field.
+func (_u *ChannelMonitorUpdate) AddVirtualDegradedMaxChecks(v int) *ChannelMonitorUpdate {
+	_u.mutation.AddVirtualDegradedMaxChecks(v)
+	return _u
+}
+
 // SetIntervalSeconds sets the "interval_seconds" field.
 func (_u *ChannelMonitorUpdate) SetIntervalSeconds(v int) *ChannelMonitorUpdate {
 	_u.mutation.ResetIntervalSeconds()
@@ -524,6 +622,26 @@ func (_u *ChannelMonitorUpdate) check() error {
 			return &ValidationError{Name: "group_name", err: fmt.Errorf(`ent: validator failed for field "ChannelMonitor.group_name": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.VirtualLatencyMinMs(); ok {
+		if err := channelmonitor.VirtualLatencyMinMsValidator(v); err != nil {
+			return &ValidationError{Name: "virtual_latency_min_ms", err: fmt.Errorf(`ent: validator failed for field "ChannelMonitor.virtual_latency_min_ms": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.VirtualLatencyMaxMs(); ok {
+		if err := channelmonitor.VirtualLatencyMaxMsValidator(v); err != nil {
+			return &ValidationError{Name: "virtual_latency_max_ms", err: fmt.Errorf(`ent: validator failed for field "ChannelMonitor.virtual_latency_max_ms": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.VirtualDegradedMinChecks(); ok {
+		if err := channelmonitor.VirtualDegradedMinChecksValidator(v); err != nil {
+			return &ValidationError{Name: "virtual_degraded_min_checks", err: fmt.Errorf(`ent: validator failed for field "ChannelMonitor.virtual_degraded_min_checks": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.VirtualDegradedMaxChecks(); ok {
+		if err := channelmonitor.VirtualDegradedMaxChecksValidator(v); err != nil {
+			return &ValidationError{Name: "virtual_degraded_max_checks", err: fmt.Errorf(`ent: validator failed for field "ChannelMonitor.virtual_degraded_max_checks": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.IntervalSeconds(); ok {
 		if err := channelmonitor.IntervalSecondsValidator(v); err != nil {
 			return &ValidationError{Name: "interval_seconds", err: fmt.Errorf(`ent: validator failed for field "ChannelMonitor.interval_seconds": %w`, err)}
@@ -603,6 +721,33 @@ func (_u *ChannelMonitorUpdate) sqlSave(ctx context.Context) (_node int, err err
 	}
 	if value, ok := _u.mutation.Enabled(); ok {
 		_spec.SetField(channelmonitor.FieldEnabled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.VirtualEnabled(); ok {
+		_spec.SetField(channelmonitor.FieldVirtualEnabled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.VirtualLatencyMinMs(); ok {
+		_spec.SetField(channelmonitor.FieldVirtualLatencyMinMs, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedVirtualLatencyMinMs(); ok {
+		_spec.AddField(channelmonitor.FieldVirtualLatencyMinMs, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.VirtualLatencyMaxMs(); ok {
+		_spec.SetField(channelmonitor.FieldVirtualLatencyMaxMs, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedVirtualLatencyMaxMs(); ok {
+		_spec.AddField(channelmonitor.FieldVirtualLatencyMaxMs, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.VirtualDegradedMinChecks(); ok {
+		_spec.SetField(channelmonitor.FieldVirtualDegradedMinChecks, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedVirtualDegradedMinChecks(); ok {
+		_spec.AddField(channelmonitor.FieldVirtualDegradedMinChecks, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.VirtualDegradedMaxChecks(); ok {
+		_spec.SetField(channelmonitor.FieldVirtualDegradedMaxChecks, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedVirtualDegradedMaxChecks(); ok {
+		_spec.AddField(channelmonitor.FieldVirtualDegradedMaxChecks, field.TypeInt, value)
 	}
 	if value, ok := _u.mutation.IntervalSeconds(); ok {
 		_spec.SetField(channelmonitor.FieldIntervalSeconds, field.TypeInt, value)
@@ -956,6 +1101,104 @@ func (_u *ChannelMonitorUpdateOne) SetNillableEnabled(v *bool) *ChannelMonitorUp
 	return _u
 }
 
+// SetVirtualEnabled sets the "virtual_enabled" field.
+func (_u *ChannelMonitorUpdateOne) SetVirtualEnabled(v bool) *ChannelMonitorUpdateOne {
+	_u.mutation.SetVirtualEnabled(v)
+	return _u
+}
+
+// SetNillableVirtualEnabled sets the "virtual_enabled" field if the given value is not nil.
+func (_u *ChannelMonitorUpdateOne) SetNillableVirtualEnabled(v *bool) *ChannelMonitorUpdateOne {
+	if v != nil {
+		_u.SetVirtualEnabled(*v)
+	}
+	return _u
+}
+
+// SetVirtualLatencyMinMs sets the "virtual_latency_min_ms" field.
+func (_u *ChannelMonitorUpdateOne) SetVirtualLatencyMinMs(v int) *ChannelMonitorUpdateOne {
+	_u.mutation.ResetVirtualLatencyMinMs()
+	_u.mutation.SetVirtualLatencyMinMs(v)
+	return _u
+}
+
+// SetNillableVirtualLatencyMinMs sets the "virtual_latency_min_ms" field if the given value is not nil.
+func (_u *ChannelMonitorUpdateOne) SetNillableVirtualLatencyMinMs(v *int) *ChannelMonitorUpdateOne {
+	if v != nil {
+		_u.SetVirtualLatencyMinMs(*v)
+	}
+	return _u
+}
+
+// AddVirtualLatencyMinMs adds value to the "virtual_latency_min_ms" field.
+func (_u *ChannelMonitorUpdateOne) AddVirtualLatencyMinMs(v int) *ChannelMonitorUpdateOne {
+	_u.mutation.AddVirtualLatencyMinMs(v)
+	return _u
+}
+
+// SetVirtualLatencyMaxMs sets the "virtual_latency_max_ms" field.
+func (_u *ChannelMonitorUpdateOne) SetVirtualLatencyMaxMs(v int) *ChannelMonitorUpdateOne {
+	_u.mutation.ResetVirtualLatencyMaxMs()
+	_u.mutation.SetVirtualLatencyMaxMs(v)
+	return _u
+}
+
+// SetNillableVirtualLatencyMaxMs sets the "virtual_latency_max_ms" field if the given value is not nil.
+func (_u *ChannelMonitorUpdateOne) SetNillableVirtualLatencyMaxMs(v *int) *ChannelMonitorUpdateOne {
+	if v != nil {
+		_u.SetVirtualLatencyMaxMs(*v)
+	}
+	return _u
+}
+
+// AddVirtualLatencyMaxMs adds value to the "virtual_latency_max_ms" field.
+func (_u *ChannelMonitorUpdateOne) AddVirtualLatencyMaxMs(v int) *ChannelMonitorUpdateOne {
+	_u.mutation.AddVirtualLatencyMaxMs(v)
+	return _u
+}
+
+// SetVirtualDegradedMinChecks sets the "virtual_degraded_min_checks" field.
+func (_u *ChannelMonitorUpdateOne) SetVirtualDegradedMinChecks(v int) *ChannelMonitorUpdateOne {
+	_u.mutation.ResetVirtualDegradedMinChecks()
+	_u.mutation.SetVirtualDegradedMinChecks(v)
+	return _u
+}
+
+// SetNillableVirtualDegradedMinChecks sets the "virtual_degraded_min_checks" field if the given value is not nil.
+func (_u *ChannelMonitorUpdateOne) SetNillableVirtualDegradedMinChecks(v *int) *ChannelMonitorUpdateOne {
+	if v != nil {
+		_u.SetVirtualDegradedMinChecks(*v)
+	}
+	return _u
+}
+
+// AddVirtualDegradedMinChecks adds value to the "virtual_degraded_min_checks" field.
+func (_u *ChannelMonitorUpdateOne) AddVirtualDegradedMinChecks(v int) *ChannelMonitorUpdateOne {
+	_u.mutation.AddVirtualDegradedMinChecks(v)
+	return _u
+}
+
+// SetVirtualDegradedMaxChecks sets the "virtual_degraded_max_checks" field.
+func (_u *ChannelMonitorUpdateOne) SetVirtualDegradedMaxChecks(v int) *ChannelMonitorUpdateOne {
+	_u.mutation.ResetVirtualDegradedMaxChecks()
+	_u.mutation.SetVirtualDegradedMaxChecks(v)
+	return _u
+}
+
+// SetNillableVirtualDegradedMaxChecks sets the "virtual_degraded_max_checks" field if the given value is not nil.
+func (_u *ChannelMonitorUpdateOne) SetNillableVirtualDegradedMaxChecks(v *int) *ChannelMonitorUpdateOne {
+	if v != nil {
+		_u.SetVirtualDegradedMaxChecks(*v)
+	}
+	return _u
+}
+
+// AddVirtualDegradedMaxChecks adds value to the "virtual_degraded_max_checks" field.
+func (_u *ChannelMonitorUpdateOne) AddVirtualDegradedMaxChecks(v int) *ChannelMonitorUpdateOne {
+	_u.mutation.AddVirtualDegradedMaxChecks(v)
+	return _u
+}
+
 // SetIntervalSeconds sets the "interval_seconds" field.
 func (_u *ChannelMonitorUpdateOne) SetIntervalSeconds(v int) *ChannelMonitorUpdateOne {
 	_u.mutation.ResetIntervalSeconds()
@@ -1284,6 +1527,26 @@ func (_u *ChannelMonitorUpdateOne) check() error {
 			return &ValidationError{Name: "group_name", err: fmt.Errorf(`ent: validator failed for field "ChannelMonitor.group_name": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.VirtualLatencyMinMs(); ok {
+		if err := channelmonitor.VirtualLatencyMinMsValidator(v); err != nil {
+			return &ValidationError{Name: "virtual_latency_min_ms", err: fmt.Errorf(`ent: validator failed for field "ChannelMonitor.virtual_latency_min_ms": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.VirtualLatencyMaxMs(); ok {
+		if err := channelmonitor.VirtualLatencyMaxMsValidator(v); err != nil {
+			return &ValidationError{Name: "virtual_latency_max_ms", err: fmt.Errorf(`ent: validator failed for field "ChannelMonitor.virtual_latency_max_ms": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.VirtualDegradedMinChecks(); ok {
+		if err := channelmonitor.VirtualDegradedMinChecksValidator(v); err != nil {
+			return &ValidationError{Name: "virtual_degraded_min_checks", err: fmt.Errorf(`ent: validator failed for field "ChannelMonitor.virtual_degraded_min_checks": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.VirtualDegradedMaxChecks(); ok {
+		if err := channelmonitor.VirtualDegradedMaxChecksValidator(v); err != nil {
+			return &ValidationError{Name: "virtual_degraded_max_checks", err: fmt.Errorf(`ent: validator failed for field "ChannelMonitor.virtual_degraded_max_checks": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.IntervalSeconds(); ok {
 		if err := channelmonitor.IntervalSecondsValidator(v); err != nil {
 			return &ValidationError{Name: "interval_seconds", err: fmt.Errorf(`ent: validator failed for field "ChannelMonitor.interval_seconds": %w`, err)}
@@ -1380,6 +1643,33 @@ func (_u *ChannelMonitorUpdateOne) sqlSave(ctx context.Context) (_node *ChannelM
 	}
 	if value, ok := _u.mutation.Enabled(); ok {
 		_spec.SetField(channelmonitor.FieldEnabled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.VirtualEnabled(); ok {
+		_spec.SetField(channelmonitor.FieldVirtualEnabled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.VirtualLatencyMinMs(); ok {
+		_spec.SetField(channelmonitor.FieldVirtualLatencyMinMs, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedVirtualLatencyMinMs(); ok {
+		_spec.AddField(channelmonitor.FieldVirtualLatencyMinMs, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.VirtualLatencyMaxMs(); ok {
+		_spec.SetField(channelmonitor.FieldVirtualLatencyMaxMs, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedVirtualLatencyMaxMs(); ok {
+		_spec.AddField(channelmonitor.FieldVirtualLatencyMaxMs, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.VirtualDegradedMinChecks(); ok {
+		_spec.SetField(channelmonitor.FieldVirtualDegradedMinChecks, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedVirtualDegradedMinChecks(); ok {
+		_spec.AddField(channelmonitor.FieldVirtualDegradedMinChecks, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.VirtualDegradedMaxChecks(); ok {
+		_spec.SetField(channelmonitor.FieldVirtualDegradedMaxChecks, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedVirtualDegradedMaxChecks(); ok {
+		_spec.AddField(channelmonitor.FieldVirtualDegradedMaxChecks, field.TypeInt, value)
 	}
 	if value, ok := _u.mutation.IntervalSeconds(); ok {
 		_spec.SetField(channelmonitor.FieldIntervalSeconds, field.TypeInt, value)

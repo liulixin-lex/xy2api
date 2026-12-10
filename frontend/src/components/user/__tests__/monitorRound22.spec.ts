@@ -94,16 +94,12 @@ describe('the record at rest and on intent (calm strip tones, 边缘渐隐, 正�
     expect(desk.match(/var\(--strip-(ok|warn|fail|empty)\)/g)).toHaveLength(4)
   })
 
-  it('fades the oldest end at rest (40% at the far left, whole a third of the way in) and lifts it with the full colours on hover, focus or a reading', () => {
-    expect(desk).toMatch(/@property --strip-fade \{\s*syntax: '<number>';\s*inherits: false;\s*initial-value: 1;/)
+  it('keeps the strip colours uniform without a left-to-right fade or interaction colour change', () => {
     const row = rule(desk, '.mr .mc-tl__bars')
-    expect(row).toMatch(/--strip-fade: 0\.4;/)
-    expect(row).toMatch(/(?<!-webkit-)mask-image: linear-gradient\(90deg, rgb\(0 0 0 \/ var\(--strip-fade\)\), #000 34%\);/)
-    expect(row).toMatch(/transition: --strip-fade var\(--motion-base\) var\(--ease-out\);/)
-    const reveal = /\n\.mr:has\(:focus-visible\) \.mc-tl__bars,\n\.mr \.mc-tl__bars\.is-reading \{([^}]*)\}/.exec(desk)![1]
-    expect(reveal).toMatch(/--bar-ok: var\(--probe-ok\);\s*--bar-warn: var\(--probe-slow\);\s*--bar-err: var\(--probe-fail\);\s*--bar-none: var\(--probe-empty\);\s*--strip-fade: 1;/)
-    // a pointer's hover only where the device hovers (a tap would leave a phone's row revealed)
-    expect(block(desk, '@media (hover: hover)')).toMatch(/\.mr:hover \.mc-tl__bars \{\s*--bar-ok: var\(--probe-ok\);[^}]*--strip-fade: 1;/)
+    expect(row).toMatch(/--bar-warn: var\(--strip-warn\);\s*--bar-err: var\(--strip-fail\);/)
+    expect(row).toMatch(/width: 100%;/)
+    expect(desk).not.toMatch(/--strip-fade|mask-image: linear-gradient\(90deg/)
+    expect(desk).not.toMatch(/\.mr:hover \.mc-tl__bars\s*\{\s*--bar-ok: var\(--probe-ok\)/)
     // reduced motion: no transition on the row, the strip or its blocks
     expect(desk).toMatch(/:root:is\(\[data-motion="reduce"\], \[data-static\]\) :is\(\.mr, \.mr \.mc-tl__bars, \.mr \.mc-tl__bar\) \{ transition: none; \}/)
   })
@@ -122,9 +118,9 @@ describe('the record at rest and on intent (calm strip tones, 边缘渐隐, 正�
 })
 
 describe('the record’s blocks: one height, the page’s pitch', () => {
-  it('lays sixty fixed blocks at --strip-w, 2px apart, 18px high, on the state icon’s first line', () => {
+  it('expands sixty blocks across the strip column, 2px apart and 18px high, on the state icon’s first line', () => {
     const row = rule(desk, '.mr .mc-tl__bars')
-    expect(row).toMatch(/grid-template-columns: repeat\(var\(--n, 60\), var\(--strip-w\)\);/)
+    expect(row).toMatch(/grid-template-columns: repeat\(var\(--n, 60\), minmax\(0, 1fr\)\);/)
     expect(row).toMatch(/gap: var\(--strip-gap\);/)
     expect(row).toMatch(/height: 18px;/)
     const cell = rule(desk, '.mr > .mr-c--strip')
@@ -149,8 +145,8 @@ describe('the record’s blocks: one height, the page’s pitch', () => {
 })
 
 describe('分组 and 倍率 leave the grid when no row fills them, on every panel alike', () => {
-  const rows = (items: UserMonitorView[], rates: Record<string, number> | null = null) =>
-    mount(MonitorRows, { props: { items, window: '7d', loading: false, detailCache: {}, rates } })
+  const rows = (items: UserMonitorView[], rates: Record<string, number> | null = null, window: '7d' | '15d' | '30d' = '7d') =>
+    mount(MonitorRows, { props: { items, window, loading: false, detailCache: {}, rates } })
   const words = (w: ReturnType<typeof rows>) =>
     w.findAll('[data-testid="monitor-panel-head"]').map((head) => head.findAll('.mp-h').map((h) => h.classes()[1]))
 
@@ -172,6 +168,27 @@ describe('分组 and 倍率 leave the grid when no row fills them, on every pane
     expect(w.findAll('.mr-c--rate')).toHaveLength(1)
     // a rate the user does not have: the column stays out
     expect(rows(items, { Elsewhere: 2 }).get('.mg').classes()).not.toContain('mg--rate')
+  })
+
+  it('uses the selected window average from the list response without loading detail', () => {
+    const channel = item({ avg_latency_7d_ms: 700, avg_latency_15d_ms: 1500, avg_latency_30d_ms: 3000 })
+    for (const [window, expected] of [['7d', '700'], ['15d', '1500'], ['30d', '3000']] as const) {
+      const w = rows([channel], null, window)
+      expect(w.get('[data-testid="monitor-latency"]').text()).toContain(expected)
+    }
+  })
+
+  it('changes the row marker only when the newest ten statuses all match', () => {
+    const statuses = Array.from({ length: 10 }, () => ({ status: 'degraded' as const, latency_ms: null, ping_latency_ms: null, checked_at: '' }))
+    const degraded = rows([item({ timeline: statuses })])
+    expect(degraded.get('[data-testid="monitor-state"]').attributes('data-band')).toBe('warn')
+
+    const errors = statuses.map(() => ({ ...statuses[0], status: 'error' as const }))
+    const error = rows([item({ timeline: errors })])
+    expect(error.get('[data-testid="monitor-state"]').attributes('data-band')).toBe('err')
+
+    const mixed = rows([item({ timeline: [...statuses.slice(0, 9), { ...statuses[0], status: 'error' as const }] })])
+    expect(mixed.get('[data-testid="monitor-state"]').attributes('data-band')).toBe('ok')
   })
 })
 

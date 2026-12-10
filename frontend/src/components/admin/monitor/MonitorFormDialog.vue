@@ -170,6 +170,30 @@
         <p class="input-hint">{{ t('admin.channelMonitor.form.jitterSecondsHint') }}</p>
       </div>
 
+      <div v-if="usesProbePart" class="grid gap-3 sm:grid-cols-2" data-testid="virtual-latency-range">
+        <div class="fd-row">
+          <label class="input-label">{{ t('admin.channelMonitor.form.virtualLatencyMinMs') }}</label>
+          <input v-model.number="form.virtual_latency_min_ms" type="number" min="0" max="3600000" required class="input" />
+        </div>
+        <div class="fd-row">
+          <label class="input-label">{{ t('admin.channelMonitor.form.virtualLatencyMaxMs') }}</label>
+          <input v-model.number="form.virtual_latency_max_ms" type="number" min="0" max="3600000" required class="input" />
+        </div>
+        <p class="input-hint sm:col-span-2">{{ t('admin.channelMonitor.form.virtualLatencyHint') }}</p>
+      </div>
+
+      <div v-if="usesProbePart" class="grid gap-3 sm:grid-cols-2" data-testid="virtual-degraded-range">
+        <div class="fd-row">
+          <label class="input-label">{{ t('admin.channelMonitor.form.virtualDegradedMinChecks') }}</label>
+          <input v-model.number="form.virtual_degraded_min_checks" type="number" min="0" max="100000" required class="input" />
+        </div>
+        <div class="fd-row">
+          <label class="input-label">{{ t('admin.channelMonitor.form.virtualDegradedMaxChecks') }}</label>
+          <input v-model.number="form.virtual_degraded_max_checks" type="number" min="0" max="100000" required class="input" />
+        </div>
+        <p class="input-hint sm:col-span-2">{{ t('admin.channelMonitor.form.virtualDegradedHint') }}</p>
+      </div>
+
       <div class="fd-row fd-row--switch">
         <label class="input-label mb-0">{{ t('admin.channelMonitor.form.enabled') }}</label>
         <UiSwitch v-model="form.enabled" />
@@ -362,6 +386,11 @@ interface MonitorForm {
   interval_seconds: number
   jitter_seconds: number
   enabled: boolean
+  virtual_enabled: boolean
+  virtual_latency_min_ms: number
+  virtual_latency_max_ms: number
+  virtual_degraded_min_checks: number
+  virtual_degraded_max_checks: number
   // 高级设置快照
   template_id: number | null
   extra_headers: Record<string, string>
@@ -383,6 +412,11 @@ const form = reactive<MonitorForm>({
   interval_seconds: systemDefaultInterval.value,
   jitter_seconds: 0,
   enabled: true,
+  virtual_enabled: false,
+  virtual_latency_min_ms: 1000,
+  virtual_latency_max_ms: 3000,
+  virtual_degraded_min_checks: 0,
+  virtual_degraded_max_checks: 0,
   template_id: null,
   extra_headers: {},
   body_override_mode: 'off',
@@ -768,6 +802,11 @@ function resetForm() {
   form.interval_seconds = systemDefaultInterval.value
   form.jitter_seconds = 0
   form.enabled = true
+  form.virtual_enabled = false
+  form.virtual_latency_min_ms = 1000
+  form.virtual_latency_max_ms = 3000
+  form.virtual_degraded_min_checks = 0
+  form.virtual_degraded_max_checks = 0
   form.template_id = null
   form.extra_headers = {}
   form.body_override_mode = 'off'
@@ -790,6 +829,11 @@ function loadFromMonitor(m: ChannelMonitor) {
   form.interval_seconds = m.interval_seconds || systemDefaultInterval.value
   form.jitter_seconds = m.jitter_seconds || 0
   form.enabled = m.enabled
+  form.virtual_enabled = m.virtual_enabled ?? false
+  form.virtual_latency_min_ms = m.virtual_latency_min_ms ?? 1000
+  form.virtual_latency_max_ms = m.virtual_latency_max_ms ?? 3000
+  form.virtual_degraded_min_checks = m.virtual_degraded_min_checks ?? 0
+  form.virtual_degraded_max_checks = m.virtual_degraded_max_checks ?? 0
   form.template_id = m.template_id ?? null
   form.extra_headers = { ...(m.extra_headers || {}) }
   form.body_override_mode = m.body_override_mode || 'off'
@@ -856,6 +900,11 @@ function buildPayload(): CreateParams {
     extra_models: usesProbePart.value ? form.extra_models : [],
     group_name: form.group_name.trim(),
     enabled: form.enabled,
+    virtual_enabled: form.virtual_enabled,
+    virtual_latency_min_ms: form.virtual_latency_min_ms,
+    virtual_latency_max_ms: form.virtual_latency_max_ms,
+    virtual_degraded_min_checks: form.virtual_degraded_min_checks,
+    virtual_degraded_max_checks: form.virtual_degraded_max_checks,
     interval_seconds: form.interval_seconds,
     jitter_seconds: form.jitter_seconds || 0,
     template_id: usesProbePart.value ? form.template_id : null,
@@ -877,6 +926,15 @@ async function handleSubmit() {
   }
   if (usesProbePart.value && !form.primary_model.trim()) {
     appStore.showError(t('admin.channelMonitor.primaryModelRequired'))
+    return
+  }
+  if (!Number.isInteger(form.virtual_latency_min_ms) || !Number.isInteger(form.virtual_latency_max_ms) || form.virtual_latency_min_ms < 0 || form.virtual_latency_max_ms < form.virtual_latency_min_ms || form.virtual_latency_max_ms > 3600000) {
+    appStore.showError(t('admin.channelMonitor.form.virtualLatencyInvalid'))
+    return
+  }
+  const degradedRangeDisabled = form.virtual_degraded_min_checks === 0 && form.virtual_degraded_max_checks === 0
+  if (!Number.isInteger(form.virtual_degraded_min_checks) || !Number.isInteger(form.virtual_degraded_max_checks) || (!degradedRangeDisabled && (form.virtual_degraded_min_checks < 1 || form.virtual_degraded_max_checks < form.virtual_degraded_min_checks || form.virtual_degraded_max_checks > 100000))) {
+    appStore.showError(t('admin.channelMonitor.form.virtualDegradedInvalid'))
     return
   }
 

@@ -206,6 +206,15 @@ var (
 	ErrChannelMonitorInvalidEndpoint = infraerrors.BadRequest(
 		"CHANNEL_MONITOR_INVALID_ENDPOINT", "endpoint must be a valid https URL",
 	)
+	ErrChannelMonitorInvalidVirtualLatencyRange = infraerrors.BadRequest(
+		"CHANNEL_MONITOR_INVALID_VIRTUAL_LATENCY_RANGE", "virtual monitor latency range is invalid",
+	)
+	ErrChannelMonitorInvalidVirtualDegradedRange = infraerrors.BadRequest(
+		"CHANNEL_MONITOR_INVALID_VIRTUAL_DEGRADED_RANGE", "virtual monitor degraded-check range is invalid",
+	)
+	ErrChannelMonitorQuotaVirtualNotAllowed = infraerrors.BadRequest(
+		"CHANNEL_MONITOR_QUOTA_VIRTUAL_NOT_ALLOWED", "virtual monitoring is not supported for quota-only monitors",
+	)
 	ErrChannelMonitorEndpointScheme = infraerrors.BadRequest(
 		"CHANNEL_MONITOR_ENDPOINT_SCHEME", "endpoint must use https scheme",
 	)

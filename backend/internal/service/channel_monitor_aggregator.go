@@ -68,13 +68,40 @@ func (s *ChannelMonitorService) ListUserView(ctx context.Context) ([]*UserMonito
 	summaries := s.BatchMonitorStatusSummary(ctx, ids, primaryByID, extrasByID)
 	latestMap := s.batchLatest(ctx, ids)
 	timelineMap := s.batchTimeline(ctx, ids, primaryByID)
+	avg15 := s.batchAvailability(ctx, ids, monitorAvailability15Days)
+	avg30 := s.batchAvailability(ctx, ids, monitorAvailability30Days)
 
 	views := make([]*UserMonitorView, 0, len(monitors))
 	for _, m := range monitors {
 		primaryLatest := pickLatest(latestMap[m.ID], m.PrimaryModel)
-		views = append(views, buildUserViewFromSummary(m, summaries[m.ID], primaryLatest, timelineMap[m.ID]))
+		view := buildUserViewFromSummary(m, summaries[m.ID], primaryLatest, timelineMap[m.ID])
+		if availability := findAvailability(avg15[m.ID], m.PrimaryModel); availability != nil {
+			view.AvgLatency15dMs = availability.AvgLatencyMs
+		}
+		if availability := findAvailability(avg30[m.ID], m.PrimaryModel); availability != nil {
+			view.AvgLatency30dMs = availability.AvgLatencyMs
+		}
+		views = append(views, view)
 	}
 	return views, nil
+}
+
+func (s *ChannelMonitorService) batchAvailability(ctx context.Context, ids []int64, window int) map[int64][]*ChannelMonitorAvailability {
+	items, err := s.repo.ComputeAvailabilityForMonitors(ctx, ids, window)
+	if err != nil {
+		slog.Warn("channel_monitor: batch compute availability failed", "window_days", window, "error", err)
+		return map[int64][]*ChannelMonitorAvailability{}
+	}
+	return items
+}
+
+func findAvailability(rows []*ChannelMonitorAvailability, model string) *ChannelMonitorAvailability {
+	for _, row := range rows {
+		if row.Model == model {
+			return row
+		}
+	}
+	return nil
 }
 
 // collectMonitorIndexes 把 monitors 列表按 ID 展开为聚合查询所需的三个索引结构。
@@ -209,6 +236,7 @@ func buildStatusSummary(
 		}
 		if a, ok := availByModel[primary]; ok {
 			summary.Availability7d = a.AvailabilityPct
+			summary.AvgLatency7dMs = a.AvgLatencyMs
 		}
 	}
 	for _, model := range extras {
@@ -239,6 +267,7 @@ func buildUserViewFromSummary(
 		PrimaryStatus:    summary.PrimaryStatus,
 		PrimaryLatencyMs: summary.PrimaryLatencyMs,
 		Availability7d:   summary.Availability7d,
+		AvgLatency7dMs:   summary.AvgLatency7dMs,
 		ExtraModels:      summary.ExtraModels,
 		Timeline:         buildTimelinePoints(timelineEntries),
 	}
@@ -285,9 +314,11 @@ func mergeModelDetails(
 		}
 		if a, ok := availMap[monitorAvailability15Days][model]; ok {
 			d.Availability15d = a.AvailabilityPct
+			d.AvgLatency15dMs = a.AvgLatencyMs
 		}
 		if a, ok := availMap[monitorAvailability30Days][model]; ok {
 			d.Availability30d = a.AvailabilityPct
+			d.AvgLatency30dMs = a.AvgLatencyMs
 		}
 		out = append(out, d)
 	}

@@ -10,6 +10,7 @@ import (
 	"math/rand"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/liulixin-lex/xy2api/internal/domain"
@@ -85,10 +86,24 @@ type ChannelMonitorService struct {
 	quotaFetcher *ChannelMonitorQuotaFetcher
 	// checkFlight 合并同一监控的并发检测（定时与手动“立即检测”），
 	// 后到的调用复用正在进行的那一轮结果。
-	checkFlight singleflight.Group
+	checkFlight    singleflight.Group
+	virtualMu      sync.Mutex
+	virtualRuntime map[int64]*channelMonitorVirtualRuntime
+}
+
+type channelMonitorVirtualRuntime struct {
+	probeHealthy bool
+	sampleCount  int
+	degradeAfter int
 }
 
 const maxChannelMonitorNameRunes = 100
+
+const (
+	defaultVirtualLatencyMinMs = 1000
+	defaultVirtualLatencyMaxMs = 3000
+	maxVirtualLatencyMs        = 3600000
+)
 
 // ChannelMonitorDuplicateOperationIDMetadataKey is stored in the existing
 // extra_headers JSON column to avoid a schema migration. The colon makes it an
@@ -98,7 +113,11 @@ const ChannelMonitorDuplicateOperationIDMetadataKey = "sub2api:duplicate_operati
 
 // NewChannelMonitorService 创建渠道监控服务实例。
 func NewChannelMonitorService(repo ChannelMonitorRepository, encryptor SecretEncryptor) *ChannelMonitorService {
-	return &ChannelMonitorService{repo: repo, encryptor: encryptor}
+	return &ChannelMonitorService{
+		repo:           repo,
+		encryptor:      encryptor,
+		virtualRuntime: make(map[int64]*channelMonitorVirtualRuntime),
+	}
 }
 
 // SetRuntimeReader injects the settings reader used to gate active probes.
@@ -217,29 +236,45 @@ func (s *ChannelMonitorService) Create(ctx context.Context, p ChannelMonitorCrea
 		return nil, err
 	}
 	checkMode := defaultCheckMode(p.CheckMode)
+	if p.VirtualEnabled && checkMode == MonitorCheckModeQuota {
+		return nil, ErrChannelMonitorQuotaVirtualNotAllowed
+	}
+	virtualLatencyMinMs, virtualLatencyMaxMs := virtualLatencyRange(p.VirtualLatencyMinMs, p.VirtualLatencyMaxMs)
+	if err := validateVirtualLatencyRange(virtualLatencyMinMs, virtualLatencyMaxMs); err != nil {
+		return nil, err
+	}
+	virtualDegradedMinChecks, virtualDegradedMaxChecks := virtualDegradedRange(p.VirtualDegradedMinChecks, p.VirtualDegradedMaxChecks)
+	if err := validateVirtualDegradedRange(virtualDegradedMinChecks, virtualDegradedMaxChecks); err != nil {
+		return nil, err
+	}
 	encrypted, err := s.encryptor.Encrypt(p.APIKey)
 	if err != nil {
 		return nil, fmt.Errorf("encrypt api key: %w", err)
 	}
 	m := &ChannelMonitor{
-		Name:             strings.TrimSpace(p.Name),
-		Provider:         p.Provider,
-		APIMode:          defaultAPIMode(p.APIMode),
-		Endpoint:         normalizeEndpoint(p.Endpoint),
-		APIKey:           encrypted, // 注意：传入 repository 时该字段为密文
-		PrimaryModel:     normalizeMonitorPrimaryModel(p.Provider, checkMode, p.PrimaryModel),
-		ExtraModels:      normalizeModels(p.ExtraModels),
-		GroupName:        strings.TrimSpace(p.GroupName),
-		Enabled:          p.Enabled,
-		IntervalSeconds:  p.IntervalSeconds,
-		JitterSeconds:    p.JitterSeconds,
-		CreatedBy:        p.CreatedBy,
-		TemplateID:       p.TemplateID,
-		ExtraHeaders:     emptyHeadersIfNil(p.ExtraHeaders),
-		BodyOverrideMode: defaultBodyMode(p.BodyOverrideMode),
-		BodyOverride:     p.BodyOverride,
-		CheckMode:        checkMode,
-		AccountID:        cloneInt64Pointer(p.AccountID),
+		Name:                     strings.TrimSpace(p.Name),
+		Provider:                 p.Provider,
+		APIMode:                  defaultAPIMode(p.APIMode),
+		Endpoint:                 normalizeEndpoint(p.Endpoint),
+		APIKey:                   encrypted, // 注意：传入 repository 时该字段为密文
+		PrimaryModel:             normalizeMonitorPrimaryModel(p.Provider, checkMode, p.PrimaryModel),
+		ExtraModels:              normalizeModels(p.ExtraModels),
+		GroupName:                strings.TrimSpace(p.GroupName),
+		Enabled:                  p.Enabled,
+		VirtualEnabled:           p.VirtualEnabled,
+		VirtualLatencyMinMs:      virtualLatencyMinMs,
+		VirtualLatencyMaxMs:      virtualLatencyMaxMs,
+		VirtualDegradedMinChecks: virtualDegradedMinChecks,
+		VirtualDegradedMaxChecks: virtualDegradedMaxChecks,
+		IntervalSeconds:          p.IntervalSeconds,
+		JitterSeconds:            p.JitterSeconds,
+		CreatedBy:                p.CreatedBy,
+		TemplateID:               p.TemplateID,
+		ExtraHeaders:             emptyHeadersIfNil(p.ExtraHeaders),
+		BodyOverrideMode:         defaultBodyMode(p.BodyOverrideMode),
+		BodyOverride:             p.BodyOverride,
+		CheckMode:                checkMode,
+		AccountID:                cloneInt64Pointer(p.AccountID),
 	}
 	if err := s.repo.Create(ctx, m); err != nil {
 		return nil, fmt.Errorf("create channel monitor: %w", err)
@@ -289,25 +324,30 @@ func (s *ChannelMonitorService) Duplicate(
 	}
 
 	duplicate := &ChannelMonitor{
-		Name:                 duplicateChannelMonitorName(source.Name),
-		Provider:             source.Provider,
-		APIMode:              source.APIMode,
-		Endpoint:             source.Endpoint,
-		APIKey:               encryptedAPIKey,
-		PrimaryModel:         source.PrimaryModel,
-		ExtraModels:          append([]string{}, source.ExtraModels...),
-		GroupName:            source.GroupName,
-		Enabled:              false,
-		IntervalSeconds:      source.IntervalSeconds,
-		JitterSeconds:        source.JitterSeconds,
-		CreatedBy:            createdBy,
-		TemplateID:           cloneInt64Pointer(source.TemplateID),
-		ExtraHeaders:         cloneChannelMonitorHeaders(source.ExtraHeaders),
-		BodyOverrideMode:     source.BodyOverrideMode,
-		BodyOverride:         bodyOverride,
-		CheckMode:            defaultCheckMode(source.CheckMode),
-		AccountID:            cloneInt64Pointer(source.AccountID),
-		DuplicateOperationID: operationID,
+		Name:                     duplicateChannelMonitorName(source.Name),
+		Provider:                 source.Provider,
+		APIMode:                  source.APIMode,
+		Endpoint:                 source.Endpoint,
+		APIKey:                   encryptedAPIKey,
+		PrimaryModel:             source.PrimaryModel,
+		ExtraModels:              append([]string{}, source.ExtraModels...),
+		GroupName:                source.GroupName,
+		Enabled:                  false,
+		VirtualEnabled:           source.VirtualEnabled,
+		VirtualLatencyMinMs:      source.VirtualLatencyMinMs,
+		VirtualLatencyMaxMs:      source.VirtualLatencyMaxMs,
+		VirtualDegradedMinChecks: source.VirtualDegradedMinChecks,
+		VirtualDegradedMaxChecks: source.VirtualDegradedMaxChecks,
+		IntervalSeconds:          source.IntervalSeconds,
+		JitterSeconds:            source.JitterSeconds,
+		CreatedBy:                createdBy,
+		TemplateID:               cloneInt64Pointer(source.TemplateID),
+		ExtraHeaders:             cloneChannelMonitorHeaders(source.ExtraHeaders),
+		BodyOverrideMode:         source.BodyOverrideMode,
+		BodyOverride:             bodyOverride,
+		CheckMode:                defaultCheckMode(source.CheckMode),
+		AccountID:                cloneInt64Pointer(source.AccountID),
+		DuplicateOperationID:     operationID,
 	}
 	if err := s.repo.Create(ctx, duplicate); err != nil {
 		return nil, fmt.Errorf("duplicate channel monitor: %w", err)
@@ -493,6 +533,15 @@ func (s *ChannelMonitorService) Update(ctx context.Context, id int64, p ChannelM
 	if err := applyMonitorUpdate(existing, p); err != nil {
 		return nil, err
 	}
+	if err := validateVirtualLatencyRange(existing.VirtualLatencyMinMs, existing.VirtualLatencyMaxMs); err != nil {
+		return nil, err
+	}
+	if err := validateVirtualDegradedRange(existing.VirtualDegradedMinChecks, existing.VirtualDegradedMaxChecks); err != nil {
+		return nil, err
+	}
+	if existing.VirtualEnabled && defaultCheckMode(existing.CheckMode) == MonitorCheckModeQuota {
+		return nil, ErrChannelMonitorQuotaVirtualNotAllowed
+	}
 
 	newPlainAPIKey, apiKeyUpdated, err := s.applyAPIKeyUpdate(existing, p.APIKey)
 	if err != nil {
@@ -534,8 +583,51 @@ func validateMonitorModeFields(m *ChannelMonitor) error {
 	if monitorCheckModeUsesQuota(checkMode) && m.AccountID == nil {
 		return ErrChannelMonitorAccountRequired
 	}
+	if m.VirtualEnabled && checkMode == MonitorCheckModeQuota {
+		return ErrChannelMonitorQuotaVirtualNotAllowed
+	}
 	if checkMode != MonitorCheckModeQuota && strings.TrimSpace(m.Endpoint) == "" {
 		return ErrChannelMonitorInvalidEndpoint
+	}
+	return nil
+}
+
+func virtualLatencyRange(minMs, maxMs *int) (int, int) {
+	min := defaultVirtualLatencyMinMs
+	if minMs != nil {
+		min = *minMs
+	}
+	max := defaultVirtualLatencyMaxMs
+	if maxMs != nil {
+		max = *maxMs
+	}
+	return min, max
+}
+
+func validateVirtualLatencyRange(minMs, maxMs int) error {
+	if minMs < 0 || maxMs < minMs || maxMs > maxVirtualLatencyMs {
+		return ErrChannelMonitorInvalidVirtualLatencyRange
+	}
+	return nil
+}
+
+func virtualDegradedRange(minChecks, maxChecks *int) (int, int) {
+	min, max := 0, 0
+	if minChecks != nil {
+		min = *minChecks
+	}
+	if maxChecks != nil {
+		max = *maxChecks
+	}
+	return min, max
+}
+
+func validateVirtualDegradedRange(minChecks, maxChecks int) error {
+	if minChecks == 0 && maxChecks == 0 {
+		return nil
+	}
+	if minChecks < 1 || maxChecks < minChecks || maxChecks > 100000 {
+		return ErrChannelMonitorInvalidVirtualDegradedRange
 	}
 	return nil
 }
@@ -706,6 +798,9 @@ func (s *ChannelMonitorService) runCheckOnce(ctx context.Context, id int64) ([]*
 		return nil, err
 	}
 	checkMode := defaultCheckMode(m.CheckMode)
+	if m.VirtualEnabled {
+		return s.runVirtualCheck(ctx, m, startedAt)
+	}
 	if checkMode != MonitorCheckModeQuota && m.APIKeyDecryptFailed {
 		return nil, ErrChannelMonitorAPIKeyDecryptFailed
 	}
@@ -742,6 +837,133 @@ func (s *ChannelMonitorService) runQuotaOnlyCheck(ctx context.Context, m *Channe
 	res := deriveQuotaCheckResult(snapshot, m.PrimaryModel, time.Now())
 	res.Quota = snapshot
 	return []*CheckResult{res}
+}
+
+func (s *ChannelMonitorService) runVirtualCheck(ctx context.Context, m *ChannelMonitor, checkedAt time.Time) ([]*CheckResult, error) {
+	latency := m.VirtualLatencyMinMs + rand.Intn(m.VirtualLatencyMaxMs-m.VirtualLatencyMinMs+1)
+	status, message := s.nextVirtualStatus(m)
+	results := []*CheckResult{{
+		Model:     m.PrimaryModel,
+		Status:    status,
+		LatencyMs: &latency,
+		Message:   message,
+		CheckedAt: checkedAt,
+	}}
+	persistCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), monitorPersistTimeout)
+	defer cancel()
+	s.persistCheckResults(persistCtx, m, results, checkedAt)
+	return results, nil
+}
+
+func (s *ChannelMonitorService) nextVirtualStatus(m *ChannelMonitor) (string, string) {
+	s.virtualMu.Lock()
+	defer s.virtualMu.Unlock()
+	if s.virtualRuntime == nil {
+		s.virtualRuntime = make(map[int64]*channelMonitorVirtualRuntime)
+	}
+	runtime := s.virtualRuntime[m.ID]
+	if runtime == nil {
+		runtime = &channelMonitorVirtualRuntime{probeHealthy: true}
+		s.virtualRuntime[m.ID] = runtime
+	}
+	if !runtime.probeHealthy {
+		return MonitorStatusError, "Virtual monitor sample while real probe is failing"
+	}
+	if m.VirtualDegradedMinChecks <= 0 || m.VirtualDegradedMaxChecks < m.VirtualDegradedMinChecks {
+		runtime.sampleCount = 0
+		runtime.degradeAfter = 0
+		return MonitorStatusOperational, "Generated virtual monitor sample"
+	}
+	if runtime.degradeAfter == 0 {
+		runtime.degradeAfter = m.VirtualDegradedMinChecks + rand.Intn(m.VirtualDegradedMaxChecks-m.VirtualDegradedMinChecks+1)
+	}
+	if runtime.degradeAfter < m.VirtualDegradedMinChecks || runtime.degradeAfter > m.VirtualDegradedMaxChecks {
+		runtime.sampleCount = 0
+		runtime.degradeAfter = m.VirtualDegradedMinChecks + rand.Intn(m.VirtualDegradedMaxChecks-m.VirtualDegradedMinChecks+1)
+	}
+	if runtime.sampleCount < runtime.degradeAfter {
+		runtime.sampleCount++
+		return MonitorStatusOperational, "Generated virtual monitor sample"
+	}
+	runtime.sampleCount = 0
+	runtime.degradeAfter = 0
+	return MonitorStatusDegraded, "Generated virtual degraded monitor sample"
+}
+
+// RunVirtualProbe checks only the primary model and records each request attempt.
+// The scheduler calls it immediately and then every five minutes for virtual monitors.
+func (s *ChannelMonitorService) RunVirtualProbe(ctx context.Context, id int64) error {
+	rt := s.probeRuntime(ctx)
+	if !rt.Enabled {
+		return ErrChannelMonitorDisabled
+	}
+	if !rt.ActiveProbesAllowed() {
+		return ErrChannelMonitorActiveProbesRetired
+	}
+	m, err := s.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !m.VirtualEnabled || defaultCheckMode(m.CheckMode) == MonitorCheckModeQuota {
+		return ErrChannelMonitorQuotaVirtualNotAllowed
+	}
+
+	probeMonitor := *m
+	probeMonitor.ExtraModels = nil
+	for attempt := 0; attempt < 3; attempt++ {
+		checkedAt := time.Now().UTC()
+		var results []*CheckResult
+		if m.APIKeyDecryptFailed {
+			results = []*CheckResult{{Model: m.PrimaryModel, Status: MonitorStatusError, Message: "API key could not be decrypted", CheckedAt: checkedAt}}
+		} else {
+			probeCtx, cancel := context.WithTimeout(ctx, monitorRequestTimeout+monitorPingTimeout+monitorRunOneBuffer)
+			results = s.runChecksConcurrent(probeCtx, &probeMonitor)
+			cancel()
+		}
+		if len(results) == 0 {
+			results = []*CheckResult{{Model: m.PrimaryModel, Status: MonitorStatusError, Message: "Real model probe returned no result", CheckedAt: checkedAt}}
+		}
+		for _, result := range results {
+			result.CheckedAt = checkedAt
+		}
+		probeSucceeded := results[0].Status == MonitorStatusOperational || results[0].Status == MonitorStatusDegraded
+		if !probeSucceeded && attempt == 2 {
+			results[0].Status = MonitorStatusError
+		}
+		persistCtx, cancelPersist := context.WithTimeout(context.WithoutCancel(ctx), monitorPersistTimeout)
+		s.persistCheckResults(withMonitorRound(persistCtx, monitorRoundManual), m, results, checkedAt)
+		cancelPersist()
+		if probeSucceeded {
+			s.setVirtualProbeHealth(id, true)
+			return nil
+		}
+		if attempt < 2 {
+			timer := time.NewTimer(time.Minute)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return ctx.Err()
+			case <-timer.C:
+			}
+		}
+	}
+	s.setVirtualProbeHealth(id, false)
+	return fmt.Errorf("virtual model probe failed after three attempts")
+}
+
+func (s *ChannelMonitorService) setVirtualProbeHealth(id int64, healthy bool) {
+	s.virtualMu.Lock()
+	defer s.virtualMu.Unlock()
+	if s.virtualRuntime == nil {
+		s.virtualRuntime = make(map[int64]*channelMonitorVirtualRuntime)
+	}
+	runtime := s.virtualRuntime[id]
+	if runtime == nil {
+		runtime = &channelMonitorVirtualRuntime{probeHealthy: healthy}
+		s.virtualRuntime[id] = runtime
+		return
+	}
+	runtime.probeHealthy = healthy
 }
 
 // fetchQuotaSnapshot 抓取关联账号配额。未关联账号 / fetcher 未注入时返回
@@ -1024,6 +1246,21 @@ func applyMonitorUpdate(existing *ChannelMonitor, p ChannelMonitorUpdateParams) 
 	}
 	if p.Enabled != nil {
 		existing.Enabled = *p.Enabled
+	}
+	if p.VirtualEnabled != nil {
+		existing.VirtualEnabled = *p.VirtualEnabled
+	}
+	if p.VirtualLatencyMinMs != nil {
+		existing.VirtualLatencyMinMs = *p.VirtualLatencyMinMs
+	}
+	if p.VirtualLatencyMaxMs != nil {
+		existing.VirtualLatencyMaxMs = *p.VirtualLatencyMaxMs
+	}
+	if p.VirtualDegradedMinChecks != nil {
+		existing.VirtualDegradedMinChecks = *p.VirtualDegradedMinChecks
+	}
+	if p.VirtualDegradedMaxChecks != nil {
+		existing.VirtualDegradedMaxChecks = *p.VirtualDegradedMaxChecks
 	}
 	if p.IntervalSeconds != nil {
 		if err := validateInterval(*p.IntervalSeconds); err != nil {

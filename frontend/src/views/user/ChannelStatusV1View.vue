@@ -1,7 +1,6 @@
 <template>
   <AppLayout>
     <MonitorHero
-      :overall-status="overallStatus"
       :interval-seconds="DEFAULT_INTERVAL_SECONDS"
       :window="currentWindow"
       :loading="loading"
@@ -46,13 +45,10 @@ import {
   type UserMonitorDetail,
 } from '@/api/channelMonitor'
 import AppLayout from '@/components/layout/AppLayout.vue'
-import MonitorHero, {
-  type MonitorWindow,
-  type OverallStatus,
-} from '@/components/user/monitor/MonitorHero.vue'
+import MonitorHero, { type MonitorWindow } from '@/components/user/monitor/MonitorHero.vue'
 import MonitorRows from '@/components/user/monitor/MonitorRows.vue'
 import MonitorDetailDialog from '@/components/user/MonitorDetailDialog.vue'
-import { DEFAULT_INTERVAL_SECONDS, STATUS_OPERATIONAL } from '@/constants/channelMonitor'
+import { DEFAULT_INTERVAL_SECONDS } from '@/constants/channelMonitor'
 import { useAutoRefresh } from '@/composables/useAutoRefresh'
 import { userGroupsAPI } from '@/api/groups'
 
@@ -92,13 +88,6 @@ const autoRefresh = useAutoRefresh({
 const countdown = autoRefresh.countdown
 
 // ── Computed ──
-/** Judged on the channels that have been checked; loading, an empty list or nothing checked yet reports no state. */
-const overallStatus = computed<OverallStatus>(() => {
-  const checked = items.value.filter((it) => it.primary_status)
-  if (checked.length === 0) return 'none'
-  return checked.every((it) => it.primary_status === STATUS_OPERATIONAL) ? 'operational' : 'degraded'
-})
-
 const detailTitle = computed(() => {
   return detailTarget.value?.name || t('channelStatus.detailTitle')
 })

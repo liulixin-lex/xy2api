@@ -9,7 +9,7 @@
          detail: one button laid over the whole row (under the strip, which reads its own checks). -->
     <span class="mr-c mr-c--name">
       <button type="button" class="mr-open" :aria-label="item.name" data-testid="monitor-row-open" @click="emit('open')"></button>
-      <span class="mr-icon" :data-band="band" role="img" :aria-label="statusLabel(item.primary_status)" data-testid="monitor-state">
+      <span class="mr-icon" :data-band="band" role="img" :aria-label="statusLabel(displayStatus)" data-testid="monitor-state">
         <svg viewBox="0 0 16 16" aria-hidden="true">
           <path v-if="band === 'ok'" d="M4.25 8.4l2.4 2.4 5.1-5.3" />
           <template v-else-if="band === 'warn'">
@@ -71,6 +71,8 @@ import './monitorDesk.css'
 
 const props = defineProps<{
   item: UserMonitorView
+  displayStatus: UserMonitorView['primary_status']
+  responseLatencyMs: number | null
   /** The availability for the page's window (null before the first check, or while the window's figures load). */
   availabilityValue: number | null
   /** The user's rate for this channel's group, when the group is one of theirs. */
@@ -89,13 +91,13 @@ function formatRate(rate: number): string {
   return `${Number(rate.toFixed(3))}×`
 }
 
-const band = computed(() => monitorBand(props.item.primary_status))
+const band = computed(() => monitorBand(props.displayStatus))
 const group = computed(() => rowGroup(props.item))
 
 const figures = computed(() =>
   monitorFigures({
     availabilityValue: props.availabilityValue,
-    latencyMs: props.item.primary_latency_ms,
+    latencyMs: props.responseLatencyMs,
     pingMs: props.item.primary_ping_latency_ms,
     labels: { availability: t('channelStatus.columns.availability'), response: t('channelStatus.columns.response'), ping: t('channelStatus.columns.ping') },
     empty: t('monitorCommon.latencyEmpty'),

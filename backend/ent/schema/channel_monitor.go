@@ -77,6 +77,20 @@ func (ChannelMonitor) Fields() []ent.Field {
 			MaxLen(100),
 		field.Bool("enabled").
 			Default(true),
+		field.Bool("virtual_enabled").
+			Default(false),
+		field.Int("virtual_latency_min_ms").
+			Default(1000).
+			Range(0, 3600000),
+		field.Int("virtual_latency_max_ms").
+			Default(3000).
+			Range(0, 3600000),
+		field.Int("virtual_degraded_min_checks").
+			Default(0).
+			Range(0, 100000),
+		field.Int("virtual_degraded_max_checks").
+			Default(0).
+			Range(0, 100000),
 		field.Int("interval_seconds").
 			Range(15, 3600),
 		field.Int("jitter_seconds").

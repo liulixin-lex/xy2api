@@ -155,10 +155,16 @@
           </template>
 
           <template #cell-enabled="{ row }">
-            <!-- The label is the switch's 40px touch area (a click on it clicks the switch). -->
-            <label class="cm-switch">
-              <UiSwitch :model-value="row.enabled" :disabled="!canManage" :aria-label="t('admin.channelMonitor.columns.enabled')" class="disabled:cursor-not-allowed disabled:opacity-60" @update:model-value="toggleEnabled(row)" />
-            </label>
+            <div class="flex items-center gap-3 whitespace-nowrap">
+              <label class="cm-switch">
+                <span class="sr-only">{{ t('admin.channelMonitor.columns.enabled') }}</span>
+                <UiSwitch :model-value="row.enabled" :disabled="!canManage" :aria-label="t('admin.channelMonitor.columns.enabled')" class="disabled:cursor-not-allowed disabled:opacity-60" @update:model-value="toggleEnabled(row)" />
+              </label>
+              <label v-if="isV1Mode" class="cm-switch">
+                <span class="ld-muted text-xs">{{ t('admin.channelMonitor.virtualEnabled') }}</span>
+                <UiSwitch :model-value="row.virtual_enabled" :disabled="!canManage || row.check_mode === 'quota'" :aria-label="t('admin.channelMonitor.virtualEnabled')" class="disabled:cursor-not-allowed disabled:opacity-60" @update:model-value="toggleVirtual(row)" />
+              </label>
+            </div>
           </template>
 
           <template #cell-actions="{ row }">
@@ -572,6 +578,16 @@ async function toggleEnabled(row: ChannelMonitor) {
   try {
     await adminAPI.channelMonitor.update(row.id, { enabled: next })
     row.enabled = next
+  } catch (err: unknown) {
+    appStore.showError(extractApiErrorMessage(err, t('common.error')))
+  }
+}
+
+async function toggleVirtual(row: ChannelMonitor) {
+  const next = !row.virtual_enabled
+  try {
+    await adminAPI.channelMonitor.update(row.id, { virtual_enabled: next })
+    row.virtual_enabled = next
   } catch (err: unknown) {
     appStore.showError(extractApiErrorMessage(err, t('common.error')))
   }

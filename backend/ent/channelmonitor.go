@@ -45,6 +45,16 @@ type ChannelMonitor struct {
 	GroupName string `json:"group_name,omitempty"`
 	// Enabled holds the value of the "enabled" field.
 	Enabled bool `json:"enabled,omitempty"`
+	// VirtualEnabled holds the value of the "virtual_enabled" field.
+	VirtualEnabled bool `json:"virtual_enabled,omitempty"`
+	// VirtualLatencyMinMs holds the value of the "virtual_latency_min_ms" field.
+	VirtualLatencyMinMs int `json:"virtual_latency_min_ms,omitempty"`
+	// VirtualLatencyMaxMs holds the value of the "virtual_latency_max_ms" field.
+	VirtualLatencyMaxMs int `json:"virtual_latency_max_ms,omitempty"`
+	// VirtualDegradedMinChecks holds the value of the "virtual_degraded_min_checks" field.
+	VirtualDegradedMinChecks int `json:"virtual_degraded_min_checks,omitempty"`
+	// VirtualDegradedMaxChecks holds the value of the "virtual_degraded_max_checks" field.
+	VirtualDegradedMaxChecks int `json:"virtual_degraded_max_checks,omitempty"`
 	// IntervalSeconds holds the value of the "interval_seconds" field.
 	IntervalSeconds int `json:"interval_seconds,omitempty"`
 	// 每次调度在 interval 基础上 ± [0, jitter] 的均匀随机偏移（秒）；0 表示固定间隔。service 层另保证 interval - jitter >= 15
@@ -116,9 +126,9 @@ func (*ChannelMonitor) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case channelmonitor.FieldExtraModels, channelmonitor.FieldExtraHeaders, channelmonitor.FieldBodyOverride:
 			values[i] = new([]byte)
-		case channelmonitor.FieldEnabled:
+		case channelmonitor.FieldEnabled, channelmonitor.FieldVirtualEnabled:
 			values[i] = new(sql.NullBool)
-		case channelmonitor.FieldID, channelmonitor.FieldAccountID, channelmonitor.FieldIntervalSeconds, channelmonitor.FieldJitterSeconds, channelmonitor.FieldCreatedBy, channelmonitor.FieldTemplateID:
+		case channelmonitor.FieldID, channelmonitor.FieldAccountID, channelmonitor.FieldVirtualLatencyMinMs, channelmonitor.FieldVirtualLatencyMaxMs, channelmonitor.FieldVirtualDegradedMinChecks, channelmonitor.FieldVirtualDegradedMaxChecks, channelmonitor.FieldIntervalSeconds, channelmonitor.FieldJitterSeconds, channelmonitor.FieldCreatedBy, channelmonitor.FieldTemplateID:
 			values[i] = new(sql.NullInt64)
 		case channelmonitor.FieldName, channelmonitor.FieldProvider, channelmonitor.FieldCheckMode, channelmonitor.FieldAPIMode, channelmonitor.FieldEndpoint, channelmonitor.FieldAPIKeyEncrypted, channelmonitor.FieldPrimaryModel, channelmonitor.FieldGroupName, channelmonitor.FieldBodyOverrideMode:
 			values[i] = new(sql.NullString)
@@ -225,6 +235,36 @@ func (_m *ChannelMonitor) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field enabled", values[i])
 			} else if value.Valid {
 				_m.Enabled = value.Bool
+			}
+		case channelmonitor.FieldVirtualEnabled:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field virtual_enabled", values[i])
+			} else if value.Valid {
+				_m.VirtualEnabled = value.Bool
+			}
+		case channelmonitor.FieldVirtualLatencyMinMs:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field virtual_latency_min_ms", values[i])
+			} else if value.Valid {
+				_m.VirtualLatencyMinMs = int(value.Int64)
+			}
+		case channelmonitor.FieldVirtualLatencyMaxMs:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field virtual_latency_max_ms", values[i])
+			} else if value.Valid {
+				_m.VirtualLatencyMaxMs = int(value.Int64)
+			}
+		case channelmonitor.FieldVirtualDegradedMinChecks:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field virtual_degraded_min_checks", values[i])
+			} else if value.Valid {
+				_m.VirtualDegradedMinChecks = int(value.Int64)
+			}
+		case channelmonitor.FieldVirtualDegradedMaxChecks:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field virtual_degraded_max_checks", values[i])
+			} else if value.Valid {
+				_m.VirtualDegradedMaxChecks = int(value.Int64)
 			}
 		case channelmonitor.FieldIntervalSeconds:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
@@ -370,6 +410,21 @@ func (_m *ChannelMonitor) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("enabled=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Enabled))
+	builder.WriteString(", ")
+	builder.WriteString("virtual_enabled=")
+	builder.WriteString(fmt.Sprintf("%v", _m.VirtualEnabled))
+	builder.WriteString(", ")
+	builder.WriteString("virtual_latency_min_ms=")
+	builder.WriteString(fmt.Sprintf("%v", _m.VirtualLatencyMinMs))
+	builder.WriteString(", ")
+	builder.WriteString("virtual_latency_max_ms=")
+	builder.WriteString(fmt.Sprintf("%v", _m.VirtualLatencyMaxMs))
+	builder.WriteString(", ")
+	builder.WriteString("virtual_degraded_min_checks=")
+	builder.WriteString(fmt.Sprintf("%v", _m.VirtualDegradedMinChecks))
+	builder.WriteString(", ")
+	builder.WriteString("virtual_degraded_max_checks=")
+	builder.WriteString(fmt.Sprintf("%v", _m.VirtualDegradedMaxChecks))
 	builder.WriteString(", ")
 	builder.WriteString("interval_seconds=")
 	builder.WriteString(fmt.Sprintf("%v", _m.IntervalSeconds))
