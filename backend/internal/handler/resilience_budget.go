@@ -234,6 +234,18 @@ func resilienceRetryDelay(ctx context.Context, d time.Duration) time.Duration {
 // upstream host; accounts on the failed host join the exclusions. It
 // reports whether the request must end instead.
 func resilienceBeforeSwitch(ctx context.Context, hosts any, accountID int64, failoverErr *service.UpstreamFailoverError, excluded map[int64]struct{}) bool {
+	geminiSameHostFailure := failoverErr != nil && (failoverErr.UpstreamPlatform == service.PlatformGemini && failoverErr.StatusCode >= http.StatusInternalServerError ||
+		failoverErr.Reason == service.GeminiProtocolMismatchReason ||
+		failoverErr.Reason == service.GeminiEmptyResponseReason ||
+		failoverErr.Reason == service.GeminiUpstreamSignalReason && failoverErr.StatusCode >= http.StatusInternalServerError)
+	if geminiSameHostFailure {
+		if sharer, ok := hosts.(resilienceHostSharer); ok && excluded != nil {
+			for _, id := range sharer.ResilienceSameHostAccountIDs(ctx, accountID) {
+				excluded[id] = struct{}{}
+			}
+		}
+		return false
+	}
 	if failoverErr != nil && failoverErr.Reason == service.OpenAIConversionIdentityReason {
 		return false
 	}

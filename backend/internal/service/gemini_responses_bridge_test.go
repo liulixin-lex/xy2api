@@ -26,7 +26,7 @@ func TestForwardAsResponsesToGeminiUsesNativeUpstreamAndResponsesOutput(t *testi
 			payload := strings.TrimSpace(strings.TrimPrefix(geminiResponsesToolCallSSE, "data: "))
 			ct, action := "application/json", ":generateContent"
 			if stream {
-				payload, ct, action = geminiResponsesToolCallSSE, "text/event-stream", ":streamGenerateContent"
+				payload, ct, action = "data: {}\n\n"+geminiResponsesToolCallSSE, "text/event-stream", ":streamGenerateContent"
 			}
 			var upstreamPath string
 			upstream := &queuedHTTPUpstreamStub{
@@ -150,13 +150,102 @@ func TestGeminiProtocolMismatchAtEveryEntry(t *testing.T) {
 					_, err = svc.ForwardAsResponses(context.Background(), c, geminiPolicyFixtureAccount(), body)
 				}
 				require.Error(t, err)
-				require.Equal(t, http.StatusBadGateway, rec.Code, rec.Body.String())
+				var failover *UpstreamFailoverError
+				require.ErrorAs(t, err, &failover)
+				require.Equal(t, http.StatusBadGateway, failover.StatusCode)
 				require.NotContains(t, rec.Body.String(), `"text":"foreign"`)
-				if entry == "native" {
-					require.Equal(t, int64(502), gjson.Get(rec.Body.String(), "error.code").Int())
-				}
 			})
 		}
+	}
+}
+
+func TestGeminiResponsesEmptySSEProgressFrameIsIgnored(t *testing.T) {
+	requestBody := []byte(`{"model":"gemini-4-neon","input":"edit a file","stream":true,"tools":[{"type":"function","name":"edit","parameters":{"type":"object"}}]}`)
+	upstream := &queuedHTTPUpstreamStub{responses: []*http.Response{{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+		Body:       io.NopCloser(strings.NewReader("data: {}\n\n" + geminiResponsesToolCallSSE)),
+	}}}
+	service := &GeminiMessagesCompatService{cfg: &config.Config{}, httpUpstream: upstream}
+	account := &Account{ID: 7, Platform: PlatformGemini, Type: AccountTypeAPIKey, Credentials: map[string]any{
+		"api_key": "fixture-key", "base_url": "https://provider.example/v1",
+	}}
+	c, recorder := newAntigravityCompatContext(http.MethodPost, "/v1/responses", requestBody)
+	result, err := service.ForwardAsResponses(context.Background(), c, account, requestBody)
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	require.Equal(t, http.StatusOK, recorder.Code)
+	require.Contains(t, recorder.Body.String(), `"type":"function_call"`)
+	require.Contains(t, recorder.Body.String(), `"name":"edit"`)
+	require.Empty(t, GetOpsStreamErrors(c))
+}
+
+func TestGeminiEmptySSEProgressFrameIsIgnoredByCompatibilityEntries(t *testing.T) {
+	for _, entry := range []string{"messages", "chat", "responses"} {
+		t.Run(entry, func(t *testing.T) {
+			requestBody := []byte(`{"model":"gemini-4-neon","max_tokens":32,"stream":true,"input":"edit","messages":[{"role":"user","content":"edit"}],"tools":[{"type":"function","name":"edit","parameters":{"type":"object"}}]}`)
+			if entry == "responses" {
+				requestBody = []byte(`{"model":"gemini-4-neon","stream":true,"input":"edit","tools":[{"type":"function","name":"edit","parameters":{"type":"object"}}]}`)
+			}
+			upstream := &queuedHTTPUpstreamStub{responses: []*http.Response{{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+				Body:       io.NopCloser(strings.NewReader("data: {}\n\n" + geminiResponsesToolCallSSE)),
+			}}}
+			service := &GeminiMessagesCompatService{cfg: &config.Config{}, httpUpstream: upstream}
+			account := &Account{ID: 8, Platform: PlatformGemini, Type: AccountTypeAPIKey, Credentials: map[string]any{
+				"api_key": "fixture-key", "base_url": "https://provider.example/v1",
+			}}
+			c, recorder := newAntigravityCompatContext(http.MethodPost, "/v1/"+entry, requestBody)
+			var result *ForwardResult
+			var err error
+			switch entry {
+			case "messages":
+				result, err = service.Forward(context.Background(), c, account, requestBody)
+			case "chat":
+				result, err = service.ForwardAsChatCompletions(context.Background(), c, account, requestBody)
+			case "responses":
+				result, err = service.ForwardAsResponses(context.Background(), c, account, requestBody)
+			}
+			require.NoError(t, err, recorder.Body.String())
+			require.NotNil(t, result)
+			require.Contains(t, recorder.Body.String(), "edit")
+			require.Empty(t, GetOpsStreamErrors(c))
+		})
+	}
+}
+
+func TestGeminiEmptyCompatibilityStreamsFailOverBeforeWriting(t *testing.T) {
+	for _, entry := range []string{"messages", "chat", "responses"} {
+		t.Run(entry, func(t *testing.T) {
+			requestBody := []byte(`{"model":"gemini-4-neon","max_tokens":32,"stream":true,"input":"hello","messages":[{"role":"user","content":"hello"}]}`)
+			if entry == "responses" {
+				requestBody = []byte(`{"model":"gemini-4-neon","stream":true,"input":"hello"}`)
+			}
+			upstream := &queuedHTTPUpstreamStub{responses: []*http.Response{{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+				Body:       io.NopCloser(strings.NewReader("data: {}\n\ndata: {\"candidates\":[{\"content\":{},\"finishReason\":\"STOP\"}]}\n\n")),
+			}}}
+			service := &GeminiMessagesCompatService{cfg: &config.Config{}, httpUpstream: upstream}
+			account := &Account{ID: 9, Platform: PlatformGemini, Type: AccountTypeAPIKey, Credentials: map[string]any{
+				"api_key": "fixture-key", "base_url": "https://provider.example/v1",
+			}}
+			c, recorder := newAntigravityCompatContext(http.MethodPost, "/v1/"+entry, requestBody)
+			var err error
+			switch entry {
+			case "messages":
+				_, err = service.Forward(context.Background(), c, account, requestBody)
+			case "chat":
+				_, err = service.ForwardAsChatCompletions(context.Background(), c, account, requestBody)
+			case "responses":
+				_, err = service.ForwardAsResponses(context.Background(), c, account, requestBody)
+			}
+			var failover *UpstreamFailoverError
+			require.ErrorAs(t, err, &failover)
+			require.Equal(t, http.StatusBadGateway, failover.StatusCode)
+			require.Zero(t, recorder.Body.Len())
+		})
 	}
 }
 

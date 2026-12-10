@@ -168,10 +168,13 @@ func finishOpaqueAttemptDispatch(ctx context.Context, c *gin.Context, result *Fo
 	}
 	var res opaquestate.DispatchResult
 	var conversion *apicompat.UpstreamConversionError
+	var failover *UpstreamFailoverError
 	switch {
 	case clientGone:
 		res.Outcome = opaquestate.OutcomeCanceled
 	case errors.As(err, &conversion):
+		res.Outcome = opaquestate.OutcomeUnknown
+	case errors.As(err, &failover):
 		res.Outcome = opaquestate.OutcomeUnknown
 	case err != nil || result == nil:
 		return

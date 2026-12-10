@@ -108,4 +108,10 @@ func TestSameHostAccountIDs(t *testing.T) {
 	require.Empty(t, svc.ResilienceSameHostAccountIDs(ctx, 3))
 	require.ElementsMatch(t, []int64{5}, svc.ResilienceSameHostAccountIDs(ctx, 4), "OAuth accounts share the official endpoint")
 	require.Empty(t, svc.ResilienceSameHostAccountIDs(context.Background(), 1), "unknown group: no exclusion")
+
+	geminiOAuth := &Account{Platform: PlatformGemini, Type: AccountTypeOAuth}
+	geminiAPIKey := &Account{Platform: PlatformGemini, Type: AccountTypeAPIKey}
+	geminiRelay := &Account{Platform: PlatformGemini, Type: AccountTypeAPIKey, Credentials: map[string]any{"base_url": "https://relay.example/v1"}}
+	require.Equal(t, accountUpstreamHost(geminiOAuth), accountUpstreamHost(geminiAPIKey))
+	require.Equal(t, "gemini|relay.example", accountUpstreamHost(geminiRelay))
 }

@@ -51,8 +51,10 @@ func forwardGeminiNative(t *testing.T, ctx context.Context, svc *GeminiMessagesC
 	}
 	_, err := svc.ForwardNative(ctx, c, geminiSignalTestAccount(), "gemini-3.7-flash", action, stream, geminiSignalTestRequest())
 	if len(protocolError) > 0 && protocolError[0] {
-		require.Error(t, err)
-		require.Equal(t, http.StatusBadGateway, rec.Code)
+		var failover *UpstreamFailoverError
+		require.ErrorAs(t, err, &failover)
+		require.Equal(t, http.StatusBadGateway, failover.StatusCode)
+		require.Zero(t, rec.Body.Len())
 	} else {
 		require.NoError(t, err)
 	}
@@ -117,7 +119,9 @@ func TestOpaqueGeminiDeliveryComesFromTheReader(t *testing.T) {
 			ctx, _, turn := opaqueTestTurn(t, opaquestate.PlatformGemini)
 			svc := geminiObservedService(tc.contentType, tc.body)
 			got := forwardGeminiNative(t, ctx, svc, tc.stream, tc.name == "json empty object" || tc.name == "json truncated")
-			require.NotEmpty(t, got, "the client receives the response as before")
+			if tc.name != "json empty object" && tc.name != "json truncated" {
+				require.NotEmpty(t, got, "the client receives the response as before")
+			}
 			snap := turn.OpaqueRecorder().Snapshot()
 			require.Len(t, snap.Dispatch, 1)
 			d := snap.Dispatch[0]

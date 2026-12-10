@@ -561,7 +561,7 @@ func TestGeminiHandleNativeNonStreamingResponse_DebugDisabledDoesNotEmitHeaderLo
 			"Content-Type":      []string{"application/json"},
 			"X-RateLimit-Limit": []string{"60"},
 		},
-		Body: io.NopCloser(strings.NewReader(`{"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":2}}`)),
+		Body: io.NopCloser(strings.NewReader(`{"candidates":[{"content":{"parts":[{"text":"answer"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":2}}`)),
 	}
 
 	usage, err := svc.handleNativeNonStreamingResponse(c, resp, false, nil, "")

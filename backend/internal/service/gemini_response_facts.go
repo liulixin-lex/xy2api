@@ -13,6 +13,7 @@ type geminiObservedFacts struct {
 	source, kind                                     string
 	// Candidate identity is sticky across every payload of this response.
 	finishSeen, failureSeen bool
+	requestScopedFailure    bool
 	candidateIndexMode      uint8
 }
 
@@ -65,6 +66,7 @@ func (f *geminiObservedFacts) observe(payload []byte, kind string) {
 	seen := root.Get("error").IsObject()
 	if reason := root.Get("promptFeedback.blockReason"); reason.Type == gjson.String && reason.Str != "" && reason.Str != "BLOCKED_REASON_UNSPECIFIED" {
 		seen = true
+		f.requestScopedFailure = true
 	}
 	f.failureSeen = f.failureSeen || seen
 	candidates := root.Get("candidates")
@@ -76,6 +78,10 @@ func (f *geminiObservedFacts) observe(payload []byte, kind string) {
 		mode, finished := geminiCandidateFinish(candidate)
 		if finished {
 			seen, f.finishSeen = true, true
+			if isGeminiContentFilterFinishReason(candidate.Get("finishReason").String()) {
+				f.failureSeen = true
+				f.requestScopedFailure = true
+			}
 		}
 		if f.candidateIndexMode == geminiCandidateIndexUnset {
 			f.candidateIndexMode = mode

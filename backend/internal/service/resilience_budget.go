@@ -63,9 +63,16 @@ func accountUpstreamHost(a *Account) string {
 		return ""
 	}
 	if a.Type != AccountTypeAPIKey {
+		if a.Platform == PlatformGemini {
+			return PlatformGemini + "|generativelanguage.googleapis.com"
+		}
 		return a.Platform + "|official"
 	}
-	u, err := url.Parse(strings.TrimSpace(a.GetBaseURL()))
+	baseURL := a.GetBaseURL()
+	if a.Platform == PlatformGemini {
+		baseURL = a.GetGeminiBaseURL("https://generativelanguage.googleapis.com")
+	}
+	u, err := url.Parse(strings.TrimSpace(baseURL))
 	if err != nil || u.Hostname() == "" {
 		return ""
 	}
