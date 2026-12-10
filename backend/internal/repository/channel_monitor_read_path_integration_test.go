@@ -72,6 +72,43 @@ func TestChannelMonitorReadPathReturnsConfiguredModelsNewestFirst(t *testing.T) 
 	require.Equal(t, 104, *timeline[m.ID][0].LatencyMs)
 }
 
+func TestChannelMonitorReadPathRetainsLatestMeasuredPingAcrossGeneratedRows(t *testing.T) {
+	ctx := context.Background()
+	repo := NewChannelMonitorRepository(integrationEntClient, integrationDB)
+	m := newReadPathMonitor(t, repo, "rp-ping-primary", nil)
+
+	checkedAt := time.Now().UTC().Truncate(time.Second)
+	ping := 29
+	latestLatency := 1200
+	manualLatency := 1300
+	measuredLatency := 1400
+	require.NoError(t, repo.InsertHistoryBatch(ctx, []*service.ChannelMonitorHistoryRow{
+		{
+			MonitorID: m.ID, Model: m.PrimaryModel, Status: service.MonitorStatusOperational,
+			LatencyMs: &measuredLatency, PingLatencyMs: &ping, CheckedAt: checkedAt,
+		},
+		{
+			MonitorID: m.ID, Model: m.PrimaryModel, Status: service.MonitorStatusOperational,
+			LatencyMs: &manualLatency, Message: "Generated simulation sample", CheckedAt: checkedAt.Add(time.Minute),
+		},
+		{
+			MonitorID: m.ID, Model: m.PrimaryModel, Status: service.MonitorStatusOperational,
+			LatencyMs: &latestLatency, Message: "Generated virtual monitor sample", CheckedAt: checkedAt.Add(2 * time.Minute),
+		},
+	}))
+
+	latest, err := repo.ListLatestForMonitorIDs(ctx, []int64{m.ID})
+	require.NoError(t, err)
+	require.Len(t, latest[m.ID], 1)
+	require.NotNil(t, latest[m.ID][0].PingLatencyMs)
+	require.Equal(t, ping, *latest[m.ID][0].PingLatencyMs)
+
+	history, err := repo.ListHistory(ctx, m.ID, m.PrimaryModel, 1)
+	require.NoError(t, err)
+	require.Len(t, history, 1)
+	require.Nil(t, history[0].PingLatencyMs, "generated sample keeps its actual stored fields")
+}
+
 func TestChannelMonitorClaimCheckAllowsOneClaimPerGap(t *testing.T) {
 	ctx := context.Background()
 	repo := NewChannelMonitorRepository(integrationEntClient, integrationDB)

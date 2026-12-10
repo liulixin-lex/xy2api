@@ -472,7 +472,7 @@ func (r *channelMonitorRepository) ListLatestForMonitorIDs(ctx context.Context, 
 		return out, nil
 	}
 	const q = `
-		SELECT m.id, h.model, h.status, h.latency_ms, h.ping_latency_ms, h.checked_at, h.quota
+		SELECT m.id, h.model, h.status, h.latency_ms, COALESCE(h.ping_latency_ms, p.ping_latency_ms), h.checked_at, h.quota
 		FROM channel_monitors m
 		CROSS JOIN LATERAL (
 		    SELECT m.primary_model AS model
@@ -486,6 +486,13 @@ func (r *channelMonitorRepository) ListLatestForMonitorIDs(ctx context.Context, 
 		    ORDER BY checked_at DESC
 		    LIMIT 1
 		) h
+		LEFT JOIN LATERAL (
+		    SELECT ping_latency_ms
+		    FROM channel_monitor_histories
+		    WHERE monitor_id = m.id AND model = t.model AND ping_latency_ms IS NOT NULL
+		    ORDER BY checked_at DESC
+		    LIMIT 1
+		) p ON TRUE
 		WHERE m.id = ANY($1)
 		ORDER BY m.id, h.model
 	`
