@@ -1,6 +1,10 @@
 module github.com/liulixin-lex/xy2api
 
-go 1.27.4
+go 1.27.5
+
+// Go 1.27.5 起 crypto/tls 默认把 P-384 排到 X25519 之前，并在首个 ClientHello 中多发一份 P-384 key share，
+// 会改变未使用 uTLS 指纹的上游连接的握手特征。固定为旧顺序，保持对上游的 TLS 握手不变。
+godebug tlsdemote256ecc=0
 
 require (
 	entgo.io/ent v0.14.6
@@ -55,10 +59,10 @@ require (
 	github.com/xuri/excelize/v2 v2.11.1
 	github.com/zeromicro/go-zero v1.10.3
 	go.uber.org/zap v1.28.0
-	golang.org/x/crypto v0.59.0
+	golang.org/x/crypto v0.60.0
 	golang.org/x/image v0.48.0
 	golang.org/x/mod v0.43.0
-	golang.org/x/net v0.62.0
+	golang.org/x/net v0.64.0
 	golang.org/x/sync v0.25.0
 	golang.org/x/term v0.48.0
 	golang.org/x/text v0.44.0
