@@ -47,7 +47,8 @@ func TestToolCatalogAccountGroupPriority(t *testing.T) {
 
 	update := catalogToolByName(t, "admin_update_account")
 	updateBody := catalogTestObject(t, catalogTestObject(t, update.InputSchema["properties"])["body"])
-	description := catalogTestObject(t, catalogTestObject(t, updateBody["properties"])["priority"])["description"].(string)
+	description, isString := catalogTestObject(t, catalogTestObject(t, updateBody["properties"])["priority"])["description"].(string)
+	require.True(t, isString, "admin_update_account 的 priority 必须带说明")
 	require.Contains(t, description, "默认优先级")
 	require.Contains(t, description, "Default scheduling priority used by groups without a per-group override")
 }
