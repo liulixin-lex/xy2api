@@ -89,4 +89,73 @@ describe('AccountPriorityCell', () => {
     expect(wrapper.emitted('error')).toHaveLength(1)
     expect(wrapper.emitted('updated')).toBeUndefined()
   })
+
+  it('edits the value it is given instead of the default priority', async () => {
+    const save = vi.fn().mockResolvedValue(undefined)
+    const wrapper = mount(AccountPriorityCell, { props: { account: account({ priority: 3 }), value: 8, save } })
+    expect(wrapper.get('[data-testid="account-priority-value"]').text()).toBe('8')
+
+    await wrapper.get('[data-testid="account-priority-increment"]').trigger('click')
+    await vi.runAllTimersAsync()
+    await flushPromises()
+    expect(save).toHaveBeenCalledWith(9)
+    expect(update).not.toHaveBeenCalled()
+
+    // 外部改了值（例如列表刷新）：没有待保存的修改时跟着变
+    await wrapper.setProps({ value: 5 })
+    expect(wrapper.get('[data-testid="account-priority-value"]').text()).toBe('5')
+    // 默认优先级变了不影响传入的值
+    await wrapper.setProps({ account: account({ priority: 1 }) })
+    expect(wrapper.get('[data-testid="account-priority-value"]').text()).toBe('5')
+    // 设成与当前值相同不保存
+    save.mockClear()
+    await wrapper.get('[data-testid="account-priority-value"]').trigger('click')
+    await wrapper.get('[data-testid="account-priority-input"]').setValue('5')
+    await wrapper.get('[data-testid="account-priority-input"]').trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('is read-only when disabled', async () => {
+    const wrapper = mount(AccountPriorityCell, { props: { account: account(), disabled: true } })
+    expect(wrapper.get('[data-testid="account-priority-increment"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="account-priority-decrement"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="account-priority-value"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('[data-testid="account-priority-value"]').trigger('click')
+    expect(wrapper.find('[data-testid="account-priority-input"]').exists()).toBe(false)
+    await vi.runAllTimersAsync()
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('cancelPending drops the pending change and does not save it, not even on unmount', async () => {
+    const save = vi.fn().mockResolvedValue(undefined)
+    const wrapper = mount(AccountPriorityCell, { props: { account: account(), save } })
+    await wrapper.get('[data-testid="account-priority-increment"]').trigger('click')
+    expect(wrapper.get('[data-testid="account-priority-value"]').text()).toBe('4')
+
+    await (wrapper.vm as unknown as { cancelPending: () => Promise<void> }).cancelPending()
+    await flushPromises()
+    expect(wrapper.get('[data-testid="account-priority-value"]').text()).toBe('3')
+    await vi.runAllTimersAsync()
+    wrapper.unmount()
+    await flushPromises()
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('cancelPending waits for a save already on its way', async () => {
+    let finish!: () => void
+    const save = vi.fn().mockImplementation(() => new Promise<void>((resolve) => { finish = resolve }))
+    const wrapper = mount(AccountPriorityCell, { props: { account: account(), save } })
+    await wrapper.get('[data-testid="account-priority-increment"]').trigger('click')
+    await vi.runAllTimersAsync()
+    expect(save).toHaveBeenCalledWith(4)
+
+    let done = false
+    void (wrapper.vm as unknown as { cancelPending: () => Promise<void> }).cancelPending().then(() => { done = true })
+    await flushPromises()
+    expect(done).toBe(false)
+    finish()
+    await flushPromises()
+    expect(done).toBe(true)
+  })
 })

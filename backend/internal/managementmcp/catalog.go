@@ -74,13 +74,19 @@ func ToolCatalog() []ToolSpec {
 		"name":                  catalogNonemptyText("Upstream account name", 100),
 		"notes":                 catalogText("Administrator notes", 2000),
 		"concurrency":           catalogInteger("Maximum concurrent requests", 1, 100000),
-		"priority":              catalogInteger("Scheduling priority; lower values are preferred", 0, 100000),
+		"priority":              catalogInteger("默认优先级 / Default scheduling priority used by groups without a per-group override; lower values are preferred", 0, 100000),
 		"rate_multiplier":       catalogNumber("Account cost multiplier; 0 means free", 0),
 		"status":                catalogEnum("Account availability", "active", "inactive", "error"),
 		"expires_at":            catalogInteger("Unix expiry timestamp in seconds; 0 removes expiry", 0, 253402300799),
 		"auto_pause_on_expired": catalogBool("Stop scheduling after expiry"),
 	})
 	accountUpdate["minProperties"] = 1
+	// priority 与 inherit 二选一由 handler 校验；schema 只用基本类型，便于各类 MCP 客户端表达。
+	accountGroupPriority := catalogObject(map[string]any{
+		"group_id": catalogID("Group the account belongs to; only this group's priority changes"),
+		"priority": catalogInteger("Priority within this group; lower values are preferred. Provide either priority or inherit, not both", 0, 100000),
+		"inherit":  catalogBool("Set true to remove the per-group override so the group follows the account's default priority"),
+	}, "group_id")
 
 	tools := []ToolSpec{
 		catalogTool("user_get_profile", "Get your profile, balance and account limits. Always uses the authenticated user.", "GET", "/user/profile", nil, nil),
@@ -127,10 +133,11 @@ func ToolCatalog() []ToolSpec {
 			"group":  catalogID("Group ID"), "lite": catalogBool("Request a lightweight account list"),
 		}), nil),
 		catalogTool("admin_get_account", "Get one upstream account's metadata and runtime status. Credentials are omitted.", "GET", "/admin/accounts/:id", nil, nil),
-		catalogTool("admin_update_account", "Update upstream account name, notes, concurrency, priority, cost multiplier, status or expiry. Does not accept credentials or network settings.", "PUT", "/admin/accounts/:id", nil, accountUpdate),
+		catalogTool("admin_update_account", "Update upstream account name, notes, concurrency, default priority, cost multiplier, status or expiry. Does not accept credentials or network settings. Use admin_set_account_group_priority for a per-group priority.", "PUT", "/admin/accounts/:id", nil, accountUpdate),
 		catalogTool("admin_set_account_schedulable", "Enable or disable scheduling for an upstream account. Disabling prevents selection for new requests. Returns updated account metadata.", "POST", "/admin/accounts/:id/schedulable", nil, catalogObject(map[string]any{
 			"schedulable": catalogBool("Whether the scheduler may select this account"),
 		}, "schedulable")),
+		catalogTool("admin_set_account_group_priority", "Set or clear one upstream account's scheduling priority within a single group. Other groups and the account's default priority are unchanged. Returns the stored override and the effective priority.", "PUT", "/admin/accounts/:id/group-priority", nil, accountGroupPriority),
 		catalogTool("admin_clear_account_error", "Clear an upstream account's error state so it can recover. Investigate and fix the cause first. Returns the recovery result.", "POST", "/admin/accounts/:id/clear-error", nil, nil),
 		catalogTool("admin_list_usage", "List platform-wide request usage, tokens and costs with pagination. Filter by user, account, group, model or inclusive date range.", "GET", "/admin/usage", catalogPage(catalogUsageFields(true)), nil),
 		catalogTool("admin_get_usage_stats", "Get platform-wide aggregate usage and costs; defaults to today. Both start_date and end_date should be supplied for a custom range.", "GET", "/admin/usage/stats", catalogObject(catalogUsageFields(true)), nil),

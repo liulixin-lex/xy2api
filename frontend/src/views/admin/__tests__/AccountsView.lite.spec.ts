@@ -80,6 +80,7 @@ const DataTableStub = defineComponent({
         <slot name="cell-schedulable" :row="row" />
         <span data-test="account-rate"><slot name="cell-rate_multiplier" :row="row" /></span>
         <slot name="cell-capacity" :row="row" />
+        <span data-test="row-group-priority">{{ row.current_group_priority }}|{{ row.current_group_priority_overridden }}</span>
         <span data-test="select-account"><slot name="cell-select" :row="row" /></span>
         <slot name="cell-actions" :row="row" />
       </div>
@@ -501,6 +502,22 @@ describe('admin AccountsView lite account list', () => {
 
     expect(wrapper.get('[data-account-name]').attributes('data-account-name')).toBe('refreshed account')
     expect(wrapper.get('[data-test="account-group-concurrency"]').text()).toBe('3')
+    wrapper.unmount()
+  })
+
+  it('keeps the group priority when a single-account response patches the row', async () => {
+    listAccounts.mockResolvedValue({ items: [{ ...listRow, current_group_priority: 5, current_group_priority_overridden: true }], total: 1, page: 1, page_size: 20, pages: 1 })
+    // 单账号应答没有分组上下文，不带这两个字段：不能把它们当作「后端省略的空值」清掉
+    refreshCredentials.mockResolvedValue({ account: { ...fullAccount, name: 'refreshed account', priority: 2 } })
+    const wrapper = mountView(false)
+    await flushPromises()
+    expect(wrapper.get('[data-test="row-group-priority"]').text()).toBe('5|true')
+
+    wrapper.findComponent(AccountActionMenu).vm.$emit('refresh-token', listRow)
+    await flushPromises()
+
+    expect(wrapper.get('[data-account-name]').attributes('data-account-name')).toBe('refreshed account')
+    expect(wrapper.get('[data-test="row-group-priority"]').text()).toBe('5|true')
     wrapper.unmount()
   })
 

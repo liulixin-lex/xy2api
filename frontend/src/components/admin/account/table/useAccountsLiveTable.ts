@@ -40,8 +40,11 @@ export interface AccountsLiveOptions {
   matches: (row: LiveAccount) => boolean
   /** The summary's page-wide flags (quality scheduling switched off, a stale view). */
   onQualityMeta?: (meta: { global_enabled: boolean; stale: boolean }) => void
-  /** A page answer arrived for these page and size (the pagination bar follows it, not the click). */
-  onPageShown?: (page: { page: number; pageSize: number }) => void
+  /**
+   * A page answer arrived for these page and size (the pagination bar follows it, not the click), asked with these
+   * filters (the rows' group-dependent values are those of its group).
+   */
+  onPageShown?: (page: { page: number; pageSize: number }, filters: AccountListFilters) => void
   /** The rows were read from the server (a page load or the row beat), at this time: the bar's "updated at". */
   onSynced?: (at: number) => void
   /** The page's own tasks (the quality panel and board, useSchedLayerData). */
@@ -168,11 +171,12 @@ export function useAccountsLiveTable(options: AccountsLiveOptions) {
     getId: (row) => row.id,
     fetchPage: async (signal) => {
       const { page, pageSize } = options.page()
-      const result = await adminAPI.accounts.list(page, pageSize, { ...options.filters(), ...options.sort(), lite: '1' }, { signal })
+      const filters = options.filters()
+      const result = await adminAPI.accounts.list(page, pageSize, { ...filters, ...options.sort(), lite: '1' }, { signal })
       pages = result.pages ?? 0
       // A newer load aborts this one; only the answer that is shown moves the pagination bar.
       if (!signal.aborted) {
-        options.onPageShown?.({ page, pageSize })
+        options.onPageShown?.({ page, pageSize }, filters)
         options.onSynced?.(Date.now())
       }
       return { items: result.items as LiveAccount[], total: result.total }

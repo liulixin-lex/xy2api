@@ -546,6 +546,12 @@ export default {
         editHint: 'Click to type a value; lower is used first',
         failed: 'Failed to update priority'
       },
+      groupPriority: {
+        inherited: 'Inherited',
+        reset: 'Restore inheritance',
+        hint: 'Only affects the current group; lower is used first; when not set, the default priority applies. While inherited, setting the same value as the default priority creates no override.',
+        failed: 'Failed to update group priority'
+      },
       groupCountTotal: '{count} groups total',
       platforms: {
         anthropic: 'Anthropic',
@@ -713,6 +719,8 @@ export default {
         capacity: 'Capacity',
         notes: 'Notes',
         priority: 'Priority',
+        priorityTip: 'Default priority',
+        groupPriority: 'Group priority',
         billingRateMultiplier: 'Billing Rate',
         upstreamBillingRate: 'Upstream rate',
         upstreamBillingRateFull: 'Upstream declared rate',

@@ -544,6 +544,12 @@ export default {
         editHint: '点击直接输入；数值越小越优先',
         failed: '更新优先级失败'
       },
+      groupPriority: {
+        inherited: '继承',
+        reset: '恢复继承',
+        hint: '只影响当前分组；数值越小越优先；未设置时跟随默认优先级。继承时把值设成与默认优先级相同不会产生覆盖。',
+        failed: '更新分组优先级失败'
+      },
       groupCountTotal: '共 {count} 个分组',
       columns: {
         name: '名称',
@@ -559,6 +565,8 @@ export default {
         capacity: '容量',
         notes: '备注',
         priority: '优先级',
+        priorityTip: '默认优先级',
+        groupPriority: '分组优先级',
         billingRateMultiplier: '账号倍率',
         upstreamBillingRate: '上游倍率',
         upstreamBillingRateFull: '上游声明倍率',

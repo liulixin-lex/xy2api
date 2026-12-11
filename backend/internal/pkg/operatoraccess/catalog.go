@@ -124,6 +124,7 @@ var catalog = map[string]Entry{
 	"POST /accounts/:id/failure-domains/recovery":                              {Kind: KindModule, Module: "accounts", Level: LevelManage, Redact: []Redaction{"account"}},
 	"GET /accounts/:id/grok-media-eligibility":                                 {Kind: KindModule, Module: "accounts", Level: LevelView, Redact: []Redaction{"account"}},
 	"PUT /accounts/:id/grok-media-eligibility":                                 {Kind: KindModule, Module: "accounts", Level: LevelManage, Redact: []Redaction{"account"}},
+	"PUT /accounts/:id/group-priority":                                         {Kind: KindModule, Module: "accounts", Level: LevelManage, Redact: []Redaction{"account"}},
 	"GET /accounts/:id/iq-check":                                               {Kind: KindModule, Module: "accounts", Level: LevelView, Redact: []Redaction{"account"}},
 	"PUT /accounts/:id/iq-check":                                               {Kind: KindModule, Module: "accounts", Level: LevelManage, Redact: []Redaction{"account"}},
 	"GET /accounts/:id/iq-check/diagnostics":                                   {Kind: KindModule, Module: "accounts", Level: LevelView, Redact: []Redaction{"account"}},

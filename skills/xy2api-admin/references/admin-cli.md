@@ -88,6 +88,8 @@ node scripts/xy2api-admin.js accounts batch-clear-error --ids 40,39
 
 `bulk-update` 可覆盖页面“批量更新”的字段，payload 由后台表单字段决定，例如 `base_url`、`model_mapping`、`group_ids`、`proxy_id`、`concurrency`、`priority`、`rate_multiplier`、`status`、`compact_mode` 等。更新前先用 `accounts get <id>` 确认字段名。
 
+`update` 和 `bulk-update` 里的 `priority` 是默认优先级，对账号所在的每个分组生效；已单独设置分组优先级的分组不跟着变。只改某个分组里的优先级用 `api PUT /admin/accounts/:id/group-priority`，见下文 Raw Admin API。
+
 ### 导入
 
 通用后台导入：
@@ -207,6 +209,18 @@ node scripts/xy2api-admin.js api POST /admin/accounts/bulk-update \
   --json '{"account_ids":[40],"concurrency":10}'
 ```
 
+分组优先级（只影响一个分组的选号，未设置时跟随默认优先级）。请求体二选一：`priority`（0–100000）设置，`"inherit":true` 恢复继承；两者都给或都不给返回 400，账号不是该分组成员返回 400 `INVALID_GROUP_MEMBER`。返回 `account_id`、`group_id`、`priority_override`（继承时为 `null`）、`effective_priority`：
+
+```bash
+node scripts/xy2api-admin.js api PUT /admin/accounts/40/group-priority \
+  --json '{"group_id":12,"priority":1}'
+node scripts/xy2api-admin.js api PUT /admin/accounts/40/group-priority \
+  --json '{"group_id":12,"inherit":true}'
+node scripts/xy2api-admin.js api GET '/admin/accounts?group=12&lite=1&sort_by=group_priority&sort_order=asc'
+```
+
+带具体分组筛选的账号列表每项带 `current_group_priority`（本组有效值）和 `current_group_priority_overridden`；不带分组筛选时没有这两个字段，`sort_by=group_priority` 也退回按默认优先级排序。`accounts get <id>` 的 `account_groups[].priority_override` 是单独设置的值，未设置时省略。
+
 ## Confirmed Admin Endpoints
 
 - `GET /api/v1/admin/accounts`
@@ -220,6 +234,7 @@ node scripts/xy2api-admin.js api POST /admin/accounts/bulk-update \
 - `GET /api/v1/admin/accounts/:id/today-stats`
 - `POST /api/v1/admin/accounts/today-stats/batch`
 - `POST /api/v1/admin/accounts/:id/schedulable`
+- `PUT /api/v1/admin/accounts/:id/group-priority`
 - `POST /api/v1/admin/accounts/:id/test`
 - `POST /api/v1/admin/accounts/:id/refresh`
 - `POST /api/v1/admin/accounts/:id/apply-oauth-credentials`

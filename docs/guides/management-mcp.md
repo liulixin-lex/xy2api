@@ -88,7 +88,7 @@ OAuth scope 为 `mcp`，实际工具权限由浏览器中确认的授权范围�
 | 管理员 | `admin_get_dashboard`、`admin_get_ops_overview` | 平台经营统计和运维概览 |
 | 管理员 | `admin_list_users`、`admin_get_user`、`admin_update_user`、`admin_update_user_balance` | 查询用户，调整状态、限额、分组权限和余额 |
 | 管理员 | `admin_list_groups`、`admin_get_group`、`admin_create_group`、`admin_update_group`、`admin_delete_group` | 管理分组基础配置、价格倍率、额度和模型白名单 |
-| 管理员 | `admin_list_accounts`、`admin_get_account`、`admin_update_account`、`admin_set_account_schedulable`、`admin_clear_account_error` | 管理上游账户的状态、调度、并发、优先级和有效期 |
+| 管理员 | `admin_list_accounts`、`admin_get_account`、`admin_update_account`、`admin_set_account_schedulable`、`admin_set_account_group_priority`、`admin_clear_account_error` | 管理上游账户的状态、调度、并发、优先级和有效期。`admin_update_account` 的 `priority` 是默认优先级；单个分组内的优先级用 `admin_set_account_group_priority` 设置，见[分组优先级](scheduling.md#分组优先级) |
 | 管理员 | `admin_list_usage`、`admin_get_usage_stats` | 查询全站请求明细和用量统计 |
 | 管理员 | `admin_list_subscriptions`、`admin_get_subscription`、`admin_assign_subscription`、`admin_extend_subscription`、`admin_revoke_subscription` | 查询、分配、延长和撤销订阅 |
 
@@ -148,6 +148,18 @@ OAuth scope 为 `mcp`，实际工具权限由浏览器中确认的授权范围�
   "arguments": {
     "id": 42,
     "body": { "schedulable": false }
+  }
+}
+```
+
+只调整账户在分组 12 里的优先级（其他分组不变）；改回跟随默认优先级时把 `priority` 换成 `"inherit": true`，两者只能给一个：
+
+```json
+{
+  "name": "admin_set_account_group_priority",
+  "arguments": {
+    "id": 42,
+    "body": { "group_id": 12, "priority": 1 }
   }
 }
 ```

@@ -228,6 +228,10 @@ type AccountWithConcurrency struct {
 	CurrentRPM        *int     `json:"current_rpm,omitempty"`         // 当前分钟 RPM 计数
 	// xy2api 分组并发：列表按具体分组筛选时才返回，本分组的请求在该账号上占用的槽位
 	CurrentGroupConcurrency *int `json:"current_group_concurrency,omitempty"`
+	// 分组优先级：列表按具体分组筛选时才返回，账号在该分组内的有效优先级；
+	// overridden 表示该值来自分组覆盖值，否则跟随默认优先级 priority。
+	CurrentGroupPriority           *int `json:"current_group_priority,omitempty"`
+	CurrentGroupPriorityOverridden bool `json:"current_group_priority_overridden,omitempty"`
 }
 
 // AccountListItemWithConcurrency is the compact account-list envelope used
@@ -241,6 +245,9 @@ type AccountListItemWithConcurrency struct {
 	CurrentRPM         *int     `json:"current_rpm,omitempty"`
 	// xy2api 分组并发，同 AccountWithConcurrency.CurrentGroupConcurrency
 	CurrentGroupConcurrency *int `json:"current_group_concurrency,omitempty"`
+	// 分组优先级，同 AccountWithConcurrency.CurrentGroupPriority
+	CurrentGroupPriority           *int `json:"current_group_priority,omitempty"`
+	CurrentGroupPriorityOverridden bool `json:"current_group_priority_overridden,omitempty"`
 }
 
 type simpleModeGroupReference struct {
@@ -251,11 +258,13 @@ type simpleModeGroupReference struct {
 }
 
 type simpleModeAccountGroupReference struct {
-	Pinned    bool                      `json:"pinned"`
-	AccountID int64                     `json:"account_id"`
-	GroupID   int64                     `json:"group_id"`
-	CreatedAt time.Time                 `json:"created_at"`
-	Group     *simpleModeGroupReference `json:"group,omitempty"`
+	Pinned bool `json:"pinned"`
+	// 与 dto.AccountGroup 一致：简单模式下分组优先级覆盖值同样生效，未设置时省略。
+	PriorityOverride *int                      `json:"priority_override,omitempty"`
+	AccountID        int64                     `json:"account_id"`
+	GroupID          int64                     `json:"group_id"`
+	CreatedAt        time.Time                 `json:"created_at"`
+	Group            *simpleModeGroupReference `json:"group,omitempty"`
 }
 
 func simpleModeGroupReferenceFromDTO(group *dto.Group) *simpleModeGroupReference {
@@ -335,7 +344,7 @@ func (a AccountWithConcurrency) MarshalJSON() ([]byte, error) {
 			continue
 		}
 		accountGroups = append(accountGroups, simpleModeAccountGroupReference{
-			AccountID: accountGroup.AccountID, GroupID: accountGroup.GroupID, Pinned: accountGroup.Pinned,
+			AccountID: accountGroup.AccountID, GroupID: accountGroup.GroupID, Pinned: accountGroup.Pinned, PriorityOverride: accountGroup.PriorityOverride,
 			CreatedAt: accountGroup.CreatedAt, Group: simpleModeGroupReferenceFromDTO(accountGroup.Group),
 		})
 	}
@@ -677,6 +686,7 @@ func (h *AccountHandler) List(c *gin.Context) {
 		result[i] = item
 	}
 	h.fillCurrentGroupConcurrency(c.Request.Context(), result, groupID)
+	fillCurrentGroupPriority(result, accounts, groupID)
 
 	h.enrichShadowParents(c.Request.Context(), result)
 
@@ -692,6 +702,8 @@ func (h *AccountHandler) List(c *gin.Context) {
 				CurrentRPM:         item.CurrentRPM,
 			}
 			compact[i].CurrentGroupConcurrency = item.CurrentGroupConcurrency
+			compact[i].CurrentGroupPriority = item.CurrentGroupPriority
+			compact[i].CurrentGroupPriorityOverridden = item.CurrentGroupPriorityOverridden
 		}
 		etag := buildAccountsListETag(compact, total, page, pageSize, platform, accountType, status, search, true)
 		if etag != "" {

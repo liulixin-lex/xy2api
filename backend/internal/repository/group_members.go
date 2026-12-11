@@ -47,6 +47,72 @@ func (r *groupRepository) SetMemberPinned(ctx context.Context, groupID, accountI
 	return nil
 }
 
+// SetMemberPriorityOverride 写入账号在单个分组内的优先级覆盖值（nil 表示恢复继承），
+// 返回写入后的覆盖值与账号默认优先级。流程与 SetMemberPinned 一致，但不限平台。
+//
+// 与 SetMemberPinned 不同：ctx 中已有事务时必须复用它且不提交。受限 Key 的写入在
+// scopedAdminTransaction 内已对 accounts/account_groups 持有 FOR UPDATE 锁，
+// 若再开新事务去改同一行，会形成 Postgres 检测不到的自死锁，直到请求超时。
+func (r *groupRepository) SetMemberPriorityOverride(ctx context.Context, groupID, accountID int64, override *int) (*int, int, error) {
+	exec := sqlExecutor(r.client)
+	var tx *dbent.Tx
+	if contextTx := dbent.TxFromContext(ctx); contextTx != nil {
+		exec = contextTx.Client()
+	} else {
+		var err error
+		tx, err = r.client.Tx(ctx)
+		if err != nil && !errors.Is(err, dbent.ErrTxStarted) {
+			return nil, 0, err
+		}
+		if tx != nil {
+			defer func() { _ = tx.Rollback() }()
+			exec = tx.Client()
+		}
+	}
+	if err := bumpAccountMembershipRevision(ctx, exec, []int64{accountID}); err != nil {
+		return nil, 0, err
+	}
+	if err := lockLiveGroups(ctx, exec, []int64{groupID}); err != nil {
+		if errors.Is(err, service.ErrGroupNotFound) {
+			return nil, 0, invalidPriorityOverrideMember()
+		}
+		return nil, 0, err
+	}
+	var stored sql.NullInt64
+	var defaultPriority int
+	err := scanSingleRow(ctx, exec, `/* account_group_priority_override */
+UPDATE account_groups ag SET priority_override=$3
+FROM groups g, accounts a
+WHERE ag.group_id=$1 AND ag.account_id=$2
+  AND g.id=ag.group_id AND g.deleted_at IS NULL
+  AND a.id=ag.account_id AND a.deleted_at IS NULL
+RETURNING ag.priority_override, a.priority`, []any{groupID, accountID, override}, &stored, &defaultPriority)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, 0, invalidPriorityOverrideMember()
+	}
+	if err != nil {
+		return nil, 0, err
+	}
+	if err := enqueueSchedulerOutbox(ctx, exec, service.SchedulerOutboxEventAccountGroupsChanged, &accountID, nil, buildSchedulerGroupPayload([]int64{groupID})); err != nil {
+		return nil, 0, err
+	}
+	if tx != nil {
+		if err := tx.Commit(); err != nil {
+			return nil, 0, err
+		}
+	}
+	var result *int
+	if stored.Valid {
+		value := int(stored.Int64)
+		result = &value
+	}
+	return result, defaultPriority, nil
+}
+
+func invalidPriorityOverrideMember() error {
+	return infraerrors.BadRequest("INVALID_GROUP_MEMBER", "account must be a member of a live group")
+}
+
 // CopyAccountMembers serializes copies to one target, then locks candidate
 // accounts before the target group and its memberships. The source and candidate
 // accounts share one snapshot taken before waiting for any account lock.
