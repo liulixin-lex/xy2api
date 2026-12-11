@@ -179,11 +179,11 @@ func TestAnthropicLatencyOrdering(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			if name == "load segment partition" {
 				items := []accountWithLoad{{account: accounts[0]}, {account: accounts[1]}, {account: accounts[2]}}
-				got := svc.partitionAnthropicLatencyHeldLoad(items, "model")
+				got := svc.partitionAnthropicLatencyHeldLoad(items, "model", 0)
 				require.Equal(t, []int64{2, 1, 3}, []int64{got[0].account.ID, got[1].account.ID, got[2].account.ID})
 				return
 			}
-			got := svc.partitionAnthropicLatencyHeldAccounts(accounts, "model")
+			got := svc.partitionAnthropicLatencyHeldAccounts(accounts, "model", 0)
 			require.Equal(t, []int64{2, 1, 3}, []int64{got[0].ID, got[1].ID, got[2].ID})
 		})
 	}

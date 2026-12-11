@@ -150,7 +150,9 @@ func (s *OpenAIGatewayService) StartOpenAIConversionRetry(c *gin.Context, accoun
 		}
 		return true
 	}
-	ctx = WithOpenAISelectionCandidateConstraint(ctx, account.Priority, state.model, account.ID, filter)
+	// gid 是回落后的分组，与本次选号的 req.GroupID 一致；原账号与候选都按该分组取有效优先级。
+	gid := resilience.StateFrom(ctx).GroupID()
+	ctx = WithOpenAISelectionCandidateConstraint(ctx, account.PriorityIn(gid), gid, state.model, account.ID, filter)
 	c.Request = c.Request.WithContext(WithOpenAISelectionNoWait(ctx))
 	return true
 }

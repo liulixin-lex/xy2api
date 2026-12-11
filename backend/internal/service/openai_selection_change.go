@@ -340,7 +340,7 @@ func (s *OpenAIGatewayService) freezeOpenAITransferEligibility(ctx context.Conte
 		firstOutputMigrationAllowed(ctx, session) && !s.qualityOwnsSticky(ctx, groupID, session)
 	change.mu.Lock()
 	if selection != nil && selection.Account != nil && change.expected.AccountID == selection.Account.ID {
-		change.fromPriority = new(selection.Account.Priority)
+		change.fromPriority = new(selection.Account.PriorityIn(change.groupID))
 	}
 	change.canTransfer = eligible
 	change.mu.Unlock()
@@ -365,7 +365,7 @@ func planOpenAIStickyReplacement(ctx context.Context, groupID *int64, session, m
 		kind = "create"
 	}
 	next := change.replacement(kind, model, selection.Account.ID, resilience.StateFrom(ctx).StickyBypassReason())
-	next.toPriority = new(selection.Account.Priority)
+	next.toPriority = new(selection.Account.PriorityIn(next.groupID))
 	next.toModel = OpenAIAttemptModel(selection.Account, model)
 	selection.rememberVetoPlan(next)
 	resilience.StateFrom(ctx).SetStickyChange(next)
@@ -433,7 +433,7 @@ func (s *OpenAIGatewayService) planOpenAIFollow(ctx context.Context, group *int6
 	}
 	if reason != "" {
 		declined := &openAIStickyChange{groupID: fact.GroupID, expected: StickySessionBinding{AccountID: fact.AccountID, Generation: fact.Generation},
-			kind: stickyFollow, target: target, model: model, toPriority: new(selection.Account.Priority), toModel: OpenAIAttemptModel(selection.Account, model), fromModel: fact.Model}
+			kind: stickyFollow, target: target, model: model, toPriority: new(selection.Account.PriorityIn(fact.GroupID)), toModel: OpenAIAttemptModel(selection.Account, model), fromModel: fact.Model}
 		if change != nil && change.expected.AccountID == fact.AccountID {
 			change.mu.Lock()
 			declined.fromPriority = change.fromPriority
@@ -448,7 +448,7 @@ func (s *OpenAIGatewayService) planOpenAIFollow(ctx context.Context, group *int6
 	change.mu.Lock()
 	next := change.replacement(stickyFollow, model, target, "faster_delivery")
 	change.mu.Unlock()
-	next.toPriority = new(selection.Account.Priority)
+	next.toPriority = new(selection.Account.PriorityIn(next.groupID))
 	next.toModel = OpenAIAttemptModel(selection.Account, model)
 	if fact.Model != "" {
 		next.fromModel = fact.Model

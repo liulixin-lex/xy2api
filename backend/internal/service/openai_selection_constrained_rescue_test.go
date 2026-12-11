@@ -48,7 +48,7 @@ func TestConstrainedSelectionSkipsLastResort(t *testing.T) {
 			f.svc.concurrencyService = NewConcurrencyService(slots)
 			ctx := selectionReviewContext()
 			if tc.constrained {
-				ctx = WithOpenAISelectionCandidateConstraint(ctx, 1, OpenAIAttemptModel(&account, "m"), 99)
+				ctx = WithOpenAISelectionCandidateConstraint(ctx, 1, 0, OpenAIAttemptModel(&account, "m"), 99)
 			}
 			r, err := selectOrdinaryNewSessionForTest(t, f, ctx, "", nil, true)
 			if r != nil && r.ReleaseFunc != nil {
@@ -96,7 +96,7 @@ func TestConstrainedSelectionRechecksEffectiveLimit(t *testing.T) {
 				}
 			}}
 			f.svc.concurrencyService = NewConcurrencyService(slots)
-			ctx := WithOpenAISelectionCandidateConstraint(selectionReviewContext(), 1, OpenAIAttemptModel(&account, "m"), 99)
+			ctx := WithOpenAISelectionCandidateConstraint(selectionReviewContext(), 1, 0, OpenAIAttemptModel(&account, "m"), 99)
 			r, err := selectOrdinaryNewSessionForTest(t, f, ctx, "", nil, false)
 			require.NoError(t, err)
 			require.NotNil(t, r)

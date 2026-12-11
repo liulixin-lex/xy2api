@@ -209,7 +209,8 @@ func (r *groupRepository) FindByDuplicateOperationID(ctx context.Context, operat
 }
 
 // CreateFromSource atomically persists a copied group, clones the source
-// account bindings with their exact priorities, and writes its scheduler event.
+// account bindings with their pin and per-group priority override (NULL keeps
+// following the account's default priority), and writes its scheduler event.
 func (r *groupRepository) CreateFromSource(ctx context.Context, groupIn *service.Group, sourceGroupID int64) error {
 	if groupIn == nil {
 		return errors.New("group is nil")
@@ -248,15 +249,16 @@ func (r *groupRepository) CreateFromSource(ctx context.Context, groupIn *service
 		return err
 	}
 	var count int64
+	// 只有一个源分组，快照里的覆盖值即该账号在源分组的原值。
 	err = scanSingleRow(ctx, txClient, `WITH added AS (
- INSERT INTO account_groups(account_id,group_id,pinned,created_at)
- SELECT source.account_id,$1,source.pinned,NOW()
- FROM unnest($2::bigint[], $3::boolean[]) AS source(account_id,pinned)
+ INSERT INTO account_groups(account_id,group_id,pinned,priority_override,created_at)
+ SELECT source.account_id,$1,source.pinned,source.priority_override,NOW()
+ FROM unnest($2::bigint[], $3::boolean[], $4::integer[]) AS source(account_id,pinned,priority_override)
  ON CONFLICT(account_id,group_id) DO NOTHING RETURNING account_id
  ), revised AS (
  UPDATE accounts SET updated_at=GREATEST(clock_timestamp(),updated_at+INTERVAL '1 microsecond')
  WHERE id IN (SELECT account_id FROM added) RETURNING id
- ) SELECT COUNT(*) FROM added`, []any{groupIn.ID, pq.Array(snapshot.sourceIDs), pq.Array(snapshot.sourcePinned)}, &count)
+ ) SELECT COUNT(*) FROM added`, []any{groupIn.ID, pq.Array(snapshot.sourceIDs), pq.Array(snapshot.sourcePinned), pq.Array(snapshot.sourcePriorityOverrides())}, &count)
 	if err != nil {
 		return err
 	}

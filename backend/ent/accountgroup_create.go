@@ -50,6 +50,20 @@ func (_c *AccountGroupCreate) SetNillablePriority(v *int) *AccountGroupCreate {
 	return _c
 }
 
+// SetPriorityOverride sets the "priority_override" field.
+func (_c *AccountGroupCreate) SetPriorityOverride(v int) *AccountGroupCreate {
+	_c.mutation.SetPriorityOverride(v)
+	return _c
+}
+
+// SetNillablePriorityOverride sets the "priority_override" field if the given value is not nil.
+func (_c *AccountGroupCreate) SetNillablePriorityOverride(v *int) *AccountGroupCreate {
+	if v != nil {
+		_c.SetPriorityOverride(*v)
+	}
+	return _c
+}
+
 // SetPinned sets the "pinned" field.
 func (_c *AccountGroupCreate) SetPinned(v bool) *AccountGroupCreate {
 	_c.mutation.SetPinned(v)
@@ -187,6 +201,10 @@ func (_c *AccountGroupCreate) createSpec() (*AccountGroup, *sqlgraph.CreateSpec)
 		_spec.SetField(accountgroup.FieldPriority, field.TypeInt, value)
 		_node.Priority = value
 	}
+	if value, ok := _c.mutation.PriorityOverride(); ok {
+		_spec.SetField(accountgroup.FieldPriorityOverride, field.TypeInt, value)
+		_node.PriorityOverride = &value
+	}
 	if value, ok := _c.mutation.Pinned(); ok {
 		_spec.SetField(accountgroup.FieldPinned, field.TypeBool, value)
 		_node.Pinned = value
@@ -323,6 +341,30 @@ func (u *AccountGroupUpsert) AddPriority(v int) *AccountGroupUpsert {
 	return u
 }
 
+// SetPriorityOverride sets the "priority_override" field.
+func (u *AccountGroupUpsert) SetPriorityOverride(v int) *AccountGroupUpsert {
+	u.Set(accountgroup.FieldPriorityOverride, v)
+	return u
+}
+
+// UpdatePriorityOverride sets the "priority_override" field to the value that was provided on create.
+func (u *AccountGroupUpsert) UpdatePriorityOverride() *AccountGroupUpsert {
+	u.SetExcluded(accountgroup.FieldPriorityOverride)
+	return u
+}
+
+// AddPriorityOverride adds v to the "priority_override" field.
+func (u *AccountGroupUpsert) AddPriorityOverride(v int) *AccountGroupUpsert {
+	u.Add(accountgroup.FieldPriorityOverride, v)
+	return u
+}
+
+// ClearPriorityOverride clears the value of the "priority_override" field.
+func (u *AccountGroupUpsert) ClearPriorityOverride() *AccountGroupUpsert {
+	u.SetNull(accountgroup.FieldPriorityOverride)
+	return u
+}
+
 // SetPinned sets the "pinned" field.
 func (u *AccountGroupUpsert) SetPinned(v bool) *AccountGroupUpsert {
 	u.Set(accountgroup.FieldPinned, v)
@@ -426,6 +468,34 @@ func (u *AccountGroupUpsertOne) AddPriority(v int) *AccountGroupUpsertOne {
 func (u *AccountGroupUpsertOne) UpdatePriority() *AccountGroupUpsertOne {
 	return u.Update(func(s *AccountGroupUpsert) {
 		s.UpdatePriority()
+	})
+}
+
+// SetPriorityOverride sets the "priority_override" field.
+func (u *AccountGroupUpsertOne) SetPriorityOverride(v int) *AccountGroupUpsertOne {
+	return u.Update(func(s *AccountGroupUpsert) {
+		s.SetPriorityOverride(v)
+	})
+}
+
+// AddPriorityOverride adds v to the "priority_override" field.
+func (u *AccountGroupUpsertOne) AddPriorityOverride(v int) *AccountGroupUpsertOne {
+	return u.Update(func(s *AccountGroupUpsert) {
+		s.AddPriorityOverride(v)
+	})
+}
+
+// UpdatePriorityOverride sets the "priority_override" field to the value that was provided on create.
+func (u *AccountGroupUpsertOne) UpdatePriorityOverride() *AccountGroupUpsertOne {
+	return u.Update(func(s *AccountGroupUpsert) {
+		s.UpdatePriorityOverride()
+	})
+}
+
+// ClearPriorityOverride clears the value of the "priority_override" field.
+func (u *AccountGroupUpsertOne) ClearPriorityOverride() *AccountGroupUpsertOne {
+	return u.Update(func(s *AccountGroupUpsert) {
+		s.ClearPriorityOverride()
 	})
 }
 
@@ -677,6 +747,34 @@ func (u *AccountGroupUpsertBulk) AddPriority(v int) *AccountGroupUpsertBulk {
 func (u *AccountGroupUpsertBulk) UpdatePriority() *AccountGroupUpsertBulk {
 	return u.Update(func(s *AccountGroupUpsert) {
 		s.UpdatePriority()
+	})
+}
+
+// SetPriorityOverride sets the "priority_override" field.
+func (u *AccountGroupUpsertBulk) SetPriorityOverride(v int) *AccountGroupUpsertBulk {
+	return u.Update(func(s *AccountGroupUpsert) {
+		s.SetPriorityOverride(v)
+	})
+}
+
+// AddPriorityOverride adds v to the "priority_override" field.
+func (u *AccountGroupUpsertBulk) AddPriorityOverride(v int) *AccountGroupUpsertBulk {
+	return u.Update(func(s *AccountGroupUpsert) {
+		s.AddPriorityOverride(v)
+	})
+}
+
+// UpdatePriorityOverride sets the "priority_override" field to the value that was provided on create.
+func (u *AccountGroupUpsertBulk) UpdatePriorityOverride() *AccountGroupUpsertBulk {
+	return u.Update(func(s *AccountGroupUpsert) {
+		s.UpdatePriorityOverride()
+	})
+}
+
+// ClearPriorityOverride clears the value of the "priority_override" field.
+func (u *AccountGroupUpsertBulk) ClearPriorityOverride() *AccountGroupUpsertBulk {
+	return u.Update(func(s *AccountGroupUpsert) {
+		s.ClearPriorityOverride()
 	})
 }
 

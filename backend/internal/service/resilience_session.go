@@ -205,13 +205,15 @@ func (m lastResortLogMeta) penaltyReason() string {
 // pickLastResort tries accounts the session does not avoid first. Within
 // each group it keeps priority (lower first), latency hold preference and
 // the earliest end of the penalty (design §4.3).
-func pickLastResort(cands []lastResortCandidate) []lastResortCandidate {
+// 优先级取 groupID 内的有效值（分组覆盖值优先，未设置时为默认优先级）。
+// cands 是调用方自有的切片；只重排它，不修改其中的账号（账号列表来自共享缓存）。
+func pickLastResort(cands []lastResortCandidate, groupID int64) []lastResortCandidate {
 	sort.SliceStable(cands, func(i, j int) bool {
 		if cands[i].avoided != cands[j].avoided {
 			return !cands[i].avoided
 		}
-		if cands[i].account.Priority != cands[j].account.Priority {
-			return cands[i].account.Priority < cands[j].account.Priority
+		if pi, pj := cands[i].account.PriorityIn(groupID), cands[j].account.PriorityIn(groupID); pi != pj {
+			return pi < pj
 		}
 		if cands[i].held != cands[j].held {
 			return !cands[i].held
@@ -402,7 +404,7 @@ func (s *GatewayService) resilienceGatewayLastResort(ctx context.Context, group 
 	// Take the first candidate with a free slot; when all are busy, wait
 	// for the best one.
 	var busy []lastResortCandidate
-	for _, c := range pickLastResort(cands) {
+	for _, c := range pickLastResort(cands, *groupID) {
 		acc, ok := s.resilience.verifyLastResortAccount(ctx, s.accountRepo, *groupID, c.account, requestedModel, false, resiliencePenaltyOf, nil)
 		if !ok {
 			meta.addReason("verify_failed")

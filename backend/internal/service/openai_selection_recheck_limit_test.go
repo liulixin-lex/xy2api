@@ -39,7 +39,7 @@ func TestConstrainedSlotRequiresMatchingLimit(t *testing.T) {
 	}
 	f.svc.accountRepo = repo
 	f.loads.acquireResults = map[int64]bool{1: false, 2: true}
-	ctx := WithOpenAISelectionCandidateConstraint(selectionReviewContext(), 1, "m", 99)
+	ctx := WithOpenAISelectionCandidateConstraint(selectionReviewContext(), 1, 0, "m", 99)
 	r, e := selectOrdinaryNewSessionForTest(t, f, ctx, "", nil, true)
 	require.NoError(t, e)
 	require.NotNil(t, r)
@@ -57,7 +57,7 @@ func TestImmediateSelectionAuthorityReadCount(t *testing.T) {
 			f.svc.accountRepo = repo
 			ctx := selectionReviewContext()
 			if mode == "constrained" {
-				ctx = WithOpenAISelectionCandidateConstraint(ctx, 1, "m", 99)
+				ctx = WithOpenAISelectionCandidateConstraint(ctx, 1, 0, "m", 99)
 			}
 			r, e := selectOrdinaryNewSessionForTest(t, f, ctx, "", nil, true)
 			require.NoError(t, e)
@@ -84,7 +84,7 @@ func TestConstrainedHotOwnerSkipsChangedLimit(t *testing.T) {
 			f.repo.accounts[0].Concurrency++
 		}
 	}
-	ctx := WithOpenAISelectionCandidateConstraint(selectionReviewContext(), 1, "m", 99)
+	ctx := WithOpenAISelectionCandidateConstraint(selectionReviewContext(), 1, 0, "m", 99)
 	selected, err := selectOrdinaryNewSessionForTest(t, f, ctx, "turn", nil, true)
 	require.NoError(t, err)
 	defer selected.ReleaseFunc()

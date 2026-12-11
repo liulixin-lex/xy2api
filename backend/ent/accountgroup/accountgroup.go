@@ -18,6 +18,8 @@ const (
 	FieldGroupID = "group_id"
 	// FieldPriority holds the string denoting the priority field in the database.
 	FieldPriority = "priority"
+	// FieldPriorityOverride holds the string denoting the priority_override field in the database.
+	FieldPriorityOverride = "priority_override"
 	// FieldPinned holds the string denoting the pinned field in the database.
 	FieldPinned = "pinned"
 	// FieldCreatedAt holds the string denoting the created_at field in the database.
@@ -53,6 +55,7 @@ var Columns = []string{
 	FieldAccountID,
 	FieldGroupID,
 	FieldPriority,
+	FieldPriorityOverride,
 	FieldPinned,
 	FieldCreatedAt,
 }
@@ -92,6 +95,11 @@ func ByGroupID(opts ...sql.OrderTermOption) OrderOption {
 // ByPriority orders the results by the priority field.
 func ByPriority(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldPriority, opts...).ToFunc()
+}
+
+// ByPriorityOverride orders the results by the priority_override field.
+func ByPriorityOverride(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldPriorityOverride, opts...).ToFunc()
 }
 
 // ByPinned orders the results by the pinned field.

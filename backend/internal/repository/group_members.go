@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 
 	"github.com/lib/pq"
@@ -73,21 +74,23 @@ func (r *groupRepository) CopyAccountMembers(ctx context.Context, groupID int64,
 		return 0, err
 	}
 	var count int64
+	// 新插入的行带上合并后的分组覆盖值；目标分组已有的行（ON CONFLICT）保持不变，pinned 仍不复制。
 	err = scanSingleRow(ctx, exec, `/* ratefloor_copy_members */
  WITH desired AS MATERIALIZED (
-  SELECT unnest($2::bigint[]) AS account_id
+  SELECT source.account_id, source.priority_override
+  FROM unnest($2::bigint[], $5::integer[]) AS source(account_id,priority_override)
  ), removed AS (
   DELETE FROM account_groups ag WHERE ag.group_id=$1 AND $3 AND ag.account_id=ANY($4::bigint[])
   AND NOT EXISTS (SELECT 1 FROM desired d WHERE d.account_id=ag.account_id)
   RETURNING ag.account_id
  ), added AS (
-  INSERT INTO account_groups(account_id,group_id,pinned,created_at)
-  SELECT account_id,$1::bigint,FALSE,NOW() FROM desired
+  INSERT INTO account_groups(account_id,group_id,pinned,priority_override,created_at)
+  SELECT account_id,$1::bigint,FALSE,priority_override,NOW() FROM desired
   ON CONFLICT(account_id,group_id) DO NOTHING RETURNING account_id
  ), revised AS (
   UPDATE accounts SET updated_at=GREATEST(clock_timestamp(),updated_at+INTERVAL '1 microsecond')
   WHERE id IN (SELECT account_id FROM removed UNION SELECT account_id FROM added) RETURNING id
- ) SELECT COUNT(*) FROM desired`, []any{groupID, pq.Array(snapshot.sourceIDs), replace, pq.Array(snapshot.accountIDs)}, &count)
+ ) SELECT COUNT(*) FROM desired`, []any{groupID, pq.Array(snapshot.sourceIDs), replace, pq.Array(snapshot.accountIDs), pq.Array(snapshot.sourcePriorityOverrides())}, &count)
 	if err != nil {
 		return 0, err
 	}
@@ -111,41 +114,70 @@ func lockMemberReplacement(ctx context.Context, exec sqlExecutor, groupID int64)
 
 // memberCopySnapshot retains source membership (including pin) from before any
 // account lock wait. Its source arrays contain only accounts actually locked.
+//
+// 分组覆盖值按 account_id 存在 map 里，而不是再加一个并行数组：
+// filterOAuthOnlyCopyMembers 只压缩 sourceIDs/sourcePinned，并行数组会错位，
+// 导致 unnest 补出 NULL account_id 或把覆盖值配给别的账号。
 type memberCopySnapshot struct {
-	accountIDs   []int64
-	sourceIDs    []int64
-	sourcePinned []bool
+	accountIDs      []int64
+	sourceIDs       []int64
+	sourcePinned    []bool
+	sourceOverrides map[int64]*int
+}
+
+// sourcePriorityOverrides 按 sourceIDs 的顺序组装 INSERT 用的覆盖值数组（NULL 表示跟随默认优先级）。
+func (s *memberCopySnapshot) sourcePriorityOverrides() []sql.NullInt64 {
+	out := make([]sql.NullInt64, len(s.sourceIDs))
+	for i, id := range s.sourceIDs {
+		if v := s.sourceOverrides[id]; v != nil {
+			out[i] = sql.NullInt64{Int64: int64(*v), Valid: true}
+		}
+	}
+	return out
 }
 
 func lockMemberCopyAccounts(ctx context.Context, exec sqlExecutor, groupID int64, sources []int64, oauthOnly bool) (*memberCopySnapshot, error) {
 	// One read freezes both the source and the target candidate IDs. Never read
 	// source membership again after a lock wait: it may have moved to new IDs.
+	//
+	// 多个源分组的覆盖值合并为「最优先」的值，思路同 pinned 的 BOOL_OR：
+	// m = 各源分组非空覆盖值的最小值；若某个源分组是继承（NULL）且 accounts.priority <= m，
+	// 存 NULL（不把默认值冻结成覆盖值）；否则存 m；全部继承时 m 为 NULL，结果也是 NULL。
+	// 只有一个源分组时等价于原样复制。
 	rows, err := exec.QueryContext(ctx, `/* ratefloor_copy_snapshot */
  WITH source AS MATERIALIZED (
-  SELECT ag.account_id, BOOL_OR(ag.pinned) AS pinned
+  SELECT ag.account_id, BOOL_OR(ag.pinned) AS pinned,
+  CASE WHEN BOOL_OR(ag.priority_override IS NULL) AND MIN(a.priority)<=MIN(ag.priority_override) THEN NULL
+  ELSE MIN(ag.priority_override) END AS priority_override
   FROM account_groups ag JOIN accounts a ON a.id=ag.account_id
   WHERE ag.group_id=ANY($2::bigint[]) AND a.deleted_at IS NULL AND (NOT $3 OR a.type<>$4)
   GROUP BY ag.account_id
  ), candidates AS (
   SELECT account_id FROM account_groups WHERE group_id=$1
   UNION SELECT account_id FROM source
- ) SELECT c.account_id, s.account_id IS NOT NULL, COALESCE(s.pinned,FALSE)
+ ) SELECT c.account_id, s.account_id IS NOT NULL, COALESCE(s.pinned,FALSE), s.priority_override
  FROM candidates c LEFT JOIN source s ON s.account_id=c.account_id`, groupID, pq.Array(uniquePositiveInt64s(sources)), oauthOnly, service.AccountTypeAPIKey)
 	if err != nil {
 		return nil, err
 	}
 	candidates := make([]int64, 0)
 	sourcePins := make(map[int64]bool)
+	sourceOverrides := make(map[int64]*int)
 	for rows.Next() {
 		var id int64
 		var source, pinned bool
-		if err := rows.Scan(&id, &source, &pinned); err != nil {
+		var override sql.NullInt64
+		if err := rows.Scan(&id, &source, &pinned, &override); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}
 		candidates = append(candidates, id)
 		if source {
 			sourcePins[id] = pinned
+			if override.Valid {
+				v := int(override.Int64)
+				sourceOverrides[id] = &v
+			}
 		}
 	}
 	err = rows.Err()
@@ -163,7 +195,7 @@ func lockMemberCopyAccounts(ctx context.Context, exec sqlExecutor, groupID int64
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	snapshot := &memberCopySnapshot{accountIDs: make([]int64, 0), sourceIDs: make([]int64, 0), sourcePinned: make([]bool, 0)}
+	snapshot := &memberCopySnapshot{accountIDs: make([]int64, 0), sourceIDs: make([]int64, 0), sourcePinned: make([]bool, 0), sourceOverrides: sourceOverrides}
 	for rows.Next() {
 		var id int64
 		if err := rows.Scan(&id); err != nil {

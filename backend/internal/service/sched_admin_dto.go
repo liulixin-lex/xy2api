@@ -94,8 +94,10 @@ type SchedAdminAccountDetailAccount struct {
 	InFlight    int     `json:"in_flight"`
 }
 type SchedAdminAccountDetailGroups struct {
-	GroupID   int64                                  `json:"group_id"`
-	Name      string                                 `json:"name"`
+	GroupID int64  `json:"group_id"`
+	Name    string `json:"name"`
+	// Priority 为账号在该分组内的有效优先级（分组覆盖值，未设置时为默认优先级）。
+	Priority  int                                    `json:"priority"`
 	Policy    SchedAdminPolicyPolicy                 `json:"policy"`
 	Exemption *SchedAdminExemption                   `json:"exemption"`
 	ByModel   []SchedAdminAccountDetailGroupsByModel `json:"by_model"`

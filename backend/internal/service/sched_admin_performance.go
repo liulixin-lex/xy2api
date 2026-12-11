@@ -149,7 +149,7 @@ func (s *SchedAdminService) performance(ctx context.Context, group *Group, accou
 		}
 		r := schedAdminPerfRow{schedPerfRow: *p.rows[k], GroupID: k.group, AccountID: k.account, Model: k.model, Score: p.scores[SchedAccountModel{k.account, k.model}]}
 		if a := accounts[k.account]; a != nil {
-			r.Name, r.Priority, r.Member = a.Name, a.Priority, schedAdminMember(a, k.group)
+			r.Name, r.Priority, r.Member = a.Name, a.PriorityIn(k.group), schedAdminMember(a, k.group)
 		}
 		r.Lines = quality.performanceLines(k)
 		out.Rows = append(out.Rows, r)

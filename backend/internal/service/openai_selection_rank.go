@@ -75,7 +75,7 @@ func buildSelectionKey(view schedquality.View, groupID int64, model string, acc 
 	key := selectionKey{
 		Tier:     selectionTier(placement, model, acc, req),
 		Pinned:   acc.PinnedIn(groupID),
-		Priority: acc.Priority, RateKnown: !req.TokenBilled, ID: acc.ID,
+		Priority: acc.PriorityIn(groupID), RateKnown: !req.TokenBilled, ID: acc.ID,
 	}
 	key.RateSource = "not_used"
 	if req.TokenBilled {

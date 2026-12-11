@@ -25,6 +25,11 @@ func Priority(v int) predicate.AccountGroup {
 	return predicate.AccountGroup(sql.FieldEQ(FieldPriority, v))
 }
 
+// PriorityOverride applies equality check predicate on the "priority_override" field. It's identical to PriorityOverrideEQ.
+func PriorityOverride(v int) predicate.AccountGroup {
+	return predicate.AccountGroup(sql.FieldEQ(FieldPriorityOverride, v))
+}
+
 // Pinned applies equality check predicate on the "pinned" field. It's identical to PinnedEQ.
 func Pinned(v bool) predicate.AccountGroup {
 	return predicate.AccountGroup(sql.FieldEQ(FieldPinned, v))
@@ -113,6 +118,56 @@ func PriorityLT(v int) predicate.AccountGroup {
 // PriorityLTE applies the LTE predicate on the "priority" field.
 func PriorityLTE(v int) predicate.AccountGroup {
 	return predicate.AccountGroup(sql.FieldLTE(FieldPriority, v))
+}
+
+// PriorityOverrideEQ applies the EQ predicate on the "priority_override" field.
+func PriorityOverrideEQ(v int) predicate.AccountGroup {
+	return predicate.AccountGroup(sql.FieldEQ(FieldPriorityOverride, v))
+}
+
+// PriorityOverrideNEQ applies the NEQ predicate on the "priority_override" field.
+func PriorityOverrideNEQ(v int) predicate.AccountGroup {
+	return predicate.AccountGroup(sql.FieldNEQ(FieldPriorityOverride, v))
+}
+
+// PriorityOverrideIn applies the In predicate on the "priority_override" field.
+func PriorityOverrideIn(vs ...int) predicate.AccountGroup {
+	return predicate.AccountGroup(sql.FieldIn(FieldPriorityOverride, vs...))
+}
+
+// PriorityOverrideNotIn applies the NotIn predicate on the "priority_override" field.
+func PriorityOverrideNotIn(vs ...int) predicate.AccountGroup {
+	return predicate.AccountGroup(sql.FieldNotIn(FieldPriorityOverride, vs...))
+}
+
+// PriorityOverrideGT applies the GT predicate on the "priority_override" field.
+func PriorityOverrideGT(v int) predicate.AccountGroup {
+	return predicate.AccountGroup(sql.FieldGT(FieldPriorityOverride, v))
+}
+
+// PriorityOverrideGTE applies the GTE predicate on the "priority_override" field.
+func PriorityOverrideGTE(v int) predicate.AccountGroup {
+	return predicate.AccountGroup(sql.FieldGTE(FieldPriorityOverride, v))
+}
+
+// PriorityOverrideLT applies the LT predicate on the "priority_override" field.
+func PriorityOverrideLT(v int) predicate.AccountGroup {
+	return predicate.AccountGroup(sql.FieldLT(FieldPriorityOverride, v))
+}
+
+// PriorityOverrideLTE applies the LTE predicate on the "priority_override" field.
+func PriorityOverrideLTE(v int) predicate.AccountGroup {
+	return predicate.AccountGroup(sql.FieldLTE(FieldPriorityOverride, v))
+}
+
+// PriorityOverrideIsNil applies the IsNil predicate on the "priority_override" field.
+func PriorityOverrideIsNil() predicate.AccountGroup {
+	return predicate.AccountGroup(sql.FieldIsNull(FieldPriorityOverride))
+}
+
+// PriorityOverrideNotNil applies the NotNil predicate on the "priority_override" field.
+func PriorityOverrideNotNil() predicate.AccountGroup {
+	return predicate.AccountGroup(sql.FieldNotNull(FieldPriorityOverride))
 }
 
 // PinnedEQ applies the EQ predicate on the "pinned" field.

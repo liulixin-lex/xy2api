@@ -55,7 +55,8 @@ type OpenAIAccountScheduleRequest struct {
 }
 
 type openAIRequestCandidateConstraint struct {
-	originalPriority  int
+	originalPriority  int   // 原账号在 groupID 内的有效优先级（PriorityIn）。
+	groupID           int64 // 解析 originalPriority 时所用的分组；候选按同一分组取值比较。
 	actualModel       string
 	excludedAccountID int64
 	candidateFilter   func(*Account) bool
@@ -66,11 +67,13 @@ type openAIRequestCandidateConstraintKey struct{}
 
 // WithOpenAISelectionCandidateConstraint limits one scheduler request to
 // another account at the original priority and actual model, excluding the
-// account that produced the original response. An optional candidate filter
+// account that produced the original response. originalPriority is the
+// original account's effective priority in groupID; candidates are compared
+// by their effective priority in the same group. An optional candidate filter
 // can further restrict accounts before and after slot acquisition.
-func WithOpenAISelectionCandidateConstraint(ctx context.Context, originalPriority int, actualModel string, excludedAccountID int64, candidateFilter ...func(*Account) bool) context.Context {
+func WithOpenAISelectionCandidateConstraint(ctx context.Context, originalPriority int, groupID int64, actualModel string, excludedAccountID int64, candidateFilter ...func(*Account) bool) context.Context {
 	constraint := openAIRequestCandidateConstraint{
-		originalPriority: originalPriority, actualModel: strings.TrimSpace(actualModel), excludedAccountID: excludedAccountID,
+		originalPriority: originalPriority, groupID: groupID, actualModel: strings.TrimSpace(actualModel), excludedAccountID: excludedAccountID,
 	}
 	if len(candidateFilter) > 0 {
 		constraint.candidateFilter = candidateFilter[0]
@@ -92,7 +95,7 @@ func requestCandidateConstraintFailure(req OpenAIAccountScheduleRequest, account
 		return ""
 	}
 	if account == nil || constraint.actualModel == "" || constraint.excludedAccountID <= 0 ||
-		account.ID == constraint.excludedAccountID || account.Priority != constraint.originalPriority ||
+		account.ID == constraint.excludedAccountID || account.PriorityIn(constraint.groupID) != constraint.originalPriority ||
 		OpenAIAttemptModel(account, req.RequestedModel) != constraint.actualModel {
 		return "request_candidate_constraint"
 	}

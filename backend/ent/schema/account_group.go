@@ -30,8 +30,13 @@ func (AccountGroup) Fields() []ent.Field {
 	return []ent.Field{
 		field.Int64("account_id"),
 		field.Int64("group_id"),
+		// Deprecated: legacy column; per-group priority uses priority_override.
 		field.Int("priority").
 			Default(50),
+		// Per-group scheduling priority; nil inherits accounts.priority.
+		field.Int("priority_override").
+			Optional().
+			Nillable(),
 		field.Bool("pinned").
 			Default(false),
 		field.Time("created_at").
