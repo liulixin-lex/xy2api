@@ -105,7 +105,7 @@ docker buildx build --platform linux/arm64 -t xy2api:local-arm64 --load .
 | `GOPROXY` | `https://goproxy.cn,direct` | Go 模块代理，不需要时可改为 `https://proxy.golang.org,direct` |
 | `GOSUMDB` | `sum.golang.google.cn` | 可改为 `sum.golang.org` |
 | `NPM_CONFIG_REGISTRY` | 空（使用 npm 默认源） | npm 镜像源 |
-| `NODE_IMAGE` / `GOLANG_IMAGE` / `ALPINE_IMAGE` / `POSTGRES_IMAGE` | `node:24-alpine` / `golang:1.27.3-alpine` / `alpine:3.21` / `postgres:18-alpine` | 各阶段基础镜像；`POSTGRES_IMAGE` 决定镜像内 `pg_dump` 的版本，应与数据库主版本一致 |
+| `NODE_IMAGE` / `GOLANG_IMAGE` / `ALPINE_IMAGE` / `POSTGRES_IMAGE` | `node:24-alpine` / `golang:1.27.5-alpine` / `alpine:3.21` / `postgres:18-alpine` | 各阶段基础镜像；`POSTGRES_IMAGE` 决定镜像内 `pg_dump` 的版本，应与数据库主版本一致 |
 
 例如 `docker build --build-arg GOPROXY=https://proxy.golang.org,direct --build-arg GOSUMDB=sum.golang.org -t xy2api:local .`。
 

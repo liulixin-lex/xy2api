@@ -6,7 +6,7 @@
 
 | 工具 | 版本 | 用途 |
 |---|---|---|
-| Go | 与 `backend/go.mod` 的 `go` 指令一致（当前 1.27.4） | 后端。CI 用 `go-version-file: backend/go.mod` 取版本 |
+| Go | 与 `backend/go.mod` 的 `go` 指令一致（当前 1.27.5） | 后端。CI 用 `go-version-file: backend/go.mod` 取版本 |
 | Node.js | 24 | 前端。CI 与 `Dockerfile` 都使用 Node 24 |
 | pnpm | 9（`frontend/package.json` 的 `packageManager`，当前 9.15.9） | 前端包管理。不要用 npm 或 yarn；pnpm 10 及以后的版本会忽略 `package.json` 中的 `pnpm.overrides`，生成的锁文件无法通过 CI |
 | PostgreSQL | 15 及以上 | 运行后端。CI 使用 18 |

@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 - 管理员可为 V1 渠道监控生成正常与降级状态样本，样本同步显示在渠道状态页并计入历史统计。
+- 改用 Go 1.27.5 构建二进制与镜像，并升级依赖 `golang.org/x/net` 到 v0.64.0（随之升级 `golang.org/x/crypto` 到 v0.60.0），修复标准库 `net/http` 与 `golang.org/x/net` 中已公开的安全漏洞（[GO-2026-7051](https://pkg.go.dev/vuln/GO-2026-7051)、[GO-2026-7052](https://pkg.go.dev/vuln/GO-2026-7052)）；从源码构建需要 Go 1.27.5。Go 1.27.5 调整了 TLS 默认密钥交换顺序；`go.mod` 用 `godebug tlsdemote256ecc=0` 保留原顺序，发往上游的 TLS 握手不变。
 
 ## [0.7.3] - 2026-12-09
 
