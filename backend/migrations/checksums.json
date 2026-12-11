@@ -376,6 +376,7 @@
     "329_usage_opaque_state.sql": "ac15105276b4233d365065b232e7f2b977131a8bcd128be908565498b29a3ce6",
     "330_channel_monitor_virtual_mode.sql": "b4e38ebf24c43ed3392a8c5acb5736bcfd153f55358d21672c868b060c17b35b",
     "331_channel_monitor_virtual_degraded_range.sql": "058bf407beefdc9363f5e6e509ee5bc020fbc5826682b5ab5ffcb72cfbd8d202",
-    "332_account_group_priority_override.sql": "c5568aaecdecc4643507d3e58c303756ac5f1d59b49abe281925ea045073d75b"
+    "332_account_group_priority_override.sql": "c5568aaecdecc4643507d3e58c303756ac5f1d59b49abe281925ea045073d75b",
+    "333_drop_accounts_extra_gin_index_notx.sql": "dacb009b7181997ec61ef0721d07d5da5f4921a1ea59b95d365c6c7c3b5a2a94"
   }
 }
