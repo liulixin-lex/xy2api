@@ -14,7 +14,7 @@ import (
 
 func TestCatalogKeysAreWellFormed(t *testing.T) {
 	keys := Keys()
-	require.Len(t, keys, 560)
+	require.Len(t, keys, 561)
 	require.True(t, sort.StringsAreSorted(keys))
 	seen := map[string]bool{}
 	for _, key := range keys {
@@ -109,7 +109,7 @@ func TestCatalogMatchesApprovedTable(t *testing.T) {
 	raw, err := os.ReadFile("testdata/pra_catalog.json")
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal(raw, &rows))
-	require.Len(t, rows, 560)
+	require.Len(t, rows, 561)
 	keys := []string{}
 	used := map[FieldRule]bool{}
 	for _, row := range rows {
@@ -174,4 +174,11 @@ func TestCatalogResilienceUsesOpsView(t *testing.T) {
 		require.Equal(t, LevelView, entry.Level, path)
 		require.Empty(t, entry.AnyOf, path)
 	}
+}
+
+func TestMonitorErrorSimulationRequiresChannelManage(t *testing.T) {
+	entry, ok := Lookup("POST /channel-monitors/:id/simulations/error-session")
+	require.True(t, ok)
+	require.NotEmpty(t, Decide(entry, ok, Permissions{Modules: map[Module]Level{ModuleChannels: LevelView}}).Reason)
+	require.Empty(t, Decide(entry, ok, Permissions{Modules: map[Module]Level{ModuleChannels: LevelManage}}).Reason)
 }

@@ -99,10 +99,10 @@ describe('MonitorRow (round 17; round 18 「B」): one row in its provider’s p
     expect(mountRow({}, null).get('[data-testid="monitor-availability"]').classes()).toContain('is-none')
   })
 
-  it('keeps the last measured ping when a healthy generated sample has no ping value', () => {
+  it('renders the bounded ping supplied by the API for a generated sample', () => {
     const wrapper = mountRow({
       primary_status: 'operational',
-      primary_ping_latency_ms: null,
+      primary_ping_latency_ms: 29,
       timeline: [
         { status: 'operational', latency_ms: 1200, ping_latency_ms: null, checked_at: '2026-12-10T12:05:00Z' },
         { status: 'operational', latency_ms: 1400, ping_latency_ms: 29, checked_at: '2026-12-10T12:00:00Z' },
@@ -110,6 +110,22 @@ describe('MonitorRow (round 17; round 18 「B」): one row in its provider’s p
     })
 
     expect(wrapper.get('[data-testid="monitor-ping"]').text()).toBe('29ms')
+  })
+
+  it('keeps an actual endpoint ping even when the model request fails', () => {
+    for (const primary_status of ['failed', 'error'] as const) {
+      const wrapper = mountRow({ primary_status, primary_ping_latency_ms: 29 })
+      expect(wrapper.get('[data-testid="monitor-ping"]').text()).toBe('29ms')
+    }
+  })
+
+  it('honours an empty API ping without resurrecting an old timeline value', () => {
+    const wrapper = mountRow({
+      primary_status: 'operational',
+      primary_ping_latency_ms: null,
+      timeline: [{ status: 'operational', latency_ms: 1400, ping_latency_ms: 29, checked_at: '2026-12-01T12:00:00Z' }],
+    })
+    expect(wrapper.get('[data-testid="monitor-ping"]').text()).toBe('monitorCommon.latencyEmpty')
   })
 
   it('leaves ping empty when the latest probe failed', () => {

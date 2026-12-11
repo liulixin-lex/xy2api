@@ -37,6 +37,9 @@ type ChannelMonitorRepository interface {
 
 	// 历史记录
 	ListHistory(ctx context.Context, monitorID int64, model string, limit int) ([]*ChannelMonitorHistoryEntry, error)
+	// RecentMeasuredPing returns an actual endpoint measurement within ten minutes of at.
+	// Generated samples are excluded so copying a value never extends its lifetime.
+	RecentMeasuredPing(ctx context.Context, monitorID int64, model string, at time.Time) (*int, error)
 
 	// 用户视图聚合
 	ListLatestPerModel(ctx context.Context, monitorID int64) ([]*ChannelMonitorLatest, error)
@@ -180,6 +183,11 @@ func (s *ChannelMonitorService) GenerateDegradedSimulation(ctx context.Context, 
 	return s.generateSimulation(ctx, id, MonitorStatusDegraded, 10000, 20000, 1)
 }
 
+// GenerateErrorSimulation writes one administrator-generated error to V1 history.
+func (s *ChannelMonitorService) GenerateErrorSimulation(ctx context.Context, id int64) ([]*CheckResult, error) {
+	return s.generateSimulation(ctx, id, MonitorStatusError, 0, 0, 1)
+}
+
 func (s *ChannelMonitorService) generateSimulation(ctx context.Context, id int64, status string, minLatency, maxLatency, count int) ([]*CheckResult, error) {
 	monitor, err := s.repo.GetByID(ctx, id)
 	if err != nil {
@@ -192,7 +200,15 @@ func (s *ChannelMonitorService) generateSimulation(ctx context.Context, id int64
 		return nil, ErrChannelMonitorMissingPrimaryModel
 	}
 
-	checkedAt := time.Now().UTC()
+	// Keep the last sample at now so a following manual action is always newer.
+	checkedAt := time.Now().UTC().Add(-time.Duration(count-1) * time.Millisecond)
+	var ping *int
+	if status != MonitorStatusError {
+		ping, err = s.repo.RecentMeasuredPing(ctx, id, monitor.PrimaryModel, checkedAt)
+		if err != nil {
+			return nil, fmt.Errorf("load simulation ping: %w", err)
+		}
+	}
 	results := make([]*CheckResult, 0, count)
 	rows := make([]*ChannelMonitorHistoryRow, 0, count)
 	for i := 0; i < count; i++ {
@@ -205,14 +221,19 @@ func (s *ChannelMonitorService) generateSimulation(ctx context.Context, id int64
 			Message:   "Generated simulation sample",
 			CheckedAt: at,
 		}
+		result.PingLatencyMs = ping
+		if status == MonitorStatusError {
+			result.LatencyMs = nil
+		}
 		results = append(results, result)
 		rows = append(rows, &ChannelMonitorHistoryRow{
-			MonitorID: id,
-			Model:     monitor.PrimaryModel,
-			Status:    status,
-			LatencyMs: &latency,
-			Message:   result.Message,
-			CheckedAt: at,
+			MonitorID:     id,
+			Model:         monitor.PrimaryModel,
+			Status:        status,
+			LatencyMs:     result.LatencyMs,
+			PingLatencyMs: result.PingLatencyMs,
+			Message:       result.Message,
+			CheckedAt:     at,
 		})
 	}
 	if err := s.repo.InsertHistoryBatch(ctx, rows); err != nil {
@@ -842,12 +863,21 @@ func (s *ChannelMonitorService) runQuotaOnlyCheck(ctx context.Context, m *Channe
 func (s *ChannelMonitorService) runVirtualCheck(ctx context.Context, m *ChannelMonitor, checkedAt time.Time) ([]*CheckResult, error) {
 	latency := m.VirtualLatencyMinMs + rand.Intn(m.VirtualLatencyMaxMs-m.VirtualLatencyMinMs+1)
 	status, message := s.nextVirtualStatus(m)
+	var ping *int
+	if status != MonitorStatusError {
+		var err error
+		ping, err = s.repo.RecentMeasuredPing(ctx, m.ID, m.PrimaryModel, checkedAt)
+		if err != nil {
+			return nil, fmt.Errorf("load virtual monitor ping: %w", err)
+		}
+	}
 	results := []*CheckResult{{
-		Model:     m.PrimaryModel,
-		Status:    status,
-		LatencyMs: &latency,
-		Message:   message,
-		CheckedAt: checkedAt,
+		Model:         m.PrimaryModel,
+		Status:        status,
+		LatencyMs:     &latency,
+		PingLatencyMs: ping,
+		Message:       message,
+		CheckedAt:     checkedAt,
 	}}
 	persistCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), monitorPersistTimeout)
 	defer cancel()

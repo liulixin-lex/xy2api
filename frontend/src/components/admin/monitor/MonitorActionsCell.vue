@@ -38,6 +38,18 @@
       <Icon :name="degradedGenerating ? 'refresh' : 'exclamationTriangle'" size="sm" :class="degradedGenerating ? 'animate-spin' : ''" />
       <span class="sr-only">{{ degradedGenerating ? t('admin.channelMonitor.simulationGenerating') : t('admin.channelMonitor.simulationDegraded') }}</span>
     </button>
+    <button
+      v-if="showSimulationActions"
+      type="button"
+      class="ld-op"
+      :disabled="simulationRunning"
+      v-tip="t('admin.channelMonitor.simulationError')"
+      data-testid="monitor-sim-error"
+      @click.stop="$emit('generate-error', row)"
+    >
+      <Icon :name="errorGenerating ? 'refresh' : 'xCircle'" size="sm" :class="errorGenerating ? 'animate-spin' : ''" />
+      <span class="sr-only">{{ errorGenerating ? t('admin.channelMonitor.simulationGenerating') : t('admin.channelMonitor.simulationError') }}</span>
+    </button>
     <button type="button" class="ld-op" v-tip="t('common.edit')" data-testid="monitor-edit" @click.stop="$emit('edit', row)">
       <Icon name="edit" size="sm" />
       <span class="sr-only">{{ t('common.edit') }}</span>
@@ -87,11 +99,13 @@ const props = withDefaults(defineProps<{
   simulationRunning?: boolean
   normalGenerating?: boolean
   degradedGenerating?: boolean
+  errorGenerating?: boolean
 }>(), {
   showSimulationActions: false,
   simulationRunning: false,
   normalGenerating: false,
   degradedGenerating: false,
+  errorGenerating: false,
 })
 
 const emit = defineEmits<{
@@ -99,6 +113,7 @@ const emit = defineEmits<{
   (e: 'duplicate', row: ChannelMonitor): void
   (e: 'generate-normal', row: ChannelMonitor): void
   (e: 'generate-degraded', row: ChannelMonitor): void
+  (e: 'generate-error', row: ChannelMonitor): void
   (e: 'edit', row: ChannelMonitor): void
   (e: 'delete', row: ChannelMonitor): void
 }>()

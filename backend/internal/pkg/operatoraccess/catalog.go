@@ -270,6 +270,7 @@ var catalog = map[string]Entry{
 	"POST /channel-monitors/:id/run":                                           {Kind: KindModule, Module: "channels", Level: LevelManage, Redact: []Redaction{"monitor_message"}},
 	"POST /channel-monitors/:id/simulations/normal-batch":                      {Kind: KindModule, Module: "channels", Level: LevelManage},
 	"POST /channel-monitors/:id/simulations/degraded-session":                  {Kind: KindModule, Module: "channels", Level: LevelManage},
+	"POST /channel-monitors/:id/simulations/error-session":                     {Kind: KindModule, Module: "channels", Level: LevelManage},
 	"GET /channels":                                                            {Kind: KindModule, Module: "channels", Level: LevelView},
 	"POST /channels":                                                           {Kind: KindModule, Module: "channels", Level: LevelManage, Fields: "channel_create"},
 	"DELETE /channels/:id":                                                     {Kind: KindModule, Module: "channels", Level: LevelManage, Flags: []Flag{"users.balance_adjust"}},

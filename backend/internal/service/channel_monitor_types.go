@@ -168,7 +168,7 @@ type UserMonitorView struct {
 	PrimaryModel         string
 	PrimaryStatus        string
 	PrimaryLatencyMs     *int
-	PrimaryPingLatencyMs *int    // 主模型最近一次有效 ping 延迟
+	PrimaryPingLatencyMs *int    // 主模型当前 PING，生成记录可复用近期实测值
 	Availability7d       float64 // 0-100
 	AvgLatency7dMs       *int
 	AvgLatency15dMs      *int

@@ -2329,6 +2329,20 @@
  },
  {
   "method": "POST",
+  "path": "/channel-monitors/:id/simulations/error-session",
+  "group": "admin",
+  "reg": "registerChannelMonitorRoutes",
+  "module": "channels",
+  "level": "manage",
+  "any_of": [],
+  "flags": [],
+  "target": null,
+  "fields": null,
+  "redact": [],
+  "ws": false
+ },
+ {
+  "method": "POST",
   "path": "/channel-monitors/:id/simulations/normal-batch",
   "group": "admin",
   "reg": "registerChannelMonitorRoutes",

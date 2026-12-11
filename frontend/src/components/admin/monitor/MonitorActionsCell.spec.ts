@@ -114,15 +114,18 @@ describe('MonitorActionsCell simulation actions', () => {
       'monitor-run',
       'monitor-sim-normal',
       'monitor-sim-degraded',
+      'monitor-sim-error',
       'monitor-edit',
       'monitor-more',
     ])
     await wrapper.get('[data-testid="monitor-sim-normal"]').trigger('click')
     expect(wrapper.emitted('generate-normal')).toEqual([[row]])
+    await wrapper.get('[data-testid="monitor-sim-error"]').trigger('click')
+    expect(wrapper.emitted('generate-error')).toEqual([[row]])
     wrapper.unmount()
   })
 
-  it('disables both simulation actions while a generation is active', async () => {
+  it('disables all simulation actions while a generation is active', async () => {
     const wrapper = mount(MonitorActionsCell, {
       props: {
         row: makeMonitor(),
@@ -138,6 +141,7 @@ describe('MonitorActionsCell simulation actions', () => {
 
     expect(wrapper.get('[data-testid="monitor-sim-normal"]').attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-testid="monitor-sim-degraded"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="monitor-sim-error"]').attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-testid="monitor-sim-degraded"] .sr-only').text()).toContain('admin.channelMonitor.simulationGenerating')
     wrapper.unmount()
   })

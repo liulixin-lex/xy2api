@@ -93,17 +93,12 @@ function formatRate(rate: number): string {
 
 const band = computed(() => monitorBand(props.displayStatus))
 const group = computed(() => rowGroup(props.item))
-const pingLatencyMs = computed(() => {
-  if (props.item.primary_status === 'failed' || props.item.primary_status === 'error') return null
-  if (props.item.primary_ping_latency_ms != null) return props.item.primary_ping_latency_ms
-  return props.item.timeline.find(point => point.ping_latency_ms != null)?.ping_latency_ms ?? null
-})
 
 const figures = computed(() =>
   monitorFigures({
     availabilityValue: props.availabilityValue,
     latencyMs: props.responseLatencyMs,
-    pingMs: pingLatencyMs.value,
+    pingMs: props.item.primary_ping_latency_ms,
     labels: { availability: t('channelStatus.columns.availability'), response: t('channelStatus.columns.response'), ping: t('channelStatus.columns.ping') },
     empty: t('monitorCommon.latencyEmpty'),
     formatLatency,

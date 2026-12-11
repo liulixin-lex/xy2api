@@ -12,6 +12,7 @@ const {
   duplicateMonitor,
   generateNormalSimulation,
   generateDegradedSimulation,
+  generateErrorSimulation,
   showSuccess,
   showError,
 } = vi.hoisted(() => ({
@@ -20,6 +21,7 @@ const {
   duplicateMonitor: vi.fn(),
   generateNormalSimulation: vi.fn(),
   generateDegradedSimulation: vi.fn(),
+  generateErrorSimulation: vi.fn(),
   showSuccess: vi.fn(),
   showError: vi.fn(),
 }))
@@ -44,6 +46,7 @@ vi.mock('@/api/admin', () => ({
       runNow: vi.fn(),
       generateNormalSimulation,
       generateDegradedSimulation,
+      generateErrorSimulation,
       del: vi.fn(),
     },
   },
@@ -145,7 +148,7 @@ function mountView() {
 describe('ChannelMonitorView duplicate action', () => {
   beforeEach(() => {
     localStorage.clear()
-    for (const fn of [listMonitors, updateMonitor, duplicateMonitor, generateNormalSimulation, generateDegradedSimulation, showSuccess, showError]) fn.mockReset()
+    for (const fn of [listMonitors, updateMonitor, duplicateMonitor, generateNormalSimulation, generateDegradedSimulation, generateErrorSimulation, showSuccess, showError]) fn.mockReset()
     listMonitors.mockResolvedValue({
       items: [monitor],
       total: 1,
@@ -156,6 +159,7 @@ describe('ChannelMonitorView duplicate action', () => {
     duplicateMonitor.mockResolvedValue(makeMonitor({ id: 43, name: 'primary (Copy)', enabled: false }))
     generateNormalSimulation.mockResolvedValue({ count: 20, results: [] })
     generateDegradedSimulation.mockResolvedValue({ count: 1, results: [] })
+    generateErrorSimulation.mockResolvedValue({ count: 1, results: [] })
   })
 
   it('duplicates the selected monitor, reports success, and refreshes the list', async () => {
@@ -269,6 +273,39 @@ describe('ChannelMonitorView duplicate action', () => {
     expect(generateDegradedSimulation).toHaveBeenCalledWith(42)
     expect(showSuccess).toHaveBeenCalledWith('admin.channelMonitor.simulationDegradedSuccess')
     expect(listMonitors.mock.calls.length).toBeGreaterThan(1)
+    wrapper.unmount()
+  })
+
+  it('generates an error record with loading state and refreshes the list', async () => {
+    let finish!: (value: { count: number; results: never[] }) => void
+    generateErrorSimulation.mockImplementation(() => new Promise(resolve => { finish = resolve }))
+    const wrapper = mountView()
+    await flushPromises()
+    const cell = wrapper.findComponent(MonitorActionsCell)
+    cell.vm.$emit('generate-error', monitor)
+    await flushPromises()
+    expect(generateErrorSimulation).toHaveBeenCalledWith(42)
+    expect(cell.props('errorGenerating')).toBe(true)
+    expect(cell.props('simulationRunning')).toBe(true)
+    cell.vm.$emit('generate-error', monitor)
+    await flushPromises()
+    expect(generateErrorSimulation).toHaveBeenCalledTimes(1)
+    finish({ count: 1, results: [] })
+    await flushPromises()
+    expect(showSuccess).toHaveBeenCalledWith('admin.channelMonitor.simulationErrorSuccess')
+    expect(listMonitors.mock.calls.length).toBeGreaterThan(1)
+    expect(cell.props('errorGenerating')).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('reports error generation failures and clears its loading state', async () => {
+    generateErrorSimulation.mockRejectedValue(new Error('generation failed'))
+    const wrapper = mountView()
+    await flushPromises()
+    wrapper.findComponent(MonitorActionsCell).vm.$emit('generate-error', monitor)
+    await flushPromises()
+    expect(showError).toHaveBeenCalled()
+    expect(wrapper.findComponent(MonitorActionsCell).props('errorGenerating')).toBe(false)
     wrapper.unmount()
   })
 
