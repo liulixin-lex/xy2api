@@ -1347,7 +1347,7 @@ func (r *accountRepository) ListWithFilters(ctx context.Context, params paginati
 	accountsQuery := q.
 		Offset(params.Offset()).
 		Limit(params.Limit())
-	for _, order := range accountListOrder(params) {
+	for _, order := range accountListOrder(params, groupID) {
 		accountsQuery = accountsQuery.Order(order)
 	}
 
@@ -1413,9 +1413,17 @@ func (r *accountRepository) ListOpsAccountsForStats(ctx context.Context, platfor
 	return r.accountsToService(ctx, accounts)
 }
 
-func accountListOrder(params pagination.PaginationParams) []func(*entsql.Selector) {
+// accountListOrder 返回账号列表的排序；groupID 为列表筛选的分组（0 不筛、负数为“未分配分组”）。
+func accountListOrder(params pagination.PaginationParams, groupID int64) []func(*entsql.Selector) {
 	sortBy := strings.ToLower(strings.TrimSpace(params.SortBy))
 	sortOrder := params.NormalizedSortOrder(pagination.SortOrderAsc)
+	if sortBy == "group_priority" {
+		if groupID > 0 {
+			return accountListGroupPriorityOrder(groupID, sortOrder == pagination.SortOrderDesc)
+		}
+		// 没有具体分组时没有分组优先级可言，回落为按默认优先级排序。
+		sortBy = "priority"
+	}
 	if sortBy == "upstream_billing_rate" {
 		direction := "ASC"
 		tieOrder := entsql.Asc
@@ -3903,6 +3911,26 @@ func accountGroupEffectivePriorityOrder() dbaccountgroup.OrderOption {
 		s.OrderExpr(entsql.Expr("COALESCE(" + s.C(dbaccountgroup.FieldPriorityOverride) + ", " + accounts.C(dbaccount.FieldPriority) + ")"))
 		s.OrderBy(s.C(dbaccountgroup.FieldAccountID))
 	}
+}
+
+// accountListGroupPriorityOrder 按账号在 groupID 内的有效优先级排序：
+// COALESCE(account_groups.priority_override, accounts.priority), accounts.id。
+// LEFT JOIN 该分组的成员行（主键 account_id+group_id，最多一行，不会放大结果）；
+// 两张表都有 priority/created_at，列名必须带表前缀。覆盖值全为 NULL 时与按 priority 排序一致。
+func accountListGroupPriorityOrder(groupID int64, desc bool) []func(*entsql.Selector) {
+	direction, tieOrder := "ASC", entsql.Asc
+	if desc {
+		direction, tieOrder = "DESC", entsql.Desc
+	}
+	return []func(*entsql.Selector){func(s *entsql.Selector) {
+		memberships := entsql.Dialect(s.Dialect()).Table(dbaccountgroup.Table).As("ag_list_sort")
+		s.LeftJoin(memberships).OnP(entsql.And(
+			entsql.ColumnsEQ(memberships.C(dbaccountgroup.FieldAccountID), s.C(dbaccount.FieldID)),
+			entsql.EQ(memberships.C(dbaccountgroup.FieldGroupID), groupID),
+		))
+		s.OrderExpr(entsql.Expr("COALESCE(" + memberships.C(dbaccountgroup.FieldPriorityOverride) + ", " + s.C(dbaccount.FieldPriority) + ") " + direction))
+		s.OrderBy(tieOrder(s.C(dbaccount.FieldID)))
+	}}
 }
 
 func (r *accountRepository) accountsToService(ctx context.Context, accounts []*dbent.Account) ([]service.Account, error) {

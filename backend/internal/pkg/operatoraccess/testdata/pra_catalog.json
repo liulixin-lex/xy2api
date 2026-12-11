@@ -376,6 +376,22 @@
   "ws": false
  },
  {
+  "method": "PUT",
+  "path": "/accounts/:id/group-priority",
+  "group": "admin",
+  "reg": "registerAccountRoutes",
+  "module": "accounts",
+  "level": "manage",
+  "any_of": [],
+  "flags": [],
+  "target": null,
+  "fields": null,
+  "redact": [
+   "account"
+  ],
+  "ws": false
+ },
+ {
   "method": "GET",
   "path": "/accounts/:id/iq-check",
   "group": "admin",

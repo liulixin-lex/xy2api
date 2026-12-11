@@ -1325,7 +1325,11 @@ export interface Account {
   load_factor?: number | null
   current_concurrency?: number // Real-time concurrency count from Redis
   current_group_concurrency?: number | null // 列表筛选具体分组时，该分组占用的并发
-  priority: number
+  priority: number // 默认优先级（未设置分组覆盖值的分组都用它）
+  /** 列表筛选具体分组时：账号在该分组里的有效优先级（覆盖值，没有时为默认优先级）；不筛分组时没有。 */
+  current_group_priority?: number | null
+  /** 列表筛选具体分组时：该分组设置了覆盖值（false 时后端省略此字段）。 */
+  current_group_priority_overridden?: boolean
   rate_multiplier?: number // Account billing multiplier (>=0, 0 means free)
   status: 'active' | 'inactive' | 'error'
   error_message: string | null

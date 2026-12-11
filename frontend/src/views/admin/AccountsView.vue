@@ -274,9 +274,32 @@
               <AccountStreamOnlyBadge v-if="row.capability_learned?.length" :account="row" @cleared="mergeAccount($event as Account)" />
               <CellEmpty v-else />
             </template>
+            <template #header-priority="{ column }">
+              <!-- The account's default priority: the one every group without an override of its own uses. -->
+              <span class="acol-head" v-tip="t('admin.accounts.columns.priorityTip')" data-test="priority-head">{{ column.label }}</span>
+            </template>
             <template #cell-priority="{ row }">
               <div class="acell acell--row">
-                <AccountPriorityCell :account="row" :save="prioritySaver(row)" @error="(message: string) => appStore.showError(message)" />
+                <AccountPriorityCell :account="row" :save="prioritySaver(row)" :disabled="!canManage" @error="(message: string) => appStore.showError(message)" />
+              </div>
+            </template>
+            <template #header-group_priority="{ column }">
+              <span class="acol-head" v-tip="t('admin.accounts.groupPriority.hint')" data-test="group-priority-head">{{ column.label }}</span>
+            </template>
+            <template #cell-group_priority="{ row }">
+              <!-- Keyed by the group too: another group's filter mounts a new cell, and the old one sends its pending
+                   change, on unmount, to the group it was made for (its saver is bound to it). Shown only once the rows
+                   are that group's (groupPriorityReady): until the new page lands they carry the previous group's values. -->
+              <div class="acell acell--row">
+                <AccountGroupPriorityCell
+                  v-if="groupPriorityReady && priorityGroupId !== null"
+                  :key="`${row.id}:${priorityGroupId}`"
+                  :account="row"
+                  :save="groupPrioritySaver(row, priorityGroupId)"
+                  :disabled="!canManage"
+                  @error="(message: string) => appStore.showError(message)"
+                />
+                <CellEmpty v-else />
               </div>
             </template>
             <template #cell-usage="{ row }">
@@ -521,7 +544,8 @@ import AccountStatusStrip from '@/components/admin/account/table/AccountStatusSt
 import AccountBarChips, { type BarChip } from '@/components/desk/AccountBarChips.vue'
 import { FIELD, useAccountFilterOptions, type ToolbarFilterKey, type ToolbarFilters } from '@/components/admin/account/table/accountFilterOptions'
 import { useAccountStatusCounts } from '@/components/admin/account/table/useAccountStatusCounts'
-import { accountMatchesFilters, type AccountListFilters } from '@/components/admin/account/table/accountFilters'
+import { UNGROUPED_GROUP_FILTER, accountMatchesFilters, type AccountListFilters } from '@/components/admin/account/table/accountFilters'
+import type { AccountGroupPriorityBody } from '@/api/admin/accounts'
 import { orderGroups } from '@/components/admin/account/table/accountGroups'
 import { accountRowPatch } from '@/components/admin/account/table/accountRow'
 import { accountPrivacy, accountPlan, planExpiresOn } from '@/components/admin/account/table/accountPlan'
@@ -532,6 +556,7 @@ import { ROW_BEAT_MS, useAccountsLiveTable, type LiveAccount } from '@/component
 import { sameValue } from '@/composables/useLiveTable'
 import AccountCapacityCell from '@/components/account/AccountCapacityCell.vue'
 import AccountPriorityCell from '@/components/account/AccountPriorityCell.vue'
+import AccountGroupPriorityCell from '@/components/account/AccountGroupPriorityCell.vue'
 import AccountUsageCell from '@/components/account/AccountUsageCell.vue'
 import UpstreamBalanceCell from '@/components/account/UpstreamBalanceCell.vue'
 import UpstreamBillingRateCell from '@/components/account/UpstreamBillingRateCell.vue'
@@ -715,12 +740,15 @@ const isColumnVisible = columnVisibility.isVisible
 // Sorting (kept from before: last use, newest first, unless a sort was chosen)
 const ACCOUNT_SORT_STORAGE_KEY = 'account-table-sort-v2'
 type SortOrder = 'asc' | 'desc'
-const SORTABLE_KEYS = new Set(['id', 'name', 'status', 'schedulable', 'priority', 'rate_multiplier', 'upstream_billing_rate', 'last_used_at', 'created_at', 'expires_at'])
+const SORTABLE_KEYS = new Set(['id', 'name', 'status', 'schedulable', 'priority', 'group_priority', 'rate_multiplier', 'upstream_billing_rate', 'last_used_at', 'created_at', 'expires_at'])
+/** The group priority sort means something only with a concrete group filter, which a page load never starts with. */
+const UNRESTORED_SORT_KEYS = new Set(['group_priority'])
+const DEFAULT_SORT: { sort_by: string; sort_order: SortOrder } = { sort_by: 'last_used_at', sort_order: 'desc' }
 const loadInitialSort = (): { sort_by: string; sort_order: SortOrder } => {
-  const fallback = { sort_by: 'last_used_at', sort_order: 'desc' as SortOrder }
+  const fallback = { ...DEFAULT_SORT }
   try {
     const parsed = JSON.parse(localStorage.getItem(ACCOUNT_SORT_STORAGE_KEY) ?? 'null') as { key?: string; order?: string } | null
-    if (!parsed || typeof parsed.key !== 'string' || !SORTABLE_KEYS.has(parsed.key)) return fallback
+    if (!parsed || typeof parsed.key !== 'string' || !SORTABLE_KEYS.has(parsed.key) || UNRESTORED_SORT_KEYS.has(parsed.key)) return fallback
     return { sort_by: parsed.key, sort_order: parsed.order === 'desc' ? 'desc' : 'asc' }
   } catch {
     return fallback
@@ -737,6 +765,34 @@ const pagination = reactive({ page: 1, page_size: getPersistedPageSize() })
 const listFilters = (): AccountListFilters => ({ ...filters, search: search.value.trim() })
 /** Round 20: the same, kept while the filters stay (the live table asks it once for every row it applies). */
 const rowFilters = computed(listFilters)
+/**
+ * The group the list is filtered to when it is a concrete group (not "all", not "ungrouped"): the group priority
+ * column's group, or null when there is no such column.
+ */
+const concreteGroupId = (group: string | undefined): number | null => {
+  if (!group || group === UNGROUPED_GROUP_FILTER) return null
+  const id = Number(group)
+  return Number.isSafeInteger(id) && id > 0 ? id : null
+}
+const priorityGroupId = computed<number | null>(() => concreteGroupId(filters.group))
+/**
+ * The concrete group the rows on screen were loaded with. The filter moves at once, the rows only when the next page
+ * lands (or never, when that load fails): until then they still carry the previous group's current_group_priority, so
+ * the group priority cell shows (and edits) nothing until the rows are the filter's group's.
+ */
+const shownGroupId = ref<number | null>(null)
+const groupPriorityReady = computed(() => priorityGroupId.value !== null && shownGroupId.value === priorityGroupId.value)
+// The group priority sort is one group's: another group, or none, goes back to the default sort. Synchronous, so the
+// load the filter change starts (applyFilters assigns the filters, then loads at once) already asks with it.
+watch(
+  () => filters.group,
+  (next, previous) => {
+    if (next === previous || sortState.sort_by !== 'group_priority') return
+    sortState.sort_by = DEFAULT_SORT.sort_by
+    sortState.sort_order = DEFAULT_SORT.sort_order
+  },
+  { flush: 'sync' }
+)
 
 const qualityMeta = ref<{ global_enabled: boolean; stale: boolean } | null>(null)
 /** Round 19: what the groups cells read of the flags: one boolean, so a beat with the same flags re-renders no row. */
@@ -786,7 +842,10 @@ const live = useAccountsLiveTable({
   onQualityMeta: (meta) => {
     if (!sameValue(qualityMeta.value, meta)) qualityMeta.value = meta
   },
-  onPageShown: (page) => Object.assign(shownPage, { page: page.page, page_size: page.pageSize }),
+  onPageShown: (page, shownFilters) => {
+    Object.assign(shownPage, { page: page.page, page_size: page.pageSize })
+    shownGroupId.value = concreteGroupId(shownFilters.group)
+  },
   onSynced: (at) => {
     syncedAt.value = at
   },
@@ -963,7 +1022,7 @@ const schedulableHead = computed(() => t('admin.accounts.columns.schedulableShor
  * cap (accountColumns.ts): the name (wrapping at "-", "_", ".", "/" and spaces), the status (its reason on its second
  * line when it fits the cap, else in its tip), the groups (whole pills, two rows at most) and the notes.
  */
-const ALIGN: Record<string, 'right'> = { capacity: 'right', upstream_billing_rate: 'right', today_stats: 'right', priority: 'right', rate_multiplier: 'right', upstream_balance: 'right', actions: 'right' }
+const ALIGN: Record<string, 'right'> = { capacity: 'right', upstream_billing_rate: 'right', today_stats: 'right', priority: 'right', group_priority: 'right', rate_multiplier: 'right', upstream_balance: 'right', actions: 'right' }
 const WRAP: Record<string, number> = { name: NAME_WRAP, status: STATUS_WRAP, groups: GROUPS_WRAP, notes: 200 }
 const allColumns = computed(() => [
   { key: 'select', label: '', sortable: false },
@@ -985,6 +1044,8 @@ const allColumns = computed(() => [
   { key: 'compact', label: t('admin.accounts.columns.compact'), sortable: false },
   { key: 'capability', label: t('admin.accounts.columns.capability'), sortable: false },
   { key: 'priority', label: t('admin.accounts.columns.priority'), sortable: true },
+  // Only with a concrete group filter: the account's priority in that group (its override, or the default).
+  ...(priorityGroupId.value !== null ? [{ key: 'group_priority', label: t('admin.accounts.columns.groupPriority'), sortable: true }] : []),
   { key: 'usage', label: t('admin.accounts.columns.usageWindows'), sortable: false },
   { key: 'proxy', label: t('admin.accounts.columns.proxy'), sortable: false },
   { key: 'proxy_expires', label: t('admin.accounts.columns.proxyExpires'), sortable: false },
@@ -1018,7 +1079,8 @@ const cols = computed(() => {
   const pinned = (key: string) => allColumns.value.filter((column) => column.key === key)
   return [...pinned('select'), ...pinned('name'), ...orderedToggleableColumns.value.filter((column) => isColumnVisible(column.key)), ...pinned('actions')]
 })
-const columnLabel = (key: string) => allColumns.value.find((column) => column.key === key)!.label
+/** A sort whose column is not there (the group priority without a group filter) shows its key rather than failing. */
+const columnLabel = (key: string) => allColumns.value.find((column) => column.key === key)?.label ?? key
 
 const toggleColumn = (key: string) => columnVisibility.toggle(key)
 /** This width's shown columns back to its defaults; the order has its own reset (resetColumnOrder). */
@@ -1566,6 +1628,36 @@ const prioritySaver = (row: LiveAccount) => {
   const key = toRaw(row) as object
   let save = prioritySavers.get(key)
   if (!save) prioritySavers.set(key, (save = (priority: number) => savePriority(row, priority)))
+  return save
+}
+/**
+ * The account's priority in one group. The group is the one the cell was made for, never filters.group read now: a
+ * change still pending when the filter moves to another group is sent, on the cell's unmount, to its own group. The
+ * answer is written into the row only while both the filter and the rows on screen are still that group's (otherwise
+ * the row shows, or is about to show, another group's values); through table.edit, field by field, as the priority column does, so a row refresh asked for before the
+ * answer does not write the older values back.
+ */
+const saveGroupPriority = async (accountId: number, groupId: number, body: AccountGroupPriorityBody) => {
+  const result = await adminAPI.accounts.setGroupPriority(accountId, groupId, body)
+  if (priorityGroupId.value !== groupId || shownGroupId.value !== groupId) return
+  const patch: Partial<LiveAccount> = {
+    current_group_priority: result.effective_priority,
+    current_group_priority_overridden: result.priority_override !== null
+  }
+  await table.edit(accountId, 'current_group_priority', patch.current_group_priority, async () => patch)
+  await table.edit(accountId, 'current_group_priority_overridden', patch.current_group_priority_overridden, async () => patch)
+}
+/** One saver per row and group (the same prop on every render), bound to both when made. */
+const groupPrioritySavers = new WeakMap<object, Map<number, (body: AccountGroupPriorityBody) => Promise<void>>>()
+const groupPrioritySaver = (row: LiveAccount, groupId: number) => {
+  const key = toRaw(row) as object
+  let byGroup = groupPrioritySavers.get(key)
+  if (!byGroup) groupPrioritySavers.set(key, (byGroup = new Map()))
+  let save = byGroup.get(groupId)
+  if (!save) {
+    const accountId = row.id
+    byGroup.set(groupId, (save = (body: AccountGroupPriorityBody) => saveGroupPriority(accountId, groupId, body)))
+  }
   return save
 }
 const handleIQSummaryUpdated = (targets: IQTargetSummary[]) => {

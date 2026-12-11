@@ -83,11 +83,19 @@ func (r *accountRepository) ScopedAdminList(ctx context.Context, p pagination.Pa
 	if err != nil {
 		return nil, 0, err
 	}
+	pageIDs := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		pageIDs = append(pageIDs, row.ID)
+	}
+	groupIDsByAccount, membershipsByAccount, err := r.loadScopedAccountMemberships(ctx, pageIDs)
+	if err != nil {
+		return nil, 0, err
+	}
 	accounts := make([]service.Account, 0, len(rows))
 	for _, row := range rows {
-		groups, e := r.loadAccountGroupIDs(ctx, row.ID)
-		if e != nil {
-			return nil, 0, e
+		groups := groupIDsByAccount[row.ID]
+		if groups == nil {
+			groups = []int64{}
 		}
 		var rawMapping map[string]any
 		mapping := map[string]string{}
@@ -102,7 +110,7 @@ func (r *accountRepository) ScopedAdminList(ctx context.Context, p pagination.Pa
 		if len(mapping) > 0 {
 			credentials = map[string]any{"model_mapping": mapping}
 		}
-		a := service.Account{ID: row.ID, Name: row.Name, Notes: row.Notes, Platform: row.Platform, Type: row.Type, Status: row.Status, Schedulable: row.Schedulable, Concurrency: row.Concurrency, Priority: row.Priority, GroupIDs: groups, Credentials: credentials, ExpiresAt: row.ExpiresAt, RateLimitResetAt: row.RateLimitResetAt, OverloadUntil: row.OverloadUntil, TempUnschedulableUntil: row.TempUnschedulableUntil}
+		a := service.Account{ID: row.ID, Name: row.Name, Notes: row.Notes, Platform: row.Platform, Type: row.Type, Status: row.Status, Schedulable: row.Schedulable, Concurrency: row.Concurrency, Priority: row.Priority, GroupIDs: groups, Credentials: credentials, ExpiresAt: row.ExpiresAt, RateLimitResetAt: row.RateLimitResetAt, OverloadUntil: row.OverloadUntil, TempUnschedulableUntil: row.TempUnschedulableUntil, AccountGroups: membershipsByAccount[row.ID]}
 		accounts = append(accounts, a)
 	}
 	// 身份字段只为本页逐行鉴权通过的账户批量投影，不加载完整凭证或 extra。
@@ -173,6 +181,34 @@ func (r *accountRepository) ScopedAdminList(ctx context.Context, p pagination.Pa
 		}
 	}
 	return accounts, int64(total), nil
+}
+
+// loadScopedAccountMemberships 为本页账户批量加载分组成员关系，只投影分组 ID 与分组优先级覆盖值，
+// 供受限 Key 列表回传 group_ids 和 group_priorities；不加载分组实体。
+func (r *accountRepository) loadScopedAccountMemberships(ctx context.Context, accountIDs []int64) (map[int64][]int64, map[int64][]service.AccountGroup, error) {
+	groupIDsByAccount := make(map[int64][]int64)
+	membershipsByAccount := make(map[int64][]service.AccountGroup)
+	accountIDs = uniquePositiveInt64s(accountIDs)
+	if len(accountIDs) == 0 {
+		return groupIDsByAccount, membershipsByAccount, nil
+	}
+	entries, err := r.client.AccountGroup.Query().
+		Select(dbaccountgroup.FieldAccountID, dbaccountgroup.FieldGroupID, dbaccountgroup.FieldPriorityOverride).
+		Where(dbaccountgroup.AccountIDIn(accountIDs...)).
+		Order(dbaccountgroup.ByAccountID(), dbaccountgroup.ByGroupID()).
+		All(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, entry := range entries {
+		groupIDsByAccount[entry.AccountID] = append(groupIDsByAccount[entry.AccountID], entry.GroupID)
+		membershipsByAccount[entry.AccountID] = append(membershipsByAccount[entry.AccountID], service.AccountGroup{
+			AccountID:        entry.AccountID,
+			GroupID:          entry.GroupID,
+			PriorityOverride: entry.PriorityOverride,
+		})
+	}
+	return groupIDsByAccount, membershipsByAccount, nil
 }
 
 // ScopedAdminCommitted 提交后按实际操作删除或更新缓存，避免对已删除账户读取快照。

@@ -610,6 +610,37 @@ export async function setSchedulable(id: number, schedulable: boolean): Promise<
   return data
 }
 
+/** PUT /admin/accounts/:id/group-priority 的请求体：二选一，设置覆盖值或恢复继承默认优先级。 */
+export type AccountGroupPriorityBody = { priority: number } | { inherit: true }
+
+/** 账号在某个分组里的优先级（写入后的结果）。 */
+export interface AccountGroupPriorityResult {
+  account_id: number
+  group_id: number
+  /** 该分组的覆盖值；null 表示继承默认优先级 */
+  priority_override: number | null
+  /** 该分组里的有效优先级（覆盖值，没有时为默认优先级） */
+  effective_priority: number
+}
+
+/**
+ * Set (or clear) the account's priority in one group; its default priority and the other groups are unchanged.
+ * @param id - Account ID
+ * @param groupId - The group (the account must be a member)
+ * @param body - `{ priority }` to override, `{ inherit: true }` to follow the default priority again
+ */
+export async function setGroupPriority(
+  id: number,
+  groupId: number,
+  body: AccountGroupPriorityBody
+): Promise<AccountGroupPriorityResult> {
+  const { data } = await apiClient.put<AccountGroupPriorityResult>(`/admin/accounts/${id}/group-priority`, {
+    group_id: groupId,
+    ...body
+  })
+  return data
+}
+
 /**
  * Get available models for an account
  * @param id - Account ID
@@ -1204,6 +1235,7 @@ export const accountsAPI = {
   getTempUnschedulableStatus,
   resetTempUnschedulable,
   setSchedulable,
+  setGroupPriority,
   getIQCheck,
   setIQCheck,
   runIQCheck,

@@ -90,6 +90,47 @@ func TestScopedAdminAccountListScopesCountAndPageInSQL(t *testing.T) {
 	}
 }
 
+// 受限 Key 列表必须带出分组优先级覆盖值，否则 group_priorities 会把已覆盖的分组误报为继承。
+func TestScopedAdminAccountListLoadsGroupPriorityOverrides(t *testing.T) {
+	db, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(sqlmock.QueryMatcherRegexp))
+	require.NoError(t, err)
+	defer db.Close()
+	client := dbent.NewClient(dbent.Driver(entsql.OpenDB(dialect.Postgres, db)))
+	defer client.Close()
+	repo := newAccountRepositoryWithSQL(client, db, nil)
+	mock.ExpectQuery(`SELECT COUNT`).WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(2))
+	mock.ExpectQuery(`model_mapping`).WillReturnRows(sqlmock.NewRows([]string{"id", "name", "notes", "platform", "type", "status", "schedulable", "concurrency", "priority", "expires_at", "rate_limit_reset_at", "overload_until", "temp_unschedulable_until", "model_mapping"}).
+		AddRow(int64(7), "a7", nil, "openai", "oauth", "active", true, 1, 50, nil, nil, nil, nil, nil).
+		AddRow(int64(8), "a8", nil, "openai", "oauth", "active", true, 1, 20, nil, nil, nil, nil, nil))
+	// 本页成员关系一次批量读取，且只投影分组 ID 与覆盖值。
+	mock.ExpectQuery(`SELECT "account_groups"\."account_id", "account_groups"\."group_id", "account_groups"\."priority_override" FROM "account_groups" WHERE "account_groups"\."account_id" IN \(\$1, \$2\)`).
+		WithArgs(int64(7), int64(8)).
+		WillReturnRows(sqlmock.NewRows([]string{"account_id", "group_id", "priority_override"}).
+			AddRow(int64(7), int64(3), 1).
+			AddRow(int64(7), int64(4), nil).
+			AddRow(int64(8), int64(3), nil))
+	principal := &adminaccess.Principal{Policy: adminaccess.Policy{Rules: []adminaccess.Rule{
+		{Permissions: []string{"accounts.read"}, GroupIDs: []int64{3}, AccountTypes: []string{"oauth"}},
+	}}}
+	ctx := adminaccess.WithPrincipal(context.Background(), principal)
+	rows, total, err := repo.ScopedAdminList(ctx, pagination.PaginationParams{Page: 1, PageSize: 20}, "", "", "", "", 3)
+	require.NoError(t, err)
+	require.EqualValues(t, 2, total)
+	require.Len(t, rows, 2)
+	require.Equal(t, []int64{3, 4}, rows[0].GroupIDs)
+	require.Len(t, rows[0].AccountGroups, 2)
+	require.Equal(t, int64(3), rows[0].AccountGroups[0].GroupID)
+	require.NotNil(t, rows[0].AccountGroups[0].PriorityOverride)
+	require.Equal(t, 1, *rows[0].AccountGroups[0].PriorityOverride)
+	require.Nil(t, rows[0].AccountGroups[1].PriorityOverride)
+	require.Equal(t, 1, rows[0].PriorityIn(3))
+	require.Equal(t, 50, rows[0].Priority, "默认优先级不得被分组覆盖值改写")
+	require.Equal(t, []int64{3}, rows[1].GroupIDs)
+	require.Nil(t, rows[1].AccountGroups[0].PriorityOverride)
+	require.Equal(t, 20, rows[1].PriorityIn(3))
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
 func TestScopedAdminAccountListPostgresRulesAndPagination(t *testing.T) {
 	dsn := os.Getenv("SCOPED_ADMIN_TEST_DSN")
 	if dsn == "" {
@@ -151,6 +192,15 @@ func TestScopedAdminAccountListPostgresRulesAndPagination(t *testing.T) {
 		require.EqualValues(t, 4, rows[0].ID)
 		require.Empty(t, rows[0].Credentials)
 	}
+	// 列表必须带出分组优先级覆盖值，供 group_priorities 区分继承与覆盖。
+	_, err = db.Exec(`UPDATE account_groups SET priority_override=1 WHERE account_id=1 AND group_id=1`)
+	require.NoError(t, err)
+	rows, _, err := repo.ScopedAdminList(ctx, pagination.PaginationParams{Page: 1, PageSize: 1}, "", "", "", "", 0)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, 1, rows[0].PriorityIn(1))
+	require.Equal(t, 1, rows[0].Priority)
+	require.Equal(t, rows[0].Priority, rows[0].PriorityIn(2))
 	principal.Policy.Rules = []adminaccess.Rule{{Permissions: []string{"accounts.read"}, AllGroups: true, AccountTypes: []string{"oauth"}}}
 	rows, total, err := repo.ScopedAdminList(ctx, pagination.DefaultPagination(), "", "", "", "", 0)
 	require.NoError(t, err)

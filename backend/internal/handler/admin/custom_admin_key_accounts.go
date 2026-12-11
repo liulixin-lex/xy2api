@@ -24,7 +24,20 @@ func scopedAdminAccountDTO(a *service.Account, p adminaccess.Policy) gin.H {
 			groups = append(groups, g)
 		}
 	}
-	result := gin.H{"id": a.ID, "name": a.Name, "notes": a.Notes, "platform": a.Platform, "type": a.Type, "status": a.Status, "schedulable": a.Schedulable, "concurrency": a.Concurrency, "priority": a.Priority, "group_ids": groups, "expires_at": a.ExpiresAt, "rate_limit_reset_at": a.RateLimitResetAt, "overload_until": a.OverloadUntil, "temp_unschedulable_until": a.TempUnschedulableUntil}
+	// 分组优先级覆盖值只列出这把 Key 可读的分组；nil 表示跟随默认优先级 priority。
+	groupPriorities := make([]gin.H, 0, len(groups))
+	for _, g := range groups {
+		var override *int
+		for _, membership := range a.AccountGroups {
+			if membership.GroupID == g && membership.PriorityOverride != nil {
+				value := *membership.PriorityOverride
+				override = &value
+				break
+			}
+		}
+		groupPriorities = append(groupPriorities, gin.H{"group_id": g, "priority_override": override})
+	}
+	result := gin.H{"id": a.ID, "name": a.Name, "notes": a.Notes, "platform": a.Platform, "type": a.Type, "status": a.Status, "schedulable": a.Schedulable, "concurrency": a.Concurrency, "priority": a.Priority, "group_ids": groups, "group_priorities": groupPriorities, "expires_at": a.ExpiresAt, "rate_limit_reset_at": a.RateLimitResetAt, "overload_until": a.OverloadUntil, "temp_unschedulable_until": a.TempUnschedulableUntil}
 	// 兼容原账户读取结构，仅返回模型映射，凭证及扩展字段继续脱敏。
 	if p.AllowsAccount("accounts.read", resource) {
 		mapping := map[string]string{}
@@ -193,6 +206,7 @@ func (h *AccountHandler) ScopedAdminKeyAccounts(c *gin.Context) {
 	fields := map[string]json.RawMessage{}
 	action := ""
 	var run func(context.Context, *service.Account) (*service.Account, error)
+	var groupPriority *service.AccountGroupPriorityResult
 	switch {
 	case path == base && c.Request.Method == "POST":
 		id = 0
@@ -214,6 +228,31 @@ func (h *AccountHandler) ScopedAdminKeyAccounts(c *gin.Context) {
 		}
 	case path == base+"/:id/clear-error" && c.Request.Method == "POST":
 		action = "accounts.recover"
+	case path == base+"/:id/group-priority" && c.Request.Method == "PUT":
+		groupID, override, err := parseAccountGroupPriorityRequest(c)
+		if err != nil {
+			response.Error(c, 400, "分组优先级参数无效")
+			return
+		}
+		svc, ok := h.adminService.(service.GroupMemberPriorityAdmin)
+		if !ok {
+			response.Error(c, 503, "受限账户服务不可用")
+			return
+		}
+		action = "accounts.schedule"
+		// 在锁住账户后的事务内重新验权：账号与目标分组必须命中同一条 accounts.schedule 规则，
+		// 不能由不同规则拼接授权。写入复用该事务，避免在 FOR UPDATE 锁下另开事务自死锁。
+		run = func(txctx context.Context, a *service.Account) (*service.Account, error) {
+			if !principal.Policy.AllowsGroup("accounts.schedule", adminaccess.Account{ID: a.ID, GroupIDs: a.GroupIDs, Type: a.Type, Platform: a.Platform}, groupID) {
+				return nil, infraerrors.Forbidden("SCOPED_ACCOUNT_GROUP", "目标分组未授权")
+			}
+			result, err := svc.SetAccountGroupPriority(txctx, a.ID, groupID, override)
+			if err != nil {
+				return nil, err
+			}
+			groupPriority = result
+			return a, nil
+		}
 	case path == base+"/:id/refresh" && c.Request.Method == "POST":
 		action = "accounts.refresh"
 		var cancel context.CancelFunc
@@ -246,6 +285,10 @@ func (h *AccountHandler) ScopedAdminKeyAccounts(c *gin.Context) {
 	a, err := api.ScopedAdminWrite(ctx, id, action, fields, run)
 	if err != nil {
 		scopedAdminAccountError(c, err)
+		return
+	}
+	if groupPriority != nil {
+		response.Success(c, groupPriority)
 		return
 	}
 	if id > 0 && fields["credentials"] != nil {
