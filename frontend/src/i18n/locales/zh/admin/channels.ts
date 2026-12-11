@@ -517,6 +517,8 @@ export default {
       simulationNormalSuccess: '已生成 {count} 条正常状态记录',
       simulationDegraded: '生成 1 条降级记录',
       simulationDegradedSuccess: '已生成 {count} 条降级状态记录',
+      simulationError: '手动生成一次错误状态',
+      simulationErrorSuccess: '已生成 {count} 条错误状态记录',
       simulationGenerating: '生成中…',
       simulationFailed: '生成模拟状态记录失败',
       duplicate: '复制',

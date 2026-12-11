@@ -366,6 +366,13 @@ export async function generateDegradedSimulation(id: number): Promise<Simulation
   return data
 }
 
+export async function generateErrorSimulation(id: number): Promise<SimulationResponse> {
+  const { data } = await apiClient.post<SimulationResponse>(
+    `/admin/channel-monitors/${id}/simulations/error-session`,
+  )
+  return data
+}
+
 /**
  * List historical check results for a monitor.
  */
@@ -390,6 +397,7 @@ export const channelMonitorAPI = {
   runNow,
   generateNormalSimulation,
   generateDegradedSimulation,
+  generateErrorSimulation,
   listHistory,
 }
 

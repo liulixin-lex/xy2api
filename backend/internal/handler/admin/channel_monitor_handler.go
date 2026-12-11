@@ -529,6 +529,11 @@ func (h *ChannelMonitorHandler) GenerateDegradedSimulation(c *gin.Context) {
 	h.generateSimulation(c, h.monitorService.GenerateDegradedSimulation)
 }
 
+// GenerateErrorSimulation POST /api/v1/admin/channel-monitors/:id/simulations/error-session
+func (h *ChannelMonitorHandler) GenerateErrorSimulation(c *gin.Context) {
+	h.generateSimulation(c, h.monitorService.GenerateErrorSimulation)
+}
+
 func (h *ChannelMonitorHandler) generateSimulation(c *gin.Context, generate func(context.Context, int64) ([]*service.CheckResult, error)) {
 	id, ok := ParseChannelMonitorID(c)
 	if !ok {

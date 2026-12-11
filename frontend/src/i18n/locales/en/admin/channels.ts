@@ -517,6 +517,8 @@ export default {
       simulationNormalSuccess: 'Generated {count} normal status records',
       simulationDegraded: 'Generate 1 degraded record',
       simulationDegradedSuccess: 'Generated {count} degraded status record',
+      simulationError: 'Generate 1 error record',
+      simulationErrorSuccess: 'Generated {count} error status record',
       simulationGenerating: 'Generating…',
       simulationFailed: 'Failed to generate simulated status records',
       duplicate: 'Duplicate',

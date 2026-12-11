@@ -299,36 +299,77 @@ func (r *channelMonitorRepository) DeleteHistoryBefore(ctx context.Context, befo
 	return deleteChannelMonitorBatched(ctx, r.db, channelMonitorPruneHistorySQL, before)
 }
 
-// ListHistory 按 checked_at 倒序返回某个监控的最近 N 条历史记录。
-// model 为空时不过滤；非空时只返回该模型的记录。
-func (r *channelMonitorRepository) ListHistory(ctx context.Context, monitorID int64, model string, limit int) ([]*service.ChannelMonitorHistoryEntry, error) {
-	q := r.client.ChannelMonitorHistory.Query().
-		Where(channelmonitorhistory.MonitorIDEQ(monitorID))
-	if strings.TrimSpace(model) != "" {
-		q = q.Where(channelmonitorhistory.ModelEQ(model))
+// channelMonitorGeneratedPingSQL only fills healthy generated samples. Each lookup
+// uses the model/time index and a ten-minute range, including for historical tips.
+// A copied value is never used as the source of another copied value.
+const channelMonitorGeneratedPingSQL = `
+    CASE WHEN h.status IN ('operational', 'degraded')
+        AND h.message IN ('Generated simulation sample', 'Generated virtual monitor sample', 'Generated virtual degraded monitor sample')
+    THEN (
+        SELECT p.ping_latency_ms
+        FROM channel_monitor_histories p
+        WHERE p.monitor_id = h.monitor_id AND p.model = h.model
+            AND p.checked_at >= h.checked_at - INTERVAL '10 minutes'
+            AND p.checked_at <= h.checked_at
+            AND p.ping_latency_ms IS NOT NULL
+            AND p.message NOT LIKE 'Generated %'
+            AND p.message NOT LIKE 'Virtual monitor sample%'
+        ORDER BY p.checked_at DESC, p.id DESC
+        LIMIT 1
+    ) END
+`
+
+const channelMonitorRecentMeasuredPingSQL = `
+        SELECT ping_latency_ms FROM channel_monitor_histories
+        WHERE monitor_id = $1 AND model = $2
+            AND checked_at >= $3::timestamptz - INTERVAL '10 minutes' AND checked_at <= $3
+            AND ping_latency_ms IS NOT NULL
+            AND message NOT LIKE 'Generated %'
+            AND message NOT LIKE 'Virtual monitor sample%'
+        ORDER BY checked_at DESC, id DESC LIMIT 1
+    `
+
+func (r *channelMonitorRepository) RecentMeasuredPing(ctx context.Context, monitorID int64, model string, at time.Time) (*int, error) {
+	var ping int
+	err := r.db.QueryRowContext(ctx, channelMonitorRecentMeasuredPingSQL, monitorID, model, at).Scan(&ping)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
 	}
-	rows, err := q.
-		Order(dbent.Desc(channelmonitorhistory.FieldCheckedAt)).
-		Limit(limit).
-		All(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("query recent measured ping: %w", err)
+	}
+	return &ping, nil
+}
+
+// ListHistory returns recent history with the same bounded PING fallback as the status timeline.
+func (r *channelMonitorRepository) ListHistory(ctx context.Context, monitorID int64, model string, limit int) ([]*service.ChannelMonitorHistoryEntry, error) {
+	const q = `
+        SELECT h.id, h.model, h.status, h.latency_ms,
+            COALESCE(h.ping_latency_ms, ` + channelMonitorGeneratedPingSQL + `),
+            h.message, h.checked_at, h.quota
+        FROM channel_monitor_histories h
+        WHERE h.monitor_id = $1 AND ($2 = '' OR h.model = $2)
+        ORDER BY h.checked_at DESC, h.id DESC LIMIT $3
+    `
+	rows, err := r.db.QueryContext(ctx, q, monitorID, strings.TrimSpace(model), limit)
 	if err != nil {
 		return nil, fmt.Errorf("list history: %w", err)
 	}
-	out := make([]*service.ChannelMonitorHistoryEntry, 0, len(rows))
-	for _, row := range rows {
-		entry := &service.ChannelMonitorHistoryEntry{
-			ID:            row.ID,
-			Model:         row.Model,
-			Status:        string(row.Status),
-			LatencyMs:     row.LatencyMs,
-			PingLatencyMs: row.PingLatencyMs,
-			Message:       row.Message,
-			CheckedAt:     row.CheckedAt,
-			Quota:         row.Quota,
+	defer func() { _ = rows.Close() }()
+	out := make([]*service.ChannelMonitorHistoryEntry, 0)
+	for rows.Next() {
+		entry := &service.ChannelMonitorHistoryEntry{}
+		var latency, ping sql.NullInt64
+		var quota []byte
+		if err := rows.Scan(&entry.ID, &entry.Model, &entry.Status, &latency, &ping, &entry.Message, &entry.CheckedAt, &quota); err != nil {
+			return nil, fmt.Errorf("scan history row: %w", err)
 		}
+		assignNullInt(&entry.LatencyMs, latency)
+		assignNullInt(&entry.PingLatencyMs, ping)
+		entry.Quota = scanMonitorQuota(quota)
 		out = append(out, entry)
 	}
-	return out, nil
+	return out, rows.Err()
 }
 
 // ---------- 用户视图聚合（原生 SQL） ----------
@@ -338,7 +379,9 @@ func (r *channelMonitorRepository) ListHistory(ctx context.Context, monitorID in
 // 不再用 DISTINCT ON 读遍该监控的全部历史；已从配置里移除的模型不再返回。
 func (r *channelMonitorRepository) ListLatestPerModel(ctx context.Context, monitorID int64) ([]*service.ChannelMonitorLatest, error) {
 	const q = `
-		SELECT h.model, h.status, h.latency_ms, h.ping_latency_ms, h.checked_at
+		SELECT h.model, h.status, h.latency_ms,
+            COALESCE(h.ping_latency_ms, CASE WHEN h.checked_at >= NOW() - INTERVAL '10 minutes'
+                THEN ` + channelMonitorGeneratedPingSQL + ` END), h.checked_at
 		FROM channel_monitors m
 		CROSS JOIN LATERAL (
 		    SELECT m.primary_model AS model
@@ -346,10 +389,10 @@ func (r *channelMonitorRepository) ListLatestPerModel(ctx context.Context, monit
 		    SELECT jsonb_array_elements_text(m.extra_models)
 		) t
 		CROSS JOIN LATERAL (
-		    SELECT model, status, latency_ms, ping_latency_ms, checked_at
+		    SELECT id, monitor_id, model, status, latency_ms, ping_latency_ms, message, checked_at
 		    FROM channel_monitor_histories
 		    WHERE monitor_id = m.id AND model = t.model
-		    ORDER BY checked_at DESC
+		    ORDER BY checked_at DESC, id DESC
 		    LIMIT 1
 		) h
 		WHERE m.id = $1
@@ -472,7 +515,9 @@ func (r *channelMonitorRepository) ListLatestForMonitorIDs(ctx context.Context, 
 		return out, nil
 	}
 	const q = `
-		SELECT m.id, h.model, h.status, h.latency_ms, COALESCE(h.ping_latency_ms, p.ping_latency_ms), h.checked_at, h.quota
+		SELECT m.id, h.model, h.status, h.latency_ms,
+            COALESCE(h.ping_latency_ms, CASE WHEN h.checked_at >= NOW() - INTERVAL '10 minutes'
+                THEN ` + channelMonitorGeneratedPingSQL + ` END), h.checked_at, h.quota
 		FROM channel_monitors m
 		CROSS JOIN LATERAL (
 		    SELECT m.primary_model AS model
@@ -480,19 +525,12 @@ func (r *channelMonitorRepository) ListLatestForMonitorIDs(ctx context.Context, 
 		    SELECT jsonb_array_elements_text(m.extra_models)
 		) t
 		CROSS JOIN LATERAL (
-		    SELECT model, status, latency_ms, ping_latency_ms, checked_at, quota
+		    SELECT monitor_id, model, status, latency_ms, ping_latency_ms, message, checked_at, quota
 		    FROM channel_monitor_histories
 		    WHERE monitor_id = m.id AND model = t.model
-		    ORDER BY checked_at DESC
+		    ORDER BY checked_at DESC, id DESC
 		    LIMIT 1
 		) h
-		LEFT JOIN LATERAL (
-		    SELECT ping_latency_ms
-		    FROM channel_monitor_histories
-		    WHERE monitor_id = m.id AND model = t.model AND ping_latency_ms IS NOT NULL
-		    ORDER BY checked_at DESC
-		    LIMIT 1
-		) p ON TRUE
 		WHERE m.id = ANY($1)
 		ORDER BY m.id, h.model
 	`
@@ -543,16 +581,17 @@ func (r *channelMonitorRepository) ListRecentHistoryForMonitors(
 	perMonitorLimit = clampTimelineLimit(perMonitorLimit)
 
 	const q = `
-		SELECT t.monitor_id, h.status, h.latency_ms, h.ping_latency_ms, h.checked_at
+		SELECT t.monitor_id, h.status, h.latency_ms,
+            COALESCE(h.ping_latency_ms, ` + channelMonitorGeneratedPingSQL + `), h.checked_at
 		FROM unnest($1::bigint[], $2::text[]) AS t(monitor_id, model)
 		CROSS JOIN LATERAL (
-		    SELECT status, latency_ms, ping_latency_ms, checked_at
+		    SELECT id, monitor_id, model, status, latency_ms, ping_latency_ms, message, checked_at
 		    FROM channel_monitor_histories
 		    WHERE monitor_id = t.monitor_id AND model = t.model
-		    ORDER BY checked_at DESC
+		    ORDER BY checked_at DESC, id DESC
 		    LIMIT $3
 		) h
-		ORDER BY t.monitor_id, h.checked_at DESC
+		ORDER BY t.monitor_id, h.checked_at DESC, h.id DESC
 	`
 	rows, err := r.db.QueryContext(ctx, q, pq.Array(pairIDs), pq.Array(pairModels), perMonitorLimit)
 	if err != nil {
