@@ -23,6 +23,8 @@ type AccountGroup struct {
 	GroupID int64 `json:"group_id,omitempty"`
 	// Priority holds the value of the "priority" field.
 	Priority int `json:"priority,omitempty"`
+	// PriorityOverride holds the value of the "priority_override" field.
+	PriorityOverride *int `json:"priority_override,omitempty"`
 	// Pinned holds the value of the "pinned" field.
 	Pinned bool `json:"pinned,omitempty"`
 	// CreatedAt holds the value of the "created_at" field.
@@ -73,7 +75,7 @@ func (*AccountGroup) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case accountgroup.FieldPinned:
 			values[i] = new(sql.NullBool)
-		case accountgroup.FieldAccountID, accountgroup.FieldGroupID, accountgroup.FieldPriority:
+		case accountgroup.FieldAccountID, accountgroup.FieldGroupID, accountgroup.FieldPriority, accountgroup.FieldPriorityOverride:
 			values[i] = new(sql.NullInt64)
 		case accountgroup.FieldCreatedAt:
 			values[i] = new(sql.NullTime)
@@ -109,6 +111,13 @@ func (_m *AccountGroup) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field priority", values[i])
 			} else if value.Valid {
 				_m.Priority = int(value.Int64)
+			}
+		case accountgroup.FieldPriorityOverride:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field priority_override", values[i])
+			} else if value.Valid {
+				_m.PriorityOverride = new(int)
+				*_m.PriorityOverride = int(value.Int64)
 			}
 		case accountgroup.FieldPinned:
 			if value, ok := values[i].(*sql.NullBool); !ok {
@@ -175,6 +184,11 @@ func (_m *AccountGroup) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("priority=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Priority))
+	builder.WriteString(", ")
+	if v := _m.PriorityOverride; v != nil {
+		builder.WriteString("priority_override=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
 	builder.WriteString(", ")
 	builder.WriteString("pinned=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Pinned))

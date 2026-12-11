@@ -258,7 +258,9 @@ func (s *GatewayService) noteAnthropicStickyMigration(groupID int64, sessionHash
 	s.anthropicStickyMigration[key] = at
 }
 
-func (s *GatewayService) partitionAnthropicLatencyHeldAccounts(accounts []*Account, requestedModel string) []*Account {
+// partitionAnthropicLatencyHeldAccounts 在同优先级段内把延迟保持中的账号后移。
+// groupID 必须与调用方排序时使用的分组一致，保证分段键与排序键相同。
+func (s *GatewayService) partitionAnthropicLatencyHeldAccounts(accounts []*Account, requestedModel string, groupID int64) []*Account {
 	if s == nil || !resilience.Current().AnthropicLatencyHoldOn() || len(accounts) < 2 {
 		return accounts
 	}
@@ -281,14 +283,12 @@ func (s *GatewayService) partitionAnthropicLatencyHeldAccounts(accounts []*Accou
 		return accounts
 	}
 	return partitionAnthropicLatencyHeldSegments(accounts, func(account *Account) *Account { return account }, held, func(account *Account) int {
-		if account == nil {
-			return 0
-		}
-		return account.Priority
+		return account.PriorityIn(groupID)
 	})
 }
 
-func (s *GatewayService) partitionAnthropicLatencyHeldLoad(items []accountWithLoad, requestedModel string) []accountWithLoad {
+// partitionAnthropicLatencyHeldLoad 同 partitionAnthropicLatencyHeldAccounts，作用于带负载信息的候选。
+func (s *GatewayService) partitionAnthropicLatencyHeldLoad(items []accountWithLoad, requestedModel string, groupID int64) []accountWithLoad {
 	if s == nil || !resilience.Current().AnthropicLatencyHoldOn() || len(items) < 2 {
 		return items
 	}
@@ -311,10 +311,7 @@ func (s *GatewayService) partitionAnthropicLatencyHeldLoad(items []accountWithLo
 		return items
 	}
 	return partitionAnthropicLatencyHeldSegments(items, func(item accountWithLoad) *Account { return item.account }, held, func(account *Account) int {
-		if account == nil {
-			return 0
-		}
-		return account.Priority
+		return account.PriorityIn(groupID)
 	})
 }
 
@@ -353,8 +350,9 @@ func (s *GatewayService) migrateAnthropicLatencyHeldOwner(ctx context.Context, g
 		return keep("cooldown", 0)
 	}
 	var targets []*Account
+	ownerPriority := owner.PriorityIn(derefGroupID(groupID))
 	for _, candidate := range accounts {
-		if candidate.ID == stickyID || candidate.Priority != owner.Priority ||
+		if candidate.ID == stickyID || candidate.PriorityIn(derefGroupID(groupID)) != ownerPriority ||
 			(len(routingIDs) > 0 && !containsInt64(routingIDs, candidate.ID)) || !eligible(candidate, false) ||
 			s.anthropicLatencyHoldSnapshot(candidate, requestedModel, time.Now()).Held {
 			continue

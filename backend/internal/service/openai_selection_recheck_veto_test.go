@@ -14,7 +14,7 @@ func TestConstrainedImmediateVetoRetiresTrial(t *testing.T) {
 	leases := newSelectionTrialLeaseFake()
 	selectionSetTrial(f, 1, leases)
 	eligible := true
-	ctx := WithOpenAISelectionCandidateConstraint(selectionReviewContext(), 1, "m", 99, func(a *Account) bool { return a.ID != 1 || eligible })
+	ctx := WithOpenAISelectionCandidateConstraint(selectionReviewContext(), 1, 0, "m", 99, func(a *Account) bool { return a.ID != 1 || eligible })
 	first, err := selectOrdinaryNewSessionForTest(t, f, ctx, "turn", nil, true)
 	require.NoError(t, err)
 	require.True(t, first.Acquired)
@@ -51,7 +51,7 @@ func TestConstrainedVetoKeepsLaterPlanForSameAccount(t *testing.T) {
 	leases := newSelectionTrialLeaseFake()
 	selectionSetTrial(f, 1, leases)
 	allowed := true
-	ctx := WithOpenAISelectionCandidateConstraint(selectionReviewContext(), 1, "m", 99, func(*Account) bool { return allowed })
+	ctx := WithOpenAISelectionCandidateConstraint(selectionReviewContext(), 1, 0, "m", 99, func(*Account) bool { return allowed })
 	selected, err := selectOrdinaryNewSessionForTest(t, f, ctx, "turn", nil, true)
 	require.NoError(t, err)
 	defer selected.ReleaseFunc()

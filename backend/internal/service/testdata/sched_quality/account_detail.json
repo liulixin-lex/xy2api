@@ -17,6 +17,7 @@
     {
       "group_id": 1,
       "name": "synthetic",
+      "priority": 2,
       "policy": {
         "enabled": true,
         "ttft_seconds": 10,
@@ -134,6 +135,7 @@
     {
       "group_id": 1,
       "name": "synthetic",
+      "priority": 2,
       "policy": {
         "enabled": true,
         "ttft_seconds": 15,

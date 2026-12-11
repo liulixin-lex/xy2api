@@ -34,6 +34,8 @@ func validateNewAccountGroupBindings(ctx context.Context, exec sqlExecutor, acco
 // Copying members keeps its filtering behavior. The candidate identities/pins
 // are frozen already, but account types and the target flag must be read only
 // after both sets of rows are locked.
+// 覆盖值保存在按 account_id 索引的 sourceOverrides 里，这里只需压缩 sourceIDs/sourcePinned；
+// INSERT 时按压缩后的 sourceIDs 从 map 组装覆盖值数组，不会错位。
 func filterOAuthOnlyCopyMembers(ctx context.Context, exec sqlExecutor, groupID int64, snapshot *memberCopySnapshot, oauthOnly bool) error {
 	if len(snapshot.sourceIDs) == 0 {
 		return nil

@@ -967,9 +967,11 @@ func (s *BatchImagePublicService) selectProviderAndAccount(ctx context.Context, 
 			return nil, nil, err
 		}
 		// 与普通账号调度一致：priority 数值越小越优先，同优先级按 ID 排序。
+		// 优先级取 owner 分组（即列出账号所用分组）内的有效值。
+		priorityGroupID := derefGroupID(owner.GroupID)
 		sort.SliceStable(accounts, func(i, j int) bool {
-			if accounts[i].Priority != accounts[j].Priority {
-				return accounts[i].Priority < accounts[j].Priority
+			if pi, pj := accounts[i].PriorityIn(priorityGroupID), accounts[j].PriorityIn(priorityGroupID); pi != pj {
+				return pi < pj
 			}
 			return accounts[i].ID < accounts[j].ID
 		})

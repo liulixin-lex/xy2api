@@ -138,17 +138,21 @@ func (s *GeminiMessagesCompatService) SelectAccountForModelWithExclusions(ctx co
 	if err != nil {
 		return nil, fmt.Errorf("query accounts failed: %w", err)
 	}
+	// 优先级按列出这批账号时所用的分组取有效值
+	priorityGroupID := derefGroupID(groupID)
 	// 强制平台模式下，分组中找不到账户时回退查询全部
 	if len(accounts) == 0 && groupID != nil && hasForcePlatform {
 		accounts, err = s.listSchedulableAccountsOnce(ctx, nil, platform, hasForcePlatform)
 		if err != nil {
 			return nil, fmt.Errorf("query accounts failed: %w", err)
 		}
+		// 回退查询不限分组，使用默认优先级
+		priorityGroupID = 0
 	}
 
 	// 4. 按优先级 + LRU 选择最佳账号
 	// Select best account by priority + LRU
-	selected := s.selectBestGeminiAccount(ctx, accounts, requestedModel, excludedIDs, platform, useMixedScheduling)
+	selected := s.selectBestGeminiAccount(ctx, accounts, requestedModel, excludedIDs, platform, useMixedScheduling, priorityGroupID)
 
 	if selected == nil {
 		if requestedModel != "" {
@@ -337,6 +341,7 @@ func (s *GeminiMessagesCompatService) passesRateLimitPreCheckWithCache(ctx conte
 //
 // selectBestGeminiAccount selects best account from candidates (priority + LRU + OAuth preferred).
 // Returns nil if no available account.
+// groupID 为列出候选账号所用的分组，优先级按该分组内的有效值比较（0 表示默认优先级）。
 func (s *GeminiMessagesCompatService) selectBestGeminiAccount(
 	ctx context.Context,
 	accounts []Account,
@@ -344,6 +349,7 @@ func (s *GeminiMessagesCompatService) selectBestGeminiAccount(
 	excludedIDs map[int64]struct{},
 	platform string,
 	useMixedScheduling bool,
+	groupID int64,
 ) *Account {
 	var selected *Account
 	precheckResult := s.buildPreCheckUsageResultMap(ctx, accounts, requestedModel)
@@ -367,7 +373,7 @@ func (s *GeminiMessagesCompatService) selectBestGeminiAccount(
 			continue
 		}
 
-		if s.isBetterGeminiAccount(acc, selected) {
+		if s.isBetterGeminiAccount(acc, selected, groupID) {
 			selected = acc
 		}
 	}
@@ -397,12 +403,14 @@ func (s *GeminiMessagesCompatService) buildPreCheckUsageResultMap(ctx context.Co
 //
 // isBetterGeminiAccount checks if candidate is better than current.
 // Rules: higher priority (lower value) wins; same priority: never used (OAuth > non-OAuth) > least recently used.
-func (s *GeminiMessagesCompatService) isBetterGeminiAccount(candidate, current *Account) bool {
+// 优先级取 groupID 内的有效值（groupID<=0 时为默认优先级）。
+func (s *GeminiMessagesCompatService) isBetterGeminiAccount(candidate, current *Account, groupID int64) bool {
 	// 优先级更高（数值更小）
-	if candidate.Priority < current.Priority {
+	candidatePriority, currentPriority := candidate.PriorityIn(groupID), current.PriorityIn(groupID)
+	if candidatePriority < currentPriority {
 		return true
 	}
-	if candidate.Priority > current.Priority {
+	if candidatePriority > currentPriority {
 		return false
 	}
 
@@ -559,6 +567,8 @@ func (s *GeminiMessagesCompatService) SelectAccountForAIStudioEndpoints(ctx cont
 	if len(accounts) == 0 {
 		return nil, errors.New("no available Gemini accounts")
 	}
+	// 优先级按列出账号所用分组内的有效值比较
+	priorityGroupID := derefGroupID(groupID)
 
 	rank := func(a *Account) int {
 		if a == nil {
@@ -605,9 +615,9 @@ func (s *GeminiMessagesCompatService) SelectAccountForAIStudioEndpoints(ctx cont
 			continue
 		}
 
-		if acc.Priority < selected.Priority {
+		if accPriority, selectedPriority := acc.PriorityIn(priorityGroupID), selected.PriorityIn(priorityGroupID); accPriority < selectedPriority {
 			selected = acc
-		} else if acc.Priority == selected.Priority {
+		} else if accPriority == selectedPriority {
 			switch {
 			case acc.LastUsedAt == nil && selected.LastUsedAt != nil:
 				selected = acc

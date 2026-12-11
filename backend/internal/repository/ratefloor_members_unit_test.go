@@ -57,4 +57,6 @@ func TestRatefloorMemberPersistence(t *testing.T) {
 	runRatefloorMembershipLockOrder(t, client, db)
 	runRatefloorSourceSnapshotBeforeAccountWait(t, client, db)
 	runRatefloorDeleteAccountConcurrentPin(t, client, db)
+	t.Run("AccountGroupPriorityOverride", func(t *testing.T) { runAccountGroupPriorityOverridePersistence(t, client, db) })
+	t.Run("GroupCopyPriorityOverride", func(t *testing.T) { runGroupCopyPriorityOverride(t, client, db) })
 }

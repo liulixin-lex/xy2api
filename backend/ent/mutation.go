@@ -5212,20 +5212,22 @@ func (m *AccountMutation) ResetEdge(name string) error {
 // AccountGroupMutation represents an operation that mutates the AccountGroup nodes in the graph.
 type AccountGroupMutation struct {
 	config
-	op             Op
-	typ            string
-	priority       *int
-	addpriority    *int
-	pinned         *bool
-	created_at     *time.Time
-	clearedFields  map[string]struct{}
-	account        *int64
-	clearedaccount bool
-	group          *int64
-	clearedgroup   bool
-	done           bool
-	oldValue       func(context.Context) (*AccountGroup, error)
-	predicates     []predicate.AccountGroup
+	op                   Op
+	typ                  string
+	priority             *int
+	addpriority          *int
+	priority_override    *int
+	addpriority_override *int
+	pinned               *bool
+	created_at           *time.Time
+	clearedFields        map[string]struct{}
+	account              *int64
+	clearedaccount       bool
+	group                *int64
+	clearedgroup         bool
+	done                 bool
+	oldValue             func(context.Context) (*AccountGroup, error)
+	predicates           []predicate.AccountGroup
 }
 
 var _ ent.Mutation = (*AccountGroupMutation)(nil)
@@ -5341,6 +5343,59 @@ func (m *AccountGroupMutation) AddedPriority() (r int, exists bool) {
 func (m *AccountGroupMutation) ResetPriority() {
 	m.priority = nil
 	m.addpriority = nil
+}
+
+// SetPriorityOverride sets the "priority_override" field.
+func (m *AccountGroupMutation) SetPriorityOverride(i int) {
+	m.priority_override = &i
+	m.addpriority_override = nil
+}
+
+// PriorityOverride returns the value of the "priority_override" field in the mutation.
+func (m *AccountGroupMutation) PriorityOverride() (r int, exists bool) {
+	v := m.priority_override
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// AddPriorityOverride adds i to the "priority_override" field.
+func (m *AccountGroupMutation) AddPriorityOverride(i int) {
+	if m.addpriority_override != nil {
+		*m.addpriority_override += i
+	} else {
+		m.addpriority_override = &i
+	}
+}
+
+// AddedPriorityOverride returns the value that was added to the "priority_override" field in this mutation.
+func (m *AccountGroupMutation) AddedPriorityOverride() (r int, exists bool) {
+	v := m.addpriority_override
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearPriorityOverride clears the value of the "priority_override" field.
+func (m *AccountGroupMutation) ClearPriorityOverride() {
+	m.priority_override = nil
+	m.addpriority_override = nil
+	m.clearedFields[accountgroup.FieldPriorityOverride] = struct{}{}
+}
+
+// PriorityOverrideCleared returns if the "priority_override" field was cleared in this mutation.
+func (m *AccountGroupMutation) PriorityOverrideCleared() bool {
+	_, ok := m.clearedFields[accountgroup.FieldPriorityOverride]
+	return ok
+}
+
+// ResetPriorityOverride resets all changes to the "priority_override" field.
+func (m *AccountGroupMutation) ResetPriorityOverride() {
+	m.priority_override = nil
+	m.addpriority_override = nil
+	delete(m.clearedFields, accountgroup.FieldPriorityOverride)
 }
 
 // SetPinned sets the "pinned" field.
@@ -5469,7 +5524,7 @@ func (m *AccountGroupMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *AccountGroupMutation) Fields() []string {
-	fields := make([]string, 0, 5)
+	fields := make([]string, 0, 6)
 	if m.account != nil {
 		fields = append(fields, accountgroup.FieldAccountID)
 	}
@@ -5478,6 +5533,9 @@ func (m *AccountGroupMutation) Fields() []string {
 	}
 	if m.priority != nil {
 		fields = append(fields, accountgroup.FieldPriority)
+	}
+	if m.priority_override != nil {
+		fields = append(fields, accountgroup.FieldPriorityOverride)
 	}
 	if m.pinned != nil {
 		fields = append(fields, accountgroup.FieldPinned)
@@ -5499,6 +5557,8 @@ func (m *AccountGroupMutation) Field(name string) (ent.Value, bool) {
 		return m.GroupID()
 	case accountgroup.FieldPriority:
 		return m.Priority()
+	case accountgroup.FieldPriorityOverride:
+		return m.PriorityOverride()
 	case accountgroup.FieldPinned:
 		return m.Pinned()
 	case accountgroup.FieldCreatedAt:
@@ -5540,6 +5600,13 @@ func (m *AccountGroupMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetPriority(v)
 		return nil
+	case accountgroup.FieldPriorityOverride:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPriorityOverride(v)
+		return nil
 	case accountgroup.FieldPinned:
 		v, ok := value.(bool)
 		if !ok {
@@ -5565,6 +5632,9 @@ func (m *AccountGroupMutation) AddedFields() []string {
 	if m.addpriority != nil {
 		fields = append(fields, accountgroup.FieldPriority)
 	}
+	if m.addpriority_override != nil {
+		fields = append(fields, accountgroup.FieldPriorityOverride)
+	}
 	return fields
 }
 
@@ -5575,6 +5645,8 @@ func (m *AccountGroupMutation) AddedField(name string) (ent.Value, bool) {
 	switch name {
 	case accountgroup.FieldPriority:
 		return m.AddedPriority()
+	case accountgroup.FieldPriorityOverride:
+		return m.AddedPriorityOverride()
 	}
 	return nil, false
 }
@@ -5591,6 +5663,13 @@ func (m *AccountGroupMutation) AddField(name string, value ent.Value) error {
 		}
 		m.AddPriority(v)
 		return nil
+	case accountgroup.FieldPriorityOverride:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddPriorityOverride(v)
+		return nil
 	}
 	return fmt.Errorf("unknown AccountGroup numeric field %s", name)
 }
@@ -5598,7 +5677,11 @@ func (m *AccountGroupMutation) AddField(name string, value ent.Value) error {
 // ClearedFields returns all nullable fields that were cleared during this
 // mutation.
 func (m *AccountGroupMutation) ClearedFields() []string {
-	return nil
+	var fields []string
+	if m.FieldCleared(accountgroup.FieldPriorityOverride) {
+		fields = append(fields, accountgroup.FieldPriorityOverride)
+	}
+	return fields
 }
 
 // FieldCleared returns a boolean indicating if a field with the given name was
@@ -5611,6 +5694,11 @@ func (m *AccountGroupMutation) FieldCleared(name string) bool {
 // ClearField clears the value of the field with the given name. It returns an
 // error if the field is not defined in the schema.
 func (m *AccountGroupMutation) ClearField(name string) error {
+	switch name {
+	case accountgroup.FieldPriorityOverride:
+		m.ClearPriorityOverride()
+		return nil
+	}
 	return fmt.Errorf("unknown AccountGroup nullable field %s", name)
 }
 
@@ -5626,6 +5714,9 @@ func (m *AccountGroupMutation) ResetField(name string) error {
 		return nil
 	case accountgroup.FieldPriority:
 		m.ResetPriority()
+		return nil
+	case accountgroup.FieldPriorityOverride:
+		m.ResetPriorityOverride()
 		return nil
 	case accountgroup.FieldPinned:
 		m.ResetPinned()

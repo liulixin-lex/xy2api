@@ -115,7 +115,7 @@ func (r *ResilienceService) Explain(ctx context.Context, groupID int64, sessionH
 	for i := range accounts {
 		acc := accounts[i]
 		tier, recoverAt, reason := resiliencePenaltyOf(&acc, model, now)
-		e := ResilienceAccountExplanation{AccountID: acc.ID, Name: acc.Name, Platform: acc.Platform, Priority: acc.Priority,
+		e := ResilienceAccountExplanation{AccountID: acc.ID, Name: acc.Name, Platform: acc.Platform, Priority: acc.PriorityIn(groupID),
 			Tier: tierName(tier), Reason: reason, SessionFailures: failures[acc.ID], CapabilityLearned: acc.CapabilityLearned(now)}
 		if !recoverAt.IsZero() {
 			at := recoverAt
@@ -151,7 +151,7 @@ func (r *ResilienceService) Explain(ctx context.Context, groupID int64, sessionH
 		return out.Accounts[i].AccountID < out.Accounts[j].AccountID
 	})
 	if out.HealthyCount == 0 && resilience.Current().LastResortOn() {
-		if picked := pickLastResort(cands); len(picked) > 0 {
+		if picked := pickLastResort(cands, groupID); len(picked) > 0 {
 			choice := &ResilienceLastResortChoice{AccountID: picked[0].account.ID}
 			if !picked[0].recoverAt.IsZero() {
 				at := picked[0].recoverAt

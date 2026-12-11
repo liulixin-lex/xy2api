@@ -111,7 +111,7 @@ func TestCollabAffinityAloneNeverAddsSlotWait(t *testing.T) {
 						require.Equal(t, base, ctx, "rollback with live hints does no work")
 					}
 					if mode == "constraint" {
-						ctx = WithOpenAISelectionCandidateConstraint(ctx, 1, "m", 99)
+						ctx = WithOpenAISelectionCandidateConstraint(ctx, 1, 0, "m", 99)
 					}
 					start := time.Now()
 					selected, decision, err := collabAffinitySelect(f, ctx, "m", excluded)

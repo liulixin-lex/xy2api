@@ -446,10 +446,12 @@ type AccountListItem struct {
 }
 
 type AccountGroup struct {
-	Pinned    bool      `json:"pinned"`
-	AccountID int64     `json:"account_id"`
-	GroupID   int64     `json:"group_id"`
-	CreatedAt time.Time `json:"created_at"`
+	Pinned bool `json:"pinned"`
+	// PriorityOverride 为该分组内的优先级覆盖值；未设置时省略，跟随账号默认优先级。
+	PriorityOverride *int      `json:"priority_override,omitempty"`
+	AccountID        int64     `json:"account_id"`
+	GroupID          int64     `json:"group_id"`
+	CreatedAt        time.Time `json:"created_at"`
 
 	Account *Account `json:"account,omitempty"`
 	Group   *Group   `json:"group,omitempty"`

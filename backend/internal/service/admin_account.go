@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	dbent "github.com/liulixin-lex/xy2api/ent"
+	dbaccountgroup "github.com/liulixin-lex/xy2api/ent/accountgroup"
 	"github.com/liulixin-lex/xy2api/internal/config"
 	"github.com/liulixin-lex/xy2api/internal/domain"
 	infraerrors "github.com/liulixin-lex/xy2api/internal/pkg/errors"
@@ -192,7 +194,13 @@ func duplicateAccountGroups(source *Account) ([]AccountGroup, []int64) {
 		groups := make([]AccountGroup, 0, len(source.AccountGroups))
 		groupIDs := make([]int64, 0, len(source.AccountGroups))
 		for _, sourceGroup := range source.AccountGroups {
-			groups = append(groups, AccountGroup{GroupID: sourceGroup.GroupID, Pinned: sourceGroup.Pinned})
+			// 分组优先级覆盖值随成员关系一起复制；复制值而不是共享源账号的指针。
+			var override *int
+			if sourceGroup.PriorityOverride != nil {
+				v := *sourceGroup.PriorityOverride
+				override = &v
+			}
+			groups = append(groups, AccountGroup{GroupID: sourceGroup.GroupID, Pinned: sourceGroup.Pinned, PriorityOverride: override})
 			groupIDs = append(groupIDs, sourceGroup.GroupID)
 		}
 		return groups, groupIDs
@@ -1747,8 +1755,9 @@ func (s *adminServiceImpl) CreateShadow(ctx context.Context, parentID int64, opt
 	// 无现成共享事务路径),故绑组失败时做 best-effort 补偿删除刚建的影子,避免半成品影子(否则
 	// 一母一影唯一索引会挡住重试)——外审 C/P1。补偿删除用 detached ctx,即便请求 ctx 已取消/超时
 	// 仍能完成清理(外审第4轮);进程崩溃这种极端仍可能残留,属已知权衡。
+	// 影子继承母账号优先级时,母账号在共享分组的覆盖值随绑组在同一事务内复制(见 bindSparkShadowGroups)。
 	if len(groupIDs) > 0 {
-		if err := s.accountRepo.BindGroups(ctx, shadow.ID, groupIDs); err != nil {
+		if err := s.bindSparkShadowGroups(ctx, parent, shadow.ID, groupIDs, opts.Priority <= 0); err != nil {
 			if delErr := s.accountRepo.Delete(context.WithoutCancel(ctx), shadow.ID); delErr != nil {
 				slog.Error("spark_shadow_bind_groups_rollback_failed",
 					"shadow_id", shadow.ID, "parent_id", parentID, "delete_err", delErr)
@@ -1759,6 +1768,86 @@ func (s *adminServiceImpl) CreateShadow(ctx context.Context, parentID int64, opt
 	}
 
 	return shadow, nil
+}
+
+// bindSparkShadowGroups 绑定影子账号的分组。影子继承母账号优先级（inheritPriority）且母账号在
+// 共享分组里有覆盖值时，把 BindGroups 和覆盖值复制放进同一个事务，使 BindGroups 写入的
+// outbox 事件与覆盖值一起提交；调度缓存重建时不会读到缺少覆盖值的中间状态。
+// 显式指定了优先级时不复制，以免覆盖管理员的选择；母账号没有覆盖值时行为与原来完全相同。
+func (s *adminServiceImpl) bindSparkShadowGroups(ctx context.Context, parent *Account, shadowID int64, groupIDs []int64, inheritPriority bool) error {
+	if !inheritPriority || !hasGroupPriorityOverrideIn(parent, groupIDs) {
+		return s.accountRepo.BindGroups(ctx, shadowID, groupIDs)
+	}
+	// 已处于调用方事务中：复用它，由调用方提交。
+	if tx := dbent.TxFromContext(ctx); tx != nil {
+		if err := s.accountRepo.BindGroups(ctx, shadowID, groupIDs); err != nil {
+			return err
+		}
+		return copyGroupPriorityOverrides(ctx, tx.Client(), parent.ID, shadowID, groupIDs)
+	}
+	if s.entClient == nil {
+		return fmt.Errorf("entClient is nil, cannot copy spark shadow group priority overrides")
+	}
+	tx, err := s.entClient.Tx(ctx)
+	if err != nil {
+		return fmt.Errorf("begin transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	txCtx := dbent.NewTxContext(ctx, tx)
+	// BindGroups 通过 dbent.TxFromContext 复用这个事务（accountTransactionScope）。
+	if err := s.accountRepo.BindGroups(txCtx, shadowID, groupIDs); err != nil {
+		return err
+	}
+	if err := copyGroupPriorityOverrides(txCtx, tx.Client(), parent.ID, shadowID, groupIDs); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit transaction: %w", err)
+	}
+	return nil
+}
+
+// hasGroupPriorityOverrideIn 判断账号在给定分组中是否有任一非空覆盖值。
+func hasGroupPriorityOverrideIn(account *Account, groupIDs []int64) bool {
+	if account == nil {
+		return false
+	}
+	for _, membership := range account.AccountGroups {
+		if membership.PriorityOverride != nil && slices.Contains(groupIDs, membership.GroupID) {
+			return true
+		}
+	}
+	return false
+}
+
+// copyGroupPriorityOverrides 在事务内读取源账号在给定分组的当前覆盖值，写到目标账号的同名分组行上。
+// 只更新目标账号已有的行，从不写 accounts.priority。
+func copyGroupPriorityOverrides(ctx context.Context, client *dbent.Client, sourceAccountID, targetAccountID int64, groupIDs []int64) error {
+	if len(groupIDs) == 0 {
+		return nil
+	}
+	rows, err := client.AccountGroup.Query().
+		Where(
+			dbaccountgroup.AccountIDEQ(sourceAccountID),
+			dbaccountgroup.GroupIDIn(groupIDs...),
+			dbaccountgroup.PriorityOverrideNotNil(),
+		).
+		All(ctx)
+	if err != nil {
+		return fmt.Errorf("load group priority overrides: %w", err)
+	}
+	for _, row := range rows {
+		if row.PriorityOverride == nil {
+			continue
+		}
+		if _, err := client.AccountGroup.Update().
+			Where(dbaccountgroup.AccountIDEQ(targetAccountID), dbaccountgroup.GroupIDEQ(row.GroupID)).
+			SetPriorityOverride(*row.PriorityOverride).
+			Save(ctx); err != nil {
+			return fmt.Errorf("copy group priority override: %w", err)
+		}
+	}
+	return nil
 }
 
 // propagateProxyToShadows syncs proxyID to all spark shadow accounts of parentID.

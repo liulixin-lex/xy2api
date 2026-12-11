@@ -288,11 +288,11 @@ func init() {
 	// accountgroup.DefaultPriority holds the default value on creation for the priority field.
 	accountgroup.DefaultPriority = accountgroupDescPriority.Default.(int)
 	// accountgroupDescPinned is the schema descriptor for pinned field.
-	accountgroupDescPinned := accountgroupFields[3].Descriptor()
+	accountgroupDescPinned := accountgroupFields[4].Descriptor()
 	// accountgroup.DefaultPinned holds the default value on creation for the pinned field.
 	accountgroup.DefaultPinned = accountgroupDescPinned.Default.(bool)
 	// accountgroupDescCreatedAt is the schema descriptor for created_at field.
-	accountgroupDescCreatedAt := accountgroupFields[4].Descriptor()
+	accountgroupDescCreatedAt := accountgroupFields[5].Descriptor()
 	// accountgroup.DefaultCreatedAt holds the default value on creation for the created_at field.
 	accountgroup.DefaultCreatedAt = accountgroupDescCreatedAt.Default.(func() time.Time)
 	announcementFields := schema.Announcement{}.Fields()

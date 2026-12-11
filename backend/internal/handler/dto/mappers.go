@@ -539,13 +539,19 @@ func AccountGroupFromService(ag *service.AccountGroup) *AccountGroup {
 	if ag == nil {
 		return nil
 	}
+	var priorityOverride *int
+	if ag.PriorityOverride != nil {
+		value := *ag.PriorityOverride
+		priorityOverride = &value
+	}
 	return &AccountGroup{
-		AccountID: ag.AccountID,
-		GroupID:   ag.GroupID,
-		Pinned:    ag.Pinned,
-		CreatedAt: ag.CreatedAt,
-		Account:   AccountFromServiceShallow(ag.Account),
-		Group:     GroupFromServiceShallow(ag.Group),
+		AccountID:        ag.AccountID,
+		GroupID:          ag.GroupID,
+		Pinned:           ag.Pinned,
+		PriorityOverride: priorityOverride,
+		CreatedAt:        ag.CreatedAt,
+		Account:          AccountFromServiceShallow(ag.Account),
+		Group:            GroupFromServiceShallow(ag.Group),
 	}
 }
 

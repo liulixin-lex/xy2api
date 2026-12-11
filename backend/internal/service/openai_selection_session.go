@@ -61,7 +61,7 @@ func (change *openAIStickyChange) logVeto(ctx context.Context, target *Account, 
 		return
 	}
 	if target != nil {
-		change.target, change.toPriority = target.ID, new(target.Priority)
+		change.target, change.toPriority = target.ID, new(target.PriorityIn(change.groupID))
 		change.toModel = OpenAIAttemptModel(target, change.model)
 	}
 	change.logSwitch(ctx, reason, BindingCommitResult{})
@@ -105,7 +105,7 @@ func (s *selectionSession) candidateAllowed(view schedquality.View, groupID int6
 	if migrate {
 		return selectionMigrateOwner(view, groupID, owner, model, req.Session, now) && (state.Placement(auto, now) == schedquality.PlaceFront || state.Placement(auto, now) == schedquality.PlaceTrial && req.Room != nil && req.Room(target.ID, OpenAIAttemptModel(target, model)))
 	}
-	return selectionLive(view, now) && target.Priority < owner.Priority && state.Placement(auto, now) == schedquality.PlaceFront && !s.marks.Recently(target.ID, now)
+	return selectionLive(view, now) && target.PriorityIn(groupID) < owner.PriorityIn(groupID) && state.Placement(auto, now) == schedquality.PlaceFront && !s.marks.Recently(target.ID, now)
 }
 
 func (s *selectionSession) selectOwner(ctx context.Context, groupID int64, sessionHash, model string, owner *Account, candidates []*Account, req selectionRequest) *AccountSelectionResult {
@@ -154,7 +154,7 @@ func (s *selectionSession) selectOwner(ctx context.Context, groupID int64, sessi
 		kind = "migrate"
 	}
 	change := &openAIStickyChange{groupID: groupID, session: strings.TrimSpace(sessionHash), key: key, model: model, expected: expected,
-		fromPriority: new(owner.Priority), fromModel: OpenAIAttemptModel(owner, model), kind: kind, voluntary: facts, ttl: s.bindingTTL, cache: s.cache, resetAt: s.resetAt, leases: s.leases, trialSession: sessionHash}
+		fromPriority: new(owner.PriorityIn(groupID)), fromModel: OpenAIAttemptModel(owner, model), kind: kind, voluntary: facts, ttl: s.bindingTTL, cache: s.cache, resetAt: s.resetAt, leases: s.leases, trialSession: sessionHash}
 	if pending != nil {
 		change.read = pending.read
 		change.dualWriteLegacy = pending.dualWriteLegacy
@@ -307,7 +307,7 @@ func (s *selectionSession) selectOwner(ctx context.Context, groupID int64, sessi
 				}
 				resilience.StateFrom(ctx).NoteStickyBypassReason(reason)
 				change.reason, change.target, change.trial = reason, latest.ID, reservation
-				change.fromPriority, change.toPriority = new(latestOwner.Priority), new(latest.Priority)
+				change.fromPriority, change.toPriority = new(latestOwner.PriorityIn(groupID)), new(latest.PriorityIn(groupID))
 				change.fromModel, change.toModel = OpenAIAttemptModel(latestOwner, model), OpenAIAttemptModel(latest, model)
 				resilience.StateFrom(ctx).SetStickyChange(change)
 				return attachSelectionProfitGate(ctx, &AccountSelectionResult{Account: latest, Acquired: true, ReleaseFunc: releaseSelectionTrialWithSlot(ctx, change, reservation, slotRelease)}), nil

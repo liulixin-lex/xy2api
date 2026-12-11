@@ -897,11 +897,17 @@ func filterSchedulerAccountGroups(accountGroups []service.AccountGroup) []servic
 		if ag.GroupID <= 0 {
 			continue
 		}
+		var override *int
+		if ag.PriorityOverride != nil {
+			value := *ag.PriorityOverride
+			override = &value
+		}
 		filtered = append(filtered, service.AccountGroup{
-			AccountID: ag.AccountID,
-			GroupID:   ag.GroupID,
-			Pinned:    ag.Pinned,
-			CreatedAt: ag.CreatedAt,
+			AccountID:        ag.AccountID,
+			GroupID:          ag.GroupID,
+			Pinned:           ag.Pinned,
+			PriorityOverride: override,
+			CreatedAt:        ag.CreatedAt,
 		})
 	}
 	if len(filtered) == 0 {

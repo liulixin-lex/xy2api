@@ -18,7 +18,7 @@ func TestSelectionConstraintOwnerAndLegacy(t *testing.T) {
 			f := newSelectionRuntimeFixture(t, selectionFixtureAccount(10, 1), selectionFixtureAccount(2, 2), selectionFixtureAccount(4, 1))
 			base := selectionReviewContext()
 			allowed := true
-			ctx := WithOpenAISelectionCandidateConstraint(base, 1, "m", 99, func(a *Account) bool { return a.ID == 10 && allowed })
+			ctx := WithOpenAISelectionCandidateConstraint(base, 1, 0, "m", 99, func(a *Account) bool { return a.ID == 10 && allowed })
 			var r *AccountSelectionResult
 			var err error
 			if mode == "direct" {
@@ -85,7 +85,7 @@ func TestSelectionConstraintUsesDetachedPostSlotRow(t *testing.T) {
 			f.repo.accounts[0].Priority = 2
 		}
 	}
-	ctx := WithOpenAISelectionCandidateConstraint(selectionReviewContext(), 1, "m", 99)
+	ctx := WithOpenAISelectionCandidateConstraint(selectionReviewContext(), 1, 0, "m", 99)
 	r, err := selectOrdinaryNewSessionForTest(t, f, ctx, "", nil, true)
 	require.NoError(t, err)
 	defer r.ReleaseFunc()
@@ -99,7 +99,7 @@ func TestSelectionConstraintNeverQueues(t *testing.T) {
 	leases := newSelectionTrialLeaseFake()
 	selectionSetTrial(f, 1, leases)
 	f.loads.acquireResults = map[int64]bool{1: false}
-	ctx := WithOpenAISelectionCandidateConstraint(selectionReviewContext(), 1, "m", 99)
+	ctx := WithOpenAISelectionCandidateConstraint(selectionReviewContext(), 1, 0, "m", 99)
 	result, err := selectOrdinaryNewSessionForTest(t, f, ctx, "session", nil, true)
 	require.Error(t, err)
 	require.Nil(t, result)

@@ -364,7 +364,7 @@ func TestOpenAINewSessionSelectionLogSkipsRetryAndBoundSessions(t *testing.T) {
 	t.Run("retry candidate", func(t *testing.T) {
 		logs := captureSelectionNewSessionLog(t)
 		f := newSelectionRuntimeFixture(t, selectionFixtureAccount(1, 1))
-		ctx := WithOpenAISelectionCandidateConstraint(context.Background(), 1, "m", 99)
+		ctx := WithOpenAISelectionCandidateConstraint(context.Background(), 1, 0, "m", 99)
 		selected, err := selectOrdinaryNewSessionForTest(t, f, ctx, "ordinary", nil, false)
 		require.NoError(t, err)
 		require.NotNil(t, selected)
@@ -416,7 +416,7 @@ func TestOpenAISelectionCandidateConstraintRechecksAfterSlot(t *testing.T) {
 	}
 
 	ctx := WithOpenAISelectionCandidateConstraint(
-		resilience.WithRequestState(context.Background(), resilience.NewRequestState()), 1, "m", original.ID)
+		resilience.WithRequestState(context.Background(), resilience.NewRequestState()), 1, 0, "m", original.ID)
 	selected, _, err := f.svc.SelectAccountWithSchedulerForCapability(ctx, ptrInt64Selection(7), "", "", "m", nil,
 		OpenAIUpstreamTransportHTTPSSE, OpenAIEndpointCapabilityResponses, false, false, true, PlatformOpenAI)
 	require.NoError(t, err)
@@ -447,7 +447,7 @@ func TestOpenAISelectionCandidateFilterRechecksAfterSlot(t *testing.T) {
 	}
 
 	ctx := WithOpenAISelectionCandidateConstraint(
-		resilience.WithRequestState(context.Background(), resilience.NewRequestState()), 1, "m", original.ID,
+		resilience.WithRequestState(context.Background(), resilience.NewRequestState()), 1, 0, "m", original.ID,
 		func(account *Account) bool { return account.Name == "allowed" },
 	)
 	selected, _, err := f.svc.SelectAccountWithSchedulerForCapability(ctx, ptrInt64Selection(7), "", "", "m", nil,

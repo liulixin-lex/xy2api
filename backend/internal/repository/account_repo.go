@@ -350,13 +350,18 @@ func (r *accountRepository) CreateWithAccountGroups(ctx context.Context, account
 	}
 	if len(groups) > 0 {
 		pins := make([]bool, len(groups))
+		// 覆盖值允许为 NULL（跟随默认优先级），用可空数组与 group_id 一一对应。
+		overrides := make([]sql.NullInt64, len(groups))
 		for i := range groups {
 			groups[i].AccountID = account.ID
 			pins[i] = groups[i].Pinned
+			if groups[i].PriorityOverride != nil {
+				overrides[i] = sql.NullInt64{Int64: int64(*groups[i].PriorityOverride), Valid: true}
+			}
 		}
 		if _, err := txClient.ExecContext(ctx,
-			`INSERT INTO account_groups (account_id, group_id, pinned, created_at) SELECT $1, group_id, pinned, NOW() FROM unnest($2::bigint[], $3::boolean[]) AS m(group_id, pinned)`,
-			account.ID, pq.Array(groupIDs), pq.Array(pins)); err != nil {
+			`INSERT INTO account_groups (account_id, group_id, pinned, priority_override, created_at) SELECT $1, group_id, pinned, priority_override, NOW() FROM unnest($2::bigint[], $3::boolean[], $4::integer[]) AS m(group_id, pinned, priority_override)`,
+			account.ID, pq.Array(groupIDs), pq.Array(pins), pq.Array(overrides)); err != nil {
 			return err
 		}
 	}
@@ -3857,11 +3862,8 @@ func (r *accountRepository) queryAccountsByGroup(ctx context.Context, groupID in
 	}
 
 	groups, err := q.
-		Select(dbaccountgroup.FieldAccountID, dbaccountgroup.FieldGroupID, dbaccountgroup.FieldPinned, dbaccountgroup.FieldCreatedAt).
-		Order(
-			dbaccountgroup.ByAccountField(dbaccount.FieldPriority),
-			dbaccountgroup.ByAccountID(),
-		).
+		Select(dbaccountgroup.FieldAccountID, dbaccountgroup.FieldGroupID, dbaccountgroup.FieldPinned, dbaccountgroup.FieldPriorityOverride, dbaccountgroup.FieldCreatedAt).
+		Order(accountGroupEffectivePriorityOrder()).
 		WithAccount().
 		All(ctx)
 	if err != nil {
@@ -3889,6 +3891,18 @@ func (r *accountRepository) queryAccountsByGroup(ctx context.Context, groupID in
 	}
 
 	return r.accountsToService(ctx, accounts)
+}
+
+// accountGroupEffectivePriorityOrder 按账号在该分组内的有效优先级排序：
+// COALESCE(account_groups.priority_override, accounts.priority), account_id。
+// 两张表都有 priority/created_at，列名必须带表前缀；覆盖值全为 NULL 时与原 priority, id 排序一致。
+func accountGroupEffectivePriorityOrder() dbaccountgroup.OrderOption {
+	return func(s *entsql.Selector) {
+		accounts := entsql.Dialect(s.Dialect()).Table(dbaccount.Table).As("ag_order_accounts")
+		s.LeftJoin(accounts).On(s.C(dbaccountgroup.FieldAccountID), accounts.C(dbaccount.FieldID))
+		s.OrderExpr(entsql.Expr("COALESCE(" + s.C(dbaccountgroup.FieldPriorityOverride) + ", " + accounts.C(dbaccount.FieldPriority) + ")"))
+		s.OrderBy(s.C(dbaccountgroup.FieldAccountID))
+	}
 }
 
 func (r *accountRepository) accountsToService(ctx context.Context, accounts []*dbent.Account) ([]service.Account, error) {
@@ -4007,7 +4021,7 @@ func (r *accountRepository) loadAccountGroups(ctx context.Context, accountIDs []
 			end = len(accountIDs)
 		}
 		entries, err := r.client.AccountGroup.Query().
-			Select(dbaccountgroup.FieldAccountID, dbaccountgroup.FieldGroupID, dbaccountgroup.FieldPinned, dbaccountgroup.FieldCreatedAt).
+			Select(dbaccountgroup.FieldAccountID, dbaccountgroup.FieldGroupID, dbaccountgroup.FieldPinned, dbaccountgroup.FieldPriorityOverride, dbaccountgroup.FieldCreatedAt).
 			Where(dbaccountgroup.AccountIDIn(accountIDs[start:end]...)).
 			Order(dbaccountgroup.ByAccountID(), dbaccountgroup.ByGroupID()).
 			All(ctx)
@@ -4026,11 +4040,12 @@ func (r *accountRepository) loadAccountGroups(ctx context.Context, accountIDs []
 		for _, ag := range entries {
 			groupSvc := groupMap[ag.GroupID]
 			agSvc := service.AccountGroup{
-				AccountID: ag.AccountID,
-				GroupID:   ag.GroupID,
-				Pinned:    ag.Pinned,
-				CreatedAt: ag.CreatedAt,
-				Group:     groupSvc,
+				AccountID:        ag.AccountID,
+				GroupID:          ag.GroupID,
+				Pinned:           ag.Pinned,
+				PriorityOverride: ag.PriorityOverride,
+				CreatedAt:        ag.CreatedAt,
+				Group:            groupSvc,
 			}
 			accountGroupsByAccount[ag.AccountID] = append(accountGroupsByAccount[ag.AccountID], agSvc)
 			groupIDsByAccount[ag.AccountID] = append(groupIDsByAccount[ag.AccountID], ag.GroupID)

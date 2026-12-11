@@ -282,7 +282,7 @@ func (s *OpenAIGatewayService) selectSessionOwner(ctx context.Context, req OpenA
 		if a.Platform != req.Platform || req.RequestedModel != "" && !a.IsModelSupported(req.RequestedModel) {
 			continue
 		}
-		if a.ID != owner.ID && a.Priority < owner.Priority && (selectionState(view, gid, a, req.RequestedModel).Placement(selectionAuto(view, gid, now), now) == schedquality.PlaceFront) && !s.selectionFullMarks.Recently(a.ID, now) {
+		if a.ID != owner.ID && a.PriorityIn(gid) < owner.PriorityIn(gid) && (selectionState(view, gid, a, req.RequestedModel).Placement(selectionAuto(view, gid, now), now) == schedquality.PlaceFront) && !s.selectionFullMarks.Recently(a.ID, now) {
 			possible = true
 			break
 		}

@@ -78,6 +78,33 @@ func (_u *AccountGroupUpdate) AddPriority(v int) *AccountGroupUpdate {
 	return _u
 }
 
+// SetPriorityOverride sets the "priority_override" field.
+func (_u *AccountGroupUpdate) SetPriorityOverride(v int) *AccountGroupUpdate {
+	_u.mutation.ResetPriorityOverride()
+	_u.mutation.SetPriorityOverride(v)
+	return _u
+}
+
+// SetNillablePriorityOverride sets the "priority_override" field if the given value is not nil.
+func (_u *AccountGroupUpdate) SetNillablePriorityOverride(v *int) *AccountGroupUpdate {
+	if v != nil {
+		_u.SetPriorityOverride(*v)
+	}
+	return _u
+}
+
+// AddPriorityOverride adds value to the "priority_override" field.
+func (_u *AccountGroupUpdate) AddPriorityOverride(v int) *AccountGroupUpdate {
+	_u.mutation.AddPriorityOverride(v)
+	return _u
+}
+
+// ClearPriorityOverride clears the value of the "priority_override" field.
+func (_u *AccountGroupUpdate) ClearPriorityOverride() *AccountGroupUpdate {
+	_u.mutation.ClearPriorityOverride()
+	return _u
+}
+
 // SetPinned sets the "pinned" field.
 func (_u *AccountGroupUpdate) SetPinned(v bool) *AccountGroupUpdate {
 	_u.mutation.SetPinned(v)
@@ -174,6 +201,15 @@ func (_u *AccountGroupUpdate) sqlSave(ctx context.Context) (_node int, err error
 	}
 	if value, ok := _u.mutation.AddedPriority(); ok {
 		_spec.AddField(accountgroup.FieldPriority, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.PriorityOverride(); ok {
+		_spec.SetField(accountgroup.FieldPriorityOverride, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedPriorityOverride(); ok {
+		_spec.AddField(accountgroup.FieldPriorityOverride, field.TypeInt, value)
+	}
+	if _u.mutation.PriorityOverrideCleared() {
+		_spec.ClearField(accountgroup.FieldPriorityOverride, field.TypeInt)
 	}
 	if value, ok := _u.mutation.Pinned(); ok {
 		_spec.SetField(accountgroup.FieldPinned, field.TypeBool, value)
@@ -305,6 +341,33 @@ func (_u *AccountGroupUpdateOne) AddPriority(v int) *AccountGroupUpdateOne {
 	return _u
 }
 
+// SetPriorityOverride sets the "priority_override" field.
+func (_u *AccountGroupUpdateOne) SetPriorityOverride(v int) *AccountGroupUpdateOne {
+	_u.mutation.ResetPriorityOverride()
+	_u.mutation.SetPriorityOverride(v)
+	return _u
+}
+
+// SetNillablePriorityOverride sets the "priority_override" field if the given value is not nil.
+func (_u *AccountGroupUpdateOne) SetNillablePriorityOverride(v *int) *AccountGroupUpdateOne {
+	if v != nil {
+		_u.SetPriorityOverride(*v)
+	}
+	return _u
+}
+
+// AddPriorityOverride adds value to the "priority_override" field.
+func (_u *AccountGroupUpdateOne) AddPriorityOverride(v int) *AccountGroupUpdateOne {
+	_u.mutation.AddPriorityOverride(v)
+	return _u
+}
+
+// ClearPriorityOverride clears the value of the "priority_override" field.
+func (_u *AccountGroupUpdateOne) ClearPriorityOverride() *AccountGroupUpdateOne {
+	_u.mutation.ClearPriorityOverride()
+	return _u
+}
+
 // SetPinned sets the "pinned" field.
 func (_u *AccountGroupUpdateOne) SetPinned(v bool) *AccountGroupUpdateOne {
 	_u.mutation.SetPinned(v)
@@ -433,6 +496,15 @@ func (_u *AccountGroupUpdateOne) sqlSave(ctx context.Context) (_node *AccountGro
 	}
 	if value, ok := _u.mutation.AddedPriority(); ok {
 		_spec.AddField(accountgroup.FieldPriority, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.PriorityOverride(); ok {
+		_spec.SetField(accountgroup.FieldPriorityOverride, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedPriorityOverride(); ok {
+		_spec.AddField(accountgroup.FieldPriorityOverride, field.TypeInt, value)
+	}
+	if _u.mutation.PriorityOverrideCleared() {
+		_spec.ClearField(accountgroup.FieldPriorityOverride, field.TypeInt)
 	}
 	if value, ok := _u.mutation.Pinned(); ok {
 		_spec.SetField(accountgroup.FieldPinned, field.TypeBool, value)
