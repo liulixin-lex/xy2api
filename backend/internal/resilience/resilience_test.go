@@ -159,6 +159,9 @@ func TestFirstOutputTier(t *testing.T) {
 	require.Equal(t, 25*time.Second, FirstOutputTier(&s, "gpt-5.5", "high"))
 	require.Equal(t, 30*time.Second, FirstOutputTier(&s, "gpt-5.5", "XHIGH"))
 	require.Equal(t, 30*time.Second, FirstOutputTier(&s, "gpt-5.5", "max"))
+	s.Budget.FirstOutputTimeoutSeconds.Max = 45
+	require.Equal(t, 45*time.Second, FirstOutputTier(&s, "gpt-6.3-astra", "persistent"))
+	require.Equal(t, 45*time.Second, FirstOutputTier(&s, "gpt-6.3-astra", "disabled"))
 	s.Budget.ModelOverrides = map[string]int{"gpt-6.1-sol": 200, "gpt-6*": 150}
 	require.Equal(t, 200*time.Second, FirstOutputTier(&s, "GPT-6.1-sol", "low"))
 	require.Equal(t, 150*time.Second, FirstOutputTier(&s, "gpt-6.2", "low"))
