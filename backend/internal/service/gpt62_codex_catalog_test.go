@@ -12,13 +12,19 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+var gpt62Efforts = []string{"low", "medium", "high", "xhigh", "max", "ultra"}
+
 var gpt62CodexCatalogCases = []struct {
 	model         string
 	raw           []byte
 	contextWindow int64
+	efforts       []string
+	modalities    []any
 }{
-	{"gpt-6.2-sol", openai.CodexGPT62SolMetadata, 500000},
-	{"gpt-6.2-astra", openai.CodexGPT62AstraMetadata, 272000},
+	{"gpt-6.2-sol", openai.CodexGPT62SolMetadata, 500000, gpt62Efforts, []any{"text", "image"}},
+	{"gpt-6.2-astra", openai.CodexGPT62AstraMetadata, 272000, gpt62Efforts, []any{"text", "image"}},
+	// GPT-6.3 Astra adds the Codex "persistent" level and audio input.
+	{"gpt-6.3-astra", openai.CodexGPT63AstraMetadata, 272000, append(append([]string(nil), gpt62Efforts...), "persistent"), []any{"text", "image", "audio"}},
 }
 
 // gpt62ParityFields are the routing-sensitive Codex fields that must match
@@ -75,11 +81,11 @@ func TestGPT62OfflineCodexCatalog(t *testing.T) {
 		require.Len(t, models, 1)
 		m := models[0]
 		require.Equal(t, tc.model, m["slug"])
-		require.Equal(t, []string{"low", "medium", "high", "xhigh", "max", "ultra"}, effortsFromManifestModel(t, m), tc.model)
+		require.Equal(t, tc.efforts, effortsFromManifestModel(t, m), tc.model)
 		require.Equal(t, "low", m["default_reasoning_level"], tc.model)
 		require.EqualValues(t, tc.contextWindow, m["context_window"], tc.model)
 		require.EqualValues(t, 872000, m["max_context_window"], tc.model)
-		require.Equal(t, []any{"text", "image"}, m["input_modalities"], tc.model)
+		require.Equal(t, tc.modalities, m["input_modalities"], tc.model)
 		require.Equal(t, "xhigh", m["multi_agent_reasoning_effort"], tc.model)
 		require.Equal(t, "v2", m["multi_agent_version"], tc.model)
 		require.Nil(t, m["default_service_tier"], tc.model)
@@ -161,7 +167,7 @@ func TestGPT62APIKeyCatalogUsesFullResponses(t *testing.T) {
 			require.Len(t, models, 1)
 			require.Equal(t, false, models[0]["use_responses_lite"], "%s %s", base, tc.model)
 			require.Equal(t, "low", models[0]["default_reasoning_level"], "%s %s", base, tc.model)
-			require.Equal(t, []string{"low", "medium", "high", "xhigh", "max", "ultra"}, effortsFromManifestModel(t, models[0]))
+			require.Equal(t, tc.efforts, effortsFromManifestModel(t, models[0]))
 		}
 	}
 }
@@ -191,7 +197,7 @@ func TestGPT62APIKeyAliasesDisableLiteAndKeepMetadata(t *testing.T) {
 }
 
 func TestGPT62GroupConfiguredCatalogMatchesGPT61Sol(t *testing.T) {
-	ids := []string{"gpt-6.1-sol", "gpt-6.2-sol", "gpt-6.2-astra"}
+	ids := []string{"gpt-6.1-sol", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra"}
 	mapping := map[string]any{}
 	for _, id := range ids {
 		mapping[id] = id
@@ -211,6 +217,7 @@ func TestGPT62GroupConfiguredCatalogMatchesGPT61Sol(t *testing.T) {
 		requireGPT62ParityWith(t, "group configured "+tc.model, models["gpt-6.1-sol"], models[tc.model])
 		require.Equal(t, "low", models[tc.model]["default_reasoning_level"])
 		require.EqualValues(t, tc.contextWindow, models[tc.model]["context_window"])
+		// Configured catalogs only advertise the text and image inputs the gateway relays.
 		require.Equal(t, []any{"text", "image"}, models[tc.model]["input_modalities"])
 	}
 
@@ -243,9 +250,9 @@ func TestGPT62UpstreamSnapshotRemainsAuthoritative(t *testing.T) {
 
 func TestGPT62APIKeyFetchCatalogMatchesGPT61Sol(t *testing.T) {
 	upstreams := map[string]string{
-		"openai list":           `{"object":"list","data":[{"id":"gpt-6.1-sol","object":"model"},{"id":"gpt-6.2-sol","object":"model"},{"id":"gpt-6.2-astra","object":"model"}]}`,
-		"slug-only manifest":    `{"models":[{"slug":"gpt-6.1-sol"},{"slug":"gpt-6.2-sol"},{"slug":"gpt-6.2-astra"}]}`,
-		"official-shape models": `{"models":[{"slug":"gpt-6.1-sol","use_responses_lite":true,"tool_mode":"code_mode_only","apply_patch_tool_type":"freeform","supports_search_tool":true},{"slug":"gpt-6.2-sol","use_responses_lite":true,"tool_mode":"code_mode_only","apply_patch_tool_type":"freeform","supports_search_tool":true},{"slug":"gpt-6.2-astra","use_responses_lite":true,"tool_mode":"code_mode_only","apply_patch_tool_type":"freeform","supports_search_tool":true}]}`,
+		"openai list":           `{"object":"list","data":[{"id":"gpt-6.1-sol","object":"model"},{"id":"gpt-6.2-sol","object":"model"},{"id":"gpt-6.2-astra","object":"model"},{"id":"gpt-6.3-astra","object":"model"}]}`,
+		"slug-only manifest":    `{"models":[{"slug":"gpt-6.1-sol"},{"slug":"gpt-6.2-sol"},{"slug":"gpt-6.2-astra"},{"slug":"gpt-6.3-astra"}]}`,
+		"official-shape models": `{"models":[{"slug":"gpt-6.1-sol","use_responses_lite":true,"tool_mode":"code_mode_only","apply_patch_tool_type":"freeform","supports_search_tool":true},{"slug":"gpt-6.2-sol","use_responses_lite":true,"tool_mode":"code_mode_only","apply_patch_tool_type":"freeform","supports_search_tool":true},{"slug":"gpt-6.2-astra","use_responses_lite":true,"tool_mode":"code_mode_only","apply_patch_tool_type":"freeform","supports_search_tool":true},{"slug":"gpt-6.3-astra","use_responses_lite":true,"tool_mode":"code_mode_only","apply_patch_tool_type":"freeform","supports_search_tool":true}]}`,
 	}
 	for name, upstreamBody := range upstreams {
 		for _, base := range []string{"https://relay.example.com/v1", "https://api.openai.com/v1"} {
@@ -289,7 +296,7 @@ func TestGPT62AccountToolCapabilitiesMatchGPT61Sol(t *testing.T) {
 		// Live upstream metadata that advertises Lite is disabled for API key accounts exactly like 6.1.
 		if account.IsOpenAIApiKey() {
 			// Provider-prefixed and mixed-case spellings must reach the same Lite-off key.
-			for _, model := range []string{"gpt-6.1-sol", "gpt-6.2-sol", "gpt-6.2-astra", "openai/GPT_6.1_SOL", "openai/GPT_6.2_SOL", "openai/gpt-6.2-astra"} {
+			for _, model := range []string{"gpt-6.1-sol", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra", "openai/GPT_6.1_SOL", "openai/GPT_6.2_SOL", "openai/gpt-6.2-astra", "openai/GPT_6.3_ASTRA"} {
 				withLite := &Account{Platform: account.Platform, Type: account.Type, Credentials: account.Credentials}
 				withLite.SetUpstreamModelMetadataSnapshot(UpstreamModelMetadataSnapshot{Models: map[string]UpstreamModelMetadata{model: {ID: model, CodexToolCapabilities: map[string]json.RawMessage{"use_responses_lite": json.RawMessage("true")}}}})
 				require.Equal(t, "false", string(accountCodexToolCapabilities(withLite, model)["use_responses_lite"]), model)

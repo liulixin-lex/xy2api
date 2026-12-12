@@ -210,6 +210,14 @@ HTTP Responses 请求经 WebSocket 转发到上游时，每次重连都保留客
 - **Codex**：离线目录采用官方描述符，默认 `low`，context window 为 500000、max context window 为 872000。已获取的实时上游元数据优先，API Key 账号及其映射别名不启用 Responses Lite。目录中的 `ultra` 是 Codex 工作流能力，不代表 HTTP 推理档位。
 - **路由**：仍遵守分组映射与受限目录；新增型号不会自动使未配置的账号可服务。
 
+## 模型支持：GPT-6.3 Astra
+
+- **名称与目录**：`gpt-6.3-astra` 加入默认模型列表、白名单与映射预设，名称归一（供应商前缀、大小写、下划线、已知推理/compact 后缀）与 GPT-6.2 相同。仍遵守分组映射与受限目录；新增型号不会自动使未配置的账号可服务。
+- **Codex**：内嵌描述符来自 openai/codex `219674a394f6` 官方快照，最低客户端版本 0.177.0；推理档位 `low`–`ultra` 外加 `persistent`，默认 `low`；context window 272000，max context window 872000；支持 Fast（`priority`）档。离线目录按官方描述符宣告图片与音频输入，分组配置目录只宣告网关转发的文本与图片输入。API Key 账号及其映射别名关闭 Responses Lite。
+- **`persistent` 档**：Codex 客户端选择 `persistent` 时实际发送 `reasoning.effort = "disabled"`，网关原样转发给上游。
+- **请求、推理强度、工具调用与缓存**：与上面 GPT-6.2 Astra 的规则完全相同。
+- **计费**：上游价格表缺失时按 `gpt-6.2-astra` 的官方价格计费（输入 $8、输出 $40、缓存读取 $0.4，单位为每百万 token）；本版不为它开放 Ultrafast 档计价。
+
 ## 模型支持：GPT-6.2 Sol 与 GPT-6.2 Astra
 
 - **名称与目录**：`gpt-6.2-sol`、`gpt-6.2-astra` 加入默认模型列表、白名单与映射预设；支持供应商前缀、大小写、下划线与已知推理/compact 后缀（如 `gpt-6.2-sol-high`），未知日期或近似名称不自动归一。仍遵守分组映射与受限目录；使用默认模型列表的分组（含无可调度账号时）的 `/v1/models` 会新增列出这两个模型，不改变调度；显式 mapping 或白名单仍按配置过滤。新增型号不会自动使未配置的账号可服务。
