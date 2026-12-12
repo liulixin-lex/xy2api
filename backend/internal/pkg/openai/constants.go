@@ -25,6 +25,7 @@ var DefaultModels = []Model{
 	{ID: "gpt-5.6", Object: "model", Created: 1780876800, OwnedBy: "openai", Type: "model", DisplayName: "GPT-5.6 (Sol)"},
 	{ID: "gpt-5.6-terra", Object: "model", Created: 1780876800, OwnedBy: "openai", Type: "model", DisplayName: "GPT-5.6 Terra"},
 	{ID: "gpt-5.6-luna", Object: "model", Created: 1780876800, OwnedBy: "openai", Type: "model", DisplayName: "GPT-5.6 Luna"},
+	{ID: "gpt-6.3-astra", Object: "model", Created: 1796947200, OwnedBy: "openai", Type: "model", DisplayName: "GPT-6.3 Astra"},
 	{ID: "gpt-6.2-sol", Object: "model", Created: 1794873600, OwnedBy: "openai", Type: "model", DisplayName: "GPT-6.2 Sol"},
 	{ID: "gpt-6.2-astra", Object: "model", Created: 1794873600, OwnedBy: "openai", Type: "model", DisplayName: "GPT-6.2 Astra"},
 	{ID: "gpt-6.1-sol", Object: "model", Created: 1790640000, OwnedBy: "openai", Type: "model", DisplayName: "GPT-6.1 Sol"},
@@ -108,6 +109,12 @@ var CodexGPT62SolMetadata []byte
 //go:embed codex_gpt62_astra.json
 var CodexGPT62AstraMetadata []byte
 
+// CodexGPT63AstraMetadata is the complete official descriptor from openai/codex
+// 219674a394f68f29af6b2a10225c5bd176c9b74c, codex-rs/models-manager/models.json.
+//
+//go:embed codex_gpt63_astra.json
+var CodexGPT63AstraMetadata []byte
+
 // IsGPT62SolModelSpelling reports the exact gpt-6.2-sol ID after case,
 // separator, and provider-prefix normalization. It is deliberately narrow:
 // effort/compact suffix spellings are not recognized, and it is used only for
@@ -124,13 +131,24 @@ func IsGPT62AstraModelSpelling(model string) bool {
 	return CanonicalizeOpenAIModelAliasSpelling(model) == "gpt-6.2-astra"
 }
 
-// GPT62ModelID returns the published GPT-6.2 ID for the model's local effort and
-// compact spellings, or "" for any other model. Disabled effort suffixes stay
-// identifiable so request validation can handle them. Use it on request and
-// billing paths; the exact-ID predicates above remain catalog-only.
+// IsGPT63AstraModelSpelling reports the exact gpt-6.3-astra ID after case,
+// separator, and provider-prefix normalization. It is deliberately narrow:
+// effort/compact suffix spellings are not recognized, and it is used only for
+// Codex catalog metadata, not on the request path.
+func IsGPT63AstraModelSpelling(model string) bool {
+	return CanonicalizeOpenAIModelAliasSpelling(model) == "gpt-6.3-astra"
+}
+
+// GPT62ModelID returns the published GPT-6.2-generation ID for the model's
+// local effort and compact spellings, or "" for any other model. The family
+// covers gpt-6.2-sol, gpt-6.2-astra and gpt-6.3-astra, whose official
+// descriptors share the same reasoning levels, tool and request contract.
+// Disabled effort suffixes stay identifiable so request validation can handle
+// them. Use it on request and billing paths; the exact-ID predicates above
+// remain catalog-only.
 func GPT62ModelID(model string) string {
 	canonical := CanonicalizeOpenAIModelAliasSpelling(model)
-	for _, base := range []string{"gpt-6.2-sol", "gpt-6.2-astra"} {
+	for _, base := range []string{"gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra"} {
 		if canonical == base {
 			return base
 		}
@@ -156,6 +174,8 @@ func CodexOfficialModelMetadata(model string) []byte {
 		return CodexGPT62SolMetadata
 	case IsGPT62AstraModelSpelling(model):
 		return CodexGPT62AstraMetadata
+	case IsGPT63AstraModelSpelling(model):
+		return CodexGPT63AstraMetadata
 	default:
 		return nil
 	}
