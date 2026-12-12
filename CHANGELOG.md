@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+- 协作消息明文化支持 T3 Code：以 `T3 Code/` 开头的请求此前不在客户端名单内，多代理协作消息始终按密文投递，换号后可能丢失内容；现在与 Codex 客户端一样按模型清单和账号开关转换。访问限制、透传身份与协作恢复对 T3 Code 的判定不变。
+- 识别 Codex 的 `persistent` 推理档位（GPT-6.3 Astra）：Codex 以 `reasoning.effort = "disabled"` 发送该档位，网关照旧原样转发，使用记录与请求详情中的推理强度改为记录为 `persistent`（此前为空）。分组推理强度上限与映射、渠道按推理强度加价都会识别该档位并保持不变，不限制、不改写、不加价；首字超时按 `max` 档处理。
 - 支持 OpenAI 新模型 `gpt-6.3-astra`：加入默认模型列表、白名单与映射预设，Codex 客户端可以拉取到这个模型并选用 `low`–`ultra` 与 `persistent` 推理档位。Codex 模型目录使用 openai/codex 官方描述符（272000 context window，支持图片与音频输入），请求、推理强度和工具调用规则与 `gpt-6.2-astra` 相同，计费沿用 `gpt-6.2-astra` 的官方价格。详见 [OpenAI 平台说明](docs/platforms/openai.md#模型支持gpt-63-astra)。
 - 删除账号表 `accounts.extra` 上整列的 GIN 索引（数据库迁移 333，非事务执行 `DROP INDEX CONCURRENTLY`）。每次计费都会改写 extra 中的额度计数，这个索引因此不断膨胀（生产环境里几百行数据的表上有约 2.1 GB），并且每次 autovacuum 都要读完整个索引；按 extra 查找账号改为直接扫描这张小表。
 - 管理员可为 V1 渠道监控生成正常与降级状态样本，样本同步显示在渠道状态页并计入历史统计。

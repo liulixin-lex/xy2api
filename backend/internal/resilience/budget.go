@@ -483,7 +483,8 @@ func FirstOutputTier(s *Settings, model, effort string) time.Duration {
 		secs = t.High
 	case "xhigh":
 		secs = t.XHigh
-	case "max":
+	case "max", "persistent", "disabled":
+		// Persistent (Codex sends "disabled") thinks at least as long as max.
 		secs = t.Max
 	}
 	return time.Duration(secs) * time.Second

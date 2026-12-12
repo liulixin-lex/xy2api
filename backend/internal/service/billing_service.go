@@ -255,6 +255,11 @@ func isClaudeFable51Model(model string) bool {
 }
 
 func reasoningEffortBillingMultiplier(effort string, multipliers map[string]float64) float64 {
+	// OpenAI bills persistent reasoning at the normal token rates; its cost
+	// shows up as token volume, so no effort multiplier applies.
+	if openai.IsPersistentReasoningEffort(effort) {
+		return 1
+	}
 	effort = strings.ToLower(strings.TrimSpace(effort))
 	if effort != "none" {
 		effort = NormalizeMaxReasoningEffort(effort)
