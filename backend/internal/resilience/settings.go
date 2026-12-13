@@ -213,10 +213,13 @@ type BudgetSettings struct {
 	FirstOutputTimeoutSeconds         FirstOutputTimeouts `json:"first_output_timeout_seconds"`
 	AnthropicFirstEventTimeoutSeconds int                 `json:"anthropic_first_event_timeout_seconds"`
 	GeminiFirstEventTimeoutSeconds    int                 `json:"gemini_first_event_timeout_seconds"`
-	ModelOverrides                    map[string]int      `json:"model_overrides"`
-	SameAccountRetryMax               int                 `json:"same_account_retry_max"`
-	GeminiSameAccountRetries          int                 `json:"gemini_same_account_retries"`
-	UpstreamRetryAfterCapSeconds      int                 `json:"upstream_retry_after_cap_seconds"`
+	// GeminiNonstreamTimeoutSeconds bounds a nonstream Gemini text attempt, whose
+	// first byte only arrives once the whole answer has been generated.
+	GeminiNonstreamTimeoutSeconds int            `json:"gemini_nonstream_timeout_seconds"`
+	ModelOverrides                map[string]int `json:"model_overrides"`
+	SameAccountRetryMax           int            `json:"same_account_retry_max"`
+	GeminiSameAccountRetries      int            `json:"gemini_same_account_retries"`
+	UpstreamRetryAfterCapSeconds  int            `json:"upstream_retry_after_cap_seconds"`
 }
 
 // KeepaliveSettings tunes the pre-output keepalive.
@@ -232,6 +235,9 @@ type KeepaliveSettings struct {
 type StallSettings struct {
 	Enabled          bool `json:"enabled"`
 	TextStallSeconds int  `json:"text_stall_seconds"`
+	// GeminiTextStallSeconds replaces TextStallSeconds for Gemini, which stays
+	// silent while it generates a function call.
+	GeminiTextStallSeconds int `json:"gemini_text_stall_seconds"`
 }
 
 // AbuseGuardSettings bills repeated undelivered requests.
@@ -320,13 +326,14 @@ func Defaults() Settings {
 			FirstOutputTimeoutSeconds:         FirstOutputTimeouts{Default: 20, High: 25, XHigh: 30, Max: 30},
 			AnthropicFirstEventTimeoutSeconds: 90,
 			GeminiFirstEventTimeoutSeconds:    60,
+			GeminiNonstreamTimeoutSeconds:     150,
 			ModelOverrides:                    map[string]int{},
 			SameAccountRetryMax:               1,
 			GeminiSameAccountRetries:          1,
 			UpstreamRetryAfterCapSeconds:      60,
 		},
 		Keepalive: KeepaliveSettings{Enabled: true, DelaySeconds: 15, IntervalSeconds: 10, Edges: []string{"cf", "esa"}, SkipOfficialOAuth: true},
-		Stall:     StallSettings{Enabled: true, TextStallSeconds: 120},
+		Stall:     StallSettings{Enabled: true, TextStallSeconds: 120, GeminiTextStallSeconds: 240},
 		Disconnect: DisconnectSettings{
 			Enabled:                true,
 			CancelUndelivered:      true,
@@ -400,6 +407,9 @@ func (s Settings) Validate() error {
 	} {
 		check(in(v, 5, b.PreOutputBudgetSeconds), "budget timeout %s must be 5-%d (the pre-output budget)", name, b.PreOutputBudgetSeconds)
 	}
+	// Independent of the pre-output budget: documents stored before this field
+	// existed may carry a smaller budget, which caps the attempt anyway.
+	check(in(b.GeminiNonstreamTimeoutSeconds, 5, 290), "budget.gemini_nonstream_timeout_seconds must be 5-290")
 	for model, v := range b.ModelOverrides {
 		check(strings.TrimSpace(model) != "", "budget.model_overrides keys must not be empty")
 		check(in(v, 5, b.PreOutputBudgetSeconds), "budget.model_overrides[%s] must be 5-%d", model, b.PreOutputBudgetSeconds)
@@ -416,6 +426,7 @@ func (s Settings) Validate() error {
 	}
 
 	check(in(s.Stall.TextStallSeconds, 30, 280), "stall.text_stall_seconds must be 30-280")
+	check(in(s.Stall.GeminiTextStallSeconds, 30, 280), "stall.gemini_text_stall_seconds must be 30-280")
 
 	d := s.Disconnect
 	check(in(d.PartialDrainMaxSeconds, 1, 3600), "disconnect.partial_drain_max_seconds must be 1-3600")

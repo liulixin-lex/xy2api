@@ -2217,6 +2217,15 @@ func (s *GeminiMessagesCompatService) writeGeminiMappedError(c *gin.Context, acc
 		if errMsg == "" {
 			errMsg = "Invalid request"
 		}
+	case http.StatusUnavailableForLegalReasons:
+		// A content-safety refusal is final: a 5xx would make clients retry it.
+		statusCode, errType = http.StatusBadRequest, "invalid_request_error"
+		if errMsg == "" {
+			errMsg = upstreamMsg
+		}
+		if errMsg == "" {
+			errMsg = "The upstream refused this request for content-safety reasons"
+		}
 	case 401:
 		if statusCode == 0 {
 			statusCode = http.StatusBadGateway
@@ -2529,8 +2538,9 @@ func (s *GeminiMessagesCompatService) handleStreamingResponse(c *gin.Context, re
 	seenToolJSON := ""
 
 	reader := bufio.NewReader(upstreamBody)
+	heartbeat := newGeminiStreamHeartbeat(c, resp, geminiMessagesOutputProtocol(c))
 	for {
-		line, err := reader.ReadString('\n')
+		line, err := heartbeat.readLine(reader, messageStarted)
 		if err != nil && !errors.Is(err, io.EOF) {
 			return nil, fmt.Errorf("stream read error: %w", err)
 		}
@@ -3271,6 +3281,7 @@ func (s *GeminiMessagesCompatService) handleNativeStreamingResponse(c *gin.Conte
 	}
 	reader := bufio.NewReader(upstreamBody)
 	output := &geminiNativeStreamWriter{c: c, resp: resp}
+	heartbeat := newGeminiStreamHeartbeat(c, resp, PreOutputProtocolGemini)
 	usage := &ClaudeUsage{}
 	observer := upstreamResponseModelObserverFromContext(c)
 	if observer == nil {
@@ -3293,7 +3304,7 @@ func (s *GeminiMessagesCompatService) handleNativeStreamingResponse(c *gin.Conte
 	fallback := &geminiSSEFallbackBody{}
 
 	for {
-		line, err := reader.ReadString('\n')
+		line, err := heartbeat.readLine(reader, output.betweenEvents)
 		if len(line) > 0 {
 			trimmed := strings.TrimRight(line, "\r\n")
 			if strings.HasPrefix(trimmed, "data:") {

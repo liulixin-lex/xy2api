@@ -79,8 +79,8 @@
 ### Anthropic、Antigravity 与 Gemini
 
 - Anthropic 与 Antigravity 读 `budget.anthropic_first_event_timeout_seconds`（默认 90 秒）。
-- Gemini 文本请求（原生、Messages 与 Chat 兼容入口）的非最后候选尝试受 `budget.gemini_first_event_timeout_seconds`（默认 60 秒）约束：流式到第一个真实内容（文本、函数调用或内联数据），非流式到完整响应。最后候选不设截止，一直等到第一个内容、终态或客户端断开。图片等非文本输出、countTokens、带 tools 的非流式请求不设截止。
-- Gemini 流式文本请求输出后接入停滞检测（`stall.text_stall_seconds`）。
+- Gemini 文本请求（原生、Messages 与 Chat 兼容入口）的非最后候选尝试有截止：流式受 `budget.gemini_first_event_timeout_seconds`（默认 60 秒）约束，到第一个真实内容（文本、函数调用或内联数据）；非流式受 `budget.gemini_nonstream_timeout_seconds`（默认 150 秒）约束，到完整响应。Cloudflare 在 120 秒没有收到任何字节时会断开非流式请求，所以经 Cloudflare 的非流式尝试最多等 90 秒，给换号留出时间。最后候选不设截止，一直等到第一个内容、终态或客户端断开。图片等非文本输出、countTokens、带 tools 的非流式请求不设截止。
+- Gemini 流式文本请求输出后接入停滞检测，阈值为 `stall.gemini_text_stall_seconds`（默认 240 秒）：Gemini 生成函数调用时不输出中间内容，大段参数可能静默数分钟。静默期间，经 CDN 的请求按 `keepalive.interval_seconds` 在完整事件之间发送心跳，避免连接被 CDN 断开；首包前保活关闭，或客户端 SDK 不接受 SSE 注释时不发送。心跳不延长停滞阈值。
 
 ## 按模型瞬时屏蔽（OpenAI）
 

@@ -191,7 +191,7 @@ func TestGeminiAttemptStreamContentAndStall(t *testing.T) {
 	defer g.close()
 	require.Equal(t, started, g.plan.Start())
 	require.Equal(t, 60*time.Second, g.timeout)
-	require.Equal(t, 120*time.Second, g.stall)
+	require.Equal(t, 240*time.Second, g.stall)
 	resp := &http.Response{Body: io.NopCloser(strings.NewReader(""))}
 	g.wrap(resp)
 	defer resp.Body.Close()

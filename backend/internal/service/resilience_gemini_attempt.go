@@ -69,6 +69,23 @@ func geminiTextRequest(model, action string, body []byte) bool {
 	return true
 }
 
+// geminiNonstreamCloudflareMax leaves a nonstream request behind Cloudflare time
+// for one more account: Cloudflare answers 524 when no byte arrived for 120 s,
+// and a plain JSON response cannot carry heartbeats.
+const geminiNonstreamCloudflareMax = 90 * time.Second
+
+// geminiAttemptTier is the cutoff of one attempt that is not the last candidate.
+func geminiAttemptTier(cfg *resilience.Settings, stream bool, edge string) time.Duration {
+	if stream {
+		return time.Duration(cfg.Budget.GeminiFirstEventTimeoutSeconds) * time.Second
+	}
+	tier := time.Duration(cfg.Budget.GeminiNonstreamTimeoutSeconds) * time.Second
+	if edge == "cf" && tier > geminiNonstreamCloudflareMax {
+		return geminiNonstreamCloudflareMax
+	}
+	return tier
+}
+
 // One guard spans the header wait, all in-place retries and all six body
 // collection paths. Only replay-safe nonstream bodies get an attempt cutoff.
 func newGeminiAttempt(ctx context.Context, account *Account, model, action string, body []byte, stream bool, protocol string, started time.Time) *geminiAttempt {
@@ -91,12 +108,12 @@ func newGeminiAttempt(ctx context.Context, account *Account, model, action strin
 		g.unique = Resilience().soleCandidate(ctx, resilience.StateFrom(ctx).GroupID(), account.ID)
 	}
 	if stream && resilience.Current().StallOn() {
-		g.stall = time.Duration(resilience.Current().Stall.TextStallSeconds) * time.Second
+		g.stall = time.Duration(resilience.Current().Stall.GeminiTextStallSeconds) * time.Second
 	}
 	if b := resilienceTextBudget(ctx); b != nil && (stream || (!requestReplayUnsafe(ctx) && requestBodyReplaySafe(body, true))) {
 		last := resilienceLastCandidate(ctx, account.ID)
 		if !last {
-			tier := time.Duration(resilience.Current().Budget.GeminiFirstEventTimeoutSeconds) * time.Second
+			tier := geminiAttemptTier(resilience.Current(), stream, resilience.StateFrom(ctx).Edge())
 			g.plan = resilience.StateFrom(ctx).PlanAttemptTimeout(tier, last, started)
 			g.timeout = g.plan.Effective()
 			if g.timeout > 0 {
@@ -357,6 +374,9 @@ type geminiNativeStreamWriter struct {
 	c       *gin.Context
 	resp    *http.Response
 	pending bytes.Buffer
+	// betweenEvents reports that the last line written to the client ended an
+	// event, so a heartbeat may follow.
+	betweenEvents bool
 }
 
 func (w *geminiNativeStreamWriter) write(line string) error {
@@ -380,6 +400,7 @@ func (w *geminiNativeStreamWriter) write(line string) error {
 	if _, err := io.WriteString(w.c.Writer, line); err != nil {
 		return err
 	}
+	w.betweenEvents = strings.TrimRight(line, "\r\n") == "" || strings.HasSuffix(line, "\n\n")
 	w.c.Writer.Flush()
 	return nil
 }
