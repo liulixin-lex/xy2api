@@ -3,6 +3,7 @@ package service
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"net/http"
 	"time"
 
@@ -23,6 +24,8 @@ type geminiStreamHeartbeat struct {
 	interval time.Duration
 	failed   bool
 }
+
+var errGeminiStreamReadAborted = errors.New("gemini stream read aborted")
 
 type geminiStreamLine struct {
 	line string
@@ -66,8 +69,12 @@ func (h *geminiStreamHeartbeat) readLine(reader *bufio.Reader, ready bool) (stri
 	}
 	result := make(chan geminiStreamLine, 1)
 	go func() {
-		line, err := reader.ReadString('\n')
-		result <- geminiStreamLine{line: line, err: err}
+		defer resilience.RecoverCollabWorker()
+		// A panicking read reports this error before the recovery above, so the
+		// request ends instead of waiting for a line that never comes.
+		next := geminiStreamLine{err: errGeminiStreamReadAborted}
+		defer func() { result <- next }()
+		next.line, next.err = reader.ReadString('\n')
 	}()
 	ticker := time.NewTicker(h.interval)
 	defer ticker.Stop()

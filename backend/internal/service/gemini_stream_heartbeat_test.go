@@ -3,6 +3,7 @@
 package service
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"io"
@@ -151,5 +152,25 @@ func TestGeminiContentRefusal451IsNotRetryable(t *testing.T) {
 			}
 			require.Contains(t, rec.Body.String(), want, name)
 		}
+	}
+}
+
+type panickingReader struct{}
+
+func (panickingReader) Read([]byte) (int, error) { panic("synthetic read panic") }
+
+func TestGeminiStreamHeartbeatReadPanicEndsTheRead(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	h := &geminiStreamHeartbeat{c: c, frame: preOutputCommentFrame, interval: time.Minute}
+	done := make(chan error, 1)
+	go func() {
+		_, err := h.readLine(bufio.NewReader(panickingReader{}), true)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		require.ErrorIs(t, err, errGeminiStreamReadAborted)
+	case <-time.After(5 * time.Second):
+		t.Fatal("a panicking read left the request waiting")
 	}
 }
