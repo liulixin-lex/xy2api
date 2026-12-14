@@ -1896,7 +1896,7 @@ func TestChatSchemaStrictDefaultsFalse(t *testing.T) {
 }
 
 func TestImageDetailOmission(t *testing.T) {
-	for _, detail := range []string{"", "auto", "high", "low", "invalid"} {
+	for _, detail := range []string{"", "auto", "high", "original", "low", "invalid"} {
 		t.Run(detail, func(t *testing.T) {
 			part := ResponsesContentPart{Type: "input_image", ImageURL: "https://example.com/image.png", Detail: detail}
 			var notices []ConversionNotice

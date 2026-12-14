@@ -5,9 +5,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // ---------------------------------------------------------------------------
@@ -115,8 +117,7 @@ type ResponsesEventToChatState struct {
 	visibleSent            map[*bufferedOutputSlot]map[int]string
 	SawRefusal             bool
 	reasoning              *BufferedResponseAccumulator
-	reasoningSent          map[*bufferedOutputSlot]string
-	reasoningCarrier       map[*bufferedOutputSlot]string
+	reasoningSent          map[*bufferedOutputSlot]*chatReasoningDelivery
 	tools                  ResponsesToolCallTracker
 	err                    error
 	ID                     string
@@ -267,9 +268,15 @@ func resToChatToolSnapshot(item ResponsesOutput, index int, known, complete, ter
 	if item.Type != "function_call" && item.Type != "custom_tool_call" {
 		return nil
 	}
-	if terminal {
+	named := true
+	if !terminal {
+		if prior, _ := state.tools.find(item.ID, item.CallID, index, known); prior != nil {
+			named = sameToolCall(prior.Item, item)
+		}
+	} else {
 		// Relays may regenerate an item ID while retaining the logical call.
 		if prior := state.tools.terminalCall(item, index); prior != nil {
+			named = sameToolCall(prior.Item, item)
 			if err := validateTerminalToolIdentity(prior.Item, item); err != nil {
 				state.err = err
 				return nil
@@ -297,17 +304,25 @@ func resToChatToolSnapshot(item ResponsesOutput, index int, known, complete, ter
 		i := call.Index
 		chunks = append(chunks, makeChatDeltaChunk(state, ChatDelta{ToolCalls: []ChatToolCall{{Index: &i, ID: call.Item.CallID, Type: "function", Function: ChatFunctionCall{Name: call.Item.Name}}}}))
 	}
-	value := item.Arguments
+	given := responsesToolArguments(item, false)
+	value := given
 	if complete && item.Type == "function_call" && value == "" {
 		value = call.Sent
 	}
-	if item.Type == "custom_tool_call" {
-		value = item.Input
+	if terminal && named && call.Confirmed {
+		// The client holds the arguments a done event confirmed. The terminal
+		// output only repeats the call, so a differing copy does not void it.
+		value = call.Sent
 	}
-	suffix, err := terminalToolSnapshot(state, call, value, complete)
+	suffix, err := terminalToolSnapshot(state, call, value, complete, named)
 	if err != nil {
 		state.err = err
 		return nil
+	}
+	if complete && !terminal {
+		call.Held = call.Held || given != ""
+		call.Unfinished = call.Unfinished || item.Status != "" && item.Status != "completed"
+		call.Confirmed = (call.Confirmed || given != "" && named) && !call.Unfinished
 	}
 	if suffix != "" {
 		chunks = append(chunks, resToChatToolArgumentsChunk(call, suffix, state))
@@ -380,10 +395,21 @@ func resToChatHandleFuncArgsDone(evt *ResponsesStreamEvent, state *ResponsesEven
 	if !present {
 		return nil
 	}
-	suffix, err := terminalToolSnapshot(state, call, value, true)
+	named := sameToolCall(call.Item, ResponsesOutput{ID: evt.ItemID, CallID: evt.CallID})
+	given := value
+	if value == "" && call.Item.Type == "function_call" {
+		// Some relays send the arguments as deltas and an empty done event. Like
+		// an item without arguments, it confirms none and contradicts none.
+		value = call.Sent
+	}
+	suffix, err := terminalToolSnapshot(state, call, value, true, named)
 	if err != nil {
 		state.err = err
 		return nil
+	}
+	if given != "" {
+		call.Held = true
+		call.Confirmed = (call.Confirmed || named) && !call.Unfinished
 	}
 	if suffix == "" {
 		return nil
@@ -404,100 +430,185 @@ func resToChatRecoverTerminalTools(resp *ResponsesResponse, state *ResponsesEven
 	return chunks
 }
 
+// chatReasoningDelivery is what the client already holds of one reasoning item.
+// It cannot be retracted, and the answer does not depend on it, so a later copy
+// may only add to it and never ends the stream.
+type chatReasoningDelivery struct {
+	text  string         // everything delivered
+	parts map[int]string // the copy of each summary part compared last
+	raw   bool           // delivered from reasoning_text, for want of a summary
+}
+
+func resToChatReasoningDelivery(slot *bufferedOutputSlot, state *ResponsesEventToChatState) *chatReasoningDelivery {
+	if state.reasoningSent == nil {
+		state.reasoningSent = map[*bufferedOutputSlot]*chatReasoningDelivery{}
+	}
+	if state.reasoningSent[slot] == nil {
+		state.reasoningSent[slot] = &chatReasoningDelivery{parts: map[int]string{}}
+	}
+	return state.reasoningSent[slot]
+}
+
 func resToChatHandleReasoningDelta(evt *ResponsesStreamEvent, state *ResponsesEventToChatState) []ChatCompletionsChunk {
 	if state.reasoning == nil {
 		state.reasoning = NewBufferedResponseAccumulator()
-		state.reasoningSent = map[*bufferedOutputSlot]string{}
-		state.reasoningCarrier = map[*bufferedOutputSlot]string{}
 	}
 	state.reasoning.ProcessEvent(evt)
 	if state.reasoning.Err() != nil {
 		state.err = state.reasoning.Err()
 		return nil
 	}
+	if evt.Type == "response.output_item.done" && evt.Item != nil {
+		slot := state.reasoning.slot(*evt.Item, evt.OutputIndex, evt.OutputIndexPresent || evt.OutputIndex != 0, false)
+		sent := resToChatReasoningDelivery(slot, state)
+		text := resToChatReasoningText(*evt.Item, slot, sent)
+		for i := range evt.Item.Summary {
+			sent.parts[i] = slot.summaries[i].Text
+		}
+		return resToChatReasoningChunk(sent, undeliveredReasoning(sent.text, text), state)
+	}
 	var chunks []ChatCompletionsChunk
 	for _, slot := range state.reasoning.slots {
-		closed := evt.Type == "response.output_item.done" && evt.Item != nil && (slot.item.ID == evt.Item.ID || (evt.Item.ID == "" && slot.index == evt.OutputIndex))
-		chunks = append(chunks, resToChatRecoverReasoningItem(slot, closed, state)...)
-		if state.err != nil {
-			return nil
+		sent := resToChatReasoningDelivery(slot, state)
+		if sent.raw {
+			continue
+		}
+		for _, i := range sortedIndices(slot.summaries) {
+			suffix := undeliveredReasoning(sent.parts[i], slot.summaries[i].Text)
+			sent.parts[i] = slot.summaries[i].Text
+			chunks = append(chunks, resToChatReasoningChunk(sent, suffix, state)...)
 		}
 	}
 	return chunks
 }
 
-func resToChatRecoverReasoningItem(slot *bufferedOutputSlot, closed bool, state *ResponsesEventToChatState) []ChatCompletionsChunk {
-	item := slot.item
-	indices := make([]int, 0, len(slot.summaries))
-	for i := range slot.summaries {
-		indices = append(indices, i)
-	}
-	sort.Ints(indices)
-	for _, i := range indices {
-		item.Summary = append(item.Summary, slot.summaries[i])
-	}
-	indices = indices[:0]
-	for i := range slot.parts {
-		indices = append(indices, i)
-	}
-	sort.Ints(indices)
-	for _, i := range indices {
-		item.Content = append(item.Content, slot.parts[i])
-	}
-	summary := item
-	summary.Content = nil
-	carrier := "summary"
-	text := ResponsesOutputReasoningText(summary)
-	if text == "" {
-		if !closed {
-			return nil
-		}
-		carrier = "content"
-		text = ResponsesOutputReasoningText(item)
-	}
-	if text == "" {
-		return nil
-	}
-	if previous := state.reasoningCarrier[slot]; previous != "" && previous != carrier {
-		state.err = toolTrackingError("reasoning", "reasoning carrier conflicts with delivered text")
-		return nil
-	}
-	sent := state.reasoningSent[slot]
-	if !strings.HasPrefix(text, sent) {
-		state.err = toolTrackingError("reasoning", "reasoning snapshot conflicts with delivered prefix")
-		return nil
-	}
-	state.reasoningCarrier[slot] = carrier
-	state.reasoningSent[slot] = text
-	suffix := text[len(sent):]
+func resToChatReasoningChunk(sent *chatReasoningDelivery, suffix string, state *ResponsesEventToChatState) []ChatCompletionsChunk {
 	if suffix == "" {
 		return nil
 	}
+	sent.text += suffix
 	return []ChatCompletionsChunk{makeChatDeltaChunk(state, ChatDelta{ReasoningContent: &suffix})}
 }
 
+// resToChatReasoningText returns the reasoning of a finished item. Parts that
+// the item leaves empty keep their streamed text. Summaries were delivered as
+// they arrived; raw reasoning only stands in for a missing summary, so the
+// stream's copy of it is used here for the first time.
+func resToChatReasoningText(item ResponsesOutput, slot *bufferedOutputSlot, sent *chatReasoningDelivery) string {
+	summary := ResponsesOutput{Type: "reasoning", Summary: slices.Clone(item.Summary)}
+	for i, part := range summary.Summary {
+		if part.Text == "" {
+			summary.Summary[i] = slot.summaries[i]
+		}
+	}
+	if text := ResponsesOutputReasoningText(summary); text != "" {
+		return text
+	}
+	if sent.text != "" && !sent.raw {
+		return ""
+	}
+	raw := ResponsesOutput{Type: "reasoning", Content: slices.Clone(item.Content)}
+	if ResponsesOutputReasoningText(raw) == "" {
+		raw.Content = nil
+		for _, i := range sortedIndices(slot.parts) {
+			raw.Content = append(raw.Content, slot.parts[i])
+		}
+	}
+	for i, part := range raw.Content {
+		if part.Text == "" {
+			raw.Content[i] = slot.parts[i]
+		}
+	}
+	text := ResponsesOutputReasoningText(raw)
+	sent.raw = text != ""
+	return text
+}
+
+func sortedIndices[V any](parts map[int]V) []int {
+	indices := make([]int, 0, len(parts))
+	for i := range parts {
+		indices = append(indices, i)
+	}
+	sort.Ints(indices)
+	return indices
+}
+
+// undeliveredReasoning returns what text adds to the delivered reasoning, and
+// nothing if it contradicts it. Later copies often trim or join parts in
+// another way, so spacing does not count.
+func undeliveredReasoning(delivered, text string) string {
+	if strings.HasPrefix(text, delivered) {
+		return text[len(delivered):]
+	}
+	want := []rune(withoutSpace(delivered))
+	for i, r := range text {
+		if len(want) == 0 {
+			return text[i:]
+		}
+		if unicode.IsSpace(r) {
+			continue
+		}
+		if r != want[0] {
+			return ""
+		}
+		want = want[1:]
+	}
+	return ""
+}
+
+func withoutSpace(text string) string { return strings.Join(strings.Fields(text), "") }
+
+// resToChatRecoverTerminalReasoning delivers reasoning that only the terminal
+// output holds. That output may split, merge or renumber the items, so each is
+// looked up in everything streamed before it is compared with its own item.
 func resToChatRecoverTerminalReasoning(resp *ResponsesResponse, state *ResponsesEventToChatState) []ChatCompletionsChunk {
 	if state.reasoning == nil {
 		state.reasoning = NewBufferedResponseAccumulator()
-		state.reasoningSent = map[*bufferedOutputSlot]string{}
-		state.reasoningCarrier = map[*bufferedOutputSlot]string{}
 	}
-	if resp != nil {
-		for i, item := range resp.Output {
-			if item.Type == "reasoning" {
-				state.reasoning.snapshot(item, i, true, 3)
-			}
+	var streamed, recovered string
+	for _, slot := range state.reasoning.slots {
+		streamed += resToChatReasoningDelivery(slot, state).text
+	}
+	streamed = withoutSpace(streamed)
+	// Each delivered piece accounts for one item, so equal items both count.
+	take := func(delivered *string, text string) bool {
+		_, rest, found := strings.Cut(*delivered, withoutSpace(text))
+		if found {
+			*delivered = rest
 		}
-	}
-	if state.reasoning.Err() != nil {
-		state.err = state.reasoning.Err()
-		return nil
+		return found
 	}
 	var chunks []ChatCompletionsChunk
+	if resp != nil {
+		for i, item := range resp.Output {
+			if item.Type != "reasoning" {
+				continue
+			}
+			slot := state.reasoning.slot(item, i, true, true)
+			sent := resToChatReasoningDelivery(slot, state)
+			text := resToChatReasoningText(item, slot, sent)
+			if text == "" || take(&streamed, text) {
+				continue
+			}
+			suffix := ""
+			if streamed != "" && strings.HasPrefix(withoutSpace(text), streamed) {
+				suffix, streamed = undeliveredReasoning(streamed, text), ""
+			} else {
+				suffix = undeliveredReasoning(sent.text, text)
+			}
+			recovered += suffix
+			chunks = append(chunks, resToChatReasoningChunk(sent, suffix, state)...)
+		}
+	}
+	// Raw reasoning that no done event and no terminal item delivered.
+	recovered = withoutSpace(recovered)
 	for _, slot := range state.reasoning.slots {
-		chunks = append(chunks, resToChatRecoverReasoningItem(slot, true, state)...)
-		if state.err != nil {
-			return nil
+		sent := resToChatReasoningDelivery(slot, state)
+		if sent.text != "" {
+			continue
+		}
+		if text := resToChatReasoningText(ResponsesOutput{}, slot, sent); text != "" && !take(&recovered, text) {
+			chunks = append(chunks, resToChatReasoningChunk(sent, text, state)...)
 		}
 	}
 	return chunks
@@ -1159,7 +1270,10 @@ func (a *BufferedResponseAccumulator) snapshot(item ResponsesOutput, index int, 
 		}
 		value := responsesToolArguments(item, false)
 		if value != "" && rank >= 2 {
-			if err := validateToolSnapshot(responsesToolArguments(slot.item, false), value, slot.argsRank >= 2); err != nil {
+			prior := responsesToolArguments(slot.item, false)
+			// As in the stream, a done event without arguments confirms none.
+			closed := slot.argsRank >= 2 && (prior != "" || rank == 3 && !sameToolCall(slot.item, item))
+			if err := validateToolArgumentsSnapshot(slot.item.Type, prior, value, closed); err != nil {
 				a.err = err
 				return
 			}
@@ -1319,7 +1433,12 @@ func (a *BufferedResponseAccumulator) ProcessEvent(event *ResponsesStreamEvent) 
 			}
 			slot.argsRank = 1
 		} else if present && slot.argsRank <= 2 {
-			if err := validateToolSnapshot(responsesToolArguments(slot.item, false), value, slot.argsRank >= 2); err != nil {
+			prior := responsesToolArguments(slot.item, false)
+			if value == "" && !custom {
+				value = prior
+			}
+			closed := slot.argsRank >= 2 && (prior != "" || !sameToolCall(slot.item, ResponsesOutput{ID: event.ItemID, CallID: event.CallID}))
+			if err := validateToolArgumentsSnapshot(slot.item.Type, prior, value, closed); err != nil {
 				a.err = err
 				return
 			}
