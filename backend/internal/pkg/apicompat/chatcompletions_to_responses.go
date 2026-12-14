@@ -649,8 +649,8 @@ func convertChatContentPartsToResponses(parts []ChatContentPart) ([]ResponsesCon
 			if p.ImageURL == nil || p.ImageURL.URL == "" || isEmptyBase64DataURI(p.ImageURL.URL) {
 				return nil, gatewayUnsupportedConversion("content.image_url", "missing or empty image source")
 			}
-			if p.ImageURL.Detail != "" && p.ImageURL.Detail != "auto" && p.ImageURL.Detail != "low" && p.ImageURL.Detail != "high" {
-				return nil, gatewayUnsupportedConversion("content.image_url.detail", "expected auto, low or high")
+			if !validImageDetail(p.ImageURL.Detail) {
+				return nil, gatewayUnsupportedConversion("content.image_url.detail", "expected auto, low, high or original")
 			}
 			responseParts = append(responseParts, ResponsesContentPart{
 				PromptCacheBreakpoint: p.PromptCacheBreakpoint,

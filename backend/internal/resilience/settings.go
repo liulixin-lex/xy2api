@@ -176,6 +176,9 @@ type FailureSettings struct {
 	RetryAfterCapSeconds     int      `json:"retry_after_cap_seconds"`
 	BalanceKeywordsExtra     []string `json:"balance_keywords_extra"`
 	DecisionV2               bool     `json:"decision_v2"`
+	// RelayGroupBlock moves a request refused by a relay's own group filter
+	// to another upstream site.
+	RelayGroupBlock RelayGroupBlockSettings `json:"relay_group_block"`
 }
 
 // SessionSettings tunes session failure handling.
@@ -213,10 +216,13 @@ type BudgetSettings struct {
 	FirstOutputTimeoutSeconds         FirstOutputTimeouts `json:"first_output_timeout_seconds"`
 	AnthropicFirstEventTimeoutSeconds int                 `json:"anthropic_first_event_timeout_seconds"`
 	GeminiFirstEventTimeoutSeconds    int                 `json:"gemini_first_event_timeout_seconds"`
-	ModelOverrides                    map[string]int      `json:"model_overrides"`
-	SameAccountRetryMax               int                 `json:"same_account_retry_max"`
-	GeminiSameAccountRetries          int                 `json:"gemini_same_account_retries"`
-	UpstreamRetryAfterCapSeconds      int                 `json:"upstream_retry_after_cap_seconds"`
+	// GeminiNonstreamTimeoutSeconds bounds a nonstream Gemini text attempt, whose
+	// first byte only arrives once the whole answer has been generated.
+	GeminiNonstreamTimeoutSeconds int            `json:"gemini_nonstream_timeout_seconds"`
+	ModelOverrides                map[string]int `json:"model_overrides"`
+	SameAccountRetryMax           int            `json:"same_account_retry_max"`
+	GeminiSameAccountRetries      int            `json:"gemini_same_account_retries"`
+	UpstreamRetryAfterCapSeconds  int            `json:"upstream_retry_after_cap_seconds"`
 }
 
 // KeepaliveSettings tunes the pre-output keepalive.
@@ -232,6 +238,9 @@ type KeepaliveSettings struct {
 type StallSettings struct {
 	Enabled          bool `json:"enabled"`
 	TextStallSeconds int  `json:"text_stall_seconds"`
+	// GeminiTextStallSeconds replaces TextStallSeconds for Gemini, which stays
+	// silent while it generates a function call.
+	GeminiTextStallSeconds int `json:"gemini_text_stall_seconds"`
 }
 
 // AbuseGuardSettings bills repeated undelivered requests.
@@ -300,7 +309,7 @@ func Defaults() Settings {
 	return Settings{
 		Collab:                 DefaultCollabSettings(),
 		Enabled:                true,
-		Failure:                FailureSettings{TransientCooldownSeconds: 30, RetryAfterCapSeconds: 120, BalanceKeywordsExtra: []string{}, DecisionV2: true},
+		Failure:                FailureSettings{TransientCooldownSeconds: 30, RetryAfterCapSeconds: 120, BalanceKeywordsExtra: []string{}, DecisionV2: true, RelayGroupBlock: RelayGroupBlockSettings{Mode: RelayGroupBlockOff, Groups: []int64{}}},
 		Session:                SessionSettings{Enabled: true, PostOutputRebind: true, StreakThreshold: 2, StreakWindowSeconds: 600, AvoidSeconds: 600},
 		LastResort:             SwitchSettings{Enabled: true},
 		AnthropicLatencyHold:   SwitchSettings{Enabled: true},
@@ -320,13 +329,14 @@ func Defaults() Settings {
 			FirstOutputTimeoutSeconds:         FirstOutputTimeouts{Default: 20, High: 25, XHigh: 30, Max: 30},
 			AnthropicFirstEventTimeoutSeconds: 90,
 			GeminiFirstEventTimeoutSeconds:    60,
+			GeminiNonstreamTimeoutSeconds:     150,
 			ModelOverrides:                    map[string]int{},
 			SameAccountRetryMax:               1,
 			GeminiSameAccountRetries:          1,
 			UpstreamRetryAfterCapSeconds:      60,
 		},
 		Keepalive: KeepaliveSettings{Enabled: true, DelaySeconds: 15, IntervalSeconds: 10, Edges: []string{"cf", "esa"}, SkipOfficialOAuth: true},
-		Stall:     StallSettings{Enabled: true, TextStallSeconds: 120},
+		Stall:     StallSettings{Enabled: true, TextStallSeconds: 120, GeminiTextStallSeconds: 240},
 		Disconnect: DisconnectSettings{
 			Enabled:                true,
 			CancelUndelivered:      true,
@@ -381,6 +391,10 @@ func (s Settings) Validate() error {
 	for _, kw := range s.Failure.BalanceKeywordsExtra {
 		check(len(strings.TrimSpace(kw)) >= 2 && len(kw) <= 128, "failure.balance_keywords_extra entries must be 2-128 characters")
 	}
+	check(ValidRelayGroupBlockMode(s.Failure.RelayGroupBlock.Mode), "failure.relay_group_block.mode must be off, groups or all")
+	for _, group := range s.Failure.RelayGroupBlock.Groups {
+		check(group > 0, "failure.relay_group_block.groups entries must be positive")
+	}
 
 	check(in(s.Session.StreakThreshold, 1, 20), "session.streak_threshold must be 1-20")
 	check(in(s.Session.StreakWindowSeconds, 1, 86400), "session.streak_window_seconds must be 1-86400")
@@ -400,6 +414,9 @@ func (s Settings) Validate() error {
 	} {
 		check(in(v, 5, b.PreOutputBudgetSeconds), "budget timeout %s must be 5-%d (the pre-output budget)", name, b.PreOutputBudgetSeconds)
 	}
+	// Independent of the pre-output budget: documents stored before this field
+	// existed may carry a smaller budget, which caps the attempt anyway.
+	check(in(b.GeminiNonstreamTimeoutSeconds, 5, 290), "budget.gemini_nonstream_timeout_seconds must be 5-290")
 	for model, v := range b.ModelOverrides {
 		check(strings.TrimSpace(model) != "", "budget.model_overrides keys must not be empty")
 		check(in(v, 5, b.PreOutputBudgetSeconds), "budget.model_overrides[%s] must be 5-%d", model, b.PreOutputBudgetSeconds)
@@ -416,6 +433,7 @@ func (s Settings) Validate() error {
 	}
 
 	check(in(s.Stall.TextStallSeconds, 30, 280), "stall.text_stall_seconds must be 30-280")
+	check(in(s.Stall.GeminiTextStallSeconds, 30, 280), "stall.gemini_text_stall_seconds must be 30-280")
 
 	d := s.Disconnect
 	check(in(d.PartialDrainMaxSeconds, 1, 3600), "disconnect.partial_drain_max_seconds must be 1-3600")
@@ -509,6 +527,7 @@ func (s *Settings) normalize() {
 	if s.Failure.BalanceKeywordsExtra == nil {
 		s.Failure.BalanceKeywordsExtra = []string{}
 	}
+	s.Failure.RelayGroupBlock.normalize()
 	if s.Budget.ModelOverrides == nil {
 		s.Budget.ModelOverrides = map[string]int{}
 	}

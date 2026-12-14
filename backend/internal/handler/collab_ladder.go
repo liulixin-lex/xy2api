@@ -25,6 +25,11 @@ func (h *OpenAIGatewayHandler) rescueCollab(c *gin.Context, seam *collabSeam, sa
 	if seam.observer == nil || seam.settle == nil {
 		return
 	}
+	// After a relay group block the saved answer is that refusal. The ladder
+	// knows neither the blocked site nor the switches already spent.
+	if resilience.StateFrom(c.Request.Context()).RelayGroupBlock() != nil {
+		return
+	}
 	seam.localFinal = false
 	rejections := seam.observer.Rejections()
 	if len(rejections) == 0 {

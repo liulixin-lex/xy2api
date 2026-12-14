@@ -236,7 +236,7 @@ Anthropic 分组的 `/v1/chat/completions`、`/v1/responses` 请求由网关转�
 | `model`、`messages`、`input`、`instructions` | 映射 | 转为 Messages 的 `system` 与 `messages` |
 | `max_tokens`、`max_completion_tokens`、`max_output_tokens` | 映射 | 转为 `max_tokens`，Chat 按 `max_completion_tokens`、`max_tokens`、`max_output_tokens` 的顺序取已提供值，Responses 取 `max_output_tokens`；都没有时为 8192 |
 | `stream`、`stream_options` | 映射 | 按入口协议返回流式事件 |
-| 图片的 `image_url.detail`、`input_image.detail`，文件的 `detail` | 校验后省略 | 图片接受 `auto`、`low`、`high`，文件只接受 `auto`，其他值返回 400；API Key 账号的错误 `param` 是原请求中的字段路径（如 `input[0].content[1].detail`）。合法提示去掉后照常发送图片与文件，图片的提示记录 `<字段路径>/omit` 降级。Chat 的 `image_url.detail` 按同样的取值校验。Anthropic 没有对应参数，质量与费用不保证与指定 `detail` 时相同 |
+| 图片的 `image_url.detail`、`input_image.detail`，文件的 `detail` | 校验后省略 | 图片接受 `auto`、`low`、`high`、`original`，文件只接受 `auto`，其他值返回 400；API Key 账号的错误 `param` 是原请求中的字段路径（如 `input[0].content[1].detail`）。合法提示去掉后照常发送图片与文件，图片的提示记录 `<字段路径>/omit` 降级。Chat 的 `image_url.detail` 按同样的取值校验。Anthropic 没有对应参数，质量与费用不保证与指定 `detail` 时相同 |
 | 工具历史 | 映射 | API Key 账号按轮次与出现顺序配对；后一轮复用同一 ID 时保留各轮自己的结果，历史工具不会补进本轮声明。缺结果、孤儿结果与同轮重复 ID 维持原有处理 |
 | `temperature`、`top_p` | 映射或丢弃 | `temperature` 大于 1 时按 1 发送，负数返回 400。Claude 4.6 及以前：两者同时出现时丢弃 `top_p`。Claude 4.7 及以后（5.5 除外）只接受默认采样：`temperature` 不为 1、`top_p` 不为 0.99 时丢弃该参数，两者同时出现时丢弃 `top_p`。Claude 5.5 各模型按自己的采样规则丢弃不接受的值。丢弃都不报错 |
 | `stop` | 映射 | 转为 `stop_sequences`；只含空白的项丢弃，空字符串返回 400。发往 Responses 上游时的处理见 [OpenAI](openai.md#chat-completions-转-responses) |

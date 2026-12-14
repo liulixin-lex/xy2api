@@ -30,7 +30,8 @@
     "transient_cooldown_seconds": 30,
     "retry_after_cap_seconds": 120,
     "balance_keywords_extra": [],
-    "decision_v2": true
+    "decision_v2": true,
+    "relay_group_block": { "mode": "off", "groups": [] }
   },
   "session": {
     "enabled": true,
@@ -63,6 +64,7 @@
     "first_output_timeout_seconds": { "default": 20, "high": 25, "xhigh": 30, "max": 30 },
     "anthropic_first_event_timeout_seconds": 90,
     "gemini_first_event_timeout_seconds": 60,
+    "gemini_nonstream_timeout_seconds": 150,
     "model_overrides": {},
     "same_account_retry_max": 1,
     "gemini_same_account_retries": 1,
@@ -75,7 +77,7 @@
     "edges": ["cf", "esa"],
     "skip_official_oauth": true
   },
-  "stall": { "enabled": true, "text_stall_seconds": 120 },
+  "stall": { "enabled": true, "text_stall_seconds": 120, "gemini_text_stall_seconds": 240 },
   "disconnect": {
     "enabled": true,
     "cancel_undelivered": true,
@@ -137,6 +139,8 @@
 | `retry_after_cap_seconds` | 120 | 1–3600 | 上游给出等待提示时的账号冷却上限；不截短请求内同账号的最早重试时刻 |
 | `balance_keywords_extra` | `[]` | 最多 64 条，每条 2–128 字符 | 追加识别为“上游余额不足”的错误文案关键词 |
 | `decision_v2` | true | 布尔 | 失败分类修正；也是仅流式学习后本请求立即换号的前提 |
+| `relay_group_block.mode` | `off` | `off`、`groups`、`all` | 中转站以自己的分组过滤拦截请求时，是否换到别家上游；还要求 `errors.enabled` 开启。见 [失败分类与冷却](gateway-resilience.md#失败分类与冷却-failure) |
+| `relay_group_block.groups` | `[]` | 正整数分组 ID 数组 | 仅在 `groups` 模式生效，空数组不覆盖任何分组 |
 
 第三方 API Key 的 HTTP 与流内 429 同样以 `retry_after_cap_seconds` 封顶；上游给出的长配额重置时间不再当作冷却时长，上游重试提示给出的最早重试时刻仍然遵守。同一账号切换 Chat 与 Responses 时按本次实际地址判断，官方 Chat 地址继续使用官方配额窗口。
 
@@ -204,7 +208,8 @@
 | `budget_cut_attribution` | `observe` | `off` / `observe` / `enforce` | 预算截断的归因方式 |
 | `first_output_timeout_seconds` | default 20、high 25、xhigh 30、max 30 | 每档 5 至预算总时长 | OpenAI 流式文本热尝试的首输出截止，按推理强度取档 |
 | `anthropic_first_event_timeout_seconds` | 90 | 5 至预算总时长 | Anthropic 与 Antigravity 的首事件截止 |
-| `gemini_first_event_timeout_seconds` | 60 | 5 至预算总时长 | Gemini 文本请求非最后候选的尝试截止 |
+| `gemini_first_event_timeout_seconds` | 60 | 5 至预算总时长 | Gemini 流式文本请求非最后候选的首事件截止 |
+| `gemini_nonstream_timeout_seconds` | 150 | 5–290 | Gemini 非流式文本请求非最后候选的尝试截止（等完整响应）；超过剩余预算时按剩余预算；经 Cloudflare 的请求最多 90 秒 |
 | `model_overrides` | `{}` | 键非空；值 5 至预算总时长 | 按模型覆盖首输出截止，键为精确模型名或以 `*` 结尾的前缀，最长前缀优先；命中时不再按推理强度取档 |
 | `same_account_retry_max` | 1 | 0–5 | 一个请求内每个账号的同号重试次数上限 |
 | `gemini_same_account_retries` | 1 | 0–5 | Gemini 普通瞬时失败的同号重试次数 |
@@ -226,6 +231,7 @@
 |---|---|---|---|
 | `enabled` | true | 布尔 | 停滞检测 |
 | `text_stall_seconds` | 120 | 30–280 | 已输出后无有效上游活动多久判定断流 |
+| `gemini_text_stall_seconds` | 240 | 30–280 | Gemini 流式文本请求使用的断流阈值，代替 `text_stall_seconds` |
 
 Anthropic 上游（原生 Messages 与协议转换）的 `ping` 和 SSE 注释不算活动，用量（包括 0）、正文、控制与结束事件才算。输出前沿用首输出截止；没有首输出截止的读取，以及结束后读完剩余数据的阶段，沿用 `gateway.stream_data_interval_timeout`；不新增阈值。网关发给客户端的心跳不影响这些计时。
 

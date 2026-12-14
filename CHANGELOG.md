@@ -6,13 +6,21 @@
 
 - 协作消息明文化支持 T3 Code：以 `T3 Code/` 开头的请求此前不在客户端名单内，多代理协作消息始终按密文投递，换号后可能丢失内容；现在与 Codex 客户端一样按模型清单和账号开关转换。访问限制、透传身份与协作恢复对 T3 Code 的判定不变。
 - 识别 Codex 的 `persistent` 推理档位（GPT-6.3 Astra）：Codex 以 `reasoning.effort = "disabled"` 发送该档位，网关照旧原样转发，使用记录与请求详情中的推理强度改为记录为 `persistent`（此前为空）。分组推理强度上限与映射、渠道按推理强度加价都会识别该档位并保持不变，不限制、不改写、不加价；首字超时按 `max` 档处理。
+- Gemini 非流式文本请求单独设置尝试截止 `budget.gemini_nonstream_timeout_seconds`（默认 150 秒，经 Cloudflare 的请求最多 90 秒）。此前与流式共用 60 秒首事件截止，而非流式要等完整响应，生成较久的正常请求会被提前中断并换号。
+- Gemini 流式请求输出后的断流阈值改用 `stall.gemini_text_stall_seconds`（默认 240 秒，此前为 120 秒），并在上游静默期间向经 CDN 的客户端发送心跳，避免生成大段函数调用时回复中断。其他平台不变。
+- Gemini 上游以 451 拒绝内容时，Messages、Chat 与 Responses 入口返回 400 并带上原因；此前返回可重试的 5xx。
+- Chat Completions 请求接受字符串形式的 `image_url`（`"image_url": "https://…"`）。
+
 - 支持 OpenAI 新模型 `gpt-6.3-astra`：加入默认模型列表、白名单与映射预设，Codex 客户端可以拉取到这个模型并选用 `low`–`ultra` 与 `persistent` 推理档位。Codex 模型目录使用 openai/codex 官方描述符（272000 context window，支持图片与音频输入），请求、推理强度和工具调用规则与 `gpt-6.2-astra` 相同，计费沿用 `gpt-6.2-astra` 的官方价格。详见 [OpenAI 平台说明](docs/platforms/openai.md#模型支持gpt-63-astra)。
 - 删除账号表 `accounts.extra` 上整列的 GIN 索引（数据库迁移 333，非事务执行 `DROP INDEX CONCURRENTLY`）。每次计费都会改写 extra 中的额度计数，这个索引因此不断膨胀（生产环境里几百行数据的表上有约 2.1 GB），并且每次 autovacuum 都要读完整个索引；按 extra 查找账号改为直接扫描这张小表。
 - 管理员可为 V1 渠道监控生成正常与降级状态样本，样本同步显示在渠道状态页并计入历史统计。
+- 新增韧性设置 `failure.relay_group_block`（默认关闭）：中转站以自己的分组过滤拦截请求（文案以“该分组已拦截”开头）时，对选定分组换到其他上游主机，从第一次被拦算起最多再换 2 次；没有换成时，客户端收到的仍是原来的拦截提示。被拦账号不受罚，该会话后续跟随成功的账号。OpenAI 等模型厂商自己的拒绝（如 `cyber_policy`）仍不换号。开启后，同样的内容会再发给一到两家上游，建议先在测试分组验证。无数据库迁移。详见[失败分类与冷却](docs/guides/gateway-resilience.md#失败分类与冷却-failure)。
 - 渠道状态页（V1）中，生成的正常与降级样本显示同一模型 10 分钟内的最近实测 PING，回查只读取这段时间内的记录；失败或出错的探测也会显示自身测得的 PING。V1 管理端新增「手动生成一次错误状态」，写入一条主模型错误记录，计入状态条和可用率。该记录写入后无法撤销，请谨慎操作。
 - 改用 Go 1.27.5 构建二进制与镜像，并升级依赖 `golang.org/x/net` 到 v0.64.0（随之升级 `golang.org/x/crypto` 到 v0.60.0），修复标准库 `net/http` 与 `golang.org/x/net` 中已公开的安全漏洞（[GO-2026-7051](https://pkg.go.dev/vuln/GO-2026-7051)、[GO-2026-7052](https://pkg.go.dev/vuln/GO-2026-7052)）；从源码构建需要 Go 1.27.5。Go 1.27.5 调整了 TLS 默认密钥交换顺序；`go.mod` 用 `godebug tlsdemote256ecc=0` 保留原顺序，发往上游的 TLS 握手不变。
 - 为分组级账号优先级做准备（数据库迁移 332）：账号与分组的关联新增可空列 `priority_override`，为空时跟随账号的默认优先级。调度、看板和兜底选号按请求所在分组取有效优先级。复制账号、从源分组新建分组、复制分组成员，以及继承父账号优先级的 Spark 影子账号，都会带上覆盖值。本版尚无写入入口，所有值为空，调度行为不变。
 - 账号管理按具体分组筛选时，新增「分组优先级」列：可以只调整账号在该分组内的优先级，也可以恢复继承。原「优先级」列、编辑账号和批量编辑仍只修改默认优先级。新增接口 `PUT /admin/accounts/:id/group-priority`（运营需账号管理权限，受限管理密钥需同一规则同时覆盖该账号与分组的 `accounts.schedule`）和 MCP 工具 `admin_set_account_group_priority`。账号列表支持按分组优先级排序。**升级提示**：须在所有实例都已运行含迁移 332 的版本之后再升级到本版本，否则旧实例可能在缓存中丢弃覆盖值。
+- 协议转换接受图片精度 `detail: "original"`（OpenAI 的 Chat Completions 与 Responses 均已支持）。此前 Chat Completions 请求带这个值会直接报 400 `unsupported protocol conversion at content.image_url.detail`。
+- 修复 Chat Completions 流式请求在回答已基本输出后报 502 `upstream conversion failed at reasoning: reasoning snapshot conflicts with delivered prefix`：上游在结束事件里重复的思考摘要与已输出的不一致时，保留已输出的内容并正常结束，不再作废整个回答。工具参数同样处理：内容相同、仅 JSON 写法不同的视为一致；流式中已由完成事件确认的参数，以确认的为准；完成事件没有带参数时，可由结束事件补全。未经确认的参数与后来的不一致时仍然报错，避免客户端执行错误的调用。诊断日志把这类冲突归为 `conflicting_tool_arguments`。
 
 ## [0.7.3] - 2026-12-09
 

@@ -16,7 +16,7 @@ vi.mock('@/api/admin', () => ({ adminAPI: { resilience: { getSettings: mocks.get
 function settings(): Settings {
   return {
     enabled: true,
-    failure: { transient_cooldown_seconds: 30, retry_after_cap_seconds: 30, balance_keywords_extra: [], decision_v2: true },
+    failure: { transient_cooldown_seconds: 30, retry_after_cap_seconds: 30, balance_keywords_extra: [], decision_v2: true, relay_group_block: { mode: 'off', groups: [] } },
     session: { enabled: true, streak_threshold: 2, streak_window_seconds: 300, avoid_seconds: 600, post_output_rebind: true },
     last_resort: { enabled: true },
     anthropic_latency_hold: { enabled: true },

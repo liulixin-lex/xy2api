@@ -39,16 +39,25 @@ func anthropicMediaToResponses(b AnthropicContentBlock) (ResponsesContentPart, e
 	return part, nil
 }
 
+// validImageDetail accepts the image detail values OpenAI defines for both
+// Chat Completions and Responses. Whether a model supports "original" is for
+// the upstream to answer.
+func validImageDetail(detail string) bool {
+	switch detail {
+	case "", "auto", "low", "high", "original":
+		return true
+	}
+	return false
+}
+
 func responsesMediaToAnthropic(p ResponsesContentPart) (AnthropicContentBlock, error) {
 	return responsesMediaToAnthropicWithOptions(p, ConversionOptions{}, "content.detail")
 }
 
 func responsesMediaToAnthropicWithOptions(p ResponsesContentPart, opts ConversionOptions, fieldPath string) (AnthropicContentBlock, error) {
 	block := AnthropicContentBlock{CacheControl: p.CacheControl}
-	if p.Detail != "" {
-		if (p.Type != "input_image" && p.Detail != "auto") || (p.Detail != "auto" && p.Detail != "low" && p.Detail != "high") {
-			return block, unsupportedConversion(fieldPath, "unsupported media detail")
-		}
+	if !validImageDetail(p.Detail) || p.Type != "input_image" && p.Detail != "" && p.Detail != "auto" {
+		return block, unsupportedConversion(fieldPath, "unsupported media detail")
 	}
 
 	if p.FileID != "" {

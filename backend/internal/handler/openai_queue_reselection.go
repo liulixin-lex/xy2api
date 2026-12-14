@@ -66,6 +66,9 @@ func (h *OpenAIGatewayHandler) tryOneQueueReselection(
 		return release, result
 	}
 	writeOriginal := func() (func(), openAISlotAcquireResult) {
+		if h.answerRelayGroupBlock(c, *streamStarted) {
+			return nil, openAISlotAcquireFailed
+		}
 		rejection := state.rejection
 		applyConcurrencyRetryHint(c, rejection.status, rejection.code)
 		h.handleStreamingAwareErrorWithCode(c, rejection.status, rejection.errType, rejection.code, rejection.message, *streamStarted, false)
