@@ -27,7 +27,7 @@
 - 第三方 API Key 的 429：冷却按 `failure.retry_after_cap_seconds` 封顶，上游给出的长配额重置时间不再把这个 key 停到窗口结束，自动暂停与平台阈值也不会再这样做；上游重试提示给出的最早重试时刻仍然遵守。上游明确指出是某个模型的配额时只冷却该模型。运营配置的停调规则仍优先执行；官方自适应账号的用量阈值保持不变。细则见[失败分类与冷却](gateway-resilience.md#失败分类与冷却-failure)。
 - 中转前面的 CDN 或代理写出的 5xx 错误页（Cloudflare 的 JSON 错误页、HTML 页面）按瞬时失败处理，即使文案提到 overloaded。
 - `failure.decision_v2` 开启时，只有 `server_is_overloaded`、`slow_down`、529 与结构化的 overloaded 算容量降载；raw 429、“The service is busy”“Too many pending requests”“Concurrency limit exceeded”按瞬时或限流处理，可以换到同一主机上的其他账号。余额等更强的证据优先。
-- 上游内容安全拒绝（如 `content_policy_violation`、`request_check_blocked`），以及实际错误字段中的 `session_blocked_by_cyber_policy`、`cyber_policy`，不罚号、不换号，按请求拒绝结束，运维记录标为业务限制，不计入 SLA。裸 `Access denied` 仍按未知 403 处理；请求回显里的政策码不参与判定。
+- 上游内容安全拒绝（如 `content_policy_violation`、`request_check_blocked`），以及实际错误字段中的 `session_blocked_by_cyber_policy`、`cyber_policy`，不罚号、不换号，按请求拒绝结束，运维记录标为业务限制，不计入 SLA。裸 `Access denied` 仍按未知 403 处理；请求回显里的政策码不参与判定。唯一的例外是中转站自己的分组过滤：开启 `failure.relay_group_block` 的分组会换到其他上游主机，最多再换 2 次，同样不罚号；没有换成时仍按内容拒绝结束。
 - Cloudflare WAF 1010（HTML/文本，或错误对象中同时有 1010 与 `cloudflare_error` / `browser_signature_banned`）属于线路拦截，不消耗账号的 403 计数，也不触发账号冷却或停用。中转放在错误消息里的文本 1010 与 Cloudflare 顶层 JSON 同样按线路失败处理；认证码仍按账号原有规则处理。
 - 403 计数或持久化设施故障只触发 `failure.transient_cooldown_seconds` 的本地短时回避，不升级为坏凭据，也不清除已有硬暂停；正常计数达到阈值时的停用规则保持不变。
 - HTTP 503 与流内过载命中显式临时停调规则时，若已知实际出站模型，仅按规则期限冷却该账号的这个模型；未命中、模型为空或模型限流写入失败时不扩大为整号暂停。规则匹配完整错误对象，包括 status、details 和 metadata，不匹配错误对象之外的请求回显；输出后的失败只影响后续选号。

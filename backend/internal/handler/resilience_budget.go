@@ -38,7 +38,36 @@ func requestBudget(ctx context.Context) *resilience.Budget {
 // reports whether the request must end because the budget allows no further
 // attempt or the upstream refused the request content. Every failover loop
 // calls it once per failed attempt, before any same-account retry or switch.
+//
+// After a relay group block every further upstream receives content a relay
+// refused, so whatever fails from then on draws on the same few switches.
 func resilienceAttemptFailed(ctx context.Context, accountID int64, failoverErr *service.UpstreamFailoverError) bool {
+	st := resilience.StateFrom(ctx)
+	blocked := failoverErr != nil && failoverErr.Reason == service.OpenAIRelayGroupBlockReason
+	if blocked {
+		st.NoteRelayGroupBlock(failoverErr)
+	}
+	if resilienceAttemptEnds(ctx, accountID, failoverErr) {
+		return true
+	}
+	if !blocked && st.RelayGroupBlock() == nil {
+		return false
+	}
+	if !st.AllowRelayGroupBlockSwitch() {
+		st.SetRecoveryOutcome("terminal_rejection")
+		return true
+	}
+	if blocked {
+		logger.FromContext(ctx).Info("resilience.relay_group_block_failover",
+			zap.Int64("group_id", st.GroupID()),
+			zap.Int64("account_id", accountID),
+			zap.Int("upstream_status", failoverErr.StatusCode),
+		)
+	}
+	return false
+}
+
+func resilienceAttemptEnds(ctx context.Context, accountID int64, failoverErr *service.UpstreamFailoverError) bool {
 	st := resilience.StateFrom(ctx)
 	if failoverErr != nil && failoverErr.Reason == service.GeminiRecoveryPendingReason {
 		// No upstream call was made. Switching is bounded by the existing switch
@@ -113,7 +142,10 @@ func resilienceAttemptFailed(ctx context.Context, accountID int64, failoverErr *
 		resilience.StateFrom(ctx).SetRecoveryOutcome("terminal_rejection")
 		return true
 	}
-	if resilienceContentRejected(failoverErr) {
+	// A relay group block is the one content refusal another upstream may not
+	// share; the caller bounds it.
+	blocked := failoverErr != nil && failoverErr.Reason == service.OpenAIRelayGroupBlockReason
+	if !blocked && resilienceContentRejected(failoverErr) {
 		resilience.StateFrom(ctx).SetRecoveryOutcome("terminal_rejection")
 		logger.FromContext(ctx).Info("resilience.content_policy_no_failover",
 			zap.Int64("account_id", accountID),
@@ -247,6 +279,15 @@ func resilienceBeforeSwitch(ctx context.Context, hosts any, accountID int64, fai
 		return false
 	}
 	if failoverErr != nil && failoverErr.Reason == service.OpenAIConversionIdentityReason {
+		return false
+	}
+	if failoverErr != nil && failoverErr.Reason == service.OpenAIRelayGroupBlockReason {
+		// Switches are counted in resilienceAttemptFailed; leave the site here.
+		if sharer, ok := hosts.(resilienceHostSharer); ok && excluded != nil {
+			for _, id := range sharer.ResilienceSameHostAccountIDs(ctx, accountID) {
+				excluded[id] = struct{}{}
+			}
+		}
 		return false
 	}
 	if failoverErr != nil && failoverErr.Reason == service.OpenAIStreamForbiddenReason {
