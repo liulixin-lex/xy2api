@@ -51,6 +51,7 @@ type RequestState struct {
 	budgetBaseSeconds int64
 	budgetBaseSet     bool
 	stateSwitch       int
+	relayGroupBlock   relayGroupBlockTrace
 
 	// retryAdvice is shared by the handler and service terminal writers.
 	retryAdvice         RetryAdvice

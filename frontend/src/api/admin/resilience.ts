@@ -18,6 +18,8 @@ export interface GatewayResilienceSettings {
     balance_keywords_extra: string[]
     /** 0.4.4: only real capacity signals count as capacity (W2.1). */
     decision_v2: boolean
+    /** Move a request refused by a relay's own group filter to another upstream site. */
+    relay_group_block: { mode: 'off' | 'groups' | 'all'; groups: number[] }
   }
   session: {
     enabled: boolean

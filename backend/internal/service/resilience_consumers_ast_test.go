@@ -119,7 +119,7 @@ func TestBudgetDeadlineConsumerASTU10(t *testing.T) {
 			"internal/handler/failover_loop.go:FailoverState.HandleSelectionExhausted": 2,
 			"internal/handler/failover_loop.go:FailoverState.HandleFailoverError":      1,
 			// Gemini recovery contention checks the existing budget without recording an upstream attempt.
-			"internal/handler/resilience_budget.go:resilienceAttemptFailed":                                     4,
+			"internal/handler/resilience_budget.go:resilienceAttemptEnds":                                       4,
 			"internal/handler/resilience_recovery_outcome.go:recordSelectionExhausted":                          1,
 			"internal/handler/openai_queue_reselection.go:canTryOpenAIQueueReselection":                         1,
 			"internal/service/openai_conversion_retry.go:openAIConversionRetryError":                            1,

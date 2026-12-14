@@ -176,6 +176,9 @@ type FailureSettings struct {
 	RetryAfterCapSeconds     int      `json:"retry_after_cap_seconds"`
 	BalanceKeywordsExtra     []string `json:"balance_keywords_extra"`
 	DecisionV2               bool     `json:"decision_v2"`
+	// RelayGroupBlock moves a request refused by a relay's own group filter
+	// to another upstream site.
+	RelayGroupBlock RelayGroupBlockSettings `json:"relay_group_block"`
 }
 
 // SessionSettings tunes session failure handling.
@@ -300,7 +303,7 @@ func Defaults() Settings {
 	return Settings{
 		Collab:                 DefaultCollabSettings(),
 		Enabled:                true,
-		Failure:                FailureSettings{TransientCooldownSeconds: 30, RetryAfterCapSeconds: 120, BalanceKeywordsExtra: []string{}, DecisionV2: true},
+		Failure:                FailureSettings{TransientCooldownSeconds: 30, RetryAfterCapSeconds: 120, BalanceKeywordsExtra: []string{}, DecisionV2: true, RelayGroupBlock: RelayGroupBlockSettings{Mode: RelayGroupBlockOff, Groups: []int64{}}},
 		Session:                SessionSettings{Enabled: true, PostOutputRebind: true, StreakThreshold: 2, StreakWindowSeconds: 600, AvoidSeconds: 600},
 		LastResort:             SwitchSettings{Enabled: true},
 		AnthropicLatencyHold:   SwitchSettings{Enabled: true},
@@ -380,6 +383,10 @@ func (s Settings) Validate() error {
 	check(len(s.Failure.BalanceKeywordsExtra) <= 64, "failure.balance_keywords_extra allows at most 64 entries")
 	for _, kw := range s.Failure.BalanceKeywordsExtra {
 		check(len(strings.TrimSpace(kw)) >= 2 && len(kw) <= 128, "failure.balance_keywords_extra entries must be 2-128 characters")
+	}
+	check(ValidRelayGroupBlockMode(s.Failure.RelayGroupBlock.Mode), "failure.relay_group_block.mode must be off, groups or all")
+	for _, group := range s.Failure.RelayGroupBlock.Groups {
+		check(group > 0, "failure.relay_group_block.groups entries must be positive")
 	}
 
 	check(in(s.Session.StreakThreshold, 1, 20), "session.streak_threshold must be 1-20")
@@ -509,6 +516,7 @@ func (s *Settings) normalize() {
 	if s.Failure.BalanceKeywordsExtra == nil {
 		s.Failure.BalanceKeywordsExtra = []string{}
 	}
+	s.Failure.RelayGroupBlock.normalize()
 	if s.Budget.ModelOverrides == nil {
 		s.Budget.ModelOverrides = map[string]int{}
 	}
