@@ -190,6 +190,9 @@ func TestProtocolMediaRoundTrips(t *testing.T) {
 }
 
 func TestProtocolUnsupportedContent(t *testing.T) {
+	original, err := ResponsesToChatCompletionsRequest(&ResponsesRequest{Input: json.RawMessage(`[{"role":"user","content":[{"type":"input_image","image_url":"https://example.test/a.png","detail":"original"}]}]`)})
+	require.NoError(t, err)
+	require.Contains(t, string(original.Messages[0].Content), `"detail":"original"`)
 	_, detailErr := ChatCompletionsToResponses(&ChatCompletionsRequest{Messages: []ChatMessage{{Role: "user", Content: json.RawMessage(`[{"type":"image_url","image_url":{"url":"https://example.test/a.png","detail":"ultra"}}]`)}}})
 	requireUnsupportedConversion(t, detailErr, "detail")
 	_, detailErr = ResponsesToChatCompletionsRequest(&ResponsesRequest{Input: json.RawMessage(`[{"role":"user","content":[{"type":"input_image","image_url":"https://example.test/a.png","detail":"ultra"}]}]`)})

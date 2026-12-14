@@ -9,6 +9,9 @@ type responsesTrackedTool struct {
 	IndexKnown  bool
 	Sent        string
 	Closed      bool
+	// Held: a done event itself carried the arguments. Confirmed: it also named
+	// this call by ID, and no done event marked the call Unfinished.
+	Held, Confirmed, Unfinished bool
 }
 
 // ResponsesToolCallTracker owns Chat-local identities and delivered prefixes.

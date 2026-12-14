@@ -45,7 +45,7 @@ func (e *UpstreamConversionError) Diagnostic() UpstreamConversionError {
 		d.Reason = "invalid_tool_arguments"
 	case "tool call is not complete", "tool arguments ended without completion", "tool input has no complete finish", "no open tool call":
 		d.Reason = "incomplete_tool_call"
-	case "tool snapshot conflicts with delivered prefix", "final tool arguments disagree with delivered input":
+	case "tool snapshot conflicts with delivered prefix", "conflicting tool argument snapshot", "final tool arguments disagree with delivered input":
 		d.Reason = "conflicting_tool_arguments"
 	case "reasoning carrier conflicts with delivered text", "reasoning snapshot conflicts with delivered prefix", "selected reasoning text disagrees with delivered text", "reasoning completion disagrees with its deltas", "summary completion disagrees with its deltas":
 		d.Reason = "conflicting_reasoning"

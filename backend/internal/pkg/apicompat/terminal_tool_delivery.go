@@ -1,12 +1,22 @@
 package apicompat
 
-import "strings"
+import (
+	"encoding/json"
+	"reflect"
+	"strings"
+)
 
 func validateTerminalToolIdentity(previous, incoming ResponsesOutput) error {
 	if previous.CallID != "" && incoming.CallID != "" && previous.CallID != incoming.CallID || previous.Name != "" && incoming.Name != "" && previous.Name != incoming.Name || previous.Type != "" && incoming.Type != previous.Type {
 		return outputIdentityConflict(previous, incoming, "", "conflicting terminal tool identity")
 	}
 	return nil
+}
+
+// sameToolCall reports whether incoming names previous by call or item ID. A
+// shared output index or position is only a guess.
+func sameToolCall(previous, incoming ResponsesOutput) bool {
+	return incoming.CallID != "" && incoming.CallID == previous.CallID || incoming.ID != "" && incoming.ID == previous.ID
 }
 
 func resolveToolArgumentEvent(state *ResponsesEventToChatState, evt *ResponsesStreamEvent) (*responsesTrackedTool, error) {
@@ -35,9 +45,44 @@ func validateToolSnapshot(prior, value string, closed bool) error {
 	return nil
 }
 
-func terminalToolSnapshot(state *ResponsesEventToChatState, call *responsesTrackedTool, value string, complete bool) (string, error) {
+// validateToolArgumentsSnapshot also accepts a re-serialised copy of complete
+// function arguments. Custom tool input is free text, where spacing counts.
+func validateToolArgumentsSnapshot(kind, prior, value string, closed bool) error {
+	if kind == "function_call" && sameJSON(prior, value) {
+		return nil
+	}
+	return validateToolSnapshot(prior, value, closed)
+}
+
+// sameJSON reports whether both texts are complete JSON with the same value.
+// Numbers compare as written, so no precision is lost.
+func sameJSON(a, b string) bool {
+	decode := func(text string) (value any, ok bool) {
+		decoder := json.NewDecoder(strings.NewReader(text))
+		decoder.UseNumber()
+		if !json.Valid([]byte(text)) || decoder.Decode(&value) != nil {
+			return nil, false
+		}
+		return value, true
+	}
+	left, ok := decode(a)
+	if !ok {
+		return false
+	}
+	right, ok := decode(b)
+	return ok && reflect.DeepEqual(left, right)
+}
+
+// terminalToolSnapshot returns the arguments that value adds to the delivered
+// ones. named says that the event identified the call by ID.
+func terminalToolSnapshot(state *ResponsesEventToChatState, call *responsesTrackedTool, value string, complete, named bool) (string, error) {
 	if complete {
-		if err := validateToolSnapshot(call.Sent, value, call.Closed); err != nil {
+		if call.Item.Type == "function_call" && sameJSON(call.Sent, value) {
+			value = call.Sent // Already delivered, perhaps in another form.
+		}
+		// A done event without arguments confirms none, so a later copy that
+		// names the call may still complete them.
+		if err := validateToolSnapshot(call.Sent, value, call.Held || call.Closed && !named); err != nil {
 			return "", err
 		}
 	}

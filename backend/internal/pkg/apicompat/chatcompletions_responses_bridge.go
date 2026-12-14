@@ -1111,8 +1111,8 @@ func responsesContentPartsToChatContent(rawParts []json.RawMessage, role string)
 			if detail == "" {
 				detail = rawNestedString(part["image_url"], "detail")
 			}
-			if detail != "" && detail != "auto" && detail != "low" && detail != "high" {
-				return nil, gatewayUnsupportedConversion("content.image_url.detail", "expected auto, low or high")
+			if !validImageDetail(detail) {
+				return nil, gatewayUnsupportedConversion("content.image_url.detail", "expected auto, low, high or original")
 			}
 			hasNonText = true
 			chatParts = append(chatParts, ChatContentPart{

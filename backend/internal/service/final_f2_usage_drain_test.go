@@ -20,13 +20,16 @@ func TestFinalF2ConverterErrorDrainsTerminalUsage(t *testing.T) {
 		"reasoning_conflict": `data: {"type":"response.output_item.added","output_index":0,"item":{"type":"reasoning","id":"rs_1","summary":[]}}` + "\n\n" +
 			`data: {"type":"response.reasoning_summary_text.delta","item_id":"rs_1","output_index":0,"summary_index":0,"delta":"abc"}` + "\n\n" +
 			`data: {"type":"response.reasoning_summary_text.done","item_id":"rs_1","output_index":0,"summary_index":0,"text":"xyz"}` + "\n\n",
+		"tool_conflict": `data: {"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"run","arguments":""}}` + "\n\n" +
+			`data: {"type":"response.function_call_arguments.delta","item_id":"fc_1","output_index":0,"delta":"{\"x\":1}"}` + "\n\n" +
+			`data: {"type":"response.function_call_arguments.done","item_id":"fc_1","output_index":0,"arguments":"{\"x\":2}"}` + "\n\n",
 	}
 	for _, target := range []string{"chat", "messages"} {
 		for name, bad := range cases {
 			phases := []string{"pre_output", "pre_output_usage", "after_output"}
-			if name == "reasoning_conflict" {
-				// The reasoning delta itself commits output before the conflict.
-				phases = []string{"reasoning_output"}
+			if strings.HasSuffix(name, "_conflict") {
+				// The first delta itself commits output before the conflict.
+				phases = []string{"own_output"}
 			}
 			for _, phase := range phases {
 				t.Run(target+"/"+name+"/"+phase, func(t *testing.T) {
@@ -49,8 +52,19 @@ func TestFinalF2ConverterErrorDrainsTerminalUsage(t *testing.T) {
 					} else {
 						result, err = svc.handleAnthropicStreamingResponse(resp, c, account, "fixture", "fixture", "fixture", time.Now())
 					}
-					require.Error(t, err)
 					body := rec.Body.String()
+					if target == "chat" && name == "reasoning_conflict" {
+						// Chat keeps the delivered reasoning and finishes the answer.
+						require.NoError(t, err)
+						require.Contains(t, body, `"finish_reason":"stop"`)
+						require.NotContains(t, body, `"error":`)
+						require.NotContains(t, body, "xyz")
+						require.True(t, result.UsagePresent)
+						require.False(t, result.PartialFailure)
+						require.Equal(t, 5, result.Usage.OutputTokens)
+						return
+					}
+					require.Error(t, err)
 					require.NotContains(t, body, `"finish_reason":"stop"`)
 					require.NotContains(t, body, "event: message_stop")
 					require.Equal(t, 1, strings.Count(body, `"error":`))

@@ -16,6 +16,8 @@
 - 改用 Go 1.27.5 构建二进制与镜像，并升级依赖 `golang.org/x/net` 到 v0.64.0（随之升级 `golang.org/x/crypto` 到 v0.60.0），修复标准库 `net/http` 与 `golang.org/x/net` 中已公开的安全漏洞（[GO-2026-7051](https://pkg.go.dev/vuln/GO-2026-7051)、[GO-2026-7052](https://pkg.go.dev/vuln/GO-2026-7052)）；从源码构建需要 Go 1.27.5。Go 1.27.5 调整了 TLS 默认密钥交换顺序；`go.mod` 用 `godebug tlsdemote256ecc=0` 保留原顺序，发往上游的 TLS 握手不变。
 - 为分组级账号优先级做准备（数据库迁移 332）：账号与分组的关联新增可空列 `priority_override`，为空时跟随账号的默认优先级。调度、看板和兜底选号按请求所在分组取有效优先级。复制账号、从源分组新建分组、复制分组成员，以及继承父账号优先级的 Spark 影子账号，都会带上覆盖值。本版尚无写入入口，所有值为空，调度行为不变。
 - 账号管理按具体分组筛选时，新增「分组优先级」列：可以只调整账号在该分组内的优先级，也可以恢复继承。原「优先级」列、编辑账号和批量编辑仍只修改默认优先级。新增接口 `PUT /admin/accounts/:id/group-priority`（运营需账号管理权限，受限管理密钥需同一规则同时覆盖该账号与分组的 `accounts.schedule`）和 MCP 工具 `admin_set_account_group_priority`。账号列表支持按分组优先级排序。**升级提示**：须在所有实例都已运行含迁移 332 的版本之后再升级到本版本，否则旧实例可能在缓存中丢弃覆盖值。
+- 协议转换接受图片精度 `detail: "original"`（OpenAI 的 Chat Completions 与 Responses 均已支持）。此前 Chat Completions 请求带这个值会直接报 400 `unsupported protocol conversion at content.image_url.detail`。
+- 修复 Chat Completions 流式请求在回答已基本输出后报 502 `upstream conversion failed at reasoning: reasoning snapshot conflicts with delivered prefix`：上游在结束事件里重复的思考摘要与已输出的不一致时，保留已输出的内容并正常结束，不再作废整个回答。工具参数同样处理：内容相同、仅 JSON 写法不同的视为一致；流式中已由完成事件确认的参数，以确认的为准；完成事件没有带参数时，可由结束事件补全。未经确认的参数与后来的不一致时仍然报错，避免客户端执行错误的调用。诊断日志把这类冲突归为 `conflicting_tool_arguments`。
 
 ## [0.7.3] - 2026-12-09
 

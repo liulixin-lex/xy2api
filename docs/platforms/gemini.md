@@ -118,7 +118,7 @@ GEMINI_QUOTA_POLICY={"tiers":{"LEGACY":{"pro_rpd":50,"flash_rpd":1500,"cooldown_
 | `POST /v1/messages` | Anthropic Messages 格式，转换后转发到 Gemini |
 | `POST /v1/chat/completions` | Chat Completions 格式，转换后转发到 Gemini |
 
-`/v1/chat/completions` 中图片的 `image_url.detail` 为 `auto`、`low`、`high` 时，Gemini 没有对应参数，网关去掉该提示并记录降级，图片照常发送；其他值返回 400。质量与费用不保证与指定 `detail` 时相同。
+`/v1/chat/completions` 中图片的 `image_url.detail` 为 `auto`、`low`、`high`、`original` 时，Gemini 没有对应参数，网关去掉该提示并记录降级，图片照常发送；其他值返回 400。质量与费用不保证与指定 `detail` 时相同。
 
 各推理端点拒绝重复的顶层 `model` 字段，返回 400 并指出 `model`，规则见 [OpenAI · 对外端点](openai.md#对外端点)；嵌套的同名字段不受影响。
 
