@@ -1705,6 +1705,10 @@ func explicitRequestedReasoningEffortFromBody(body []byte) string {
 // later persist "xhigh".
 func CanonicalRequestedReasoningEffort(body []byte, modelCandidates ...string) *string {
 	if raw := explicitRequestedReasoningEffortFromBody(body); raw != "" {
+		if openai.IsPersistentReasoningEffort(raw) {
+			persistent := openai.ReasoningEffortPersistent
+			return &persistent
+		}
 		canonical := normalizeReasoningEffortMappingSource(raw)
 		if canonical == "" {
 			return nil
@@ -2404,6 +2408,11 @@ func normalizeOpenAIReasoningEffort(raw string) string {
 
 func normalizeOpenAIReasoningEffortForModel(raw, _ string) string {
 	value := strings.ToLower(strings.TrimSpace(raw))
+	// Observation only: Codex sends the persistent level as "disabled", and the
+	// outbound normalizers never see this name.
+	if openai.IsPersistentReasoningEffort(value) {
+		return openai.ReasoningEffortPersistent
+	}
 	if value == "max" || value == "ultra" {
 		return value
 	}

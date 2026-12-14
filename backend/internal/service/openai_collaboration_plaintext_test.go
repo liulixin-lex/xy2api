@@ -14,6 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
 	"github.com/liulixin-lex/xy2api/internal/model"
+	"github.com/liulixin-lex/xy2api/internal/pkg/openai"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
@@ -71,6 +72,40 @@ func TestCollaborationAccountSwitch(t *testing.T) {
 	}
 	var a *Account
 	require.False(t, a.IsOpenAICollaborationPlaintextEnabled())
+}
+
+func TestCollaborationEligibilityT3Code(t *testing.T) {
+	const t3 = "T3 Code/0.177.3 (Mac OS 26.6.2; arm64) unknown (T3 Code; 0.1.15)"
+	for _, tc := range []struct {
+		ua   string
+		want bool
+	}{
+		{t3, true},
+		{"T3 Code/0.170.0 (Windows 10.0.26300; x86_64) unknown (T3 Code; 0.1.13)", true},
+		{"Codex Desktop/0.177.1 (Windows 10.0.26300; x86_64) unknown (Codex Desktop; 26.1209.22210)", true},
+		// Only the exact leading product token counts.
+		{"claude-cli/2.1.339 (external, t3-code, agent-sdk/0.3.321)", false},
+		{"T3 Codex/1.0", false},
+		{"Mozilla/5.0 T3 Code/0.177.3", false},
+		{"curl/8.0", false},
+	} {
+		t.Run(tc.ua, func(t *testing.T) {
+			enableCollabTest(t)
+			c := collabTestContext()
+			c.Request.Header.Set("User-Agent", tc.ua)
+			c.Request.Header.Del("originator")
+			a := &Account{Platform: PlatformOpenAI, Extra: map[string]any{"openai_collaboration_plaintext": true}}
+			eligible := openAICollaborationEligible(c, a, "gpt-5.4", OpenAIUpstreamTransportHTTPSSE, false, false, false)
+			require.Equal(t, tc.want, eligible)
+			out, attempt := armOpenAICollaboration(c, []byte(collabWiringBody), "gpt-5.4", eligible)
+			require.NotNil(t, attempt)
+			require.Equal(t, tc.want, attempt.applied)
+			require.Equal(t, tc.want, string(out) != collabWiringBody)
+		})
+	}
+	// The exception stays inside this channel.
+	require.False(t, openai.IsCodexOfficialClientByHeaders(t3, "T3 Code"))
+	require.False(t, openai.IsCodexOfficialClientRequestStrict(t3))
 }
 
 func TestCollaborationEligibilityEachGate(t *testing.T) {

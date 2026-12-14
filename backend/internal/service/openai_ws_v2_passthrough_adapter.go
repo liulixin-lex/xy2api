@@ -1992,6 +1992,10 @@ func extractOpenAIWSLegacyReasoningEffort(body []byte, modelCandidates ...string
 		reasoningEffort = strings.TrimSpace(gjson.GetBytes(body, "reasoning_effort").String())
 	}
 	if reasoningEffort != "" {
+		if openai.IsPersistentReasoningEffort(reasoningEffort) {
+			persistent := openai.ReasoningEffortPersistent
+			return &persistent
+		}
 		normalized := normalizeOpenAICompatOutboundEffort(reasoningEffort, firstNonEmpty(modelCandidates...))
 		if normalized == "" {
 			return nil

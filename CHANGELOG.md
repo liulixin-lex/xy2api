@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+- 协作消息明文化支持 T3 Code：以 `T3 Code/` 开头的请求此前不在客户端名单内，多代理协作消息始终按密文投递，换号后可能丢失内容；现在与 Codex 客户端一样按模型清单和账号开关转换。访问限制、透传身份与协作恢复对 T3 Code 的判定不变。
+- 识别 Codex 的 `persistent` 推理档位（GPT-6.3 Astra）：Codex 以 `reasoning.effort = "disabled"` 发送该档位，网关照旧原样转发，使用记录与请求详情中的推理强度改为记录为 `persistent`（此前为空）。分组推理强度上限与映射、渠道按推理强度加价都会识别该档位并保持不变，不限制、不改写、不加价；首字超时按 `max` 档处理。
 - Gemini 非流式文本请求单独设置尝试截止 `budget.gemini_nonstream_timeout_seconds`（默认 150 秒，经 Cloudflare 的请求最多 90 秒）。此前与流式共用 60 秒首事件截止，而非流式要等完整响应，生成较久的正常请求会被提前中断并换号。
 - Gemini 流式请求输出后的断流阈值改用 `stall.gemini_text_stall_seconds`（默认 240 秒，此前为 120 秒），并在上游静默期间向经 CDN 的客户端发送心跳，避免生成大段函数调用时回复中断。其他平台不变。
 - Gemini 上游以 451 拒绝内容时，Messages、Chat 与 Responses 入口返回 400 并带上原因；此前返回可重试的 5xx。

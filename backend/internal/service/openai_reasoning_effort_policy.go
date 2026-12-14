@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/liulixin-lex/xy2api/internal/domain"
+	"github.com/liulixin-lex/xy2api/internal/pkg/openai"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 )
@@ -520,6 +521,11 @@ func ApplyReasoningEffortPolicy(body []byte, maxEffort string, mappings []Reason
 		}
 		original := strings.TrimSpace(field.String())
 		if original == "" {
+			continue
+		}
+		// Persistent is a Codex workflow level outside the low…max ladder. Group
+		// caps and mappings recognise it and leave it unchanged.
+		if openai.IsPersistentReasoningEffort(original) {
 			continue
 		}
 

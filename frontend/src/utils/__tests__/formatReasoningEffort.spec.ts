@@ -11,6 +11,11 @@ describe('formatReasoningEffort', () => {
     expect(formatReasoningEffort('x-high')).toBe('XHigh')
     expect(formatReasoningEffort(null)).toBe('-')
   })
+
+  it('labels the Codex persistent level', () => {
+    expect(formatReasoningEffort('persistent')).toBe('Persistent')
+    expect(formatReasoningEffortMapping('persistent', 'persistent')).toBe('Persistent')
+  })
 })
 
 describe('formatReasoningEffortMapping', () => {

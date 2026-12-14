@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/liulixin-lex/xy2api/internal/domain/opaquestate"
@@ -22,6 +23,20 @@ func (a *Account) IsOpenAICollaborationPlaintextEnabled() bool {
 	}
 	enabled, ok := a.Extra["openai_collaboration_plaintext"].(bool)
 	return ok && enabled
+}
+
+// t3CodeUserAgentPrefix starts the User-Agent of T3 Code, which drives the real
+// codex app-server under its own client name:
+// "T3 Code/<codex version> (<os>; <arch>) <terminal> (T3 Code; <app version>)".
+const t3CodeUserAgentPrefix = "T3 Code/"
+
+// isOpenAICollaborationClient reports clients that run the Codex engine and so
+// speak its collaboration protocol. T3 Code is accepted only for this channel:
+// it is deliberately not an official client for access restrictions,
+// passthrough identity or the recovery ladder.
+func isOpenAICollaborationClient(userAgent, originator string) bool {
+	return openai.IsCodexOfficialClientByHeaders(userAgent, originator) ||
+		strings.HasPrefix(strings.TrimSpace(userAgent), t3CodeUserAgentPrefix)
 }
 
 // The decision uses actual client headers, never ForceCodexCLI, and the final
@@ -44,7 +59,7 @@ func openAICollaborationSkip(c *gin.Context, a *Account, model string, transport
 		return opaquestate.PlaintextSkipAccountNotEnabled
 	case a.IsOpenAIResponsesFlattenNamespacesEnabled():
 		return opaquestate.PlaintextSkipNamespaceFlattening
-	case !openai.IsCodexOfficialClientByHeaders(c.GetHeader("User-Agent"), c.GetHeader("originator")):
+	case !isOpenAICollaborationClient(c.GetHeader("User-Agent"), c.GetHeader("originator")):
 		return opaquestate.PlaintextSkipOther
 	}
 	settings := openAICollabSettings(c)

@@ -341,6 +341,9 @@ export function formatReasoningEffort(effort: string | null | undefined): string
       return 'XHigh'
     case 'max':
       return 'Max'
+    case 'persistent':
+      // Codex "persistent" level of GPT-6.3 Astra (sent upstream as "disabled").
+      return 'Persistent'
     case 'none':
     case 'minimal':
       return '-'

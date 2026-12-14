@@ -214,7 +214,7 @@ HTTP Responses 请求经 WebSocket 转发到上游时，每次重连都保留客
 
 - **名称与目录**：`gpt-6.3-astra` 加入默认模型列表、白名单与映射预设，名称归一（供应商前缀、大小写、下划线、已知推理/compact 后缀）与 GPT-6.2 相同。仍遵守分组映射与受限目录；新增型号不会自动使未配置的账号可服务。
 - **Codex**：内嵌描述符来自 openai/codex `219674a394f6` 官方快照，最低客户端版本 0.177.0；推理档位 `low`–`ultra` 外加 `persistent`，默认 `low`；context window 272000，max context window 872000；支持 Fast（`priority`）档。离线目录按官方描述符宣告图片与音频输入，分组配置目录只宣告网关转发的文本与图片输入。API Key 账号及其映射别名关闭 Responses Lite。
-- **`persistent` 档**：Codex 客户端选择 `persistent` 时实际发送 `reasoning.effort = "disabled"`，网关原样转发给上游。
+- **`persistent` 档**：Codex 客户端选择 `persistent` 时实际发送 `reasoning.effort = "disabled"`，网关原样转发给上游。持续工作的指令、24 小时截止时间与时钟都由 Codex 客户端处理，用户端无需额外配置（Codex 0.177.0 及以上）。使用记录中的推理强度记为 `persistent`；分组推理强度上限与映射、渠道按推理强度加价不作用于该档位（OpenAI 按正常 token 价计费）；首字超时按 `max` 档。
 - **请求、推理强度、工具调用与缓存**：与上面 GPT-6.2 Astra 的规则完全相同。
 - **计费**：上游价格表缺失时按 `gpt-6.2-astra` 的官方价格计费（输入 $8、输出 $40、缓存读取 $0.4，单位为每百万 token）；本版不为它开放 Ultrafast 档计价。
 
