@@ -42,13 +42,16 @@ export interface GatewayResilienceSettings {
     first_output_timeout_seconds: { default: number; high: number; xhigh: number; max: number }
     anthropic_first_event_timeout_seconds: number
     gemini_first_event_timeout_seconds: number
+    /** Cutoff of a nonstream Gemini text attempt; absent on older servers. */
+    gemini_nonstream_timeout_seconds?: number
     model_overrides: Record<string, number>
     same_account_retry_max: number
     gemini_same_account_retries: number
     upstream_retry_after_cap_seconds: number
   }
   keepalive: { enabled: boolean; delay_seconds: number; interval_seconds: number; edges: string[]; skip_official_oauth: boolean }
-  stall: { enabled: boolean; text_stall_seconds: number }
+  /** gemini_text_stall_seconds replaces text_stall_seconds for Gemini; absent on older servers. */
+  stall: { enabled: boolean; text_stall_seconds: number; gemini_text_stall_seconds?: number }
   disconnect: {
     enabled: boolean
     cancel_undelivered: boolean

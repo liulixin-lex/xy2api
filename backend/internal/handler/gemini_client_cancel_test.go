@@ -143,7 +143,7 @@ func (u *geminiStallUpstream) Do(*http.Request, string, int64, int) (*http.Respo
 
 func TestGatewayGeminiStreamStallWritesOneTerminal(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	withHandlerResilience(t, func(s *resilience.Settings) { s.Stall.TextStallSeconds = 1 })
+	withHandlerResilience(t, func(s *resilience.Settings) { s.Stall.GeminiTextStallSeconds = 1 })
 	for _, protocol := range []string{"messages", "chat"} {
 		t.Run(protocol, func(t *testing.T) {
 			f := newGeminiClientCancelFixture(t)

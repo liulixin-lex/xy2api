@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+- Gemini 非流式文本请求单独设置尝试截止 `budget.gemini_nonstream_timeout_seconds`（默认 150 秒，经 Cloudflare 的请求最多 90 秒）。此前与流式共用 60 秒首事件截止，而非流式要等完整响应，生成较久的正常请求会被提前中断并换号。
+- Gemini 流式请求输出后的断流阈值改用 `stall.gemini_text_stall_seconds`（默认 240 秒，此前为 120 秒），并在上游静默期间向经 CDN 的客户端发送心跳，避免生成大段函数调用时回复中断。其他平台不变。
+- Gemini 上游以 451 拒绝内容时，Messages、Chat 与 Responses 入口返回 400 并带上原因；此前返回可重试的 5xx。
+- Chat Completions 请求接受字符串形式的 `image_url`（`"image_url": "https://…"`）。
+
 - 支持 OpenAI 新模型 `gpt-6.3-astra`：加入默认模型列表、白名单与映射预设，Codex 客户端可以拉取到这个模型并选用 `low`–`ultra` 与 `persistent` 推理档位。Codex 模型目录使用 openai/codex 官方描述符（272000 context window，支持图片与音频输入），请求、推理强度和工具调用规则与 `gpt-6.2-astra` 相同，计费沿用 `gpt-6.2-astra` 的官方价格。详见 [OpenAI 平台说明](docs/platforms/openai.md#模型支持gpt-63-astra)。
 - 删除账号表 `accounts.extra` 上整列的 GIN 索引（数据库迁移 333，非事务执行 `DROP INDEX CONCURRENTLY`）。每次计费都会改写 extra 中的额度计数，这个索引因此不断膨胀（生产环境里几百行数据的表上有约 2.1 GB），并且每次 autovacuum 都要读完整个索引；按 extra 查找账号改为直接扫描这张小表。
 - 管理员可为 V1 渠道监控生成正常与降级状态样本，样本同步显示在渠道状态页并计入历史统计。

@@ -833,6 +833,18 @@ type ChatImageURL struct {
 	Detail string `json:"detail,omitempty"` // "auto" | "low" | "high"
 }
 
+// UnmarshalJSON also accepts the bare string form ("image_url": "https://…"),
+// which several clients send and most relays tolerate.
+func (u *ChatImageURL) UnmarshalJSON(data []byte) error {
+	var url string
+	if err := json.Unmarshal(data, &url); err == nil {
+		*u = ChatImageURL{URL: url}
+		return nil
+	}
+	type plain ChatImageURL
+	return json.Unmarshal(data, (*plain)(u))
+}
+
 // ChatFile contains the payload of a "file" content part (e.g. PDF input).
 type ChatFile struct {
 	Filename string `json:"filename,omitempty"`

@@ -850,8 +850,9 @@ func (s *GeminiMessagesCompatService) handleChatCompletionsStreamingResponseFrom
 	}
 
 	reader := bufio.NewReader(upstreamBody)
+	heartbeat := newGeminiStreamHeartbeat(c, resp, PreOutputProtocolChat)
 	for {
-		line, err := reader.ReadString('\n')
+		line, err := heartbeat.readLine(reader, messageStarted)
 		if len(line) > 0 {
 			trimmed := strings.TrimRight(line, "\r\n")
 			if geminiForeignSSELine(trimmed) {
@@ -1201,6 +1202,12 @@ func (s *GeminiMessagesCompatService) writeGeminiChatCompletionsMappedError(
 			} else {
 				errMsg = MarkOpsGatewayTerminalError(c, "Invalid request")
 			}
+		}
+	case http.StatusUnavailableForLegalReasons:
+		// A content-safety refusal is final: a 5xx would make clients retry it.
+		statusCode, errType = http.StatusBadRequest, "invalid_request_error"
+		if errMsg == "Upstream request failed" && upstreamMsg == "" {
+			errMsg = MarkOpsGatewayTerminalError(c, "The upstream refused this request for content-safety reasons")
 		}
 	case http.StatusNotFound:
 		statusCode = http.StatusNotFound
