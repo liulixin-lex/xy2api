@@ -21,6 +21,7 @@
 - 账号管理按具体分组筛选时，新增「分组优先级」列：可以只调整账号在该分组内的优先级，也可以恢复继承。原「优先级」列、编辑账号和批量编辑仍只修改默认优先级。新增接口 `PUT /admin/accounts/:id/group-priority`（运营需账号管理权限，受限管理密钥需同一规则同时覆盖该账号与分组的 `accounts.schedule`）和 MCP 工具 `admin_set_account_group_priority`。账号列表支持按分组优先级排序。**升级提示**：须在所有实例都已运行含迁移 332 的版本之后再升级到本版本，否则旧实例可能在缓存中丢弃覆盖值。
 - 协议转换接受图片精度 `detail: "original"`（OpenAI 的 Chat Completions 与 Responses 均已支持）。此前 Chat Completions 请求带这个值会直接报 400 `unsupported protocol conversion at content.image_url.detail`。
 - 修复 Chat Completions 流式请求在回答已基本输出后报 502 `upstream conversion failed at reasoning: reasoning snapshot conflicts with delivered prefix`：上游在结束事件里重复的思考摘要与已输出的不一致时，保留已输出的内容并正常结束，不再作废整个回答。工具参数同样处理：内容相同、仅 JSON 写法不同的视为一致；流式中已由完成事件确认的参数，以确认的为准；完成事件没有带参数时，可由结束事件补全。未经确认的参数与后来的不一致时仍然报错，避免客户端执行错误的调用。诊断日志把这类冲突归为 `conflicting_tool_arguments`。
+- Gemini 会话中途换到其他账号后，请求按上游返回的实际用量计费。此前这次请求的全部输入都按缓存读取价结算，与实际用量不符。其他平台的换号计费不变，历史账单不重算。
 
 ## [0.7.3] - 2026-12-09
 
