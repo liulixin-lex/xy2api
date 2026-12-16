@@ -148,7 +148,7 @@ Gemini 入口按实际方法与动作分别记录模型列表 `/v1beta/models`�
 
 ### Info（只写应用标准输出）
 
-`resilience.keepalive_committed`（`source` 为 `request`、`slot_wait` 或 `queue_wait`）、`resilience.undelivered`（阶段、耗时、推断的 CDN 切断与 `edge`）、`resilience.transient_cooldown`、`resilience.transient_lifted`、`resilience.model_breaker`、`resilience.unclassified`、`resilience.content_policy_refusal`、`resilience.content_policy_no_failover`、`resilience.relay_group_block_failover`、`resilience.request_repair_replay`、`resilience.web_search_replay`、`resilience.web_search_declaration_learned`、`resilience.pre_created_delta`、`resilience.capability_learned`、`resilience.client_gone_skip`（客户端已离开时跳过的上游故障）、`anthropic_account_latency_sticky_kept`。
+`resilience.keepalive_committed`（`source` 为 `request`、`slot_wait` 或 `queue_wait`）、`resilience.undelivered`（阶段、耗时、推断的 CDN 切断与 `edge`）、`resilience.transient_cooldown`、`resilience.transient_lifted`、`resilience.model_breaker`、`resilience.unclassified`、`resilience.content_policy_refusal`、`resilience.content_policy_no_failover`、`resilience.relay_group_block_failover`、`resilience.unexplained_rejection_failover`（上游没有说明原因就拒绝，允许换号时写一条）、`resilience.request_repair_replay`、`resilience.web_search_replay`、`resilience.web_search_declaration_learned`、`resilience.pre_created_delta`、`resilience.capability_learned`、`resilience.client_gone_skip`（客户端已离开时跳过的上游故障）、`anthropic_account_latency_sticky_kept`。
 
 ### 质量状态
 

@@ -1663,7 +1663,7 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 			if !cls.ModelNotFound && !cls.CapabilityOnly {
 				markOpsRoutingCapacityLimited(c)
 			}
-			if h.answerRelayGroupBlock(c, streamStarted) {
+			if h.answerRelayRefusal(c, streamStarted) {
 				return
 			}
 			h.anthropicStreamingAwareError(c, cls.Status, cls.ErrType, cls.Message, streamStarted)
@@ -1961,7 +1961,7 @@ func (h *OpenAIGatewayHandler) anthropicStreamingAwareError(c *gin.Context, stat
 
 // handleAnthropicFailoverExhausted maps upstream failover errors to Anthropic format.
 func (h *OpenAIGatewayHandler) handleAnthropicFailoverExhausted(c *gin.Context, failoverErr *service.UpstreamFailoverError, streamStarted bool) {
-	failoverErr = relayGroupBlockAnswer(c, failoverErr)
+	failoverErr = relayRefusalAnswer(c, failoverErr)
 	if failoverErr != nil && (failoverErr.Reason == "OPENAI_TIER_ROUTE_CONFLICT" || failoverErr.Reason == "OPENAI_TIER_CAPABILITY_UNAVAILABLE") {
 		h.anthropicStreamingAwareError(c, http.StatusServiceUnavailable, string(failoverErr.Reason), failoverErr.ClientMessage, streamStarted)
 		return
@@ -2017,8 +2017,8 @@ func (h *OpenAIGatewayHandler) handleAnthropicFailoverExhausted(c *gin.Context, 
 		write(status, "api_error", failoverErr.ClientMessage)
 		return
 	}
-	// Without a switch the rules are applied to this refusal where it arrives.
-	if failoverErr != nil && failoverErr.Reason == service.OpenAIRelayGroupBlockReason {
+	// Without a switch the rules are applied to these refusals where they arrive.
+	if failoverErr != nil && (failoverErr.Reason == service.OpenAIRelayGroupBlockReason || failoverErr.IsOpenAIUnexplainedRejection()) {
 		if respCode, ruleMsg, matched := h.exhaustedPassthroughRule(c, failoverErr); matched {
 			write(respCode, "upstream_error", ruleMsg)
 			return
@@ -2027,6 +2027,10 @@ func (h *OpenAIGatewayHandler) handleAnthropicFailoverExhausted(c *gin.Context, 
 	// xy2api resilience: a content-safety refusal is the client's 400.
 	if msg, rejected := resilienceContentRejection(c, failoverErr); rejected {
 		write(http.StatusBadRequest, "invalid_request_error", msg, "content_policy_violation")
+		return
+	}
+	if status, errType, message, matched := unexplainedRejectionAnswer(c, failoverErr); matched {
+		write(status, errType, message)
 		return
 	}
 	statusCode := http.StatusBadGateway
@@ -2045,7 +2049,7 @@ func (h *OpenAIGatewayHandler) ensureAnthropicErrorResponse(c *gin.Context, stre
 	if c == nil || c.Writer == nil || service.ProtocolTerminalClaimed(c) {
 		return false
 	}
-	if h.answerRelayGroupBlock(c, streamStarted) {
+	if h.answerRelayRefusal(c, streamStarted) {
 		return true
 	}
 	h.anthropicStreamingAwareError(c, http.StatusBadGateway, "api_error", service.MarkOpsGatewayTerminalError(c, "Upstream request failed"), streamStarted)
@@ -2635,7 +2639,7 @@ func (h *OpenAIGatewayHandler) handleOpenAIProfitVetoExhausted(
 	vetoCount int,
 ) {
 	reqLog.Warn("openai.profit_veto_attempts_exhausted", zap.Int("profit_veto_count", vetoCount))
-	if h.answerRelayGroupBlock(c, streamStarted) {
+	if h.answerRelayRefusal(c, streamStarted) {
 		return
 	}
 	markOpsRoutingCapacityLimited(c)
@@ -2683,7 +2687,7 @@ func (h *OpenAIGatewayHandler) acquireOpenAIAccountSlot(
 	}
 	writeSlotError := writeError
 	writeError = func(status int, errType, code, message string) {
-		if h.answerRelayGroupBlock(c, *streamStarted) {
+		if h.answerRelayRefusal(c, *streamStarted) {
 			return
 		}
 		applyConcurrencyRetryHint(c, status, code)
@@ -4072,7 +4076,7 @@ func (h *OpenAIGatewayHandler) handleConcurrencyError(c *gin.Context, err error,
 }
 
 func (h *OpenAIGatewayHandler) handleFailoverExhausted(c *gin.Context, failoverErr *service.UpstreamFailoverError, streamStarted bool) {
-	failoverErr = relayGroupBlockAnswer(c, failoverErr)
+	failoverErr = relayRefusalAnswer(c, failoverErr)
 	if failoverErr != nil && (failoverErr.Reason == "OPENAI_TIER_ROUTE_CONFLICT" || failoverErr.Reason == "OPENAI_TIER_CAPABILITY_UNAVAILABLE") {
 		h.handleStreamingAwareErrorWithCode(c, http.StatusServiceUnavailable, "api_error", string(failoverErr.Reason), failoverErr.ClientMessage, streamStarted, false)
 		return
@@ -4238,6 +4242,15 @@ func (h *OpenAIGatewayHandler) handleFailoverExhausted(c *gin.Context, failoverE
 		copyFailoverRetryAfter(c, respCode, failoverErr.ResponseHeaders)
 		respCode = applyExhaustedRetryHint(c, h.gatewayService, respCode)
 		h.handleStreamingAwareError(c, respCode, "upstream_error", msg, streamStarted)
+		return
+	}
+
+	if status, errType, message, matched := unexplainedRejectionAnswer(c, failoverErr); matched {
+		if inboundIsResponses(c) {
+			service.WriteOpenAIUpstreamClientError(c, status, responseBody, message)
+			return
+		}
+		h.handleStreamingAwareError(c, status, errType, message, streamStarted)
 		return
 	}
 
@@ -4465,7 +4478,7 @@ func (h *OpenAIGatewayHandler) ensureForwardErrorResponse(c *gin.Context, stream
 	if service.ProtocolTerminalClaimed(c) || c.Writer.Written() && !imageKeepalivePaddingOnly && !strings.Contains(c.Writer.Header().Get("Content-Type"), "text/event-stream") {
 		return false
 	}
-	if h.answerRelayGroupBlock(c, streamStarted) {
+	if h.answerRelayRefusal(c, streamStarted) {
 		return true
 	}
 	h.handleStreamingAwareError(c, http.StatusBadGateway, "upstream_error", service.MarkOpsGatewayTerminalError(c, "Upstream request failed"), streamStarted)

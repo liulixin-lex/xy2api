@@ -66,7 +66,7 @@ func (h *OpenAIGatewayHandler) tryOneQueueReselection(
 		return release, result
 	}
 	writeOriginal := func() (func(), openAISlotAcquireResult) {
-		if h.answerRelayGroupBlock(c, *streamStarted) {
+		if h.answerRelayRefusal(c, *streamStarted) {
 			return nil, openAISlotAcquireFailed
 		}
 		rejection := state.rejection

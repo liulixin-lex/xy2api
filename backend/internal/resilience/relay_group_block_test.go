@@ -65,10 +65,10 @@ func TestRelayGroupBlockSettings(t *testing.T) {
 	}
 }
 
-func TestAllowRelayGroupBlockSwitchIsBounded(t *testing.T) {
+func TestAllowRelayRefusalSwitchIsBounded(t *testing.T) {
 	st := NewRequestState()
-	require.True(t, st.AllowRelayGroupBlockSwitch())
-	require.True(t, st.AllowRelayGroupBlockSwitch())
-	require.False(t, st.AllowRelayGroupBlockSwitch())
-	require.False(t, (*RequestState)(nil).AllowRelayGroupBlockSwitch())
+	require.True(t, st.AllowRelayRefusalSwitch())
+	require.True(t, st.AllowRelayRefusalSwitch())
+	require.False(t, st.AllowRelayRefusalSwitch())
+	require.False(t, (*RequestState)(nil).AllowRelayRefusalSwitch())
 }

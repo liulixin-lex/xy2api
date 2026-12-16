@@ -14,7 +14,7 @@ func (h *OpenAIGatewayHandler) handleOpenAISelectionError(c *gin.Context, cls no
 		h.handleFailoverExhausted(c, failure, streamStarted)
 		return
 	}
-	if h.answerRelayGroupBlock(c, streamStarted) {
+	if h.answerRelayRefusal(c, streamStarted) {
 		return
 	}
 	if cls.Code == "OPENAI_TIER_ROUTE_CONFLICT" || cls.Code == "OPENAI_TIER_CAPABILITY_UNAVAILABLE" {

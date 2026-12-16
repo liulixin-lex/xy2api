@@ -3,6 +3,8 @@ package handler
 import (
 	"context"
 	"errors"
+	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
@@ -15,7 +17,9 @@ import (
 // counts once, even when its error reaches a failover loop.
 func resilienceReportAttemptFailure(ctx context.Context, accountID int64, failoverErr *service.UpstreamFailoverError) {
 	st := resilience.StateFrom(ctx)
-	if st == nil || failoverErr == nil || failoverErr.Reason == service.PlannedFirstOutputTimeoutReason || failoverErr.Reason == service.OpenAIConversionIdentityReason || st.StreamFailureReported(accountID) {
+	if st == nil || failoverErr == nil || failoverErr.Reason == service.PlannedFirstOutputTimeoutReason || failoverErr.Reason == service.OpenAIConversionIdentityReason || st.StreamFailureReported(accountID) ||
+		// Already in the session's rejection streak, which a failure would end.
+		failoverErr.Reason == service.OpenAIUnexplainedRejectionReason {
 		return
 	}
 	st.SessionFailure(ctx, accountID, service.ClassifyFailoverError(failoverErr).Category)
@@ -30,33 +34,50 @@ func resilienceContentRejected(failoverErr *service.UpstreamFailoverError) bool 
 		service.ClassifyFailoverError(failoverErr).ContentPolicy()
 }
 
-// relayGroupBlockAnswer returns the failure that answers an exhausted request.
-// A request that a relay's group filter refused and no other upstream served
-// ends as it would have without the switch, with that refusal: a later 5xx or
-// 429 would have clients resend content that keeps being refused. Once model
-// output was delivered, the failure that cut it off is the answer.
-func relayGroupBlockAnswer(c *gin.Context, failoverErr *service.UpstreamFailoverError) *service.UpstreamFailoverError {
+// relayRefusalAnswer returns the failure that answers an exhausted request.
+// A request that a relay refused, by its group filter or without a cause, and
+// that no other upstream served ends as it would have without the switch, with
+// that refusal: a later 5xx or 429 would have clients resend a request that may
+// keep being refused. Once model output was delivered, the failure that cut it
+// off is the answer.
+func relayRefusalAnswer(c *gin.Context, failoverErr *service.UpstreamFailoverError) *service.UpstreamFailoverError {
 	if c == nil || c.Request == nil || c.Writer == nil {
 		return failoverErr
 	}
 	var refusal *service.UpstreamFailoverError
-	if !errors.As(resilience.StateFrom(c.Request.Context()).RelayGroupBlock(), &refusal) ||
+	if !errors.As(resilience.StateFrom(c.Request.Context()).RelayRefusal(), &refusal) ||
 		service.OpenAICompactKeepaliveAdjustedWrittenSize(c) > 0 && !gatewayStreamHasOnlyHeartbeats(c) {
 		return failoverErr
 	}
 	return refusal
 }
 
-// answerRelayGroupBlock ends a request with its recorded relay group refusal,
-// if any, where a local limit or an unusable answer stopped the next upstream
+// answerRelayRefusal ends a request with its recorded relay refusal, if any, where a local limit or an unusable answer stopped the next upstream
 // from serving it. handleFailoverExhausted writes the inbound protocol.
-func (h *OpenAIGatewayHandler) answerRelayGroupBlock(c *gin.Context, streamStarted bool) bool {
-	refusal := relayGroupBlockAnswer(c, nil)
+func (h *OpenAIGatewayHandler) answerRelayRefusal(c *gin.Context, streamStarted bool) bool {
+	refusal := relayRefusalAnswer(c, nil)
 	if refusal == nil || service.ProtocolTerminalClaimed(c) {
 		return false
 	}
 	h.handleFailoverExhausted(c, refusal, streamStarted)
 	return true
+}
+
+// unexplainedRejectionAnswer returns what the client gets for a refusal that
+// named no cause and that no other upstream site replaced: the answer the entry
+// gives without a switch. The Responses entry hides a 404 behind its default
+// 5xx, so there is none for that here.
+func unexplainedRejectionAnswer(c *gin.Context, failoverErr *service.UpstreamFailoverError) (status int, errType, message string, ok bool) {
+	if !failoverErr.IsOpenAIUnexplainedRejection() || failoverErr.StatusCode == http.StatusNotFound && inboundIsResponses(c) {
+		return 0, "", "", false
+	}
+	status, errType = failoverErr.StatusCode, "invalid_request_error"
+	if status == http.StatusNotFound {
+		errType = "not_found_error"
+	}
+	message = service.SanitizeUpstreamErrorMessage(strings.TrimSpace(service.ExtractUpstreamErrorMessage(failoverErr.ResponseBody)))
+	service.SetOpsUpstreamError(c, status, message, "")
+	return status, errType, message, true
 }
 
 // State refusals terminate recovery even when resilience settings are off.

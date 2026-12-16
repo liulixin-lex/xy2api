@@ -390,9 +390,9 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 		recordForwardRecovery(c, err, result != nil && result.ClientDisconnect, gatewayOpenAICompleted(result))
 		var conversionErr *service.UpstreamFailoverError
 		if errors.As(err, &conversionErr) && conversionErr.Reason == service.OpenAIConversionIdentityReason {
-			// The conversion replay has its own allowance. After a relay group
-			// block it would hand the refused content to one more upstream.
-			if resilience.StateFrom(c.Request.Context()).RelayGroupBlock() != nil {
+			// The conversion replay has its own allowance. After a relay refusal
+			// it would hand the refused request to one more upstream.
+			if resilience.StateFrom(c.Request.Context()).RelayRefusal() != nil {
 				finishOpenAIStickyForward(c, account.ID, result, err)
 				h.handleFailoverExhausted(c, conversionErr, streamStarted || c.Writer.Written())
 				return

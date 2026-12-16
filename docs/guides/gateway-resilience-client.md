@@ -23,6 +23,7 @@
 | 上游余额不足 | 本请求换号；全部耗尽时 503。单账号分组在账号暂停期间返回 503，`Retry-After` 为暂停剩余时间（2–30 秒） |
 | 上游明确报告模型不可用，候选耗尽 | 404，OpenAI 与 Anthropic 为 `model_not_found`，Gemini 为 `NOT_FOUND`，消息为 `Model "<model>" is not supported by any configured account in this group`，不附重试建议 |
 | 上游内容安全拒绝 | 400 `invalid_request_error`，code `content_policy_violation`，附脱敏后的上游原文（最多 500 字符）；不重试、不换号。例外：开启 [`failure.relay_group_block`](gateway-resilience.md#失败分类与冷却-failure) 的分组遇到中转站自己的分组拦截时，先换到其他上游，没有换成才返回本行的应答 |
+| OpenAI 分组的上游拒绝请求但不说明原因（只有 “Upstream request failed” 一类文案的 400，或中转站自己的 404） | 先换到其他上游主机重试；没有换成时返回第一次的应答：400 保持 400，不附重试建议；404 在 Responses 入口按换号耗尽的 5xx 处理，其他入口为 404 `not_found_error` |
 | 换号耗尽的 429 或 5xx | 带 `Retry-After`：先取当前失败保存的原始恢复时刻，再封顶到 2–30 秒；没有时取组内最早恢复时间 |
 | 5xx 但上游错误类型为请求错误，候选耗尽 | 保留上游状态与脱敏后的错误体，带 `x-should-retry: false`（只对识别该头的客户端生效，例如 OpenAI 官方 SDK） |
 | 不可重试的耗尽（413 请求过大、续链被拒的 400） | 不带 `Retry-After`，并清除前面尝试留下的重试提示 |

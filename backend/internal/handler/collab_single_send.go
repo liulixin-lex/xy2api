@@ -25,7 +25,7 @@ func (h *OpenAIGatewayHandler) rescueCollabOriginal(c *gin.Context, seam *collab
 	parent := c.Request
 	st := resilience.StateFrom(parent.Context())
 	budget := st.Budget()
-	if st.RelayGroupBlock() != nil || !seam.originalSelection.allowed || saved == nil || saved.committed || budget == nil || seam.settle == nil || !seam.observer.Rescuable() ||
+	if st.RelayRefusal() != nil || !seam.originalSelection.allowed || saved == nil || saved.committed || budget == nil || seam.settle == nil || !seam.observer.Rescuable() ||
 		st.ClientOutputBytes() > 0 || !st.LocalDispatchBudgetAvailable() ||
 		budget.Attempts()+1 >= budget.MaxAttempts() {
 		return
