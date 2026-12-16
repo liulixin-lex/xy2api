@@ -106,6 +106,7 @@ func openAIContentHasEncryptedPart(content gjson.Result) bool {
 // WithOpenAIEncryptedContentMigrationGuard keeps issuer-bound collaboration and
 // tool output on their sticky owner. Hard admission and failure rebinds still apply.
 func WithOpenAIEncryptedContentMigrationGuard(ctx context.Context, body []byte) context.Context {
+	ctx = withOpenAISiteHeldState(ctx, body)
 	if openAIRequestHasEncryptedState(body) {
 		return withOpenAINoStickyMigration(ctx)
 	}

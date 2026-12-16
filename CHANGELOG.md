@@ -21,6 +21,7 @@
 - 账号管理按具体分组筛选时，新增「分组优先级」列：可以只调整账号在该分组内的优先级，也可以恢复继承。原「优先级」列、编辑账号和批量编辑仍只修改默认优先级。新增接口 `PUT /admin/accounts/:id/group-priority`（运营需账号管理权限，受限管理密钥需同一规则同时覆盖该账号与分组的 `accounts.schedule`）和 MCP 工具 `admin_set_account_group_priority`。账号列表支持按分组优先级排序。**升级提示**：须在所有实例都已运行含迁移 332 的版本之后再升级到本版本，否则旧实例可能在缓存中丢弃覆盖值。
 - 协议转换接受图片精度 `detail: "original"`（OpenAI 的 Chat Completions 与 Responses 均已支持）。此前 Chat Completions 请求带这个值会直接报 400 `unsupported protocol conversion at content.image_url.detail`。
 - 修复 Chat Completions 流式请求在回答已基本输出后报 502 `upstream conversion failed at reasoning: reasoning snapshot conflicts with delivered prefix`：上游在结束事件里重复的思考摘要与已输出的不一致时，保留已输出的内容并正常结束，不再作废整个回答。工具参数同样处理：内容相同、仅 JSON 写法不同的视为一致；流式中已由完成事件确认的参数，以确认的为准；完成事件没有带参数时，可由结束事件补全。未经确认的参数与后来的不一致时仍然报错，避免客户端执行错误的调用。诊断日志把这类冲突归为 `conflicting_tool_arguments`。
+- OpenAI 分组的中转站没有说明原因就拒绝请求时，自动换到其他上游主机重试：包括只写着 “Upstream request failed” 一类笼统文案的 400，以及中转站自己返回的数字错误码 404。此前这两种应答直接返回给客户端，即使其他账号可以正常处理。最多再换 2 次；没有换成时，客户端收到的仍是第一次的应答。写明原因的拒绝（参数错误、内容政策、上下文超长等）、续链请求、压缩请求，以及历史中带压缩检查点等只有原账号才能处理的内容的请求仍不换号。无新增设置，无数据库迁移。详见[罚则与选号](docs/guides/gateway-resilience-routing.md#失败分类)。
 
 ## [0.7.3] - 2026-12-09
 

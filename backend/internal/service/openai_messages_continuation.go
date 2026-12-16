@@ -179,11 +179,17 @@ func isVagueRelayRejection(message string, upstreamBody []byte) bool {
 	if message == "" && !gjson.ValidBytes(upstreamBody) {
 		message = strings.ToLower(strings.TrimSpace(string(upstreamBody)))
 	}
-	switch strings.TrimRight(message, " .!") {
-	case "", "upstream request failed", "request failed", "bad request", "invalid request", "internal error", "unknown error":
+	return strings.TrimRight(message, " .!") == "" || isVagueRelayMessage(message) || strings.Contains(message, "could not be processed")
+}
+
+// isVagueRelayMessage reports a lower-case error message that consists only of
+// wording for an unspecified failure.
+func isVagueRelayMessage(message string) bool {
+	switch strings.TrimRight(strings.TrimSpace(message), " .!") {
+	case "upstream request failed", "request failed", "bad request", "invalid request", "internal error", "unknown error":
 		return true
 	}
-	return strings.Contains(message, "could not be processed")
+	return false
 }
 
 func isOpenAICompatPreviousResponseUnsupported(statusCode int, upstreamMsg string, upstreamBody []byte) bool {

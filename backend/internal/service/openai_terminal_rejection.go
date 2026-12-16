@@ -143,6 +143,11 @@ func (s *OpenAIGatewayService) noteOpenAITerminalRejectionForSession(ctx context
 	if forwardErr == nil || errors.As(forwardErr, &failover) {
 		return
 	}
+	if pendingOpenAIUnexplainedRejection(ctx) {
+		// The first site's refusal is recorded. Both sites in one request would
+		// pass for two findings about it and end the session's avoidance.
+		return
+	}
 	digest, eligible := openAITerminalRejectionDigest(status, headers, body)
 	host := accountUpstreamHost(account)
 	if !eligible || host == "" {

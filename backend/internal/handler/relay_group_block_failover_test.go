@@ -42,6 +42,9 @@ var relayBlockRoutes = []string{EndpointResponses, EndpointChatCompletions, Endp
 type relayBlockUpstream struct {
 	service.HTTPUpstream
 	refusals map[int64]string
+	// refusalStatus is the status of every refusal, 400 by default.
+	refusalStatus int
+	refusalByID   map[int64]int
 	// failures are plain relay failures by status.
 	failures map[int64]int
 	accounts []int64
@@ -61,6 +64,12 @@ func (u *relayBlockUpstream) Do(req *http.Request, _ string, accountID int64, _ 
 	status, contentType, body := http.StatusOK, "application/json", relayBlockOK
 	if refusal, ok := u.refusals[accountID]; ok {
 		status, body = http.StatusBadRequest, refusal
+		if u.refusalStatus != 0 {
+			status = u.refusalStatus
+		}
+		if one := u.refusalByID[accountID]; one != 0 {
+			status = one
+		}
 	} else if failure, ok := u.failures[accountID]; ok {
 		status, body = failure, `{"error":{"message":"relay is down","type":"upstream_error"}}`
 	} else if gjson.GetBytes(wire, "stream").Bool() {
@@ -70,9 +79,12 @@ func (u *relayBlockUpstream) Do(req *http.Request, _ string, accountID int64, _ 
 }
 
 type relayBlockOptions struct {
-	failures  map[int64]int
-	heartbeat bool
-	rule      *model.ErrorPassthroughRule
+	failures      map[int64]int
+	refusalStatus int
+	refusalByID   map[int64]int
+	configure     func([]service.Account)
+	heartbeat     bool
+	rule          *model.ErrorPassthroughRule
 }
 
 // runRelayBlock sends one request through the real failover loop. hosts[i] is
@@ -87,12 +99,15 @@ func runRelayBlock(t *testing.T, route string, hosts []string, refusals map[int6
 		a.Credentials["base_url"] = "https://" + host
 		accounts[i] = a
 	}
-	repo := &relayBlockRepo{openAIImagesFailoverAccountRepo{accounts: accounts}}
 	var opt relayBlockOptions
 	if len(options) > 0 {
 		opt = options[0]
 	}
-	up := &relayBlockUpstream{refusals: refusals, failures: opt.failures}
+	if opt.configure != nil {
+		opt.configure(accounts)
+	}
+	repo := &relayBlockRepo{openAIImagesFailoverAccountRepo{accounts: accounts}}
+	up := &relayBlockUpstream{refusals: refusals, refusalStatus: opt.refusalStatus, refusalByID: opt.refusalByID, failures: opt.failures}
 	h := conversionHandlerForAccounts(t, up, repo, &config.Config{RunMode: config.RunModeSimple}, nil, nil)
 	if opt.rule != nil {
 		h.errorPassthroughService = service.NewErrorPassthroughService(&passthroughRuleRepo{rules: []*model.ErrorPassthroughRule{opt.rule}}, nil)
@@ -142,6 +157,10 @@ type relayBlockRepo struct {
 
 func (r *relayBlockRepo) ListByGroup(context.Context, int64) ([]service.Account, error) {
 	return append([]service.Account(nil), r.accounts...), nil
+}
+
+func (r *relayBlockRepo) SetModelRateLimit(context.Context, int64, string, time.Time, ...string) error {
+	return nil
 }
 
 func relayBlockOn(s *resilience.Settings) {
@@ -337,21 +356,23 @@ func TestRelayGroupBlockAnswersLocalLimits(t *testing.T) {
 			},
 			"unusable answer": func(h *OpenAIGatewayHandler, c *gin.Context) { require.True(t, h.ensureForwardErrorResponse(c, false)) },
 		} {
-			for _, blocked := range []bool{false, true} {
-				t.Run(fmt.Sprintf("%s/%s/blocked=%t", route, name, blocked), func(t *testing.T) {
+			for kind, refusal := range map[string]*service.UpstreamFailoverError{
+				"none":        nil,
+				"group block": {StatusCode: http.StatusBadRequest, ResponseBody: []byte(relayBlockBody), Reason: service.OpenAIRelayGroupBlockReason},
+				"unexplained": {StatusCode: http.StatusBadRequest, ResponseBody: []byte(unexplained400), Reason: service.OpenAIUnexplainedRejectionReason},
+			} {
+				t.Run(route+"/"+name+"/"+kind, func(t *testing.T) {
 					withHandlerResilience(t, relayBlockOn)
 					ctx := budgetCtx(t, resilience.KindText, relayBlockGroupID)
 					c, rec := newOpenAIResponsesFailoverTestContext(t, ctx)
 					c.Request.URL.Path = route
-					if blocked {
-						resilience.StateFrom(ctx).NoteRelayGroupBlock(&service.UpstreamFailoverError{
-							StatusCode: http.StatusBadRequest, ResponseBody: []byte(relayBlockBody), Reason: service.OpenAIRelayGroupBlockReason,
-						})
+					if refusal != nil {
+						resilience.StateFrom(ctx).NoteRelayRefusal(refusal, false)
 					}
 					end(&OpenAIGatewayHandler{}, c)
-					require.Equal(t, blocked, strings.Contains(rec.Body.String(), relayBlockText), rec.Body.String())
-					if blocked {
-						require.Equal(t, http.StatusBadRequest, rec.Code)
+					if refusal != nil {
+						require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+						require.Contains(t, gjson.Get(rec.Body.String(), "error.message").String(), service.ExtractUpstreamErrorMessage(refusal.ResponseBody))
 						require.Empty(t, rec.Header().Get("Retry-After"))
 					} else {
 						require.GreaterOrEqual(t, rec.Code, http.StatusInternalServerError)
@@ -366,21 +387,54 @@ func TestRelayGroupBlockAnswersLocalLimits(t *testing.T) {
 // the real one.
 func TestRelayGroupBlockSessionOverTurns(t *testing.T) {
 	withHandlerResilience(t, relayBlockOn)
+	runRelayBlockTurns(t, relayBlockBody, nil, nil, []relayBlockTurn{
+		{"hello", "", http.StatusOK, []int64{1}},
+		// A chain cannot leave its account. The block must not lock it out.
+		{"RISKY1", "resp_1_1", http.StatusBadRequest, []int64{1}},
+		{"adjusted", "resp_1_1", http.StatusOK, []int64{1}},
+		// Full history may move, and later turns stay where it was served.
+		{"RISKY1", "", http.StatusOK, []int64{1, 2}},
+		{"RISKY1 again", "", http.StatusOK, []int64{2}},
+		{"hello again", "", http.StatusOK, []int64{2}},
+		// An older response still reaches the account that holds it.
+		{"branch", "resp_1_1", http.StatusOK, []int64{1}},
+	})
+}
+
+// relayBlockTurn is one request. An input that starts with "[" is sent as is,
+// one that starts with "{" is the whole body.
+type relayBlockTurn struct {
+	input, parent string
+	status        int
+	accounts      []int64
+}
+
+// runRelayBlockTurns sends the turns of one conversation to accounts on hosts,
+// two sites by default, with real session bindings. Account N answers input
+// with RISKY<N> in it with refusal and input with DOWN<N> in it with a 502.
+func runRelayBlockTurns(t *testing.T, refusal string, hosts []string, configure func([]service.Account), turns []relayBlockTurn) {
+	t.Helper()
+	if hosts == nil {
+		hosts = []string{"a.example", "b.example"}
+	}
 	rdb := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
 	t.Cleanup(func() { _ = rdb.Close() })
-	accounts := make([]service.Account, 2)
-	for i := range accounts {
+	accounts := make([]service.Account, len(hosts))
+	for i, host := range hosts {
 		accounts[i] = service.Account{ID: int64(i + 1), Name: fmt.Sprintf("relay-%d", i+1), Platform: service.PlatformOpenAI,
 			Status: service.StatusActive, Schedulable: true, Priority: i, GroupIDs: []int64{relayBlockGroupID}}
 		conversionAPIKey(&accounts[i])
-		accounts[i].Credentials["base_url"] = fmt.Sprintf("https://relay-%d.example", i+1)
+		accounts[i].Credentials["base_url"] = "https://" + host
+	}
+	if configure != nil {
+		configure(accounts)
 	}
 	repo := &relayBlockRepo{openAIImagesFailoverAccountRepo{accounts: accounts}}
-	up := &relayBlockTurnsUpstream{}
+	up := &relayBlockTurnsUpstream{refusal: refusal}
 	cfg := &config.Config{RunMode: config.RunModeSimple}
 	cfg.Gateway.MaxBodySize = 1 << 20
 	gateway := service.NewOpenAIGatewayService(repo, &conversionRetryRequestStore{}, nil, nil, nil, nil, repository.NewGatewayCache(rdb), cfg, nil, nil,
-		service.NewBillingService(cfg, nil), nil, nil, up, &service.DeferredService{}, nil, nil, nil, nil, nil, nil, nil)
+		service.NewBillingService(cfg, nil), service.NewRateLimitService(repo, nil, cfg, nil, nil), nil, up, &service.DeferredService{}, nil, nil, nil, nil, nil, nil, nil)
 	billing := service.NewBillingCacheService(nil, nil, nil, nil, nil, nil, cfg, nil)
 	t.Cleanup(billing.Stop)
 	h := NewOpenAIGatewayHandler(gateway, service.NewConcurrencyService(nil), billing, service.NewAPIKeyService(nil, nil, nil, nil, nil, nil, cfg), nil, nil, nil, nil, cfg)
@@ -390,27 +444,18 @@ func TestRelayGroupBlockSessionOverTurns(t *testing.T) {
 	runtime.Stop()
 	t.Cleanup(func() { service.SetResilienceInstance(previous) })
 
-	for i, turn := range []struct {
-		input, parent string
-		status        int
-		accounts      []int64
-	}{
-		{"hello", "", http.StatusOK, []int64{1}},
-		// A chain cannot leave its account. The block must not lock it out.
-		{"RISKY", "resp_1_1", http.StatusBadRequest, []int64{1}},
-		{"adjusted", "resp_1_1", http.StatusOK, []int64{1}},
-		// Full history may move, and later turns stay where it was served.
-		{"RISKY", "", http.StatusOK, []int64{1, 2}},
-		{"RISKY again", "", http.StatusOK, []int64{2}},
-		{"hello again", "", http.StatusOK, []int64{2}},
-		// An older response still reaches the account that holds it.
-		{"branch", "resp_1_1", http.StatusOK, []int64{1}},
-	} {
+	for i, turn := range turns {
 		up.accounts = nil
 		c, rec := newOpenAIResponsesFailoverTestContext(t, budgetCtx(t, resilience.KindText, relayBlockGroupID))
-		body := fmt.Sprintf(`{"model":"gpt-4.1","stream":false,"prompt_cache_key":"conversation","input":%q}`, turn.input)
+		input := turn.input
+		if !strings.HasPrefix(input, "[") {
+			input = fmt.Sprintf("%q", input)
+		}
+		body := fmt.Sprintf(`{"model":"gpt-4.1","stream":false,"prompt_cache_key":"conversation","input":%s}`, input)
 		if turn.parent != "" {
-			body = fmt.Sprintf(`{"model":"gpt-4.1","stream":false,"prompt_cache_key":"conversation","previous_response_id":%q,"input":%q}`, turn.parent, turn.input)
+			body = fmt.Sprintf(`{"model":"gpt-4.1","stream":false,"prompt_cache_key":"conversation","previous_response_id":%q,"input":%s}`, turn.parent, input)
+		} else if strings.HasPrefix(turn.input, "{") {
+			body = turn.input
 		}
 		c.Request.Body = io.NopCloser(strings.NewReader(body))
 		c.Request.ContentLength = int64(len(body))
@@ -420,9 +465,10 @@ func TestRelayGroupBlockSessionOverTurns(t *testing.T) {
 	}
 }
 
-// relayBlockTurnsUpstream blocks RISKY input on account 1 and numbers its answers.
+// relayBlockTurnsUpstream refuses RISKY<account> input and numbers its answers.
 type relayBlockTurnsUpstream struct {
 	service.HTTPUpstream
+	refusal  string
 	accounts []int64
 	served   int
 }
@@ -433,8 +479,10 @@ func (u *relayBlockTurnsUpstream) Do(req *http.Request, _ string, accountID int6
 	if err != nil {
 		return nil, err
 	}
-	status, body := http.StatusBadRequest, relayBlockBody
-	if accountID != 1 || !strings.Contains(string(wire), "RISKY") {
+	status, body := http.StatusBadRequest, u.refusal
+	if strings.Contains(string(wire), fmt.Sprintf("DOWN%d", accountID)) {
+		status, body = http.StatusBadGateway, `{"error":{"message":"relay is down","type":"upstream_error"}}`
+	} else if !strings.Contains(string(wire), fmt.Sprintf("RISKY%d", accountID)) {
 		u.served++
 		status, body = http.StatusOK, strings.ReplaceAll(relayBlockOK, "resp_ok", fmt.Sprintf("resp_%d_%d", accountID, u.served))
 	}

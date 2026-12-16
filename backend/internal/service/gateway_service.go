@@ -704,7 +704,7 @@ func (e *UpstreamFailoverError) ShouldReportAccountScheduleFailure() bool {
 		return false
 	}
 	// Forbidden intentionally uses soft cooldown/session streaks without also reporting scheduler-health failure.
-	if e == nil || e.IsCapabilityStreamOnly() || e.Reason == OpenAIStreamForbiddenReason || e.Reason == OpenAIStateRepairReason || e.Reason == openAIModelUnavailableReason || e.Reason == openAIUpstreamRequestRestrictionReason || e.Reason == OpenAIRelayGroupBlockReason || e.isOpenAIWrappedRequestRejection() {
+	if e == nil || e.IsCapabilityStreamOnly() || e.Reason == OpenAIStreamForbiddenReason || e.Reason == OpenAIStateRepairReason || e.Reason == openAIModelUnavailableReason || e.Reason == openAIUpstreamRequestRestrictionReason || e.Reason == OpenAIRelayGroupBlockReason || e.Reason == OpenAIUnexplainedRejectionReason || e.isOpenAIWrappedRequestRejection() {
 		return false
 	}
 	return !e.IsCredentialFailure() || e.Scope == GatewayFailureScopeAccount

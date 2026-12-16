@@ -632,6 +632,11 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 			if shouldFailoverOpenAIPassthroughResponse(account, resp.StatusCode, probeBody) {
 				return nil, s.handleFailoverErrorResponsePassthrough(ctx, resp, c, account, body, probeBody)
 			}
+			if pendingOpenAIUnexplainedRejection(ctx) {
+				if failure := s.failoverOpenAIUnexplainedRejection(ctx, c, account, resp, probeBody, actualModel); failure != nil {
+					return nil, failure
+				}
+			}
 			return nil, s.handleErrorResponsePassthrough(ctx, resp, c, account, body, probeBody)
 		}
 		if bytes.Contains(body, []byte("function_call_output")) {

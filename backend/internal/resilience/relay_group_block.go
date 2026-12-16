@@ -93,13 +93,13 @@ func IsRelayGroupBlock(status int, message string, body []byte) bool {
 	}) {
 		return false
 	}
-	return !namesProviderRefusal(string(body))
+	return !NamesProviderRefusal(string(body))
 }
 
-// namesProviderRefusal looks for a provider refusal code as a whole word. JSON
+// NamesProviderRefusal looks for a provider refusal code as a whole word. JSON
 // is decoded first, also inside strings, so that an escape next to the code
 // ("\\ncyber_policy") does not hide it.
-func namesProviderRefusal(text string) bool {
+func NamesProviderRefusal(text string) bool {
 	if trimmed := strings.TrimSpace(text); strings.HasPrefix(trimmed, "{") {
 		var object map[string]any
 		if json.Unmarshal([]byte(trimmed), &object) == nil {
@@ -118,7 +118,7 @@ func namesProviderRefusal(text string) bool {
 func valueNamesProviderRefusal(value any) bool {
 	switch v := value.(type) {
 	case string:
-		return namesProviderRefusal(v)
+		return NamesProviderRefusal(v)
 	case []any:
 		return slices.ContainsFunc(v, valueNamesProviderRefusal)
 	case map[string]any:
@@ -131,51 +131,54 @@ func valueNamesProviderRefusal(value any) bool {
 	return false
 }
 
-// relayGroupBlockMaxSwitches bounds how many more upstreams receive content a
-// relay refused. It is two because two unrelated relay sites were seen
-// applying the same filter, so a single switch may meet it again.
-const relayGroupBlockMaxSwitches = 2
+// relayRefusalMaxSwitches bounds how many more upstreams receive a request a
+// relay refused. It is two because two unrelated relay sites were seen applying
+// the same filter, so a single switch may meet it again.
+const relayRefusalMaxSwitches = 2
 
-// relayGroupBlockTrace is the request's record of relay group blocks.
-type relayGroupBlockTrace struct {
-	refusal  error
-	switches int
+// relayRefusalTrace is the request's record of refusals that belong to a relay
+// and not to the model provider: group blocks and answers without a cause.
+type relayRefusalTrace struct {
+	refusal   error
+	explained bool
+	switches  int
 }
 
-// NoteRelayGroupBlock records a block. The first refusal is kept: it answers
-// the client when no other upstream serves the request.
-func (s *RequestState) NoteRelayGroupBlock(refusal error) {
+// NoteRelayRefusal records a refusal. The first one is kept, because it answers
+// the client when no other upstream serves the request; one that names its
+// cause replaces one that does not.
+func (s *RequestState) NoteRelayRefusal(refusal error, explained bool) {
 	if s == nil {
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.relayGroupBlock.refusal == nil {
-		s.relayGroupBlock.refusal = refusal
+	if s.relayRefusal.refusal == nil || explained && !s.relayRefusal.explained {
+		s.relayRefusal.refusal, s.relayRefusal.explained = refusal, explained
 	}
 }
 
-// RelayGroupBlock returns the first recorded refusal, nil when there is none.
-func (s *RequestState) RelayGroupBlock() error {
+// RelayRefusal returns the recorded refusal, nil when there is none.
+func (s *RequestState) RelayRefusal() error {
 	if s == nil {
 		return nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.relayGroupBlock.refusal
+	return s.relayRefusal.refusal
 }
 
-// AllowRelayGroupBlockSwitch consumes one of the switches left after a relay
-// group block. It works with the request budget disabled too.
-func (s *RequestState) AllowRelayGroupBlockSwitch() bool {
+// AllowRelayRefusalSwitch consumes one of the switches left after a relay
+// refusal. It works with the request budget disabled too.
+func (s *RequestState) AllowRelayRefusalSwitch() bool {
 	if s == nil {
 		return false
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.relayGroupBlock.switches >= relayGroupBlockMaxSwitches {
+	if s.relayRefusal.switches >= relayRefusalMaxSwitches {
 		return false
 	}
-	s.relayGroupBlock.switches++
+	s.relayRefusal.switches++
 	return true
 }
