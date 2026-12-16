@@ -38,7 +38,9 @@ func TestMeteringPreservesSettlement(t *testing.T) {
 					result := &ForwardResult{RequestID: "metering-fixture", Model: model, Usage: u, Stream: force, ResponseFactsKnown: true, UsagePresent: true, UsageSource: "upstream"}
 					at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 					legacy := *result
-					if force {
+					// Gemini settles the observed usage even after a switch.
+					adjusted := force && platform != PlatformGemini
+					if adjusted {
 						legacy.Usage.CacheReadInputTokens += legacy.Usage.InputTokens
 						legacy.Usage.InputTokens = 0
 					}
@@ -65,7 +67,7 @@ func TestMeteringPreservesSettlement(t *testing.T) {
 					require.NotNil(t, row.SupplierCostEstimate)
 					require.InDelta(t, wantSupplier, *row.SupplierCostEstimate, 1e-12)
 					require.Equal(t, *wantStats, legacyUndeliveredAbuseCharge(row, 0.7))
-					if force {
+					if adjusted {
 						var adjustment meteringAdjustment
 						require.NoError(t, json.Unmarshal(row.MeteringAdjustment, &adjustment))
 						require.Equal(t, 100, adjustment.RawUsage.InputTokens)
