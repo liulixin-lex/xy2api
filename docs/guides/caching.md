@@ -123,7 +123,7 @@
 
 ### 计费调整
 
-- 账号的「缓存写入计费分类覆盖」（`extra.cache_ttl_override_enabled`、`extra.cache_ttl_override_target`，目标 `5m` 或 `1h`）只调整结算分类，不反写上游响应，使用记录中以 `cache_ttl_overridden` 标记“计费调整”。粘性会话换号时的强制缓存计费（ForceCacheBilling）同样只作用于结算副本。这两类调整后的桶不能当作真实的缓存效率。
+- 账号的「缓存写入计费分类覆盖」（`extra.cache_ttl_override_enabled`、`extra.cache_ttl_override_target`，目标 `5m` 或 `1h`）只调整结算分类，不反写上游响应，使用记录中以 `cache_ttl_overridden` 标记“计费调整”。粘性会话换号时的强制缓存计费（ForceCacheBilling，把本次输入按缓存读取价结算）同样只作用于结算副本；Gemini 账号不适用，换号后仍按上游返回的实际用量结算。这两类调整后的桶不能当作真实的缓存效率。
 - 本功能不会因为请求里有缓存字段就假定命中、伪造用量或额外扣费。
 
 ### 余额预留
