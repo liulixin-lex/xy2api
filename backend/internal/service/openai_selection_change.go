@@ -159,7 +159,10 @@ type openAIStickyChange struct {
 	// ownerReleased: selection hit a branch that deletes the owner's binding
 	// (hard unavailable, failure streak). Only then may an ordinary placement
 	// replace an existing owner (§5.2); other bypasses serve the request elsewhere.
-	ownerReleased            bool
+	ownerReleased bool
+	// ownerCooling: it was released for a request level that the owner does not
+	// take at present. The target then is one of the few accounts that do.
+	ownerCooling             bool
 	resetAt                  func(int64) time.Time
 	recordCompensationAction func(context.Context, string, int64, int64)
 }
@@ -376,7 +379,7 @@ func (change *openAIStickyChange) replacement(kind, model string, target int64, 
 		groupID: change.groupID, session: change.session, key: change.key, model: model,
 		fromPriority: change.fromPriority,
 		kind:         kind, expected: change.expected, target: target, ttl: change.ttl, cache: change.cache,
-		read: change.read, dualWriteLegacy: change.dualWriteLegacy, skipCommit: change.skipCommit, ownerReleased: change.ownerReleased,
+		read: change.read, dualWriteLegacy: change.dualWriteLegacy, skipCommit: change.skipCommit, ownerReleased: change.ownerReleased, ownerCooling: change.ownerCooling,
 		recordCompensationAction: change.recordCompensationAction,
 		resetAt:                  change.resetAt, leases: change.leases, fromModel: change.fromModel,
 		ownerLookup: change.ownerLookup, trialSession: change.trialSession, reason: reason,
@@ -615,7 +618,9 @@ func (change *openAIStickyChange) finish(ctx context.Context, success, canceled,
 		if change.kind == stickyFollow {
 			change.reason = "incomplete_delivery"
 		}
-		if change.expected.AccountID == 0 {
+		// Keeping the session from its next account for minutes would leave it
+		// with the owner that is sure to refuse.
+		if change.expected.AccountID == 0 || change.ownerCooling {
 			return
 		}
 		resilience.StateFrom(ctx).AddAvoided(change.target)

@@ -266,6 +266,7 @@ func (s *OpenAIGatewayService) selectAccountWithScheduler(
 ) (selection *AccountSelectionResult, decision OpenAIAccountScheduleDecision, err error) {
 	ctx, handoff := beginSelectionHandoff(WithStickyBindingReads(ctx))
 	defer handoff.finish(&selection)
+	ctx, persistent := s.withPersistentEffortCooldown(ctx, groupID)
 	// A new selection must not inherit the previous account's rescue pass.
 	ctx = context.WithValue(ctx, resilienceLastResortGateKey{}, false)
 	ctx = withSelectionFailureEvidence(ctx)
@@ -397,12 +398,18 @@ func (s *OpenAIGatewayService) selectAccountWithScheduler(
 		avoided = mergeExcluded(avoided, firstOutputAvoided)
 	}
 	excludedIDs = mergeExcluded(excludedIDs, avoided)
-	selection, decision, err = s.selectAccountWithQualityRouting(ctx, groupID, previousResponseID, sessionHash, requestedModel, excludedIDs, requiredTransport, requiredCapability, requiredImageCapability, requireCompact, platform, previousResponseCanMove, useUpstreamTokenCost)
-	markResilienceConfigError(ctx, err)
-	// xy2api resilience: last-resort soft selection instead of "no available
-	// account" (design §4.3). Continuations owned by an account keep failing
-	// as before. A conversion retry cannot relax soft penalties.
-	if request.candidateConstraint == nil && isNoAccountSelectionError(err) && strings.TrimSpace(previousResponseID) == "" {
+	rescuable := func() bool {
+		return request.candidateConstraint == nil && isNoAccountSelectionError(err) && strings.TrimSpace(previousResponseID) == ""
+	}
+	pick := func() {
+		selection, decision, err = s.selectAccountWithQualityRouting(ctx, groupID, previousResponseID, sessionHash, requestedModel, excludedIDs, requiredTransport, requiredCapability, requiredImageCapability, requireCompact, platform, previousResponseCanMove, useUpstreamTokenCost)
+		markResilienceConfigError(ctx, err)
+		// xy2api resilience: last-resort soft selection instead of "no available
+		// account" (design §4.3). Continuations owned by an account keep failing
+		// as before. A conversion retry cannot relax soft penalties.
+		if !rescuable() {
+			return
+		}
 		lrCtx := s.withOpenAIQuotaAutoPauseContext(ctx)
 		if requiredImageCapability == "" {
 			lrCtx = s.withOpenAIProfitControlGate(lrCtx, groupID)
@@ -418,11 +425,16 @@ func (s *OpenAIGatewayService) selectAccountWithScheduler(
 			selection, err = lr, nil
 			decision.SelectedAccountID = lr.Account.ID
 			decision.SelectedAccountType = lr.Account.Type
-		} else {
-			err = s.withOpenAISelectionExhaustion(ctx, request, err)
-			if negativeCacheable {
-				resilienceNegativeCachePut(negativeCtx, groupID, requestedModel, negativeVariant, origExcluded, err)
-			}
+		}
+	}
+	pick()
+	if persistent.lift(ctx, err) {
+		pick()
+	}
+	if rescuable() {
+		err = s.withOpenAISelectionExhaustion(ctx, request, err)
+		if negativeCacheable {
+			resilienceNegativeCachePut(negativeCtx, groupID, requestedModel, negativeVariant, origExcluded, err)
 		}
 	}
 	if err != nil {
@@ -437,6 +449,7 @@ func (s *OpenAIGatewayService) selectAccountWithScheduler(
 	}
 	if err == nil && selection != nil {
 		resilience.StateFrom(ctx).SetSession(derefGroupID(groupID), sessionHash, s.collabSessionRecorder(ctx))
+		s.notePersistentEffortSelection(ctx, groupID, sessionHash, persistent, selection.Account)
 	}
 	return selection, decision, capabilitySelectionError(ctx, err)
 }

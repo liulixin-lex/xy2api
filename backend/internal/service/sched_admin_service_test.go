@@ -435,6 +435,9 @@ func (c *schedAdminCapabilityClear) ClearAccountCapabilityLearning(context.Conte
 func (c *schedAdminCapabilityClear) ClearAccountStreamOnlyLearning(ctx context.Context, id int64) error {
 	return c.ClearAccountCapabilityLearning(ctx, id)
 }
+func (c *schedAdminCapabilityClear) ClearAccountPersistentCooldown(ctx context.Context, id int64) error {
+	return c.ClearAccountCapabilityMarks(ctx, id)
+}
 func (c *schedAdminCapabilityClear) ClearAccountCapabilityMarks(context.Context, int64) error {
 	c.calls++
 	for key := range c.account.Extra {

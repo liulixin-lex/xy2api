@@ -45,9 +45,19 @@ func validCapabilityMark(m CapabilityMark) bool {
 	if m.Reason == "tier_unsupported" {
 		return m.Model != "" && (m.Protocol == resilience.CapabilityProtocolChat || m.Protocol == resilience.CapabilityProtocolResponses || m.Protocol == "compact") && (m.Shape == "tier:priority" || m.Shape == "tier:ultrafast" || m.Shape == "tier:default")
 	}
+	if m.Reason == persistentEffortMarkReason {
+		return m.Model != "" && (m.Protocol == resilience.CapabilityProtocolResponses || m.Protocol == resilience.CapabilityProtocolChat) && m.Shape == persistentEffortMarkShape
+	}
 	return m.Model != "" && (m.Protocol == resilience.CapabilityProtocolResponses || m.Protocol == resilience.CapabilityProtocolChat) &&
 		(m.Shape == "stream" || m.Shape == "non_stream" || m.Shape == "*") &&
 		(m.Reason == "model_unsupported" || m.Reason == "request_unsupported")
+}
+
+func capabilityMarkTTL(m CapabilityMark) time.Duration {
+	if m.Reason == persistentEffortMarkReason {
+		return persistentEffortCooldown
+	}
+	return CapabilityMarkTTL
 }
 
 func capabilityMarkFromExtra(value any) *CapabilityMark {
@@ -115,7 +125,7 @@ func (s *OpenAIGatewayService) LearnCapabilityMark(ctx context.Context, account 
 	if current != nil && capabilityMarkRecentlyWritten(current.Extra[key], mark, now) {
 		return nil
 	}
-	mark.ExpiresAt = now.Add(CapabilityMarkTTL)
+	mark.ExpiresAt = now.Add(capabilityMarkTTL(mark))
 	raw, err := json.Marshal(mark)
 	if err != nil {
 		return err
@@ -135,12 +145,13 @@ func (s *OpenAIGatewayService) LearnCapabilityMark(ctx context.Context, account 
 }
 
 func capabilityMarkRecentlyWritten(value any, incoming CapabilityMark, now time.Time) bool {
-	// Every write sets a fixed 24-hour expiry, so its write time is recoverable
-	// without adding another persisted timestamp or changing existing records.
+	// Every write sets the fixed expiry of its kind, so its write time is
+	// recoverable without adding another persisted timestamp or changing existing
+	// records.
 	mark := capabilityMarkFromExtra(value)
 	return mark != nil && mark.Model == incoming.Model && mark.Protocol == incoming.Protocol && mark.Shape == incoming.Shape &&
 		mark.Fingerprint == incoming.Fingerprint && mark.ExpiresAt.After(now) &&
-		now.Before(mark.ExpiresAt.Add(-CapabilityMarkTTL).Add(CapabilityMarkWriteInterval))
+		now.Before(mark.ExpiresAt.Add(-capabilityMarkTTL(*mark)).Add(CapabilityMarkWriteInterval))
 }
 
 // LimitCapabilityMarkUpdates must use the locked database row, in the same
@@ -203,7 +214,10 @@ func (s *OpenAIGatewayService) capabilityFailureLearner(ctx context.Context, acc
 	}
 	mark := CapabilityMark{Model: strings.TrimSpace(gjson.GetBytes(body, "model").String()), Protocol: normalizeCapabilityProtocol(protocol),
 		Shape: "non_stream", Reason: "request_unsupported"}
-	if IsExplicitImageGenerationIntent("", mark.Model, body) || HasCompactionTriggerInInput(body) {
+	// A refused persistent level counts whatever else the request asks for.
+	persistent := sendsPersistentEffort(body)
+	levelOnly := IsExplicitImageGenerationIntent("", mark.Model, body) || HasCompactionTriggerInInput(body)
+	if levelOnly && !persistent {
 		return nil
 	}
 	if gjson.GetBytes(body, "stream").Bool() {
@@ -214,10 +228,16 @@ func (s *OpenAIGatewayService) capabilityFailureLearner(ctx context.Context, acc
 	}
 	var once sync.Once
 	state := resilience.StateFrom(ctx)
-	persistent := sendsPersistentEffort(body)
 	return func(status int, refusal []byte) {
-		// A mark covers every reasoning level of the model.
 		if persistent && openAIRefusesReasoningLevel(status, refusal) {
+			// The other marks cover every reasoning level of the model.
+			if !state.SemanticOutputAt().IsZero() || !resilience.Current().FailureOn() {
+				return
+			}
+			once.Do(func() { s.learnPersistentEffortRefusal(ctx, account, mark) })
+			return
+		}
+		if levelOnly {
 			return
 		}
 		scope := ClassifyUpstreamCapabilityFailure(account, status, refusal)
@@ -422,6 +442,9 @@ func (a *Account) CapabilityExclusion(ctx context.Context, model string, now tim
 }
 
 func capabilityEligibilityReason(ctx context.Context, account *Account, model string, now time.Time) string {
+	if persistentEffortCooling(ctx, account, model, now) {
+		return resilience.ReasonCapabilityMarked
+	}
 	if protocol, stream, ok := resilience.CapabilityRequestFrom(ctx); ok && account != nil && !account.routesByModel() {
 		_, upstreamModel := resolveOpenAIForwardMappedModels(account, model, false)
 		inbound := APIProtocolResponses
@@ -527,18 +550,24 @@ func (e *UpstreamFailoverError) IsCapabilityStreamOnly() bool {
 }
 
 func (s *adminServiceImpl) ClearAccountCapabilityLearning(ctx context.Context, id int64) error {
-	return s.clearAccountCapabilityExtra(ctx, id, true, true)
+	return s.clearAccountCapabilityExtra(ctx, id, true, func(any) bool { return true })
 }
 
+// ClearAccountCapabilityMarks leaves the persistent-level cooldown, which
+// administrators see and clear as a state of its own.
 func (s *adminServiceImpl) ClearAccountCapabilityMarks(ctx context.Context, id int64) error {
-	return s.clearAccountCapabilityExtra(ctx, id, false, true)
+	return s.clearAccountCapabilityExtra(ctx, id, false, func(mark any) bool { return !isPersistentCooldownMark(mark) })
+}
+
+func (s *adminServiceImpl) ClearAccountPersistentCooldown(ctx context.Context, id int64) error {
+	return s.clearAccountCapabilityExtra(ctx, id, false, isPersistentCooldownMark)
 }
 
 func (s *adminServiceImpl) ClearAccountStreamOnlyLearning(ctx context.Context, id int64) error {
-	return s.clearAccountCapabilityExtra(ctx, id, true, false)
+	return s.clearAccountCapabilityExtra(ctx, id, true, func(any) bool { return false })
 }
 
-func (s *adminServiceImpl) clearAccountCapabilityExtra(ctx context.Context, id int64, streamOnly, marks bool) error {
+func (s *adminServiceImpl) clearAccountCapabilityExtra(ctx context.Context, id int64, streamOnly bool, clears func(mark any) bool) error {
 	account, err := s.accountRepo.GetByID(ctx, id)
 	if err != nil {
 		return err
@@ -547,8 +576,8 @@ func (s *adminServiceImpl) clearAccountCapabilityExtra(ctx context.Context, id i
 	if streamOnly {
 		updates[capabilityLearnedResponsesKey], updates[capabilityLearnedChatKey] = nil, nil
 	}
-	for key := range account.Extra {
-		if marks && strings.HasPrefix(key, CapabilityMarksExtraKey+"_") {
+	for key, value := range account.Extra {
+		if strings.HasPrefix(key, CapabilityMarksExtraKey+"_") && clears(value) {
 			updates[key] = nil
 		}
 	}

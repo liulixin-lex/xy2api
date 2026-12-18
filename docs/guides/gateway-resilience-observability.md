@@ -49,7 +49,7 @@ COMMIT;
 | `GET /api/v1/admin/resilience/stats?window=15m` | 当前实例的计数，窗口为 Go 时长格式，最长 1 小时；响应含 `counters` 与派发时剩余预算直方图 `resilience_dispatch_remaining_seconds` |
 | `GET /api/v1/admin/resilience/undelivered?page=&page_size=&user_id=&api_key_id=&group_id=&since=&until=` | 未送达请求列表，时间为 RFC3339 |
 | `GET /api/v1/admin/resilience/groups/:id/explain?session_hash=&model=&protocol=&stream=` | 选号解释；`protocol`（`responses` 或 `chat`）与 `stream`（`true` 或 `false`）须成对出现，否则 400 |
-| `DELETE /api/v1/admin/accounts/:id/capability-learning` | 清除账号的仅流式学习记录与能力不兼容标记 |
+| `DELETE /api/v1/admin/accounts/:id/capability-learning` | 清除账号的仅流式学习记录、能力不兼容标记与持续模式冷却 |
 | `GET` / `PUT /api/v1/admin/settings/gateway-resilience` | 读写设置，见 [设置参考](gateway-resilience-settings.md) |
 
 - 账号列表与详情带 `capability_learned`：`[{protocol, mode: "stream_only", expires_at}]`，没有记录时为空数组。
@@ -148,7 +148,7 @@ Gemini 入口按实际方法与动作分别记录模型列表 `/v1beta/models`�
 
 ### Info（只写应用标准输出）
 
-`resilience.keepalive_committed`（`source` 为 `request`、`slot_wait` 或 `queue_wait`）、`resilience.undelivered`（阶段、耗时、推断的 CDN 切断与 `edge`）、`resilience.transient_cooldown`、`resilience.transient_lifted`、`resilience.model_breaker`、`resilience.unclassified`、`resilience.content_policy_refusal`、`resilience.content_policy_no_failover`、`resilience.relay_group_block_failover`、`resilience.unexplained_rejection_failover`（上游没有说明原因就拒绝，允许换号时写一条）、`resilience.persistent_effort_failover`（上游不支持 `persistent` 推理档位，允许换号时写一条）、`resilience.request_repair_replay`、`resilience.web_search_replay`、`resilience.web_search_declaration_learned`、`resilience.pre_created_delta`、`resilience.capability_learned`、`resilience.client_gone_skip`（客户端已离开时跳过的上游故障）、`anthropic_account_latency_sticky_kept`。
+`resilience.keepalive_committed`（`source` 为 `request`、`slot_wait` 或 `queue_wait`）、`resilience.undelivered`（阶段、耗时、推断的 CDN 切断与 `edge`）、`resilience.transient_cooldown`、`resilience.transient_lifted`、`resilience.model_breaker`、`resilience.unclassified`、`resilience.content_policy_refusal`、`resilience.content_policy_no_failover`、`resilience.relay_group_block_failover`、`resilience.unexplained_rejection_failover`（上游没有说明原因就拒绝，允许换号时写一条）、`resilience.persistent_effort_failover`（上游不支持 `persistent` 推理档位，允许换号时写一条）、`resilience.persistent_effort_cooldown`（账号拒绝 `persistent` 档，该档位开始冷却或仍在冷却；`account_id`、`model`、`cooldown_seconds`）、`resilience.request_repair_replay`、`resilience.web_search_replay`、`resilience.web_search_declaration_learned`、`resilience.pre_created_delta`、`resilience.capability_learned`、`resilience.client_gone_skip`（客户端已离开时跳过的上游故障）、`anthropic_account_latency_sticky_kept`。
 
 ### 质量状态
 

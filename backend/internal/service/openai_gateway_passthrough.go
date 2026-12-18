@@ -638,7 +638,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 			if shouldFailoverOpenAIPassthroughResponse(account, resp.StatusCode, probeBody) {
 				return nil, s.handleFailoverErrorResponsePassthrough(ctx, resp, c, account, body, probeBody)
 			}
-			if pendingOpenAISiteRefusal(ctx) != nil {
+			if openAILeftRefusingSite(ctx) {
 				if failure := s.failoverOpenAIUnexplainedRejection(ctx, c, account, resp, probeBody, actualModel); failure != nil {
 					return nil, failure
 				}

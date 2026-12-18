@@ -4,6 +4,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -49,6 +50,7 @@ type relayBlockUpstream struct {
 	failures map[int64]int
 	accounts []int64
 	wires    []string
+	repo     *relayBlockRepo
 	// beforeAnswer runs while an attempt waits for its upstream.
 	beforeAnswer func()
 }
@@ -111,7 +113,7 @@ func runRelayBlock(t *testing.T, route string, hosts []string, refusals map[int6
 		opt.configure(accounts)
 	}
 	repo := &relayBlockRepo{openAIImagesFailoverAccountRepo: openAIImagesFailoverAccountRepo{accounts: accounts}}
-	up := &relayBlockUpstream{refusals: refusals, refusalStatus: opt.refusalStatus, refusalByID: opt.refusalByID, failures: opt.failures}
+	up := &relayBlockUpstream{refusals: refusals, refusalStatus: opt.refusalStatus, refusalByID: opt.refusalByID, failures: opt.failures, repo: repo}
 	h := conversionHandlerForAccounts(t, up, repo, &config.Config{RunMode: config.RunModeSimple}, nil, nil)
 	if opt.rule != nil {
 		h.errorPassthroughService = service.NewErrorPassthroughService(&passthroughRuleRepo{rules: []*model.ErrorPassthroughRule{opt.rule}}, nil)
@@ -161,6 +163,16 @@ func runRelayBlock(t *testing.T, route string, hosts []string, refusals map[int6
 type relayBlockRepo struct {
 	openAIImagesFailoverAccountRepo
 	pauses []string
+	// losesMarks stands for a failing write: no account is remembered as unable
+	// to serve a request.
+	losesMarks bool
+}
+
+func (r *relayBlockRepo) UpdateExtra(ctx context.Context, id int64, updates map[string]any) error {
+	if r.losesMarks {
+		return errors.New("write failed")
+	}
+	return r.openAIImagesFailoverAccountRepo.UpdateExtra(ctx, id, updates)
 }
 
 func (r *relayBlockRepo) ListByGroup(context.Context, int64) ([]service.Account, error) {
@@ -425,6 +437,11 @@ type relayBlockTurn struct {
 // switched off after it served input with STOP<N> in it.
 func runRelayBlockTurns(t *testing.T, refusal string, hosts []string, configure func([]service.Account), turns []relayBlockTurn) *relayBlockTurnsUpstream {
 	t.Helper()
+	return runRelayBlockTurnsOn(t, &relayBlockRepo{}, refusal, hosts, configure, turns)
+}
+
+func runRelayBlockTurnsOn(t *testing.T, repo *relayBlockRepo, refusal string, hosts []string, configure func([]service.Account), turns []relayBlockTurn) *relayBlockTurnsUpstream {
+	t.Helper()
 	if hosts == nil {
 		hosts = []string{"a.example", "b.example"}
 	}
@@ -440,7 +457,7 @@ func runRelayBlockTurns(t *testing.T, refusal string, hosts []string, configure 
 	if configure != nil {
 		configure(accounts)
 	}
-	repo := &relayBlockRepo{openAIImagesFailoverAccountRepo: openAIImagesFailoverAccountRepo{accounts: accounts}}
+	repo.accounts = accounts
 	up := &relayBlockTurnsUpstream{refusal: refusal, repo: repo}
 	cfg := &config.Config{RunMode: config.RunModeSimple}
 	cfg.Gateway.MaxBodySize = 1 << 20
@@ -458,6 +475,9 @@ func runRelayBlockTurns(t *testing.T, refusal string, hosts []string, configure 
 	for i, turn := range turns {
 		up.accounts = nil
 		c, rec := newOpenAIResponsesFailoverTestContext(t, budgetCtx(t, resilience.KindText, relayBlockGroupID))
+		key, ok := middleware2.GetAPIKeyFromContext(c)
+		require.True(t, ok)
+		key.Group.AllowImageGeneration = true
 		input := turn.input
 		if !strings.HasPrefix(input, "[") {
 			input = fmt.Sprintf("%q", input)
