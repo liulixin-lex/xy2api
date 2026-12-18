@@ -62,7 +62,7 @@ func (s *OpenAIGatewayService) forwardResponsesViaRawChatCompletions(
 		return nil, err
 	}
 
-	if pendingOpenAISiteRefusal(ctx) != nil && openAIRequestStaysWithSite(ctx, c) {
+	if openAILeftRefusingSite(ctx) && openAIRequestStaysWithSite(ctx, c) {
 		// The conversion would drop the checkpoint without a word.
 		return nil, passOverOpenAIChatOnlyAccount(account)
 	}
@@ -100,7 +100,7 @@ func (s *OpenAIGatewayService) forwardResponsesViaRawChatCompletions(
 		return nil, err
 	}
 	if openai.RequiresResponsesForToolCalls(upstreamModel) && catalogPlan.HasDeclarations() && !responsesToolsExplicitlyDisabledForText(body) {
-		if pendingOpenAISiteRefusal(ctx) != nil {
+		if openAILeftRefusingSite(ctx) {
 			return nil, passOverOpenAIChatOnlyAccount(account)
 		}
 		err := fmt.Errorf("%s requires Responses for tool calls; this account only supports Chat Completions", upstreamModel)

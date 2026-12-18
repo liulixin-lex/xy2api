@@ -64,7 +64,8 @@ func openAIRequestStaysWithSite(ctx context.Context, c *gin.Context) bool {
 // failoverOpenAIUnexplainedRejection moves a request to another upstream site
 // after a relay refused it without naming a cause. It comes after every rule
 // that recognises the answer. The same answer from a second site is about the
-// request and goes to the client; the handler bounds the other switches and
+// request and goes to the client, except where a site that names its reason is
+// still to be asked (openAIPersistentStandIn); the handler bounds the other switches and
 // answers with this refusal when no other upstream serves the request. The
 // account and the session keep the handling the refusal has without a switch:
 // the session stays where it is until its rejection streak moves it.
@@ -73,10 +74,13 @@ func (s *OpenAIGatewayService) failoverOpenAIUnexplainedRejection(ctx context.Co
 		!resilience.Current().FailureOn() || openAIStreamClientOutputStarted(c, false) {
 		return nil
 	}
+	message := sanitizeUpstreamErrorMessage(strings.TrimSpace(extractUpstreamErrorMessage(body)))
 	reason := GatewayFailureReason("")
+	standIn := openAIPersistentStandIn(ctx)
 	if pending := pendingOpenAISiteRefusal(ctx); pending != nil {
 		if account.ShouldHandleErrorCode(resp.StatusCode) && isOpenAIRequestErrorStatus(resp.StatusCode) {
-			if !pending.IsOpenAIPersistentEffortRefusal() {
+			// A stand-in leaves one account to ask, which names its reason.
+			if !pending.IsOpenAIPersistentEffortRefusal() && !standIn {
 				return nil
 			}
 			// Without a cause it says less than the recorded refusal.
@@ -86,6 +90,15 @@ func (s *OpenAIGatewayService) failoverOpenAIUnexplainedRejection(ctx context.Co
 		}
 		// An answer that says nothing about the request, written out here, would
 		// replace the recorded refusal.
+	} else if standIn {
+		// A managed background request may be sent upstream only once.
+		if IsManagedBackground(c) || openAIStandInHoldsHistory(ctx, c) {
+			return nil
+		}
+		reason = openAIUnexplainedRejection(resp.StatusCode, resp.Header, body)
+		if reason == "" && openAIAnswersTheRequest(account, resp.StatusCode, body, message) {
+			return nil
+		}
 	} else if account.Type != AccountTypeAPIKey ||
 		// The administrator decides what this account's statuses mean.
 		account.IsCustomErrorCodesEnabled() ||
@@ -96,7 +109,6 @@ func (s *OpenAIGatewayService) failoverOpenAIUnexplainedRejection(ctx context.Co
 	} else if reason = openAIUnexplainedRejection(resp.StatusCode, resp.Header, body); reason == "" {
 		return nil
 	}
-	message := sanitizeUpstreamErrorMessage(strings.TrimSpace(extractUpstreamErrorMessage(body)))
 	detail := ""
 	if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
 		detail = string(body)
@@ -133,6 +145,14 @@ func (s *OpenAIGatewayService) failoverOpenAIUnexplainedRejection(ctx context.Co
 	s.noteOpenAITerminalRejection(ctx, account, resp.StatusCode, resp.Header, body, errOpenAIUnexplainedRejection)
 	failure.Reason = reason
 	return failure
+}
+
+// openAIAnswersTheRequest reports an answer that says what is wrong with the
+// request, which every site would repeat.
+func openAIAnswersTheRequest(account *Account, status int, body []byte, message string) bool {
+	return openAIStreamRequestRejected(body, message) ||
+		account.ShouldHandleErrorCode(status) && isOpenAIRequestErrorStatus(status) ||
+		status == http.StatusNotFound && gjson.ValidBytes(body) && namesRequestPart(gjson.ParseBytes(body))
 }
 
 // isOpenAIRequestErrorStatus reports the statuses whose answers reach the client

@@ -644,6 +644,9 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 	if !legacyCompact && !nativeV2 && !imageIntent {
 		c.Request = c.Request.WithContext(resilience.WithCapabilityRequest(c.Request.Context(), resilience.CapabilityProtocolResponses, reqStream))
 	}
+	if !legacyCompact {
+		c.Request = c.Request.WithContext(service.WithOpenAIPersistentEffortRequest(c.Request.Context(), body))
+	}
 	if gate := service.ImageGenerationGate(c.Request.Context(), apiKey); imageIntent && gate == service.GroupGateDenied {
 		h.errorResponse(c, http.StatusForbidden, "permission_error", service.MarkOpsGatewayTerminalError(c, service.ImageGenerationPermissionMessage()))
 		return

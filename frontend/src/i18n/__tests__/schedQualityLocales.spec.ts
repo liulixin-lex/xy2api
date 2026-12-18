@@ -21,7 +21,7 @@ const VALUES: Record<string, string[]> = {
   'admin.schedQuality.ttftRule': ['confidence', 'tolerance', 'confidenceHint', 'toleranceHint'],
   'admin.schedQuality.ttftRule.legal': ['confidence', 'tolerance'],
   'admin.schedQuality.reject': ['profit_floor'],
-  'admin.schedQuality.kind': ['capability_marked']
+  'admin.schedQuality.kind': ['capability_marked', 'persistent_cooldown']
 }
 
 const lookup = (messages: unknown, path: string): unknown =>

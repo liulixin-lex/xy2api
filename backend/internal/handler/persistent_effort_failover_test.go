@@ -193,6 +193,13 @@ func TestPersistentEffortRefusalKeepsOtherRequests(t *testing.T) {
 	}
 }
 
+// runPersistentTurns looks at the switch alone: the cooldown that would keep
+// later requests off a refusing account is not stored.
+func runPersistentTurns(t *testing.T, refusal string, hosts []string, configure func([]service.Account), turns []relayBlockTurn) *relayBlockTurnsUpstream {
+	t.Helper()
+	return runRelayBlockTurnsOn(t, &relayBlockRepo{losesMarks: true}, refusal, hosts, configure, turns)
+}
+
 func persistentTurn(session, effort, input string) string {
 	if !strings.HasPrefix(input, "[") {
 		input = fmt.Sprintf("%q", input)
@@ -207,7 +214,7 @@ func TestPersistentEffortRefusalOverTurns(t *testing.T) {
 	for name, refusal := range persistentRefusals {
 		t.Run(name, func(t *testing.T) {
 			withHandlerResilience(t, nil)
-			up := runRelayBlockTurns(t, refusal, nil, nil, []relayBlockTurn{
+			up := runPersistentTurns(t, refusal, nil, nil, []relayBlockTurn{
 				{persistentTurn("one", "high", "hello"), "", http.StatusOK, []int64{1}},
 				{persistentTurn("one", "disabled", "RISKY1"), "", http.StatusOK, []int64{1, 2}},
 				{persistentTurn("one", "high", "hello"), "", http.StatusOK, []int64{1}},
@@ -233,7 +240,7 @@ func TestPersistentEffortRefusalNeverPausesTheModel(t *testing.T) {
 		for kind, refusal := range persistentRefusals {
 			t.Run(name+"/"+kind, func(t *testing.T) {
 				withHandlerResilience(t, nil)
-				up := runRelayBlockTurns(t, refusal, nil, configure, []relayBlockTurn{
+				up := runPersistentTurns(t, refusal, nil, configure, []relayBlockTurn{
 					{persistentTurn("one", "disabled", stored), "", http.StatusBadRequest, []int64{1}},
 					{persistentTurn("two", "disabled", stored), "", http.StatusBadRequest, []int64{1}},
 					{persistentTurn("three", "disabled", stored), "", http.StatusBadRequest, []int64{1}},
@@ -262,7 +269,7 @@ func TestPersistentEffortRefusalSparesNextAccounts(t *testing.T) {
 				if name == "chat only" {
 					answered = http.StatusBadGateway // the test upstream only speaks Responses
 				}
-				up := runRelayBlockTurns(t, refusal, hosts, configure, []relayBlockTurn{
+				up := runPersistentTurns(t, refusal, hosts, configure, []relayBlockTurn{
 					{persistentTurn("one", "disabled", "RISKY1 RISKY2"), "", http.StatusOK, []int64{1, 2, 3}},
 					{persistentTurn("two", "disabled", "RISKY1 RISKY2"), "", http.StatusOK, []int64{1, 2, 3}},
 					{persistentTurn("three", "disabled", "RISKY1 RISKY2"), "", http.StatusOK, []int64{1, 2, 3}},
@@ -339,7 +346,7 @@ func TestPersistentEffortRefusalAndBoundHistory(t *testing.T) {
 			for wording, refusal := range persistentRefusals {
 				t.Run(name+"/"+kind+"/"+wording, func(t *testing.T) {
 					withHandlerResilience(t, nil)
-					runRelayBlockTurns(t, refusal, []string{"a.example", "b.example", "c.example"}, nil, turns(history))
+					runPersistentTurns(t, refusal, []string{"a.example", "b.example", "c.example"}, nil, turns(history))
 				})
 			}
 		}
@@ -380,7 +387,7 @@ func TestPersistentEffortRefusalKeepsSubAgentTask(t *testing.T) {
 	withHandlerResilience(t, nil)
 	root := `{"model":"gpt-6.3-astra","stream":false,"prompt_cache_key":"root","reasoning":{"effort":"high"},"client_metadata":{"thread_id":"root"},"input":"hello"}`
 	child := `{"model":"gpt-6.3-astra","stream":false,"prompt_cache_key":"child","reasoning":{"effort":"disabled"},"client_metadata":{"thread_id":"child","x-codex-parent-thread-id":"root"},"input":[{"type":"message","role":"user","content":"RISKY1"},{"type":"agent_message","content":[{"type":"encrypted_content","encrypted_content":"gAAAAissuer1"}]}]}`
-	runRelayBlockTurns(t, persistentRefused, nil, nil, []relayBlockTurn{
+	runPersistentTurns(t, persistentRefused, nil, nil, []relayBlockTurn{
 		{root, "", http.StatusOK, []int64{1}},
 		{child, "", http.StatusBadRequest, []int64{1}},
 		{root, "", http.StatusOK, []int64{1}},
@@ -391,7 +398,7 @@ func TestPersistentEffortRefusalKeepsSubAgentTask(t *testing.T) {
 // them after two refusals.
 func TestPersistentEffortRefusalLeavesEveryRefusingOwner(t *testing.T) {
 	withHandlerResilience(t, nil)
-	runRelayBlockTurns(t, persistentRefused, []string{"a.example", "b.example", "c.example"}, nil, []relayBlockTurn{
+	runPersistentTurns(t, persistentRefused, []string{"a.example", "b.example", "c.example"}, nil, []relayBlockTurn{
 		{persistentTurn("one", "high", "hello"), "", http.StatusOK, []int64{1}},
 		{persistentTurn("one", "disabled", "RISKY1"), "", http.StatusOK, []int64{1, 2}},
 		{persistentTurn("one", "disabled", "RISKY1"), "", http.StatusOK, []int64{1, 2}},
@@ -405,7 +412,7 @@ func TestPersistentEffortRefusalLeavesEveryRefusingOwner(t *testing.T) {
 func TestPersistentEffortRefusalKeepsChain(t *testing.T) {
 	withHandlerResilience(t, nil)
 	chained := `{"model":"gpt-6.3-astra","stream":false,"prompt_cache_key":"one","reasoning":{"effort":"disabled"},"previous_response_id":"resp_2_1","input":"RISKY2"}`
-	runRelayBlockTurns(t, persistentRefused, nil, nil, []relayBlockTurn{
+	runPersistentTurns(t, persistentRefused, nil, nil, []relayBlockTurn{
 		{persistentTurn("one", "disabled", "RISKY1"), "", http.StatusOK, []int64{1, 2}},
 		{chained, "", http.StatusBadRequest, []int64{2}},
 		{persistentTurn("one", "high", "hello"), "", http.StatusOK, []int64{2}},
@@ -415,7 +422,7 @@ func TestPersistentEffortRefusalKeepsChain(t *testing.T) {
 // A site that failed once is asked again: it may be the only one that serves.
 func TestPersistentEffortRefusalRetriesNextSite(t *testing.T) {
 	withHandlerResilience(t, nil)
-	runRelayBlockTurns(t, persistentRefused, nil, nil, []relayBlockTurn{
+	runPersistentTurns(t, persistentRefused, nil, nil, []relayBlockTurn{
 		{persistentTurn("one", "high", "hello"), "", http.StatusOK, []int64{1}},
 		{persistentTurn("one", "disabled", "RISKY1 DOWN2"), "", http.StatusBadRequest, []int64{1, 2}},
 		{persistentTurn("one", "disabled", "RISKY1"), "", http.StatusOK, []int64{1, 2}},
@@ -433,7 +440,7 @@ func TestPersistentEffortRefusalKeepsThreadTree(t *testing.T) {
 		return thread("disabled", text, `"thread_id":"child","x-codex-parent-thread-id":"root"`)
 	}
 	withHandlerResilience(t, nil)
-	runRelayBlockTurns(t, persistentRefused, nil, nil, []relayBlockTurn{
+	runPersistentTurns(t, persistentRefused, nil, nil, []relayBlockTurn{
 		{root("hello"), "", http.StatusOK, []int64{1}},
 		{child("RISKY1"), "", http.StatusOK, []int64{1, 2}},
 		{root("hello"), "", http.StatusOK, []int64{1}},
@@ -447,7 +454,7 @@ func TestPersistentEffortRefusalKeepsThreadTree(t *testing.T) {
 // administrator asked.
 func TestPersistentEffortRefusalFollowsAccountRule(t *testing.T) {
 	withHandlerResilience(t, nil)
-	runRelayBlockTurns(t, persistentRefused, []string{"a.example", "a.example"}, func(accounts []service.Account) {
+	runPersistentTurns(t, persistentRefused, []string{"a.example", "a.example"}, func(accounts []service.Account) {
 		accounts[0].Credentials["temp_unschedulable_enabled"] = true
 		accounts[0].Credentials["temp_unschedulable_rules"] = []any{map[string]any{
 			"error_code": float64(http.StatusBadRequest), "keywords": []any{"reasoning level"}, "duration_minutes": float64(5),
@@ -458,7 +465,7 @@ func TestPersistentEffortRefusalFollowsAccountRule(t *testing.T) {
 // On a passthrough account the rule pauses the account and leaves the answer.
 func TestPersistentEffortRefusalRuleOnPassthroughAccount(t *testing.T) {
 	withHandlerResilience(t, nil)
-	runRelayBlockTurns(t, persistentRefused, []string{"a.example"}, func(accounts []service.Account) {
+	runPersistentTurns(t, persistentRefused, []string{"a.example"}, func(accounts []service.Account) {
 		accounts[0].Extra = map[string]any{"openai_passthrough": true}
 		accounts[0].Credentials["temp_unschedulable_enabled"] = true
 		accounts[0].Credentials["temp_unschedulable_rules"] = []any{map[string]any{

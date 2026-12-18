@@ -121,6 +121,7 @@ export default {
       post_output: 'Post-output fails',
       capability_learned: 'Stream only',
       capability_marked: 'Capability mismatch',
+      persistent_cooldown: 'Persistent level cooldown',
       manual_off: 'Disabled',
       expired: 'Expired',
       quota: 'Quota used',

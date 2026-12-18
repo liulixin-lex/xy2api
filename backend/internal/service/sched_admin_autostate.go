@@ -127,15 +127,25 @@ func (s *SchedAdminService) autoStates(ctx context.Context, a *Account, now time
 		}
 		add("capability_learned", "capability_learned", &until, true, "")
 	}
-	var markedUntil time.Time
+	var markedUntil, persistentUntil time.Time
 	for key, value := range a.Extra {
 		if !strings.HasPrefix(key, CapabilityMarksExtraKey+"_") {
 			continue
 		}
 		mark := capabilityMarkFromExtra(value)
-		if mark != nil && mark.Fingerprint == capabilityFingerprint(a) && mark.ExpiresAt.After(now) && mark.ExpiresAt.After(markedUntil) {
-			markedUntil = mark.ExpiresAt
+		if mark == nil || mark.Fingerprint != capabilityFingerprint(a) || !mark.ExpiresAt.After(now) {
+			continue
 		}
+		until := &markedUntil
+		if mark.Reason == persistentEffortMarkReason {
+			until = &persistentUntil
+		}
+		if mark.ExpiresAt.After(*until) {
+			*until = mark.ExpiresAt
+		}
+	}
+	if !persistentUntil.IsZero() {
+		add("persistent_cooldown", "persistent_cooldown", &persistentUntil, true, "")
 	}
 	if !markedUntil.IsZero() {
 		add("capability_marked", "capability_marked", &markedUntil, true, "")
@@ -238,12 +248,15 @@ func (s *SchedAdminService) clearState(ctx context.Context, a *Account, key stri
 		return s.d.Resilience.schedAdminClearSameSite(a.ID), nil
 	case "post_output":
 		return s.d.Resilience.schedAdminClearPostOutput(a.ID), nil
-	case "capability_learned", "capability_marked":
+	case "capability_learned", "capability_marked", "persistent_cooldown":
 		if s.d.Capability == nil {
 			return false, infraerrors.ServiceUnavailable("CAPABILITY_UNAVAILABLE", "Capability service is unavailable")
 		}
-		if key == "capability_marked" {
+		switch key {
+		case "capability_marked":
 			return true, s.d.Capability.ClearAccountCapabilityMarks(ctx, a.ID)
+		case "persistent_cooldown":
+			return true, s.d.Capability.ClearAccountPersistentCooldown(ctx, a.ID)
 		}
 		return true, s.d.Capability.ClearAccountStreamOnlyLearning(ctx, a.ID)
 	}
@@ -337,11 +350,18 @@ func (s *SchedAdminService) Reset(ctx context.Context, id, op int64) (SchedAdmin
 	if a.Extra[capabilityLearnedResponsesKey] != nil || a.Extra[capabilityLearnedChatKey] != nil {
 		states = append(states, SchedAutoState{Key: "capability_learned", Kind: "capability_learned"})
 	}
+	marks := map[string]bool{}
 	for key, value := range a.Extra {
 		if strings.HasPrefix(key, CapabilityMarksExtraKey+"_") && value != nil {
-			states = append(states, SchedAutoState{Key: "capability_marked", Kind: "capability_marked"})
-			break
+			if isPersistentCooldownMark(value) {
+				marks["persistent_cooldown"] = true
+			} else {
+				marks["capability_marked"] = true
+			}
 		}
+	}
+	for kind := range marks {
+		states = append(states, SchedAutoState{Key: kind, Kind: kind})
 	}
 	sort.Slice(states, func(i, j int) bool { return states[i].Key < states[j].Key })
 	resetAt, e := s.d.Engine.Reset(ctx, id)

@@ -54,9 +54,9 @@ type openAIPersistentEffortRefusedKey struct{}
 // and it either moves through failoverOpenAIPersistentEffortRefusal or goes to
 // the client; the rules for a missing model do not apply to it. Only relays
 // refuse the level on their own account, so an official account is marked just
-// where a request reaches it from a relay that refused.
+// where a request reaches it because of a relay that refuses.
 func markOpenAIPersistentEffortRefusal(ctx context.Context, account *Account, request []byte, status int, body []byte) context.Context {
-	if account == nil || account.Platform != PlatformOpenAI || account.Type != AccountTypeAPIKey && pendingOpenAISiteRefusal(ctx) == nil ||
+	if account == nil || account.Platform != PlatformOpenAI || account.Type != AccountTypeAPIKey && !openAILeftRefusingSite(ctx) ||
 		!resilience.Current().FailureOn() || !sendsPersistentEffort(request) || !openAIRefusesReasoningLevel(status, body) {
 		return ctx
 	}
@@ -76,8 +76,8 @@ func openAIPersistentEffortRefused(ctx context.Context) bool {
 // request.
 //
 // The account is not at fault and takes no penalty or health report; only an
-// administrator's own rule may pause it. The session keeps its account until
-// its rejection streak moves it.
+// administrator's own rule may pause it. This request leaves the session with
+// its account; the cooldown or the rejection streak moves it later.
 func (s *OpenAIGatewayService) failoverOpenAIPersistentEffortRefusal(ctx context.Context, c *gin.Context, account *Account, resp *http.Response, request, body []byte, model string) *UpstreamFailoverError {
 	if s == nil || s.accountRepo == nil || c == nil || account == nil || resp == nil || !openAIPersistentEffortRefused(ctx) ||
 		openAIStreamClientOutputStarted(c, false) ||
