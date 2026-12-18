@@ -61,14 +61,6 @@ func openAIRequestStaysWithSite(ctx context.Context, c *gin.Context) bool {
 		isOpenAIResponsesCompactPath(c) || isOpenAINativeCompactionV2(c)
 }
 
-// pendingOpenAIUnexplainedRejection reports that another site already refused
-// this request without a cause, and that this refusal is the client's answer
-// unless the request is served.
-func pendingOpenAIUnexplainedRejection(ctx context.Context) bool {
-	var refusal *UpstreamFailoverError
-	return errors.As(resilience.StateFrom(ctx).RelayRefusal(), &refusal) && refusal.IsOpenAIUnexplainedRejection()
-}
-
 // failoverOpenAIUnexplainedRejection moves a request to another upstream site
 // after a relay refused it without naming a cause. It comes after every rule
 // that recognises the answer. The same answer from a second site is about the
@@ -82,9 +74,15 @@ func (s *OpenAIGatewayService) failoverOpenAIUnexplainedRejection(ctx context.Co
 		return nil
 	}
 	reason := GatewayFailureReason("")
-	if pendingOpenAIUnexplainedRejection(ctx) {
+	if pending := pendingOpenAISiteRefusal(ctx); pending != nil {
 		if account.ShouldHandleErrorCode(resp.StatusCode) && isOpenAIRequestErrorStatus(resp.StatusCode) {
-			return nil
+			if !pending.IsOpenAIPersistentEffortRefusal() {
+				return nil
+			}
+			// Without a cause it says less than the recorded refusal.
+			if reason = openAIUnexplainedRejection(resp.StatusCode, resp.Header, body); reason == "" {
+				return nil
+			}
 		}
 		// An answer that says nothing about the request, written out here, would
 		// replace the recorded refusal.

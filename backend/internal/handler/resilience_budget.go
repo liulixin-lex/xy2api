@@ -39,15 +39,16 @@ func requestBudget(ctx context.Context) *resilience.Budget {
 // attempt or the upstream refused the request content. Every failover loop
 // calls it once per failed attempt, before any same-account retry or switch.
 //
-// After a relay refusal (a group block or an answer without a cause) every
-// further upstream receives a request that was refused, so whatever fails from
-// then on draws on the same few switches.
+// After a relay refusal (a group block, an answer without a cause or a
+// reasoning level the relay does not take) every further upstream receives a
+// request that was refused, so whatever fails from then on draws on the same
+// few switches.
 func resilienceAttemptFailed(ctx context.Context, accountID int64, failoverErr *service.UpstreamFailoverError) bool {
 	st := resilience.StateFrom(ctx)
 	blocked := failoverErr != nil && failoverErr.Reason == service.OpenAIRelayGroupBlockReason
-	refused := blocked || failoverErr.IsOpenAIUnexplainedRejection()
+	refused := blocked || failoverErr.IsOpenAISiteRefusal()
 	if refused {
-		st.NoteRelayRefusal(failoverErr, blocked)
+		st.NoteRelayRefusal(failoverErr, !failoverErr.IsOpenAIUnexplainedRejection())
 	}
 	if resilienceAttemptEnds(ctx, accountID, failoverErr) {
 		return true
@@ -60,9 +61,11 @@ func resilienceAttemptFailed(ctx context.Context, accountID int64, failoverErr *
 		return true
 	}
 	if refused {
-		event := "resilience.relay_group_block_failover"
-		if !blocked {
-			event = "resilience.unexplained_rejection_failover"
+		event := "resilience.unexplained_rejection_failover"
+		if blocked {
+			event = "resilience.relay_group_block_failover"
+		} else if failoverErr.IsOpenAIPersistentEffortRefusal() {
+			event = "resilience.persistent_effort_failover"
 		}
 		logger.FromContext(ctx).Info(event,
 			zap.Int64("group_id", st.GroupID()),
@@ -287,7 +290,7 @@ func resilienceBeforeSwitch(ctx context.Context, hosts any, accountID int64, fai
 	if failoverErr != nil && failoverErr.Reason == service.OpenAIConversionIdentityReason {
 		return false
 	}
-	if failoverErr != nil && (failoverErr.Reason == service.OpenAIRelayGroupBlockReason || failoverErr.IsOpenAIUnexplainedRejection()) {
+	if failoverErr != nil && (failoverErr.Reason == service.OpenAIRelayGroupBlockReason || failoverErr.IsOpenAISiteRefusal()) {
 		// Switches are counted in resilienceAttemptFailed; leave the site here.
 		if sharer, ok := hosts.(resilienceHostSharer); ok && excluded != nil {
 			for _, id := range sharer.ResilienceSameHostAccountIDs(ctx, accountID) {

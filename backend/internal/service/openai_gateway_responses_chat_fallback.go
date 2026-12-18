@@ -62,6 +62,11 @@ func (s *OpenAIGatewayService) forwardResponsesViaRawChatCompletions(
 		return nil, err
 	}
 
+	if pendingOpenAISiteRefusal(ctx) != nil && openAIRequestStaysWithSite(ctx, c) {
+		// The conversion would drop the checkpoint without a word.
+		return nil, passOverOpenAIChatOnlyAccount(account)
+	}
+
 	responsesReq.Model = upstreamModel
 	clientStream := responsesReq.Stream
 
@@ -95,6 +100,9 @@ func (s *OpenAIGatewayService) forwardResponsesViaRawChatCompletions(
 		return nil, err
 	}
 	if openai.RequiresResponsesForToolCalls(upstreamModel) && catalogPlan.HasDeclarations() && !responsesToolsExplicitlyDisabledForText(body) {
+		if pendingOpenAISiteRefusal(ctx) != nil {
+			return nil, passOverOpenAIChatOnlyAccount(account)
+		}
 		err := fmt.Errorf("%s requires Responses for tool calls; this account only supports Chat Completions", upstreamModel)
 		writeOpenAIResponsesFallbackError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return nil, err
@@ -159,6 +167,12 @@ func (s *OpenAIGatewayService) forwardResponsesViaRawChatCompletions(
 	if resp.StatusCode >= 400 {
 		respBody, upstreamMsg := s.readOpenAIUpstreamError(resp)
 		schedCapture.finishHTTP(resp, respBody)
+		if ctx = markOpenAIPersistentEffortRefusal(ctx, account, body, resp.StatusCode, respBody); openAIPersistentEffortRefused(ctx) {
+			if foErr := s.failoverOpenAIPersistentEffortRefusal(ctx, c, account, resp, body, respBody, upstreamModel); foErr != nil {
+				return nil, foErr
+			}
+			return s.handleErrorResponse(ctx, resp, c, account, chatBody, billingModel)
+		}
 		if foErr := s.failoverOpenAIUpstreamHTTPError(ctx, c, account, resp, respBody, upstreamMsg, upstreamModel); foErr != nil {
 			return nil, foErr
 		}

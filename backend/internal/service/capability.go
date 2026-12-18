@@ -214,7 +214,12 @@ func (s *OpenAIGatewayService) capabilityFailureLearner(ctx context.Context, acc
 	}
 	var once sync.Once
 	state := resilience.StateFrom(ctx)
+	persistent := sendsPersistentEffort(body)
 	return func(status int, refusal []byte) {
+		// A mark covers every reasoning level of the model.
+		if persistent && openAIRefusesReasoningLevel(status, refusal) {
+			return
+		}
 		scope := ClassifyUpstreamCapabilityFailure(account, status, refusal)
 		if !state.SemanticOutputAt().IsZero() || !scope.Markable() || resilience.IsStreamOnlyFailure(status, refusal) {
 			return
