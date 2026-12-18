@@ -2018,7 +2018,7 @@ func (h *OpenAIGatewayHandler) handleAnthropicFailoverExhausted(c *gin.Context, 
 		return
 	}
 	// Without a switch the rules are applied to these refusals where they arrive.
-	if failoverErr != nil && (failoverErr.Reason == service.OpenAIRelayGroupBlockReason || failoverErr.IsOpenAIUnexplainedRejection()) {
+	if failoverErr != nil && (failoverErr.Reason == service.OpenAIRelayGroupBlockReason || failoverErr.IsOpenAISiteRefusal()) {
 		if respCode, ruleMsg, matched := h.exhaustedPassthroughRule(c, failoverErr); matched {
 			write(respCode, "upstream_error", ruleMsg)
 			return
@@ -2029,7 +2029,7 @@ func (h *OpenAIGatewayHandler) handleAnthropicFailoverExhausted(c *gin.Context, 
 		write(http.StatusBadRequest, "invalid_request_error", msg, "content_policy_violation")
 		return
 	}
-	if status, errType, message, matched := unexplainedRejectionAnswer(c, failoverErr); matched {
+	if status, errType, message, matched := siteRefusalAnswer(c, failoverErr); matched {
 		write(status, errType, message)
 		return
 	}
@@ -4245,7 +4245,7 @@ func (h *OpenAIGatewayHandler) handleFailoverExhausted(c *gin.Context, failoverE
 		return
 	}
 
-	if status, errType, message, matched := unexplainedRejectionAnswer(c, failoverErr); matched {
+	if status, errType, message, matched := siteRefusalAnswer(c, failoverErr); matched {
 		if inboundIsResponses(c) {
 			service.WriteOpenAIUpstreamClientError(c, status, responseBody, message)
 			return

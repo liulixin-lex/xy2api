@@ -143,13 +143,18 @@ func (s *OpenAIGatewayService) noteOpenAITerminalRejectionForSession(ctx context
 	if forwardErr == nil || errors.As(forwardErr, &failover) {
 		return
 	}
-	if pendingOpenAIUnexplainedRejection(ctx) {
+	if pendingOpenAISiteRefusal(ctx) != nil {
 		// The first site's refusal is recorded. Both sites in one request would
 		// pass for two findings about it and end the session's avoidance.
 		return
 	}
 	digest, eligible := openAITerminalRejectionDigest(status, headers, body)
 	host := accountUpstreamHost(account)
+	if openAIPersistentEffortRefused(ctx) {
+		// Recognised already, whatever the wording. It is about the relay, so a
+		// second host with the same answer says nothing about the request.
+		digest, eligible = sha256.Sum256([]byte(string(OpenAIPersistentEffortRefusedReason)+"\x00"+host)), true
+	}
 	if !eligible || host == "" {
 		tracker.reset(group, session, account.ID)
 		return

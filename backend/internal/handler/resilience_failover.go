@@ -19,7 +19,7 @@ func resilienceReportAttemptFailure(ctx context.Context, accountID int64, failov
 	st := resilience.StateFrom(ctx)
 	if st == nil || failoverErr == nil || failoverErr.Reason == service.PlannedFirstOutputTimeoutReason || failoverErr.Reason == service.OpenAIConversionIdentityReason || st.StreamFailureReported(accountID) ||
 		// Already in the session's rejection streak, which a failure would end.
-		failoverErr.Reason == service.OpenAIUnexplainedRejectionReason {
+		failoverErr.Reason == service.OpenAIUnexplainedRejectionReason || failoverErr.IsOpenAIPersistentEffortRefusal() {
 		return
 	}
 	st.SessionFailure(ctx, accountID, service.ClassifyFailoverError(failoverErr).Category)
@@ -35,11 +35,11 @@ func resilienceContentRejected(failoverErr *service.UpstreamFailoverError) bool 
 }
 
 // relayRefusalAnswer returns the failure that answers an exhausted request.
-// A request that a relay refused, by its group filter or without a cause, and
-// that no other upstream served ends as it would have without the switch, with
-// that refusal: a later 5xx or 429 would have clients resend a request that may
-// keep being refused. Once model output was delivered, the failure that cut it
-// off is the answer.
+// A request that a relay refused, by its group filter, without a cause or for
+// its reasoning level, and that no other upstream served ends with that
+// refusal: a later 5xx or 429 would have clients resend a request that may keep
+// being refused. Once model output was delivered, the failure that cut it off
+// is the answer.
 func relayRefusalAnswer(c *gin.Context, failoverErr *service.UpstreamFailoverError) *service.UpstreamFailoverError {
 	if c == nil || c.Request == nil || c.Writer == nil {
 		return failoverErr
@@ -63,12 +63,12 @@ func (h *OpenAIGatewayHandler) answerRelayRefusal(c *gin.Context, streamStarted 
 	return true
 }
 
-// unexplainedRejectionAnswer returns what the client gets for a refusal that
-// named no cause and that no other upstream site replaced: the answer the entry
-// gives without a switch. The Responses entry hides a 404 behind its default
-// 5xx, so there is none for that here.
-func unexplainedRejectionAnswer(c *gin.Context, failoverErr *service.UpstreamFailoverError) (status int, errType, message string, ok bool) {
-	if !failoverErr.IsOpenAIUnexplainedRejection() || failoverErr.StatusCode == http.StatusNotFound && inboundIsResponses(c) {
+// siteRefusalAnswer returns what the client gets for a refusal that belongs to
+// one upstream site and that no other site replaced: the status and the message
+// of that site, as the entry answers without a switch. The Responses entry
+// hides a 404 behind its default 5xx, so there is none for that here.
+func siteRefusalAnswer(c *gin.Context, failoverErr *service.UpstreamFailoverError) (status int, errType, message string, ok bool) {
+	if !failoverErr.IsOpenAISiteRefusal() || failoverErr.StatusCode == http.StatusNotFound && inboundIsResponses(c) {
 		return 0, "", "", false
 	}
 	status, errType = failoverErr.StatusCode, "invalid_request_error"

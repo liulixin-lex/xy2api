@@ -48,6 +48,7 @@ type relayBlockUpstream struct {
 	// failures are plain relay failures by status.
 	failures map[int64]int
 	accounts []int64
+	wires    []string
 	// beforeAnswer runs while an attempt waits for its upstream.
 	beforeAnswer func()
 }
@@ -61,6 +62,7 @@ func (u *relayBlockUpstream) Do(req *http.Request, _ string, accountID int64, _ 
 	if err != nil {
 		return nil, err
 	}
+	u.wires = append(u.wires, string(wire))
 	status, contentType, body := http.StatusOK, "application/json", relayBlockOK
 	if refusal, ok := u.refusals[accountID]; ok {
 		status, body = http.StatusBadRequest, refusal
@@ -85,6 +87,8 @@ type relayBlockOptions struct {
 	configure     func([]service.Account)
 	heartbeat     bool
 	rule          *model.ErrorPassthroughRule
+	// body replaces the default request.
+	body string
 }
 
 // runRelayBlock sends one request through the real failover loop. hosts[i] is
@@ -106,7 +110,7 @@ func runRelayBlock(t *testing.T, route string, hosts []string, refusals map[int6
 	if opt.configure != nil {
 		opt.configure(accounts)
 	}
-	repo := &relayBlockRepo{openAIImagesFailoverAccountRepo{accounts: accounts}}
+	repo := &relayBlockRepo{openAIImagesFailoverAccountRepo: openAIImagesFailoverAccountRepo{accounts: accounts}}
 	up := &relayBlockUpstream{refusals: refusals, refusalStatus: opt.refusalStatus, refusalByID: opt.refusalByID, failures: opt.failures}
 	h := conversionHandlerForAccounts(t, up, repo, &config.Config{RunMode: config.RunModeSimple}, nil, nil)
 	if opt.rule != nil {
@@ -121,6 +125,9 @@ func runRelayBlock(t *testing.T, route string, hosts []string, refusals map[int6
 	body := fmt.Sprintf(`{"model":"gpt-4.1","stream":%t,"input":"hello"}`, opt.heartbeat)
 	if route != EndpointResponses {
 		body = fmt.Sprintf(`{"model":"gpt-4.1","stream":%t,"max_tokens":64,"messages":[{"role":"user","content":"hello"}]}`, opt.heartbeat)
+	}
+	if opt.body != "" {
+		body = opt.body
 	}
 	c.Request.URL.Path = route
 	c.Request.Body = io.NopCloser(strings.NewReader(body))
@@ -153,13 +160,15 @@ func runRelayBlock(t *testing.T, route string, hosts []string, refusals map[int6
 
 type relayBlockRepo struct {
 	openAIImagesFailoverAccountRepo
+	pauses []string
 }
 
 func (r *relayBlockRepo) ListByGroup(context.Context, int64) ([]service.Account, error) {
 	return append([]service.Account(nil), r.accounts...), nil
 }
 
-func (r *relayBlockRepo) SetModelRateLimit(context.Context, int64, string, time.Time, ...string) error {
+func (r *relayBlockRepo) SetModelRateLimit(_ context.Context, id int64, model string, _ time.Time, _ ...string) error {
+	r.pauses = append(r.pauses, fmt.Sprintf("%d %s", id, model))
 	return nil
 }
 
@@ -360,6 +369,7 @@ func TestRelayGroupBlockAnswersLocalLimits(t *testing.T) {
 				"none":        nil,
 				"group block": {StatusCode: http.StatusBadRequest, ResponseBody: []byte(relayBlockBody), Reason: service.OpenAIRelayGroupBlockReason},
 				"unexplained": {StatusCode: http.StatusBadRequest, ResponseBody: []byte(unexplained400), Reason: service.OpenAIUnexplainedRejectionReason},
+				"effort":      {StatusCode: http.StatusBadRequest, ResponseBody: []byte(persistentRefused), Reason: service.OpenAIPersistentEffortRefusedReason},
 			} {
 				t.Run(route+"/"+name+"/"+kind, func(t *testing.T) {
 					withHandlerResilience(t, relayBlockOn)
@@ -411,8 +421,9 @@ type relayBlockTurn struct {
 
 // runRelayBlockTurns sends the turns of one conversation to accounts on hosts,
 // two sites by default, with real session bindings. Account N answers input
-// with RISKY<N> in it with refusal and input with DOWN<N> in it with a 502.
-func runRelayBlockTurns(t *testing.T, refusal string, hosts []string, configure func([]service.Account), turns []relayBlockTurn) {
+// with RISKY<N> in it with refusal, input with DOWN<N> in it with a 502, and is
+// switched off after it served input with STOP<N> in it.
+func runRelayBlockTurns(t *testing.T, refusal string, hosts []string, configure func([]service.Account), turns []relayBlockTurn) *relayBlockTurnsUpstream {
 	t.Helper()
 	if hosts == nil {
 		hosts = []string{"a.example", "b.example"}
@@ -429,8 +440,8 @@ func runRelayBlockTurns(t *testing.T, refusal string, hosts []string, configure 
 	if configure != nil {
 		configure(accounts)
 	}
-	repo := &relayBlockRepo{openAIImagesFailoverAccountRepo{accounts: accounts}}
-	up := &relayBlockTurnsUpstream{refusal: refusal}
+	repo := &relayBlockRepo{openAIImagesFailoverAccountRepo: openAIImagesFailoverAccountRepo{accounts: accounts}}
+	up := &relayBlockTurnsUpstream{refusal: refusal, repo: repo}
 	cfg := &config.Config{RunMode: config.RunModeSimple}
 	cfg.Gateway.MaxBodySize = 1 << 20
 	gateway := service.NewOpenAIGatewayService(repo, &conversionRetryRequestStore{}, nil, nil, nil, nil, repository.NewGatewayCache(rdb), cfg, nil, nil,
@@ -463,6 +474,7 @@ func runRelayBlockTurns(t *testing.T, refusal string, hosts []string, configure 
 		require.Equal(t, turn.accounts, up.accounts, "turn %d: %s", i+1, rec.Body.String())
 		require.Equal(t, turn.status, rec.Code, "turn %d: %s", i+1, rec.Body.String())
 	}
+	return up
 }
 
 // relayBlockTurnsUpstream refuses RISKY<account> input and numbers its answers.
@@ -471,6 +483,7 @@ type relayBlockTurnsUpstream struct {
 	refusal  string
 	accounts []int64
 	served   int
+	repo     *relayBlockRepo
 }
 
 func (u *relayBlockTurnsUpstream) Do(req *http.Request, _ string, accountID int64, _ int) (*http.Response, error) {
@@ -484,6 +497,9 @@ func (u *relayBlockTurnsUpstream) Do(req *http.Request, _ string, accountID int6
 		status, body = http.StatusBadGateway, `{"error":{"message":"relay is down","type":"upstream_error"}}`
 	} else if !strings.Contains(string(wire), fmt.Sprintf("RISKY%d", accountID)) {
 		u.served++
+		if strings.Contains(string(wire), fmt.Sprintf("STOP%d", accountID)) {
+			u.repo.accounts[accountID-1].Schedulable = false
+		}
 		status, body = http.StatusOK, strings.ReplaceAll(relayBlockOK, "resp_ok", fmt.Sprintf("resp_%d_%d", accountID, u.served))
 	}
 	return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body))}, nil

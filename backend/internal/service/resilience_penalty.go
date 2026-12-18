@@ -506,6 +506,9 @@ func ClassifyFailoverError(e *UpstreamFailoverError) resilience.Result {
 		// the relay attached to it.
 		return resilience.Result{Category: resilience.CategoryClientError, Reason: resilience.ReasonContentPolicy}
 	}
+	if e.IsOpenAIPersistentEffortRefusal() {
+		return resilience.Result{Category: resilience.CategoryClientError, Reason: string(OpenAIPersistentEffortRefusedReason)}
+	}
 	if e.Reason == openAIUpstreamRequestRestrictionReason {
 		if e.Scope == GatewayFailureScopeRequest {
 			return resilience.Result{Category: resilience.CategoryClientError, Reason: string(openAIUpstreamRequestRestrictionReason)}
