@@ -506,6 +506,9 @@ type AudioUsage struct {
 }
 
 type ForwardResult struct {
+	// AnsweredByGateway means that no upstream was asked, so the result says
+	// nothing about the account.
+	AnsweredByGateway    bool
 	ResponseFactsKnown   bool
 	UsagePresent         bool
 	UsageSource          string

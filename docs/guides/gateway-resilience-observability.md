@@ -127,6 +127,7 @@ Gemini 入口按实际方法与动作分别记录模型列表 `/v1beta/models`�
 | 事件 | 说明 |
 |---|---|
 | `resilience.balance_paused` | 账号余额暂停，含暂停时长、档位 `step` 与上游原文 |
+| `resilience.auth_cooldown` | API Key 账号收到 401 后开始冷却；`round` 为连续第几轮，到 `limit` 时停用，`cooldown` 为冷却时长 |
 | `resilience.session_rebind` | 请求提出的会话避让（离开原号的意图，不代表归属已换；是否已换看 `sched_quality.session_switch` 的 `committed`），`reason` 为 `resil_failure_streak`、`post_output_first_failure` 或 `terminal_rejection_streak`，含会话哈希前缀、分组、账号、类别、连击次数与暂避时长 |
 | `resilience.last_resort`、`resilience.last_resort_avoided` | 末位兜底选中软罚账号；后者表示选中了本会话避让的账号。OpenAI 的 `avoid_source` 为 `session`（普通会话避让）、`first_output`（首输出避让）或 `both`（同时命中）。`candidates` 为本轮扫描的候选数，`penalty_reason` 为按原因计数的摘要 |
 | `resilience.same_site_hold` | 同站断流暂停，含 `host_hash`（主机名摘要）、`account_id`、`peer_account_id`、`until` |
@@ -148,7 +149,7 @@ Gemini 入口按实际方法与动作分别记录模型列表 `/v1beta/models`�
 
 ### Info（只写应用标准输出）
 
-`resilience.keepalive_committed`（`source` 为 `request`、`slot_wait` 或 `queue_wait`）、`resilience.undelivered`（阶段、耗时、推断的 CDN 切断与 `edge`）、`resilience.transient_cooldown`、`resilience.transient_lifted`、`resilience.model_breaker`、`resilience.unclassified`、`resilience.content_policy_refusal`、`resilience.content_policy_no_failover`、`resilience.relay_group_block_failover`、`resilience.unexplained_rejection_failover`（上游没有说明原因就拒绝，允许换号时写一条）、`resilience.persistent_effort_failover`（上游不支持 `persistent` 推理档位，允许换号时写一条）、`resilience.persistent_effort_cooldown`（账号拒绝 `persistent` 档，该档位开始冷却或仍在冷却；`account_id`、`model`、`cooldown_seconds`）、`resilience.request_repair_replay`、`resilience.web_search_replay`、`resilience.web_search_declaration_learned`、`resilience.pre_created_delta`、`resilience.capability_learned`、`resilience.client_gone_skip`（客户端已离开时跳过的上游故障）、`anthropic_account_latency_sticky_kept`。
+`resilience.keepalive_committed`（`source` 为 `request`、`slot_wait` 或 `queue_wait`）、`resilience.undelivered`（阶段、耗时、推断的 CDN 切断与 `edge`）、`resilience.transient_cooldown`、`resilience.transient_lifted`、`resilience.auth_cooldown_lifted`（401 冷却后有请求成功，重新计数）、`resilience.model_breaker`、`resilience.unclassified`、`resilience.content_policy_refusal`、`resilience.content_policy_no_failover`、`resilience.relay_group_block_failover`、`resilience.unexplained_rejection_failover`（上游没有说明原因就拒绝，允许换号时写一条）、`resilience.persistent_effort_failover`（上游不支持 `persistent` 推理档位，允许换号时写一条）、`resilience.persistent_effort_cooldown`（账号拒绝 `persistent` 档，该档位开始冷却或仍在冷却；`account_id`、`model`、`cooldown_seconds`）、`resilience.request_repair_replay`、`resilience.web_search_replay`、`resilience.web_search_declaration_learned`、`resilience.pre_created_delta`、`resilience.capability_learned`、`resilience.client_gone_skip`（客户端已离开时跳过的上游故障）、`anthropic_account_latency_sticky_kept`。
 
 ### 质量状态
 

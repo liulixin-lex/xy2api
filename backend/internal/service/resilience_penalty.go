@@ -39,9 +39,11 @@ func resilienceBalanceEligible(account *Account) bool {
 	return account.Platform != PlatformAntigravity
 }
 
-// resilienceUniform403Eligible reports whether a non-balance 403 uses the
-// counted soft cooldown instead of an immediate error (design §3.3).
-func resilienceUniform403Eligible(account *Account) bool {
+// resilienceCountedAuthEligible reports whether a 401, or a non-balance 403,
+// cools the account down and only disables it when it repeats (design §3.3).
+// The credential of these accounts is a key, which no refresh can repair, for
+// an upstream that may be a relay.
+func resilienceCountedAuthEligible(account *Account) bool {
 	if account == nil || !resilience.Current().FailureOn() {
 		return false
 	}
@@ -392,6 +394,7 @@ func (r *ResilienceService) NoteAccountSuccess(ctx context.Context, account *Acc
 	if resilience.IsBalancePause(account.TempUnschedulableReason) && profile.AccountID == account.ID && !profile.AttemptStart.IsZero() {
 		r.rateLimit.liftBalancePause(ctx, account.ID, profile.AttemptStart)
 	}
+	r.rateLimit.liftAuthCooldown(ctx, account)
 	// A last-resort account that served successfully has recovered: lift its
 	// transient cooldown so normal selection uses it again (design §4.3).
 	if v, ok := r.lastResortUsed.Load(account.ID); ok {

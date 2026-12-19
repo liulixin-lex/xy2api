@@ -160,6 +160,7 @@ func (r *resilienceAccountRepo) SetError(context.Context, int64, string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.errorCalls++
+	r.account.Status = StatusError
 	return nil
 }
 

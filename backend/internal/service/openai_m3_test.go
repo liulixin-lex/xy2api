@@ -543,7 +543,8 @@ func TestForwardOpenAIM3Rewritten4xxRepairsFieldsBeforeSwitch(t *testing.T) {
 					require.Equal(t, http.StatusBadRequest, req.rec.Code)
 					require.Contains(t, req.rec.Body.String(), "Your input exceeds the context window")
 				}
-				require.Equal(t, tc.punished, repo.setErrorCalls)
+				require.Equal(t, tc.punished, repo.tempUnschedCalls)
+				require.Zero(t, repo.setErrorCalls)
 				require.Len(t, upstream.bodies, 3)
 				require.False(t, gjson.GetBytes(upstream.bodies[2], "temperature").Exists())
 				require.Equal(t, "input_text", gjson.GetBytes(upstream.bodies[2], "input.0.content.0.type").String())
