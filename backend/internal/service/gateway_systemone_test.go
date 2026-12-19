@@ -215,14 +215,14 @@ func TestForwardSystemOneAppliesExistingAccountStatePolicy(t *testing.T) {
 		status          int
 		wantRateLimited int
 		wantOverloaded  int
-		wantError       int
+		wantTemp        int
 	}{
-		{name: "unauthorized", status: http.StatusUnauthorized, wantError: 1},
+		{name: "unauthorized", status: http.StatusUnauthorized, wantTemp: 1},
 		{name: "rate limited", status: http.StatusTooManyRequests, wantRateLimited: 1},
 		{name: "overloaded", status: 529, wantOverloaded: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			account := &Account{ID: 10, Platform: PlatformTypeSafe, Type: AccountTypeAPIKey, Credentials: map[string]any{"base_url": "http://typesafe.test", "api_key": "ts-secret"}}
+			account := &Account{ID: 10, Platform: PlatformTypeSafe, Type: AccountTypeAPIKey, Status: StatusActive, Credentials: map[string]any{"base_url": "http://typesafe.test", "api_key": "ts-secret"}}
 			repo := &systemOnePolicyAccountRepo{account: account}
 			upstream := &systemOneHTTPUpstream{do: func(*http.Request) (*http.Response, error) {
 				return &http.Response{StatusCode: tc.status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"error":"private"}`))}, nil
@@ -234,7 +234,8 @@ func TestForwardSystemOneAppliesExistingAccountStatePolicy(t *testing.T) {
 			require.Error(t, err)
 			require.Equal(t, tc.wantRateLimited, repo.rateLimitedCalls)
 			require.Equal(t, tc.wantOverloaded, repo.overloadedCalls)
-			require.Equal(t, tc.wantError, repo.errorCalls)
+			require.Equal(t, tc.wantTemp, repo.tempUnschedCalls)
+			require.Zero(t, repo.errorCalls)
 		})
 	}
 }

@@ -147,10 +147,12 @@ func resilienceKeepsSoftStickyBinding(account *Account, model string) bool {
 
 // withoutSoftPenalties returns a copy of a soft-penalised account with its
 // soft restrictions cleared, so the regular per-account gates can evaluate
-// it for last-resort use. Hard fields stay untouched.
+// it for last-resort use. Hard fields stay untouched. A 401 cooldown is set
+// aside rather than lost (authCooldownOf).
 func withoutSoftPenalties(a Account, now time.Time) *Account {
 	if a.TempUnschedulableUntil != nil && now.Before(*a.TempUnschedulableUntil) &&
 		resilience.TempUnschedTier(a.TempUnschedulableReason) == resilience.TierSoft {
+		a.lastResortAuthCooldown = authCooldownOf(&a)
 		a.TempUnschedulableUntil = nil
 		a.TempUnschedulableReason = ""
 	}

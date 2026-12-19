@@ -229,44 +229,32 @@ func TestRateLimitService_HandleUpstreamError_OAuth401InvalidatorError(t *testin
 }
 
 func TestRateLimitService_HandleUpstreamError_NonOAuth401(t *testing.T) {
-	repo := &rateLimitAccountRepoStub{}
-	invalidator := &tokenCacheInvalidatorRecorder{}
-	service := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
-	service.SetTokenCacheInvalidator(invalidator)
-	account := &Account{
-		ID:       102,
-		Platform: PlatformOpenAI,
-		Type:     AccountTypeAPIKey,
+	for name, tc := range map[string]struct {
+		accountType, body string
+		model             []string
+		disabled          int
+	}{
+		"key":                 {AccountTypeAPIKey, "unauthorized", nil, 0},
+		"key of a relay":      {AccountTypeUpstream, "unauthorized", nil, 0},
+		"key, with a model":   {AccountTypeAPIKey, `{"error":{"message":"invalid or expired credentials"}}`, []string{"definitely-not-real"}, 0},
+		"cloud service login": {AccountTypeBedrock, "unauthorized", nil, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			account := &Account{ID: 102, Platform: PlatformOpenAI, Type: tc.accountType, Status: StatusActive}
+			repo := &rateLimitAccountRepoStub{}
+			repo.accountsByID = map[int64]*Account{account.ID: account}
+			invalidator := &tokenCacheInvalidatorRecorder{}
+			service := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
+			service.SetTokenCacheInvalidator(invalidator)
+
+			shouldDisable := service.HandleUpstreamError(context.Background(), account, http.StatusUnauthorized, http.Header{}, []byte(tc.body), tc.model...)
+
+			require.True(t, shouldDisable)
+			require.Equal(t, tc.disabled, repo.setErrorCalls)
+			require.Equal(t, 1-tc.disabled, repo.tempCalls)
+			require.Empty(t, invalidator.accounts)
+		})
 	}
-
-	shouldDisable := service.HandleUpstreamError(context.Background(), account, 401, http.Header{}, []byte("unauthorized"))
-
-	require.True(t, shouldDisable)
-	require.Equal(t, 1, repo.setErrorCalls)
-	require.Empty(t, invalidator.accounts)
-}
-
-func TestRateLimitService_HandleUpstreamError_NonOAuthModel401StillDisablesCredentials(t *testing.T) {
-	repo := &rateLimitAccountRepoStub{}
-	service := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
-	account := &Account{
-		ID:       104,
-		Platform: PlatformOpenAI,
-		Type:     AccountTypeAPIKey,
-	}
-
-	shouldDisable := service.HandleUpstreamError(
-		context.Background(),
-		account,
-		http.StatusUnauthorized,
-		http.Header{},
-		[]byte(`{"error":{"message":"invalid or expired credentials"}}`),
-		"definitely-not-real",
-	)
-
-	require.True(t, shouldDisable)
-	require.Equal(t, 1, repo.setErrorCalls)
-	require.Equal(t, 0, repo.tempCalls)
 }
 
 // TestRateLimitService_HandleUpstreamError_OAuth401DoesNotOverwriteCredentials

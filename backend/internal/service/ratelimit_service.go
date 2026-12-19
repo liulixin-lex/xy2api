@@ -499,6 +499,11 @@ func (s *RateLimitService) handleUpstreamError(ctx context.Context, account *Acc
 			shouldDisable = true
 		}
 	case 401:
+		if resilienceCountedAuthEligible(account) && !customErrorCodesEnabled {
+			s.handleCounted401(ctx, account, authentication401Message(ctx, upstreamMsg))
+			shouldDisable = true
+			break
+		}
 		// 外审第9轮:Spark 影子无独立凭据,401 是母账号 token 问题——失效缓存 / refresh_token 判断 /
 		// 永久禁用 / 临时不可调度都必须落到凭据 owner(母账号),否则影子(无 refresh_token)必中
 		// "refresh_token missing"永久禁用分支、母账号 token cache 也不会被清,把母账号可恢复的 token
@@ -586,12 +591,8 @@ func (s *RateLimitService) handleUpstreamError(ctx context.Context, account *Acc
 			}
 			shouldDisable = true
 		} else {
-			// 非 OAuth：保持 SetError 行为
-			msg := "Authentication failed (401): invalid or expired credentials"
-			if upstreamMsg != "" {
-				msg = "Authentication failed (401): " + logredact.OpaqueText(upstreamMsg, opaquestate.DigesterFromContext(ctx))
-			}
-			s.handleAuthError(ctx, authAccount, msg, gatewayAccountReason)
+			// 其余凭据类型，以及管理员用自定义错误码指定了 401 的账号：保持 SetError 行为
+			s.handleAuthError(ctx, authAccount, authentication401Message(ctx, upstreamMsg), gatewayAccountReason)
 			shouldDisable = true
 		}
 	case 402:
@@ -1028,6 +1029,13 @@ func (s *RateLimitService) GeminiCooldown(ctx context.Context, account *Account)
 	return s.geminiQuotaService.CooldownForAccount(ctx, account)
 }
 
+func authentication401Message(ctx context.Context, upstreamMsg string) string {
+	if upstreamMsg == "" {
+		return "Authentication failed (401): invalid or expired credentials"
+	}
+	return "Authentication failed (401): " + logredact.OpaqueText(upstreamMsg, opaquestate.DigesterFromContext(ctx))
+}
+
 // handleAuthError 处理认证类错误(401/403)，停止账号调度
 func (s *RateLimitService) handleAuthError(ctx context.Context, account *Account, errorMsg string, origin ...accountReasonOrigin) {
 	storedReason := accountReasonForStorage(ctx, errorMsg, origin...)
@@ -1088,7 +1096,7 @@ func (s *RateLimitService) handle403(ctx context.Context, account *Account, upst
 	}
 	// xy2api resilience: API-key accounts of every platform use the same
 	// counted soft cooldown (design §3.3).
-	if resilienceUniform403Eligible(account) {
+	if resilienceCountedAuthEligible(account) {
 		return s.handleCounted403(ctx, account, upstreamMsg, responseBody, diagnostic)
 	}
 	// 非 Antigravity 平台：保持原有行为
@@ -2805,7 +2813,8 @@ func (s *RateLimitService) tryTempUnschedulable(ctx context.Context, account *Ac
 		return false
 	}
 	// 401 首次命中可临时不可调度（给 token 刷新窗口）；
-	// 若历史上已因 401 进入过临时不可调度，则本次应升级为 error（返回 false 交由默认错误逻辑处理）。
+	// 若历史上已因 401 进入过临时不可调度，则返回 false，交由默认错误逻辑处理：
+	// API Key 账号继续按轮计数冷却（规则不得覆盖计数，否则永远到不了停用），其余账号升级为 error。
 	// Antigravity 跳过：其 401 由 applyErrorPolicy 的 temp_unschedulable_rules 自行控制，无需升级逻辑。
 	if statusCode == http.StatusUnauthorized && account.Platform != PlatformAntigravity {
 		reason := account.TempUnschedulableReason
@@ -2815,8 +2824,11 @@ func (s *RateLimitService) tryTempUnschedulable(ctx context.Context, account *Ac
 				reason = dbAcc.TempUnschedulableReason
 			}
 		}
+		if resilienceCountedAuthEligible(account) && resilience.AuthCooldownRound(reason) > 0 {
+			return false
+		}
 		if wasTempUnschedByStatusCode(reason, statusCode) {
-			slog.Info("401_escalated_to_error", "account_id", account.ID,
+			slog.Info("401_escalated", "account_id", account.ID,
 				"reason", "previous temp-unschedulable was also 401")
 			return false
 		}

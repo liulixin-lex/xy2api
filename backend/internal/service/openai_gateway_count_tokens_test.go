@@ -34,6 +34,10 @@ func (r *countTokensRuntimeStateRepo) SetTempUnschedulable(_ context.Context, _ 
 	return nil
 }
 
+func (r *countTokensRuntimeStateRepo) GetByID(_ context.Context, id int64) (*Account, error) {
+	return &Account{ID: id, Status: StatusActive}, nil
+}
+
 func (r *countTokensRuntimeStateRepo) SetError(_ context.Context, _ int64, _ string) error {
 	r.setErrorCalls++
 	return nil

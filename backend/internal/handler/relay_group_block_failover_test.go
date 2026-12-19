@@ -184,6 +184,33 @@ func (r *relayBlockRepo) SetModelRateLimit(_ context.Context, id int64, model st
 	return nil
 }
 
+// SetTempUnschedulable and the methods below keep the account state that later
+// turns select by.
+func (r *relayBlockRepo) SetTempUnschedulable(_ context.Context, id int64, until time.Time, reason string) error {
+	a := &r.accounts[id-1]
+	a.TempUnschedulableUntil, a.TempUnschedulableReason = &until, reason
+	return nil
+}
+
+func (r *relayBlockRepo) SetTempUnschedulableTiered(ctx context.Context, id int64, until time.Time, reason string, _, _ bool, _ []string) (bool, error) {
+	return true, r.SetTempUnschedulable(ctx, id, until, reason)
+}
+
+func (r *relayBlockRepo) ClearTempUnschedulableIf(_ context.Context, id int64, reason string, until time.Time) (bool, error) {
+	a := &r.accounts[id-1]
+	if a.TempUnschedulableUntil == nil || !a.TempUnschedulableUntil.Equal(until) || a.TempUnschedulableReason != reason {
+		return false, nil
+	}
+	a.TempUnschedulableUntil, a.TempUnschedulableReason = nil, ""
+	return true, nil
+}
+
+func (r *relayBlockRepo) SetError(_ context.Context, id int64, message string) error {
+	a := &r.accounts[id-1]
+	a.Status, a.Schedulable, a.ErrorMessage = service.StatusError, false, message
+	return nil
+}
+
 func relayBlockOn(s *resilience.Settings) {
 	s.Failure.RelayGroupBlock = resilience.RelayGroupBlockSettings{Mode: resilience.RelayGroupBlockGroups, Groups: []int64{relayBlockGroupID}}
 }
@@ -434,7 +461,8 @@ type relayBlockTurn struct {
 // runRelayBlockTurns sends the turns of one conversation to accounts on hosts,
 // two sites by default, with real session bindings. Account N answers input
 // with RISKY<N> in it with refusal, input with DOWN<N> in it with a 502, and is
-// switched off after it served input with STOP<N> in it.
+// switched off after it served input with STOP<N> in it. A refusal that starts
+// with "event:" is sent as a stream that the upstream had accepted.
 func runRelayBlockTurns(t *testing.T, refusal string, hosts []string, configure func([]service.Account), turns []relayBlockTurn) *relayBlockTurnsUpstream {
 	t.Helper()
 	return runRelayBlockTurnsOn(t, &relayBlockRepo{}, refusal, hosts, configure, turns)
@@ -461,14 +489,15 @@ func runRelayBlockTurnsOn(t *testing.T, repo *relayBlockRepo, refusal string, ho
 	up := &relayBlockTurnsUpstream{refusal: refusal, repo: repo}
 	cfg := &config.Config{RunMode: config.RunModeSimple}
 	cfg.Gateway.MaxBodySize = 1 << 20
+	limiter := service.NewRateLimitService(repo, nil, cfg, nil, nil)
 	gateway := service.NewOpenAIGatewayService(repo, &conversionRetryRequestStore{}, nil, nil, nil, nil, repository.NewGatewayCache(rdb), cfg, nil, nil,
-		service.NewBillingService(cfg, nil), service.NewRateLimitService(repo, nil, cfg, nil, nil), nil, up, &service.DeferredService{}, nil, nil, nil, nil, nil, nil, nil)
+		service.NewBillingService(cfg, nil), limiter, nil, up, &service.DeferredService{}, nil, nil, nil, nil, nil, nil, nil)
 	billing := service.NewBillingCacheService(nil, nil, nil, nil, nil, nil, cfg, nil)
 	t.Cleanup(billing.Stop)
 	h := NewOpenAIGatewayHandler(gateway, service.NewConcurrencyService(nil), billing, service.NewAPIKeyService(nil, nil, nil, nil, nil, nil, cfg), nil, nil, nil, nil, cfg)
 	h.maxAccountSwitches = 10
 	previous := service.Resilience()
-	runtime := service.ProvideResilienceService(nil, repository.NewResilienceStore(rdb), nil, nil, repo, nil, nil, &service.GatewayService{}, gateway)
+	runtime := service.ProvideResilienceService(nil, repository.NewResilienceStore(rdb), nil, nil, repo, nil, limiter, &service.GatewayService{}, gateway)
 	runtime.Stop()
 	t.Cleanup(func() { service.SetResilienceInstance(previous) })
 
@@ -512,7 +541,10 @@ func (u *relayBlockTurnsUpstream) Do(req *http.Request, _ string, accountID int6
 	if err != nil {
 		return nil, err
 	}
-	status, body := http.StatusBadRequest, u.refusal
+	status, body, contentType := http.StatusBadRequest, u.refusal, "application/json"
+	if strings.HasPrefix(body, "event:") {
+		status, contentType = http.StatusOK, "text/event-stream"
+	}
 	if strings.Contains(string(wire), fmt.Sprintf("DOWN%d", accountID)) {
 		status, body = http.StatusBadGateway, `{"error":{"message":"relay is down","type":"upstream_error"}}`
 	} else if !strings.Contains(string(wire), fmt.Sprintf("RISKY%d", accountID)) {
@@ -521,6 +553,9 @@ func (u *relayBlockTurnsUpstream) Do(req *http.Request, _ string, accountID int6
 			u.repo.accounts[accountID-1].Schedulable = false
 		}
 		status, body = http.StatusOK, strings.ReplaceAll(relayBlockOK, "resp_ok", fmt.Sprintf("resp_%d_%d", accountID, u.served))
+		if gjson.GetBytes(wire, "stream").Bool() {
+			contentType, body = "text/event-stream", strings.ReplaceAll(conversionSuccessStream, "retry-success", "served")
+		}
 	}
-	return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body))}, nil
+	return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {contentType}}, Body: io.NopCloser(strings.NewReader(body))}, nil
 }

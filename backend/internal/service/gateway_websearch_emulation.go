@@ -232,7 +232,7 @@ func writeWebSearchStreamResponse(
 	}
 	w.Flush()
 
-	return &ForwardResult{Model: model, Duration: time.Since(startTime), Usage: ClaudeUsage{}}, nil
+	return &ForwardResult{Model: model, Duration: time.Since(startTime), Usage: ClaudeUsage{}, AnsweredByGateway: true}, nil
 }
 
 func setSSEHeaders(c *gin.Context) {
@@ -357,7 +357,7 @@ func writeWebSearchNonStreamResponse(
 	}
 	c.Data(http.StatusOK, "application/json", body)
 
-	return &ForwardResult{Model: model, Duration: time.Since(startTime), Usage: ClaudeUsage{}}, nil
+	return &ForwardResult{Model: model, Duration: time.Since(startTime), Usage: ClaudeUsage{}, AnsweredByGateway: true}, nil
 }
 
 // --- Helpers ---

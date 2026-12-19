@@ -56,6 +56,9 @@ type Account struct {
 
 	TempUnschedulableUntil  *time.Time
 	TempUnschedulableReason string
+	// lastResortAuthCooldown is the 401 cooldown that withoutSoftPenalties took
+	// off this copy; the outcome of the attempt still has to find it.
+	lastResortAuthCooldown *authCooldown
 
 	SessionWindowStart  *time.Time
 	SessionWindowEnd    *time.Time

@@ -17,6 +17,7 @@ import (
 	coderws "github.com/coder/websocket"
 	"github.com/gin-gonic/gin"
 	"github.com/liulixin-lex/xy2api/internal/config"
+	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
 )
@@ -360,11 +361,21 @@ func TestPassthroughLifecycle_CyberTerminalEventsMarkBeforeAfterTurn(t *testing.
 }
 
 func TestPassthroughLifecycle_NonCyberFailureKeepsAccountSideEffects(t *testing.T) {
+	for eventType, frame := range map[string]string{
+		"response.failed": `{"type":"response.failed","response":{"id":"resp_non_cyber","error":{"type":"authentication_error","code":"invalid_api_key","status_code":401,"message":"credential rejected"},"usage":{"input_tokens":3,"output_tokens":1}}}`,
+		"error":           `{"type":"error","status":401,"error":{"type":"authentication_error","code":"invalid_api_key","message":"credential rejected"}}`,
+	} {
+		t.Run(eventType, func(t *testing.T) { testPassthroughCredentialFailure(t, eventType, frame) })
+	}
+}
+
+func testPassthroughCredentialFailure(t *testing.T, eventType, frame string) {
 	gin.SetMode(gin.TestMode)
-	controlCtx, cancelControl := context.WithCancelCause(context.Background())
+	state := resilience.NewRequestState()
+	controlCtx, cancelControl := context.WithCancelCause(resilience.WithRequestState(context.Background(), state))
 	defer cancelControl(context.Canceled)
 	upstream := newStagedPassthroughConn()
-	upstream.Send(`{"type":"response.failed","response":{"id":"resp_non_cyber","error":{"type":"authentication_error","code":"invalid_api_key","status_code":401,"message":"credential rejected"},"usage":{"input_tokens":3,"output_tokens":1}}}`)
+	upstream.Send(frame)
 	repo := &openAIStream403AccountRepo{}
 	svc := newPassthroughLifecycleService(passthroughLifecycleConfig(), upstream)
 	svc.rateLimitService = NewRateLimitService(repo, nil, svc.cfg, nil, nil)
@@ -388,14 +399,17 @@ func TestPassthroughLifecycle_NonCyberFailureKeepsAccountSideEffects(t *testing.
 
 	event, err := readPassthroughLifecycleFrame(t, clientConn, 3*time.Second)
 	require.NoError(t, err)
-	require.Equal(t, "response.failed", gjson.GetBytes(event, "type").String())
+	require.Equal(t, eventType, gjson.GetBytes(event, "type").String())
 	select {
 	case mark := <-markSeen:
 		require.Nil(t, mark)
 	case <-time.After(3 * time.Second):
 		t.Fatal("non-cyber terminal event did not complete its turn")
 	}
-	require.Equal(t, 1, repo.setErrorCalls, "non-cyber credential failure must retain account failure side effects")
+	require.Zero(t, repo.setErrorCalls, "one 401 does not disable a key")
+	require.Len(t, repo.tempReasons, 1, "non-cyber credential failure must retain account failure side effects")
+	require.Equal(t, 1, resilience.AuthCooldownRound(repo.tempReasons[0]))
+	require.True(t, state.AccountFailed(account.ID), "the usage of this turn is no success")
 	require.True(t, svc.isOpenAIAccountRuntimeBlocked(account))
 	require.NoError(t, clientConn.Close(coderws.StatusNormalClosure, "done"))
 	select {

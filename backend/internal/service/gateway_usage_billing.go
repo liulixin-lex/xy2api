@@ -836,7 +836,9 @@ func logResponseModelBillingApplied(component string, account *Account, requestI
 
 // recordUsageCore 是 RecordUsage 的核心实现。
 func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsageCoreInput) error {
-	s.resilience.NoteAccountSuccess(ctx, input.Account)
+	if !input.Result.AnsweredByGateway {
+		s.resilience.NoteAccountSuccess(ctx, input.Account)
+	}
 	settlementResult := *input.Result
 	result := &settlementResult
 	// Price calculations use the serving-group snapshot. The authenticated

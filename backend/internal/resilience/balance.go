@@ -80,7 +80,7 @@ const (
 )
 
 // TempUnschedTier classifies a temp_unschedulable reason. Reasons written by
-// the resilience layer are explicit; the counted 403 cooldown and overload
+// the resilience layer are explicit; the counted 401 and 403 cooldowns and overload
 // style pauses are soft; every other reason (balance pauses, credentials,
 // balance of CN providers, administrator rules) stays hard.
 func TempUnschedTier(reason string) PenaltyTier {
@@ -97,7 +97,7 @@ func TempUnschedTier(reason string) PenaltyTier {
 }
 
 // softReasonPrefixes are the temp_unschedulable reasons of soft penalties.
-var softReasonPrefixes = []string{ReasonPrefixTransient, Reason403Cooldown, legacyOpenAI403CooldownPrefix}
+var softReasonPrefixes = []string{ReasonPrefixTransient, Reason401Cooldown, Reason403Cooldown, legacyOpenAI403CooldownPrefix}
 
 // SoftReasonPrefixes returns the reason prefixes TempUnschedTier treats as
 // soft, for storage that has to tell the tiers apart (review R01).

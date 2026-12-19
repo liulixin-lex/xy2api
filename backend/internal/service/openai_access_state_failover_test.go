@@ -17,6 +17,16 @@ import (
 type openAIStream403AccountRepo struct {
 	AccountRepository
 	setErrorCalls int
+	tempReasons   []string
+}
+
+func (r *openAIStream403AccountRepo) GetByID(_ context.Context, id int64) (*Account, error) {
+	return &Account{ID: id, Status: StatusActive}, nil
+}
+
+func (r *openAIStream403AccountRepo) SetTempUnschedulable(_ context.Context, _ int64, _ time.Time, reason string) error {
+	r.tempReasons = append(r.tempReasons, reason)
+	return nil
 }
 
 func (r *openAIStream403AccountRepo) SetError(context.Context, int64, string) error {
