@@ -411,7 +411,12 @@ func testPassthroughCredentialFailure(t *testing.T, eventType, frame string) {
 	require.Equal(t, 1, resilience.AuthCooldownRound(repo.tempReasons[0]))
 	require.True(t, state.AccountFailed(account.ID), "the usage of this turn is no success")
 	require.True(t, svc.isOpenAIAccountRuntimeBlocked(account))
-	require.NoError(t, clientConn.Close(coderws.StatusNormalClosure, "done"))
+	err = clientConn.Close(coderws.StatusNormalClosure, "done")
+	if eventType != "error" {
+		// The turn of a lone error frame ends with the first-output timeout, when
+		// the server closes the connection as well; either side may come first.
+		require.NoError(t, err)
+	}
 	select {
 	case <-serverErr:
 	case <-time.After(3 * time.Second):
