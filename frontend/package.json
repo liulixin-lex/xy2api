@@ -23,7 +23,7 @@
     "@tanstack/vue-virtual": "^3.13.52",
     "@vue/devtools-api": "^8.2.1",
     "@vueuse/core": "^15.0.0",
-    "axios": "^1.21.1",
+    "axios": "^1.22.0",
     "dompurify": "^3.4.17",
     "driver.js": "^1.14.0",
     "file-saver": "^2.0.5",
